@@ -21,7 +21,7 @@ description = "Build all token outputs (web + swift + rust)"
 depends = ["build:web", "build:swift", "build:rust"]
 
 [tasks."build:web"]
-description = "Build web tokens (CSS + JS) + components.css concat"
+description = "Build web tokens (CSS) + components.css concat"
 run = [
   "bun x style-dictionary build --config transforms/config.web.js",
   "bun scripts/build-web-components.mjs",

@@ -76,7 +76,6 @@ const FormField = lazy(() => import('./pages/Components/FormField'))
 const Segmented = lazy(() => import('./pages/Components/Segmented'))
 const Toast = lazy(() => import('./pages/Components/Toast'))
 const Accordion = lazy(() => import('./pages/Components/Accordion'))
-const Outliner = lazy(() => import('./pages/Components/Outliner'))
 const Popover = lazy(() => import('./pages/Components/Popover'))
 const Drawer = lazy(() => import('./pages/Components/Drawer'))
 const EmptyState = lazy(() => import('./pages/Components/EmptyState'))
@@ -157,7 +156,6 @@ const Router = createRouter({
     { path: '/components/segmented', component: Segmented },
     { path: '/components/toast', component: Toast },
     { path: '/components/accordion', component: Accordion },
-    { path: '/components/outliner', component: Outliner },
     { path: '/components/popover', component: Popover },
     { path: '/components/drawer', component: Drawer },
     { path: '/components/empty-state', component: EmptyState },

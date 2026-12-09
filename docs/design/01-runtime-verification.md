@@ -24,7 +24,6 @@ DOM 更新コードへ変換し、`resolve.dedupe` で workspace 内の Solid ru
 ## 最初の contract fixture
 
 - Button: consumer の signal で loading を変更し、同一 DOM の disabled / aria-busy / click が追従する。
-- Outliner: 入力を controlled な木へ返し、consumer からの値の変更も表示する。
 - Editor: Provider 内の `bind()` が Target / Host / DOM を更新し、consumer component の unmount で field を解除する。
 - PaneStage: 安定した PaneRef を渡した場合、非表示・再表示で入力 DOM と値を維持する。
 
@@ -54,7 +53,7 @@ Editor の global style 復元は R07 の対象なので、テスト間の隔離
 
 - 2026-09-13: R01-a で既存 runtime テストを PR CI に接続。R01-b で Solid 描画テストを追加。
 - 2026-09-14: R01 を nightly にマージ。
-- 2026-12-10: アスリート体型化（`mem_1Chs28dbjhtgV3epSSz7FN`）に伴い `packages/md-view` と関連テストを撤去。
+- 2026-12-10: アスリート体型化（`mem_1Chs28dbjhtgV3epSSz7FN`）に伴い `packages/md-view`・`CUOutliner` と関連テストを撤去。
 
 ## 参照
 

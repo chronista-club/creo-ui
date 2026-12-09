@@ -1,30 +1,11 @@
 /**
  * creo-ui — token-shim.css
  *
- * 既存プロジェクトが creo-ui 移行する際の **transitional alias 層**。
- * 典型的な flat 1 階層 (`--color-primary`) / Tailwind 風 / Tabler 風の変数名を
- * creo-ui の DTCG 3 階層 token へ alias する。
- *
- * 使い方:
- * ```js
- * import '@chronista-club/creo-ui/tokens.css'       // 1. SSOT token
- * import '@chronista-club/creo-ui/token-shim.css'   // 2. transitional aliases
- * // 3. 既存 CSS が徐々に新 token へ置換、shim は最後に削除
- * ```
- *
- * 段階移行 (CREO-103 Phase 1 想定):
- *   Phase A: tokens.css + shim.css + 既存 CSS (unchanged) — 背景/枠線/文字色は shim 経由で自動追従
- *   Phase B: domain 単位で `bg-primary` → `bg-brand-primary` 等の class/var 置換
- *   Phase C: shim 削除 → 完全移行完了
- *
- * **creo-ui 2 階層目以上の意味的 token** (例: `--color-text-secondary`) を
- * `color-muted` にまとめる等、flat 構造への downgrade が主。逆向き (階層化)
- * は consumer 側の設計判断に委ねる。
+ * 既存 consumer がフラット変数名 (`--color-primary` 等) や旧 5-tier 名 (`sm/md/lg`) から
+ * creo-ui の DTCG token (`xs/s/m/l/xl`) を参照するための互換 alias 層。
  */
 
 :root {
-  /* ---------- Color: brand / surface / text の flat alias ---------- */
-
   --color-primary: var(--color-brand-primary);
   --color-primary-hover: var(--color-brand-primary-hover);
   --color-primary-active: var(--color-brand-primary-active);
@@ -35,102 +16,54 @@
   --color-success: var(--color-semantic-success);
   --color-warning: var(--color-semantic-warning);
   --color-error: var(--color-semantic-error);
-  --color-danger: var(--color-semantic-error); /* Tabler 流 */
+  --color-danger: var(--color-semantic-error);
   --color-info: var(--color-semantic-info);
 
   --color-bg: var(--color-surface-bg-base);
   --color-bg-subtle: var(--color-surface-bg-subtle);
   --color-surface: var(--color-surface-surface);
-  --color-surface-muted: var(--color-surface-bg-subtle);
   --color-border: var(--color-surface-border);
 
   --color-fg: var(--color-text-primary);
   --color-text: var(--color-text-primary);
   --color-muted: var(--color-text-secondary);
-  --color-subtle: var(--color-text-tertiary);
 
-  /* ---------- Spacing flat alias (Tailwind/Bootstrap 風の数値名) ---------- */
+  --space-1: var(--spacing-xs);
+  --space-2: var(--spacing-s);
+  --space-3: var(--spacing-m);
+  --space-4: var(--spacing-l);
 
-  --space-1: var(--spacing-xs); /* 4px */
-  --space-2: var(--spacing-s); /* 8px */
-  --space-3: var(--spacing-m); /* 18px */
-  --space-4: var(--spacing-l); /* 24px */
-  --space-5: var(--spacing-xl); /* 32px */
-
-  /* ---------- 5 tier rename legacy alias (sm/md/lg → s/m/l 互換、 v0.16-v0.17 で完了) ----------
-     creo-ui v0.0-v0.16 は xs/sm/md/lg/xl 命名 (Tailwind 流) だったが、 v0.17 で全
-     dimension scale token が xs/s/m/l/xl の 5 tier convention に完全統一。 旧 consumer
-     (creo-memories 等) は token-shim.css 経由で互換維持。 v0.18 で component attribute
-     (data-size="md" 等) も rename されたが、 attribute は HTML markup 側で書換が必要 (CSS
-     alias で吸収不可)。 */
-
-  /* spacing (v0.16 で先行 rename) */
   --spacing-sm: var(--spacing-s);
   --spacing-md: var(--spacing-m);
   --spacing-lg: var(--spacing-l);
 
-  /* margin (v0.17 で rename) */
-  --margin-sm: var(--margin-s);
-  --margin-md: var(--margin-m);
-  --margin-lg: var(--margin-l);
-
-  /* radius (v0.17 で rename) */
   --radius-sm: var(--radius-s);
   --radius-md: var(--radius-m);
   --radius-lg: var(--radius-l);
 
-  /* shadow (v0.17 で rename) */
   --shadow-sm: var(--shadow-s);
   --shadow-md: var(--shadow-m);
   --shadow-lg: var(--shadow-l);
 
-  /* typography.size (v0.17 で rename) */
   --typography-size-sm: var(--typography-size-s);
   --typography-size-md: var(--typography-size-m);
   --typography-size-lg: var(--typography-size-l);
-
-  /* typography.display (v0.17 で rename) */
-  --typography-display-sm: var(--typography-display-s);
-  --typography-display-md: var(--typography-display-m);
-  --typography-display-lg: var(--typography-display-l);
-
-  /* Bootstrap 5 互換 alias (0.25rem 刻み近似、px 化した shim) */
-  --bs-spacer: var(--spacing-m);
-
-  /* ---------- Radius flat alias ---------- */
 
   --border-radius: var(--radius-m);
   --border-radius-sm: var(--radius-s);
   --border-radius-lg: var(--radius-l);
   --border-radius-xl: var(--radius-xl);
-  --border-radius-pill: var(--radius-full);
-  --border-radius-circle: var(--radius-full);
-
-  /* Tabler 流: --tblr-border-radius */
-  --tblr-border-radius: var(--radius-m);
-
-  /* ---------- Typography flat alias ---------- */
 
   --font-size-base: var(--typography-size-m);
   --font-size-sm: var(--typography-size-s);
   --font-size-lg: var(--typography-size-l);
   --font-size-xs: var(--typography-size-xs);
 
-  /* font 一本化 (2026-07): base/mono/serif の shim は全て唯一の root stack へ集約。
-     mono/serif alias は後方互換のため残すが値は sans と同一 (UDEV Gothic 35NF が
-     等幅も供給)。 */
-  --font-family-base: var(--typography-family-sans);
   --font-family-mono: var(--typography-family-sans);
-  --font-family-serif: var(--typography-family-sans);
 
   --font-weight-normal: var(--typography-weight-regular);
   --font-weight-medium: var(--typography-weight-medium);
   --font-weight-bold: var(--typography-weight-semibold);
 
-  /* ---------- Shadow ---------- */
-
   --shadow: var(--shadow-m);
-  --box-shadow: var(--shadow-m);
-  --box-shadow-sm: var(--shadow-s);
-  --box-shadow-lg: var(--shadow-l);
 }

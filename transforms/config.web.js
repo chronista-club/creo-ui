@@ -223,19 +223,5 @@ export default {
         },
       ],
     },
-    js: {
-      transformGroup: 'js',
-      buildPath: 'packages/core/dist/',
-      files: [
-        {
-          destination: 'tokens.js',
-          format: 'javascript/es6',
-        },
-        {
-          destination: 'tokens.d.ts',
-          format: 'typescript/es6-declarations',
-        },
-      ],
-    },
   },
 }
