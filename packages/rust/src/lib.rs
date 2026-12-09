@@ -41,6 +41,14 @@ pub mod tokens {
     include!("generated/tokens.rs");
 }
 
+#[allow(dead_code)]
+pub mod themes {
+    use crate::tokens::Rgb;
+    include!("generated/themes.rs");
+}
+
+pub use themes::{CreoTheme, CreoThemeFamily, CreoThemeId};
+
 /// 表示 scale — 論理 px の token 値を物理 px へ変換する倍率。
 ///
 /// creo-ui の dimension token は **論理 px** ([crate docs](crate) の契約表参照)。
@@ -166,5 +174,25 @@ mod tests {
         let retina = Scale::new(2.0);
         assert_eq!(retina.px(10.0), 20.0);
         assert_eq!(retina.px(tokens::TYPOGRAPHY_SIZE_M), tokens::TYPOGRAPHY_SIZE_M * 2.0);
+    }
+
+    #[test]
+    fn all_eight_themes_are_generated_and_match_mint_dark_baseline() {
+        assert_eq!(CreoTheme::ALL.len(), 8);
+        assert_eq!(CreoTheme::default(), CreoTheme::MINT_DARK);
+        assert_eq!(CreoTheme::MINT_DARK.brand_primary, tokens::COLOR_BRAND_PRIMARY);
+        assert_eq!(CreoTheme::MINT_DARK.surface_bg_base, tokens::COLOR_SURFACE_BG_BASE);
+        assert_eq!(
+            CreoTheme::preset("oldschool-dark").map(|t| t.id),
+            Some("oldschool-dark")
+        );
+        assert_eq!(
+            CreoThemeFamily::Oldschool.resolve(true).id,
+            "oldschool-dark"
+        );
+        assert_eq!(
+            CreoThemeFamily::Oldschool.resolve(false).id,
+            "oldschool-light"
+        );
     }
 }

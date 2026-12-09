@@ -1,0 +1,26 @@
+[package]
+name = "creo-ui-gpui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Creo Design System native Rust GUI primitives powered by GPUI (Apache-2.0)"
+license = "Apache-2.0"
+repository = "https://github.com/chronista-club/creo-ui"
+publish = false
+
+[lib]
+name = "creo_ui_gpui"
+path = "src/lib.rs"
+
+[dependencies]
+creo-ui = { path = "../rust" }
+gpui = { version = "0.3.0", default-features = false }
+smallvec = "1.13"
+unicode-segmentation = "1.12"
+
+[dev-dependencies]
+gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "runtime_shaders"] }
+
+[[example]]
+name = "lobby_spike"
+path = "examples/lobby_spike.rs"
