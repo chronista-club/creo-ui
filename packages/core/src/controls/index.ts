@@ -1,32 +1,21 @@
 /**
  * creo-ui/controls — interactive component primitives
  *
- * `shells/` (Layered Surface の layout grammar) とは別系統の、 ユーザー操作を
- * 起動する atomic control primitive 群。 各 component は対応する CSS-only component
- * (`components/*.css`、 例: `button.css`) を type-safe に wrap し、 data 属性で
- * variant / state を表現する (CU* 規約)。
- *
- * v0.x: CUButton / CUOutliner。 今後 Input / Select 等の wrapper もここに集約予定。
+ * `shells/` (Layered Surface の layout grammar) とは別系統の、ユーザー操作を
+ * 起動する atomic control primitive 群。対応する CSS-only component
+ * (`components/*.css`) を type-safe に wrap し、data 属性で variant / state を表現する。
  */
 
 export { type CUButtonOptions, cuButtonAttrs } from './button-attrs'
 export type { CUButtonProps, CUButtonSize, CUButtonVariant } from './CUButton'
 export { CUButton } from './CUButton'
-export type { CUOutlinerProps, CUOutlinerVariant, FlatRow, OutlinerNode } from './CUOutliner'
-export { CUOutliner } from './CUOutliner'
-export {
-  createNodeId,
-  flattenVisible,
-  indent,
-  insertSiblingAfter,
-  moveDown,
-  moveUp,
-  nextVisibleId,
-  outdent,
-  prevVisibleId,
-  removeNode,
-  setDone,
-  setText,
-  toggleCollapsed,
-  updateNode,
-} from './outliner-tree'
+
+/** 階層ツリー項目モデル（consumer 側アウトライナ / アクション行の共通ノード型） */
+export interface OutlinerNode {
+  id: string
+  text: string
+  children?: OutlinerNode[]
+  collapsed?: boolean
+  done?: boolean
+  meta?: string
+}

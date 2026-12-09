@@ -371,7 +371,7 @@ function OtherPropsSection(props: { componentId: string }): JSX.Element {
       />
       <Show when={Object.keys(componentOverrides()).length > 0}>
         <button type="button" style={propResetStyle} onClick={copyCss}>
-          {copied() ? t(messages.exportBar.copied) : t(messages.discovery.copyCss)}
+          {copied() ? t(messages.discovery.copied) : t(messages.discovery.copyCss)}
         </button>
       </Show>
     </GlobalGroup>

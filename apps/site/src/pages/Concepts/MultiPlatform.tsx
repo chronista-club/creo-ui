@@ -130,8 +130,7 @@ export default function MultiPlatform() {
 
         <h3 class="docs-platform-title">Web — creo-ui</h3>
         <p class="docs-page-helper">
-          CSS custom property + ESM module。 OKLCH 値は literal で emit、 modern browser
-          がそのまま解釈。
+          CSS custom property。 OKLCH 値は literal で emit、 modern browser がそのまま解釈。
         </p>
         <pre class="docs-code">
           <code>{`/* dist/tokens.css */
@@ -139,10 +138,6 @@ export default function MultiPlatform() {
   --color-brand-primary: oklch(73% 0.15 160);
   --spacing-m: 18px;
 }
-
-/* dist/tokens.js */
-export const colorBrandPrimary = 'oklch(73% 0.15 160)'
-export const spacingM = 18
 
 /* dist/components.css — 全 token 経由で書かれた component 集 */
 .creo-btn { padding: var(--spacing-m); ... }`}</code>

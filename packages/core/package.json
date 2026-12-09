@@ -11,10 +11,6 @@
     "./components.css": "./dist/components.css",
     "./token-shim.css": "./dist/token-shim.css",
     "./utilities.css": "./dist/utilities.css",
-    "./tokens.js": {
-      "types": "./dist/tokens.d.ts",
-      "import": "./dist/tokens.js"
-    },
     "./shells": {
       "types": "./dist/shells/index.d.ts",
       "import": "./dist/shells/index.js"

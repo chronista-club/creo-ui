@@ -4,22 +4,12 @@
       "global": {
         "$value": "var(--color-brand-secondary)",
         "$type": "color",
-        "$description": "TOP 領域 accent — global tools / 視線の起点 (active theme の brand secondary に追従)"
-      },
-      "utility": {
-        "$value": "var(--color-text-tertiary)",
-        "$type": "color",
-        "$description": "BOTTOM 領域 accent — ローカル utility (active theme の text tertiary)"
-      },
-      "past": {
-        "$value": "var(--color-semantic-info)",
-        "$type": "color",
-        "$description": "LEFT 領域 accent — 時系列過去 / 参照 / 元ソース (active theme の semantic info)"
+        "$description": "Global control accent (active theme の brand secondary に追従)"
       },
       "future": {
         "$value": "var(--color-brand-primary)",
         "$type": "color",
-        "$description": "RIGHT 領域 accent — 時系列未来 / ツール / 生成 (active theme の brand primary)"
+        "$description": "Tool / interactive control accent (active theme の brand primary)"
       }
     }
   }

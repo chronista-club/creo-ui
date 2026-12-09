@@ -65,14 +65,7 @@ public enum CreoUITokens {
     public static let depthFloating: CGFloat = 16 // Floating — feature card hover / popover / dropdown
     public static let depthModal: CGFloat = 32 // Modal — overlay / dialog / drawer の前面 (最深 elevation)
     public static let editorModePanelFieldGap: CGFloat = 8 // Field 同士の縦間隔
-    public static let editorModePanelGroupGap: CGFloat = 16 // Field group 間の縦間隔
-    public static let editorModeRegionPadding: CGFloat = 12 // Region 内側の padding
-    public static let editorModeRegionTopHeight: CGFloat = 44 // TOP region の固定高さ (Content を大きく隠さないコンパクトサイズ)
-    public static let editorModeRegionBottomHeight: CGFloat = 44 // BOTTOM region の固定高さ
-    public static let editorModeRegionLeftWidth: CGFloat = 240 // LEFT region の default 幅 (collapsible)
-    public static let editorModeRegionRightWidth: CGFloat = 280 // RIGHT region の default 幅 (tool panel、左より広め)
     public static let editorModeSelectionOutlineWidth: CGFloat = 2 // Selection outline の太さ
-    public static let editorModeSelectionOutlineOffset: CGFloat = 2 // 要素から outline までの offset (要素本体を遮らない)
     public static let focusRingWidth: CGFloat = 2 // Outer ring width — WCAG 2.4.11 minimum 2px contrast border、 thinner だと visible 不足
     public static let focusRingOffset: CGFloat = 2 // Outline offset — 要素境界から 2px 離す (要素を遮らず ring が呼吸)
     public static let focusRingHaloWidth: CGFloat = 4 // Inner halo width — outer ring の補完 subtle bg tint、 ring を 「包む glow」 として演出
@@ -139,20 +132,6 @@ public enum CreoUITokens {
     public static let typographyTitleSubsection: CGFloat = 24 // Subsection title — h3 (nested group within a section)
     public static let typographyTitleCard: CGFloat = 20.5 // Card title — h4 (inline block title, table header, menu label)
 
-    public static let densityDefaultPaddingScale: Double = 1 // Default density — base spacing そのまま (4 mode の現状値)
-    public static let densityDefaultGapScale: Double = 1 // Default density — base gap そのまま
-    public static let densityDefaultMinHeightScale: Double = 1 // Default density — base target そのまま
-    public static let densityComfortablePaddingScale: Double = 1.25 // Comfortable density — base × 1.25、 広い呼吸 (reading mode / hero / onboarding)
-    public static let densityComfortableGapScale: Double = 1.25 // Comfortable density — gap も × 1.25 で element 間に余裕
-    public static let densityComfortableMinHeightScale: Double = 1.1 // Comfortable density — target × 1.1 (tap も focus も少し大きく)
-    public static let densityCompactPaddingScale: Double = 0.85 // Compact density — base × 0.85、 dense interface (data table / dashboard / dev tool)
-    public static let densityCompactGapScale: Double = 0.85 // Compact density — gap も × 0.85
-    public static let densityCompactMinHeightScale: Double = 0.95 // Compact density — target × 0.95 (tap >= 44px は維持、 focus は少し縮)
-    public static let densityCozyPaddingScale: Double = 0.7 // Cozy density — base × 0.7、 最も dense (terminal mode / log viewer / max info-density)
-    public static let densityCozyGapScale: Double = 0.7 // Cozy density — gap も × 0.7
-    public static let densityCozyMinHeightScale: Double = 0.85 // Cozy density — target × 0.85 (a11y minimum 24px は超える)
-    public static let editorModeOverlayBackdropOpacity: Double = 0 // Editor Layer 最背面の opacity。デフォルト 0 (完全透過) で Content Layer を遮らない
-    public static let editorModeRegionBgOpacity: Double = 0.92 // Region 背景の 不透明度 (0.0-1.0)。Content を完全に隠さず薄く透かす
     public static let typographyLineHeightTight: Double = 1.25 // Tight line-height — headings
     public static let typographyLineHeightNormal: Double = 1.5 // Normal line-height — default body
     public static let typographyLineHeightRelaxed: Double = 1.75 // Relaxed line-height — long-form text, CJK languages
@@ -179,16 +158,12 @@ public enum CreoUITokens {
     public static let motionMappingProgressIndeterminateDuration: TimeInterval = 0.48 // Progress indeterminate bar duration — lazy (480ms) で end-less cumulative motion
 
     public static let colorGradientHero: String = "linear-gradient(135deg, oklch(0.2 0.04 160) 0%, oklch(0.18 0.03 175) 50%, oklch(0.22 0.05 165) 100%)" // Hero gradient — marketing / splash surfaces
-    public static let editorModeAxisGlobal: String = "var(--color-brand-secondary)" // TOP 領域 accent — global tools / 視線の起点 (active theme の brand secondary に追従)
-    public static let editorModeAxisUtility: String = "var(--color-text-tertiary)" // BOTTOM 領域 accent — ローカル utility (active theme の text tertiary)
-    public static let editorModeAxisPast: String = "var(--color-semantic-info)" // LEFT 領域 accent — 時系列過去 / 参照 / 元ソース (active theme の semantic info)
-    public static let editorModeAxisFuture: String = "var(--color-brand-primary)" // RIGHT 領域 accent — 時系列未来 / ツール / 生成 (active theme の brand primary)
+    public static let editorModeAxisGlobal: String = "var(--color-brand-secondary)" // Global control accent (active theme の brand secondary に追従)
+    public static let editorModeAxisFuture: String = "var(--color-brand-primary)" // Tool / interactive control accent (active theme の brand primary)
     public static let editorModePanelFieldLabel: String = "var(--color-text-secondary)" // Field label の text 色 (active theme の text secondary)
     public static let editorModePanelFieldValue: String = "var(--color-text-primary)" // Field value の text 色 (active theme の text primary)
-    public static let editorModePanelSeparator: String = "var(--color-surface-border-subtle)" // Field group の区切り線 (active theme の border subtle)
-    public static let editorModeRegionBgColor: String = "var(--color-surface-bg-base)" // Region 背景の base RGB (active theme に追従)
-    public static let editorModeRegionBorder: String = "var(--color-surface-border)" // Region の輪郭色 (active theme に追従)
-    public static let editorModeSelectionOutlineHover: String = "var(--color-brand-primary-subtle)" // Editor mode 中の hover outline (ghost highlight、Content を触らず上に描画)
+    public static let editorModeRegionBorder: String = "var(--color-surface-border)" // Editor panel / control の輪郭色 (active theme に追従)
+    public static let editorModeSelectionOutlineHover: String = "var(--color-brand-primary-subtle)" // Editor mode 中の hover outline
     public static let editorModeSelectionOutlineActive: String = "var(--color-brand-primary)" // 選択中の要素 outline (active theme の brand primary)
     public static let focusRingStyle: String = "solid" // Outline style — solid のみ採用 (dashed は精度に欠ける、 double は thicker 設計)
     public static let motionEasingLinear: String = "linear" // Linear — constant velocity (progress bars 等の cumulative motion)

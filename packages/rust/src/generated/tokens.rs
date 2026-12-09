@@ -131,30 +131,6 @@ pub const COLOR_GRADIENT_HERO: &str = "linear-gradient(135deg, oklch(0.2 0.04 16
 pub const COLOR_FOCUS_RING_COLOR: Rgb = Rgb::new(111, 234, 174);
 /// Focus halo — inner 4px subtle bg tint、 ring を 「包む glow」 として演出
 pub const COLOR_FOCUS_RING_HALO: Rgb = Rgb::with_alpha(111, 234, 174, 46);
-/// Default density — base spacing そのまま (4 mode の現状値)
-pub const DENSITY_DEFAULT_PADDING_SCALE: f32 = 1_f32;
-/// Default density — base gap そのまま
-pub const DENSITY_DEFAULT_GAP_SCALE: f32 = 1_f32;
-/// Default density — base target そのまま
-pub const DENSITY_DEFAULT_MIN_HEIGHT_SCALE: f32 = 1_f32;
-/// Comfortable density — base × 1.25、 広い呼吸 (reading mode / hero / onboarding)
-pub const DENSITY_COMFORTABLE_PADDING_SCALE: f32 = 1.25_f32;
-/// Comfortable density — gap も × 1.25 で element 間に余裕
-pub const DENSITY_COMFORTABLE_GAP_SCALE: f32 = 1.25_f32;
-/// Comfortable density — target × 1.1 (tap も focus も少し大きく)
-pub const DENSITY_COMFORTABLE_MIN_HEIGHT_SCALE: f32 = 1.1_f32;
-/// Compact density — base × 0.85、 dense interface (data table / dashboard / dev tool)
-pub const DENSITY_COMPACT_PADDING_SCALE: f32 = 0.85_f32;
-/// Compact density — gap も × 0.85
-pub const DENSITY_COMPACT_GAP_SCALE: f32 = 0.85_f32;
-/// Compact density — target × 0.95 (tap >= 44px は維持、 focus は少し縮)
-pub const DENSITY_COMPACT_MIN_HEIGHT_SCALE: f32 = 0.95_f32;
-/// Cozy density — base × 0.7、 最も dense (terminal mode / log viewer / max info-density)
-pub const DENSITY_COZY_PADDING_SCALE: f32 = 0.7_f32;
-/// Cozy density — gap も × 0.7
-pub const DENSITY_COZY_GAP_SCALE: f32 = 0.7_f32;
-/// Cozy density — target × 0.85 (a11y minimum 24px は超える)
-pub const DENSITY_COZY_MIN_HEIGHT_SCALE: f32 = 0.85_f32;
 /// Flat — z=0、 base plane (no elevation)
 pub const DEPTH_FLAT: f32 = 0_f32;
 /// Raised — subtle hover lift / sidebar active item
@@ -165,50 +141,24 @@ pub const DEPTH_ELEVATED: f32 = 8_f32;
 pub const DEPTH_FLOATING: f32 = 16_f32;
 /// Modal — overlay / dialog / drawer の前面 (最深 elevation)
 pub const DEPTH_MODAL: f32 = 32_f32;
-/// TOP 領域 accent — global tools / 視線の起点 (active theme の brand secondary に追従)
+/// Global control accent (active theme の brand secondary に追従)
 pub const EDITOR_MODE_AXIS_GLOBAL: &str = "var(--color-brand-secondary)";
-/// BOTTOM 領域 accent — ローカル utility (active theme の text tertiary)
-pub const EDITOR_MODE_AXIS_UTILITY: &str = "var(--color-text-tertiary)";
-/// LEFT 領域 accent — 時系列過去 / 参照 / 元ソース (active theme の semantic info)
-pub const EDITOR_MODE_AXIS_PAST: &str = "var(--color-semantic-info)";
-/// RIGHT 領域 accent — 時系列未来 / ツール / 生成 (active theme の brand primary)
+/// Tool / interactive control accent (active theme の brand primary)
 pub const EDITOR_MODE_AXIS_FUTURE: &str = "var(--color-brand-primary)";
-/// Editor Layer 最背面の opacity。デフォルト 0 (完全透過) で Content Layer を遮らない
-pub const EDITOR_MODE_OVERLAY_BACKDROP_OPACITY: f32 = 0_f32;
 /// Field label の text 色 (active theme の text secondary)
 pub const EDITOR_MODE_PANEL_FIELD_LABEL: &str = "var(--color-text-secondary)";
 /// Field value の text 色 (active theme の text primary)
 pub const EDITOR_MODE_PANEL_FIELD_VALUE: &str = "var(--color-text-primary)";
-/// Field group の区切り線 (active theme の border subtle)
-pub const EDITOR_MODE_PANEL_SEPARATOR: &str = "var(--color-surface-border-subtle)";
 /// Field 同士の縦間隔
 pub const EDITOR_MODE_PANEL_FIELD_GAP: f32 = 8_f32;
-/// Field group 間の縦間隔
-pub const EDITOR_MODE_PANEL_GROUP_GAP: f32 = 16_f32;
-/// Region 背景の base RGB (active theme に追従)
-pub const EDITOR_MODE_REGION_BG_COLOR: &str = "var(--color-surface-bg-base)";
-/// Region 背景の 不透明度 (0.0-1.0)。Content を完全に隠さず薄く透かす
-pub const EDITOR_MODE_REGION_BG_OPACITY: f32 = 0.92_f32;
-/// Region の輪郭色 (active theme に追従)
+/// Editor panel / control の輪郭色 (active theme に追従)
 pub const EDITOR_MODE_REGION_BORDER: &str = "var(--color-surface-border)";
-/// Region 内側の padding
-pub const EDITOR_MODE_REGION_PADDING: f32 = 12_f32;
-/// TOP region の固定高さ (Content を大きく隠さないコンパクトサイズ)
-pub const EDITOR_MODE_REGION_TOP_HEIGHT: f32 = 44_f32;
-/// BOTTOM region の固定高さ
-pub const EDITOR_MODE_REGION_BOTTOM_HEIGHT: f32 = 44_f32;
-/// LEFT region の default 幅 (collapsible)
-pub const EDITOR_MODE_REGION_LEFT_WIDTH: f32 = 240_f32;
-/// RIGHT region の default 幅 (tool panel、左より広め)
-pub const EDITOR_MODE_REGION_RIGHT_WIDTH: f32 = 280_f32;
-/// Editor mode 中の hover outline (ghost highlight、Content を触らず上に描画)
+/// Editor mode 中の hover outline
 pub const EDITOR_MODE_SELECTION_OUTLINE_HOVER: &str = "var(--color-brand-primary-subtle)";
 /// 選択中の要素 outline (active theme の brand primary)
 pub const EDITOR_MODE_SELECTION_OUTLINE_ACTIVE: &str = "var(--color-brand-primary)";
 /// Selection outline の太さ
 pub const EDITOR_MODE_SELECTION_OUTLINE_WIDTH: f32 = 2_f32;
-/// 要素から outline までの offset (要素本体を遮らない)
-pub const EDITOR_MODE_SELECTION_OUTLINE_OFFSET: f32 = 2_f32;
 /// Outer ring width — WCAG 2.4.11 minimum 2px contrast border、 thinner だと visible 不足
 pub const FOCUS_RING_WIDTH: f32 = 2_f32;
 /// Outline offset — 要素境界から 2px 離す (要素を遮らず ring が呼吸)

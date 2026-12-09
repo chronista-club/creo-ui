@@ -56,6 +56,7 @@ export const messages = {
     },
     addProperty: { ja: 'property: value で追加', en: 'Add as property: value' },
     copyCss: { ja: 'CSS をコピー', en: 'Copy CSS' },
+    copied: { ja: '✓ copied!', en: '✓ copied!' },
     reset: { ja: '戻す', en: 'Reset' },
   } satisfies Localized<
     | 'title'
@@ -67,6 +68,7 @@ export const messages = {
     | 'otherPropsHint'
     | 'addProperty'
     | 'copyCss'
+    | 'copied'
     | 'reset'
   >,
 
@@ -94,42 +96,5 @@ export const messages = {
     | 'scopeInstance'
     | 'scopeComponent'
     | 'scopeToken'
-  >,
-
-  /** BOTTOM region: ExportBar */
-  exportBar: {
-    label: { ja: '🎨 Export', en: '🎨 Export' },
-    copyAction: { ja: 'Copy', en: 'Copy' },
-    copied: { ja: '✓ copied!', en: '✓ copied!' },
-    commitAction: { ja: 'Commit to tokens →', en: 'Commit to tokens →' },
-    committed: { ja: '✓ committed!', en: '✓ committed!' },
-    errorStatus: { ja: '× error', en: '× error' },
-    commitTitle: {
-      ja: '現 editor state を tokens/*.json に書き戻す (dev-only)',
-      en: 'Write current editor state back to tokens/*.json (dev-only)',
-    },
-    hint: {
-      ja: 'Copy → PR/Slack · Commit → tokens/*.json 直書き (dev)',
-      en: 'Copy → PR/Slack · Commit → write tokens/*.json (dev)',
-    },
-    formatCssPatch: { ja: 'CSS patch (diff)', en: 'CSS patch (diff)' },
-    formatCss: { ja: 'CSS (全量)', en: 'CSS (full)' },
-    formatJson: { ja: 'JSON', en: 'JSON' },
-    formatYaml: { ja: 'YAML', en: 'YAML' },
-    formatShareUrl: { ja: 'Share URL', en: 'Share URL' },
-  } satisfies Localized<
-    | 'label'
-    | 'copyAction'
-    | 'copied'
-    | 'commitAction'
-    | 'committed'
-    | 'errorStatus'
-    | 'commitTitle'
-    | 'hint'
-    | 'formatCssPatch'
-    | 'formatCss'
-    | 'formatJson'
-    | 'formatYaml'
-    | 'formatShareUrl'
   >,
 } as const

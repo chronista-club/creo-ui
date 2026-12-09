@@ -75,3 +75,4 @@ package build と tarball 導入検査を維持する。表示は site の実ブ
 - 2026-10-05: アプリ共通パネル、明示 picking、差分確認を追加。R03 の WIP テストは別ブランチに保持。
 
 - 2026-10-05: PR #173 / #174 を通して main に統合。editor-host-v0.9.0（6aa36a2）として release cut。
+- 2026-12-10: アスリート体型化（`mem_1Chs28dbjhtgV3epSSz7FN` Step 3）で旧 4-region 時代の死蔵 `ExportBar` / `ThemeEditor` / `commitToTokens` と未使用 `editor-mode` トークンを撤去し、公開 barrel export を整理。
