@@ -167,8 +167,8 @@ public enum CreoUITokens {
 
         <h3 class="docs-platform-title">Rust — creo-ui</h3>
         <p class="docs-page-helper">
-          struct + const。 ratatui / egui / iced / dioxus interop は opt-in feature flag。 zero-dep
-          base crate。
+          struct + const。 ratatui / egui interop は opt-in feature flag、 ネイティブ GUI 層は
+          creo-ui-gpui。 zero-dep base crate。
         </p>
         <pre class="docs-code">
           <code>{`// src/generated/tokens.rs (include! 経由で lib.rs から取り込み)

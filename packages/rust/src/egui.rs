@@ -68,47 +68,47 @@ pub fn creo_visuals() -> Visuals {
     v.extreme_bg_color = to_color32(tokens::COLOR_SURFACE_BG_SUBTLE);
     v.code_bg_color = to_color32(tokens::COLOR_SURFACE_BG_EMPHASIS);
 
-    v.window_stroke = Stroke::new(1.0, to_color32(tokens::COLOR_SURFACE_BORDER));
+    v.window_stroke = Stroke::new(1.0_f32, to_color32(tokens::COLOR_SURFACE_BORDER));
 
     // Widget states
     // - noninteractive: 静的な枠 (window 背景, label text)
     v.widgets.noninteractive.bg_fill = to_color32(tokens::COLOR_SURFACE_BG_BASE);
     v.widgets.noninteractive.weak_bg_fill = to_color32(tokens::COLOR_SURFACE_BG_SUBTLE);
     v.widgets.noninteractive.bg_stroke =
-        Stroke::new(1.0, to_color32(tokens::COLOR_SURFACE_BORDER_SUBTLE));
+        Stroke::new(1.0_f32, to_color32(tokens::COLOR_SURFACE_BORDER_SUBTLE));
     v.widgets.noninteractive.fg_stroke =
-        Stroke::new(1.0, to_color32(tokens::COLOR_TEXT_PRIMARY));
+        Stroke::new(1.0_f32, to_color32(tokens::COLOR_TEXT_PRIMARY));
 
     // - inactive: button / interactive widget の rest
     v.widgets.inactive.bg_fill = to_color32(tokens::COLOR_SURFACE_BG_SUBTLE);
     v.widgets.inactive.weak_bg_fill = to_color32(tokens::COLOR_SURFACE_BG_SUBTLE);
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, to_color32(tokens::COLOR_SURFACE_BORDER));
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, to_color32(tokens::COLOR_SURFACE_BORDER));
     v.widgets.inactive.fg_stroke =
-        Stroke::new(1.0, to_color32(tokens::COLOR_TEXT_SECONDARY));
+        Stroke::new(1.0_f32, to_color32(tokens::COLOR_TEXT_SECONDARY));
 
     // - hovered
     v.widgets.hovered.bg_fill = to_color32(tokens::COLOR_SURFACE_BG_EMPHASIS);
     v.widgets.hovered.weak_bg_fill = to_color32(tokens::COLOR_SURFACE_BG_EMPHASIS);
     v.widgets.hovered.bg_stroke =
-        Stroke::new(1.0, to_color32(tokens::COLOR_BRAND_PRIMARY_HOVER));
-    v.widgets.hovered.fg_stroke = Stroke::new(1.5, to_color32(tokens::COLOR_TEXT_PRIMARY));
+        Stroke::new(1.0_f32, to_color32(tokens::COLOR_BRAND_PRIMARY_HOVER));
+    v.widgets.hovered.fg_stroke = Stroke::new(1.5_f32, to_color32(tokens::COLOR_TEXT_PRIMARY));
 
     // - active (pressed / focused)
     v.widgets.active.bg_fill = to_color32(tokens::COLOR_SURFACE_SURFACE);
     v.widgets.active.weak_bg_fill = to_color32(tokens::COLOR_SURFACE_SURFACE);
     v.widgets.active.bg_stroke =
-        Stroke::new(1.0, to_color32(tokens::COLOR_BRAND_PRIMARY_ACTIVE));
-    v.widgets.active.fg_stroke = Stroke::new(2.0, to_color32(tokens::COLOR_TEXT_PRIMARY));
+        Stroke::new(1.0_f32, to_color32(tokens::COLOR_BRAND_PRIMARY_ACTIVE));
+    v.widgets.active.fg_stroke = Stroke::new(2.0_f32, to_color32(tokens::COLOR_TEXT_PRIMARY));
 
     // - open (combo box menu 等)
     v.widgets.open.bg_fill = to_color32(tokens::COLOR_SURFACE_SURFACE);
     v.widgets.open.weak_bg_fill = to_color32(tokens::COLOR_SURFACE_BG_EMPHASIS);
-    v.widgets.open.bg_stroke = Stroke::new(1.0, to_color32(tokens::COLOR_SURFACE_BORDER));
-    v.widgets.open.fg_stroke = Stroke::new(1.0, to_color32(tokens::COLOR_TEXT_PRIMARY));
+    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, to_color32(tokens::COLOR_SURFACE_BORDER));
+    v.widgets.open.fg_stroke = Stroke::new(1.0_f32, to_color32(tokens::COLOR_TEXT_PRIMARY));
 
     // Selection (テキスト選択 / list item 選択)
     v.selection.bg_fill = to_color32(tokens::COLOR_BRAND_PRIMARY_SUBTLE);
-    v.selection.stroke = Stroke::new(1.0, to_color32(tokens::COLOR_BRAND_PRIMARY));
+    v.selection.stroke = Stroke::new(1.0_f32, to_color32(tokens::COLOR_BRAND_PRIMARY));
 
     // Hyperlink: semantic.info
     v.hyperlink_color = to_color32(tokens::COLOR_SEMANTIC_INFO);

@@ -59,16 +59,3 @@ run = "bun x biome check ."
 [tasks.format]
 description = "Biome format (write)"
 run = "bun x biome check . --write"
-
-[tasks."gen:themes"]
-description = "Generate theme variants"
-run = "bun scripts/generate-themes.mjs"
-
-[tasks."test:colors"]
-description = "Test color utilities"
-run = "bun test transforms/color-utils.test.js"
-
-## Windows-only task の例 (将来必要になったら):
-## [tasks."win:something"]
-## platforms = ["windows"]
-## run = "..."

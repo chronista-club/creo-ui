@@ -91,7 +91,6 @@ const Divider = lazy(() => import('./pages/Components/Divider'))
 
 // Resources
 const Icons = lazy(() => import('./pages/Resources/Icons'))
-const Content = lazy(() => import('./pages/Resources/Content'))
 
 // Lab + Overview
 const EditorLab = lazy(() => import('./pages/Lab/EditorLab'))
@@ -171,7 +170,6 @@ const Router = createRouter({
     { path: '/components/container', component: Container },
     { path: '/components/divider', component: Divider },
     { path: '/icons', component: Icons },
-    { path: '/content', component: Content },
     { path: '/lab/editor', component: EditorLab },
     { path: '/lab/frame', component: FrameLab },
     { path: '/lab/frame-nest', component: FrameNestLab },

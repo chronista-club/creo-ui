@@ -13,19 +13,13 @@ PR CI とローカルは同じ root script を実行し、どの検査でも失�
 |---|---|---|
 | `bun run test:runtime` | Editor Host / Layout / Web / Vision の既存 unit test、Frame の DOM 介在 test | Bun。Frame は package 内の `bunfig.toml` で happy-dom を preload |
 | `bun run test:components` | 公開 barrel から読み込んだ Solid component の反応性・DOM identity・unmount | Vitest + vite-plugin-solid + happy-dom。Node 24 を CI で使用 |
-| `bun run typecheck` | package source、md-view、component test と Vitest config | 各対象の tsconfig を明示して実行 |
+| `bun run typecheck` | package source、component test と Vitest config | 各対象の tsconfig を明示して実行 |
 | `bun run test:transforms` | token pipeline | Bun。成果物の build 後に実行 |
 
 component test は `tests/components/**/*.test.tsx` に置く。既存 Bun suite と実行対象を
 分けるため、package の `src` に Vitest test を混在させない。Solid plugin が JSX を
 DOM 更新コードへ変換し、`resolve.dedupe` で workspace 内の Solid runtime を一つに揃える。
-テストを package の配布物や declaration build に含めない。
-
-## Markdown 型検査
-
-R02 で Markdown は公開済みの remark 系パッケージへ移行した。root の型検査に
-md-view も含め、sibling repo・WASM 生成物・site の型スタブは不要。
-配布物の検査は [02-package-install.md](02-package-install.md) を参照。
+テストを package の配布物や declaration build に含めない。配布物の検査は [02-package-install.md](02-package-install.md) を参照。
 
 ## 最初の contract fixture
 
@@ -55,13 +49,12 @@ Editor の global style 復元は R07 の対象なので、テスト間の隔離
 - Frame のテストを root から直接 `bun test packages/frame` で呼ばない。固有の DOM preload が読まれない。
 - Solid plugin を外すと JSX が React 向けに解釈され、描画テストの import が失敗する。
 - Vitest の対象に `packages/**/*.test.ts` を足さない。既存テストは `bun:test` を使用する。
-- md-view は Markdown と HTML の扱い、描画差し替え、複数ビューの脚注を component test で検査する。
 
 ## Status log
 
-- 2026-09-13: R01-a で既存 runtime テストを PR CI に接続。R01-b で Solid 描画テストと md-view の型検査を追加。
-
-- 2026-09-14: R01 を nightly にマージ。R02 で Markdown の標準 parser 移行に合わせて実行前提を更新。
+- 2026-09-13: R01-a で既存 runtime テストを PR CI に接続。R01-b で Solid 描画テストを追加。
+- 2026-09-14: R01 を nightly にマージ。
+- 2026-12-10: アスリート体型化（`mem_1Chs28dbjhtgV3epSSz7FN`）に伴い `packages/md-view` と関連テストを撤去。
 
 ## 参照
 

@@ -1904,19 +1904,6 @@ kbd {
 }
 
 /* ============================================================
-   Resources / Content (Markdown) preview
-   ============================================================ */
-
-.docs-component-preview--md {
-  background: var(--color-surface-surface);
-  padding: var(--spacing-l);
-}
-
-.docs-component-preview--md .creo-md {
-  /* live <CreoMarkdown> styles are imported via creo-ui-md-view/styles.css already */
-}
-
-/* ============================================================
    Lab / Real MediaPipe demo — opt-in webcam UI
    ============================================================ */
 
