@@ -6,7 +6,7 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 
-use crate::theme::{CreoAppThemeExt, logical_px, to_rgba};
+use crate::theme::{CreoAppThemeExt, logical_px, on_solid_fill, readable_brand_text, to_rgba};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CreoButtonVariant {
@@ -25,6 +25,8 @@ pub enum CreoButtonSize {
     L,
 }
 
+type ButtonClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
 #[derive(IntoElement)]
 pub struct CreoButton {
     id: ElementId,
@@ -33,7 +35,7 @@ pub struct CreoButton {
     size: CreoButtonSize,
     disabled: bool,
     selected: bool,
-    on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
+    on_click: Option<ButtonClickHandler>,
 }
 
 impl CreoButton {
@@ -117,7 +119,7 @@ impl RenderOnce for CreoButton {
                 to_rgba(theme.brand_primary),
                 to_rgba(theme.brand_primary_hover),
                 to_rgba(theme.brand_primary_active),
-                to_rgba(theme.surface_bg_base),
+                on_solid_fill(theme.brand_primary),
                 to_rgba(theme.brand_primary),
             ),
             CreoButtonVariant::Secondary => (
@@ -129,7 +131,7 @@ impl RenderOnce for CreoButton {
                 to_rgba(theme.surface_bg_emphasis),
                 to_rgba(theme.surface_bg_subtle),
                 if self.selected {
-                    to_rgba(theme.brand_primary)
+                    readable_brand_text(&theme, theme.brand_primary_subtle)
                 } else {
                     to_rgba(theme.text_primary)
                 },
@@ -150,7 +152,7 @@ impl RenderOnce for CreoButton {
                 to_rgba(theme.semantic_error),
                 to_rgba(theme.semantic_error_hover),
                 to_rgba(theme.semantic_error_active),
-                to_rgba(theme.surface_bg_base),
+                on_solid_fill(theme.semantic_error),
                 to_rgba(theme.semantic_error),
             ),
         };

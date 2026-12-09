@@ -50,8 +50,10 @@ fleetstage の Podman Desktop 拡張 (Phase 2 webview = Svelte) を契機に、�
 ## 4. 現在の割当と根拠
 
 - **Web (SolidJS) — Tier 1**: reference runtime の本籍 (EH-1/EH-2)。新 component は CSS-only + SolidJS primitive の 2 段で最初にここに出る
-- **Apple (Swift) — Tier 1**: token + CreoTheme + `.creoText()`。consumer feedback (VP / ladyland) 駆動で第一線
-- **Rust — Tier 1**: token (crates.io `creo-ui`) + ratatui / egui interop
+- **Apple (Swift) — Tier 1**: token + CreoTheme (8 preset) + `.creoText()` + SwiftUI 基本 component (`CreoButton` / `CreoBadge` / `CreoAvatar` 等)。consumer feedback (VP / ladyland) 駆動で第一線
+- **Rust — Tier 1**:
+  - `packages/rust` (`creo-ui`, `rust-version = "1.100.1"`, zero-dep): token + `CreoTheme` (8 preset) + ratatui / egui interop
+  - `packages/gpui` (`creo-ui-gpui`, `rust-version = "1.100.1"`, Apache-2.0): crates.io `gpui` バックエンドの純 Rust ネイティブ GUI プリミティブ層 (`CreoSurface` / `CreoButton` / `CreoInput` / `CreoPill` / `PresenceDot` / `CreoSegmented` / `CreoScrollList` / `CreoAvatar`)。初回消費者 = `chronista-hub` ロビー、続く消費者 = GFP ([04-gpui-native-layer.md](./04-gpui-native-layer.md))
 - **Svelte — Tier 2** (2026-07-31 裁定): 初回消費者 = fleetstage Podman Desktop 拡張 Phase 2 webview。進め方:
   1. Phase 2 をまず素の creo CSS class で書く (新パッケージ不要 — CSS 層は public API なのでこれ自体が正規の使い方)
   2. 繰り返す wrapper パターン (目安 3 つ) が見えたら `packages/svelte` に抽出 → `@chronista-club/creo-ui-svelte`

@@ -3,7 +3,7 @@
 use creo_ui::tokens;
 use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
 
-use crate::theme::{CreoAppThemeExt, logical_px, to_rgba};
+use crate::theme::{CreoAppThemeExt, logical_px, readable_brand_text, to_rgba};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CreoPillVariant {
@@ -80,12 +80,30 @@ impl RenderOnce for CreoPill {
             CreoPillShape::Square => tokens::RADIUS_XS,
         };
         let (bg, fg) = match self.variant {
-            CreoPillVariant::Neutral => (theme.surface_bg_subtle, theme.text_secondary),
-            CreoPillVariant::Brand => (theme.brand_primary_subtle, theme.brand_primary),
-            CreoPillVariant::Success => (theme.semantic_success_subtle, theme.semantic_success_text),
-            CreoPillVariant::Warning => (theme.semantic_warning_subtle, theme.semantic_warning_text),
-            CreoPillVariant::Error => (theme.semantic_error_subtle, theme.semantic_error_text),
-            CreoPillVariant::Info => (theme.semantic_info_subtle, theme.semantic_info_text),
+            CreoPillVariant::Neutral => (
+                to_rgba(theme.surface_bg_subtle),
+                to_rgba(theme.text_secondary),
+            ),
+            CreoPillVariant::Brand => (
+                to_rgba(theme.brand_primary_subtle),
+                readable_brand_text(&theme, theme.brand_primary_subtle),
+            ),
+            CreoPillVariant::Success => (
+                to_rgba(theme.semantic_success_subtle),
+                to_rgba(theme.semantic_success_text),
+            ),
+            CreoPillVariant::Warning => (
+                to_rgba(theme.semantic_warning_subtle),
+                to_rgba(theme.semantic_warning_text),
+            ),
+            CreoPillVariant::Error => (
+                to_rgba(theme.semantic_error_subtle),
+                to_rgba(theme.semantic_error_text),
+            ),
+            CreoPillVariant::Info => (
+                to_rgba(theme.semantic_info_subtle),
+                to_rgba(theme.semantic_info_text),
+            ),
         };
 
         div()
@@ -94,8 +112,8 @@ impl RenderOnce for CreoPill {
             .px(logical_px(pad_x))
             .py(logical_px(pad_y))
             .rounded(logical_px(radius))
-            .bg(to_rgba(bg))
-            .text_color(to_rgba(fg))
+            .bg(bg)
+            .text_color(fg)
             .text_size(logical_px(font_px))
             .font_weight(gpui::FontWeight::MEDIUM)
             .child(self.label)

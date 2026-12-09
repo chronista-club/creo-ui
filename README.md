@@ -30,8 +30,9 @@ Tier の意味 (約束の強さの段階) と運用は [docs/design/support-tier
 | Platform | Tier | Package | 配布先 | 出力 |
 |----------|------|---------|--------|------|
 | Web (SolidJS) | 1 | `@chronista-club/creo-ui` | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui) | CSS custom properties + JS 定数 + SolidJS shells/controls |
-| Apple (iOS 17+ / macOS 14+ / watchOS 10+ / tvOS 17+) | 1 | `CreoUI` | SPM (GitHub repo 直接参照) | SwiftUI Color / CreoTheme / .creoText() / CGFloat extensions |
-| Rust | 1 | `creo-ui` | [crates.io](https://crates.io/crates/creo-ui) | `pub const` 定義 (Rgb 構造体 / f32 / &str) |
+| Apple (iOS 17+ / macOS 14+ / watchOS 10+ / tvOS 17+) | 1 | `CreoUI` | SPM (GitHub repo 直接参照) | SwiftUI Color / CreoTheme (8 theme) / .creoText() / 基本 component |
+| Rust (Tokens / TUI / egui) | 1 | `creo-ui` | [crates.io](https://crates.io/crates/creo-ui) / GitHub | `pub const` 定義 + `CreoTheme` (8 theme) + ratatui / egui interop |
+| Rust (Native Desktop GPUI) | 1 | `creo-ui-gpui` | GitHub (`packages/gpui`) | GPUI 0.3 (Metal / DirectX 11, Apache-2.0) 8 テーマ + 8 ネイティブプリミティブ |
 | Svelte | 2 | `@chronista-club/creo-ui-svelte` (予定) | 未リリース — 現状は CSS 層 (`tokens.css` / `components.css`) をそのまま利用 | 薄い wrapper (予定) |
 
 ## Consumer 向け: 使い方
@@ -98,8 +99,8 @@ tokens/**/*.json  (W3C DTCG SSOT)
        ▼
 Style Dictionary
   ├─ transforms/config.web.js   ──► packages/core/dist/tokens.css (+ tokens.js / .d.ts)
-  ├─ transforms/config.swift.js ──► packages/swift/Sources/CreoUI/Generated/Tokens.swift
-  └─ transforms/config.rust.js  ──► packages/rust/src/generated/tokens.rs
+  ├─ transforms/config.swift.js ──► packages/swift/Sources/CreoUI/Generated/{Tokens,Themes}.swift
+  └─ transforms/config.rust.js  ──► packages/rust/src/generated/{tokens,themes}.rs
 ```
 
 Token の SSOT は `tokens/` 配下の DTCG JSON のみです。各プラットフォームの出力は build 成果物として生成されます。
@@ -128,8 +129,9 @@ bun run test:packages  # build 後、tarball の単独導入・型・browser bui
 Swift / Rust の build は各 package 側で:
 
 ```bash
-# Rust
+# Rust (tokens + 8 themes / GPUI native primitives)
 cd packages/rust && cargo build && cargo test
+cd packages/gpui && cargo deny check licenses && cargo test
 
 # Swift
 cd packages/swift && swift build && swift test
@@ -141,7 +143,7 @@ cd packages/swift && swift build && swift test
 2. **Editor Mode protocol** — 任意 app にユニバーサルな "Editor Mode" を規定 (schema owner)。詳細は [docs/design/editor-mode.md](./docs/design/editor-mode.md)
 3. **Web reference runtime (`@chronista-club/creo-ui-editor-host`)** — Editor Mode protocol の SolidJS 実装を `packages/editor-host/` に同梱 (EH-1、 Phase 2a Shipped)。コンシューマーは `<EditorHostProvider>` + `<EditorLayer>` + `useEditorFields()` ですぐに利用できます
 
-Editor Mode は instance ではなく **mode** (universal state) です。4 方向の semantic layout (TOP global / LEFT source / RIGHT tool / BOTTOM utility) + Content 非侵襲性 + AI agent access を protocol で規定します。 **Web は本 repo の `packages/editor-host/` で reference 実装済み**で、 Swift / Rust の runtime 実装はコンシューマー側 (`CreoUI`, `creo-ui` crate) で担います (Phase 3b 以降の予定)。
+Editor Mode は instance ではなく **mode** (universal state) です。4 方向の semantic layout (TOP global / LEFT source / RIGHT tool / BOTTOM utility) + Content 非侵襲性 + AI agent access を protocol で規定します。 **Editor Mode の reference 実装は本 repo の `packages/editor-host/` (SolidJS) で提供**しており、同時に Tier 1 ネイティブ UI 基本プリミティブは `packages/swift` (`CreoUI`) および `packages/gpui` (`creo-ui-gpui`) で提供しています。
 
 ## Theme system (0.1.0+)
 
@@ -156,7 +158,7 @@ Editor Mode は instance ではなく **mode** (universal state) です。4 方�
 
 切替は `[data-theme="{id}"]` で行います。fleetstage 後方互換として `.dark` / `[data-theme="dark"]` = mint-dark、`[data-theme="light"]` = mint-light。system preference が light で `[data-theme]` 未指定の場合は mint-light に逆転します。
 
-token 値は **OKLCH** で保持し (`oklch(l c h / a)`)、modern browser が直接解釈します。Swift/Rust は Mint Dark のみ hex/Rgb に変換して emit します。
+token 値は **OKLCH** で保持し (`oklch(l c h / a)`)、modern browser が直接解釈します。Swift / Rust は flat 定数 (`mint-dark`) に加え、全 **8 theme** を `CreoTheme` struct (`Themes.swift` / `themes.rs`) として emit します。
 
 ## Phase Roadmap
 
@@ -164,7 +166,7 @@ token 値は **OKLCH** で保持し (`oklch(l c h / a)`)、modern browser が直
 |-------|------|--------|
 | 0 | Repo scaffold + CI skeleton | ✅ 完了 |
 | 1 | Token MVP + Web/SwiftUI/Rust 出力 + Editor Mode protocol schema + editor-mode tokens + **8-theme matrix** (0.1.0) | **進行中** |
-| 2 | `creo-ui` に `EditorHost` runtime 実装 + MCP AI agent 連携 + DevEditor migration + Swift/Rust の multi-theme | Planned |
+| 2 | `creo-ui` に `EditorHost` runtime 実装 + Swift (`CreoUI`) / Rust (`creo-ui` & `creo-ui-gpui`) の 8-theme multi-theme 対応 | ✅ **完了** |
 | 3 | Figma sync (tokens.studio 連携) + theme authoring pipeline | Planned |
 
 ## Ecosystem split (Phase 2 architectural pivot)

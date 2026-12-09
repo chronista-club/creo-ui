@@ -1,0 +1,88 @@
+# 04. GPUI ネイティブ GUI コンポーネント層 (`creo-ui-gpui`)
+
+> **Status**: Active（Status log 参照）
+> **Related**: [Theme System](theme-system.md)、[Support Tiers](support-tiers.md)
+> **対象**: `transforms/config.rust.js`, `packages/rust/src/{lib.rs,generated/themes.rs}`, `packages/gpui/**`
+
+## 目的
+
+WebView を介さない純 Rust ネイティブデスクトップアプリ（初回消費者: `chronista-hub` の Unison QUIC ロビー、続く消費者: Windows メインの GFP）向けに、crates.io 公開の **`gpui 0.3`（Apache-2.0、単体リポジトリ `zed-industries/gpui`）** をバックエンドとした Creo Design System コンポーネント層 **`creo-ui-gpui`** を提供する。
+
+同時に、既存の `packages/rust`（`creo-ui` クレート）に Swift `Themes.swift` と完全対称な **8 テーマ生成（`CreoTheme` / `CreoThemeId` / `CreoThemeFamily`、`oldschool-dark` 含む）** を追加し、手書き色定数を一切増やさず W3C DTCG SSOT から全プラットフォームへ 8 テーマを供給する。
+
+## アーキテクチャ（2 クレート分離）
+
+```mermaid
+flowchart TD
+    DTCG["tokens/**/*.json (W3C DTCG SSOT)"] --> SD["Style Dictionary v4 (transforms/config.rust.js)"]
+    SD --> TOK["packages/rust/src/generated/tokens.rs (mint-dark flat 定数)"]
+    SD --> THM["packages/rust/src/generated/themes.rs (8 theme CreoTheme + CreoThemeId + CreoThemeFamily)"]
+    TOK --> RUST["packages/rust (creo-ui crate: zero-dep, #![forbid(unsafe_code)], rust-version 1.100.1)"]
+    THM --> RUST
+    RUST --> GPUI["packages/gpui (creo-ui-gpui crate: gpui 0.3.0, #![forbid(unsafe_code)], Apache-2.0, rust-version 1.100.1)"]
+    GPUI --> APP["Consumer Desktop App (chronista-hub / GFP + gpui_platform Metal / DirectX 11)"]
+```
+
+### 責務の境界
+
+1. **`packages/rust` (`creo-ui`)**:
+   - zero-dependency・`#![forbid(unsafe_code)]`・`rust-version = "1.100.1"`。
+   - TUI（`ratatui`）や軽量 immediate-mode（`egui`）消費者を GPUI の依存ツリー（約 570 クレート）から隔離する。
+2. **`packages/gpui` (`creo-ui-gpui`)**:
+   - 公式 `gpui = { version = "0.3.0", default-features = false }` 直上の薄いネイティブプリミティブ層（`#![forbid(unsafe_code)]`、`rust-version = "1.100.1"`）。
+   - OS ウィンドウ起動ランナーである `gpui_platform` はアプリバイナリ（または `dev-dependencies` の examples）側のみが依存し、コンポーネント層自体は OS ランナーから疎結合に保つ。
+
+## データモデルと主要設計
+
+### 1. DTCG SSOT ブリッジと論理 px 契約 (`theme.rs`)
+
+- **色変換**: `creo_ui::tokens::Rgb`（8-bit straight alpha）→ `gpui::Rgba` / `gpui::Hsla`（scrim 40%/50% や focus halo 18% の alpha を無損失保持）。
+- **寸法変換**: 生 `wgpu` 描画では `creo_ui::Scale` で物理 px へ変換する必要があったが、**`gpui::Pixels` (`gpui::px(f32)`) は CSS `px` / SwiftUI `pt` と同じ論理 px**（GPUI がラスタライズ時に `window.scale_factor()` 倍する）であるため、`logical_px(tokens::SPACING_M)` で 1:1 直結する。
+- **テーマ注入**: `CreoThemeGlobal`（GPUI `Global`）にアクティブな `CreoThemeId` と `CreoTheme`（`Copy`）および `reduced_motion_override: Option<bool>` を保持。`cx.init_creo_ui()` 1 行でテーマ初期化・OS 視差効果同期・`CreoInput` キーバインド登録が完了する。
+
+### 2. OS 視差効果（Reduced Motion）と AccessKit (`theme.rs`, 各 primitive)
+
+- `gpui 0.3.0` は `App::reduce_motion()` を内蔵し、`AnimationExt::with_animation` 等を自動で単一静止フレームに固定するが、`gpui_platform_* 0.3.0` 自体は起動時に OS 設定を読んでいない。
+- `creo-ui-gpui` の `system_prefers_reduced_motion()` が **`unsafe` コードゼロ（`#![forbid(unsafe_code)]` 維持）** で両 OS の設定を取得し `cx.set_reduce_motion(...)` に同期する：
+  - **macOS**: `objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()`
+  - **Windows**: `!windows::UI::ViewManagement::UISettings::new()?.AnimationsEnabled()?`（Win32 `SPI_GETCLIENTAREAANIMATION` と連動する WinRT 標準 API）
+- インタラクティブ部品は AccessKit 0.24 の `Role`（`Button`, `RadioGroup`, `RadioButton`, `List`, `Image`, `Status`）と `aria_label` / `aria_toggled` / `tab_stop` を標準付与する。
+
+### 3. 日本語 IME 対応 (`primitives/input.rs`)
+
+- GPUI の `EntityInputHandler`（macOS `NSTextInputClient` / Windows Win32 `IMM32` ブリッジ）を実装。
+- `Simplicity` 原則に従い、ウィンドウ非依存の純粋状態機械 `InputBuffer`（data + calculations）と GPUI `Entity` / `Element` 描画接着層 `CreoInput`（actions）に分離：
+  - UTF-8 ↔ UTF-16 双方向オフセット変換（サロゲートペア絵文字・ZWJ 結合文字対応）
+  - 未確定文字列 `marked_range` への `theme.brand_primary` 下線描画と IME 候補窓座標 `bounds_for_range` 応答
+  - **日本語変換中の `Enter` 誤送信防止ガード（`InputBuffer::can_submit()`）**: `marked_range.is_some()` の間は `Submit` アクションを発火させず、IME 確定完了後の `Enter` のみ `on_submit` を呼ぶ。
+
+### 4. Phase 1 プリミティブ一覧（8 種）
+
+| プリミティブ | 対応 Web / Swift 部品 | 主な用途・特徴 |
+|---|---|---|
+| `CreoSurface` | `.creo-card` / surface tokens | `Base / Subtle / Emphasis / Card` 面階層と 5-tier padding |
+| `CreoButton` | `CUButton` / `CreoButton` | `Primary / Secondary / Ghost / Danger` × `S / M / L`、HIG 44px tap target |
+| `CreoInput` | `.creo-input` / `CreoTextField` | 単一行テキスト入力・日本語 IME・変換中 Enter 誤送信防止 |
+| `CreoPill` | `.creo-badge` / `CreoBadge` | `Neutral / Brand / Success / Warning / Error / Info` × `Pill / Square` |
+| `CreoSegmented` | `.creo-segmented` | 2〜4 択の状態切替（ロビーの扉 `消灯 / 自分のみ / 指定公開 / 全体公開` 等） |
+| `CreoScrollList` | scrollable list | `ScrollHandle` 追従・5-tier gap・空状態テキスト付きスクロールリスト |
+| `CreoAvatar` | `.creo-avatar` / `CreoAvatar` | ハンドル/日本語名からのイニシャル自動導出＋`PresenceState` 状態リング |
+| `PresenceDot` | status indicator | `Online / Grace / Reconnecting / Offline`（`Reconnecting` は reduced-motion 対応パルス） |
+
+## ライセンス境界と機械検査 (`packages/gpui/deny.toml`)
+
+- `zed-industries/zed` モノレポ内の GPL-3.0 / AGPL-3.0 クレートは一切参照せず、crates.io の `gpui 0.3.0`（Apache-2.0）のみを使用する。
+- `packages/gpui/deny.toml` にて `aarch64-apple-darwin`（Metal）と `x86_64-pc-windows-msvc`（DirectX 11）の両ターゲットの依存グラフを検査し、寛容ライセンス 8 種（`Apache-2.0`, `MIT`, `0BSD`, `BSD-2-Clause`, `BSD-3-Clause`, `Unicode-3.0`, `Zlib`, `BSL-1.0`）以外が 1 つでも混入したら `cargo deny check licenses` で即失敗させる。
+
+## やってはいけない
+
+- **`gpui-component` 等の `gpui-pre` fork 依存クレートを混ぜる**: `gpui-component 0.13` は公式 `gpui 0.3` ではなく独自 fork `gpui-pre` に依存しており、GPUI 本体クレートが二重化・型非互換を起こす。公式 `gpui` 直上で組む。
+- **`zed-industries/zed` リポジトリへ git 依存を向ける**: GPL-3.0 / AGPL-3.0 クレート混入事故を防ぐため、必ず crates.io リリース版（または `zed-industries/gpui` Apache-2.0 単体リポジトリ）のみを使い `cargo deny check licenses` を通す。
+- **`creo_ui::tokens` の寸法値に `creo_ui::Scale` を掛けてから `gpui::px()` に渡す**: `gpui::Pixels` は既に論理 px なので Retina 2x / Windows 150% DPI で二重拡大になる。`logical_px(tokens::SPACING_M)` をそのまま渡す。
+- **`CreoInput` 以外で生のキーイベント `Enter` を直接フックしてフォーム送信する**: 日本語 IME の漢字変換確定 `Enter` で誤送信が起きる。必ず `CreoInput::on_submit`（または `input.is_composing()` ガード）を通す。
+- **手書きの 16 進カラー定数（`rgb(0x...)`）をプリミティブ内に書く**: 色はすべて `cx.creo_theme()`（`CreoTheme` 8 プリセット）または `creo_ui::tokens::*` から導出する。
+- **Xcode `MetalToolchain` 未導入の macOS 環境で `runtime_shaders` 無しの `gpui_platform` をビルドする**: 開発環境・example では `gpui_platform` に `features = ["font-kit", "runtime_shaders"]` を付けると `xcrun metal` 無しでビルド・実行できる。
+
+## Status log
+
+- 2026-12-10: `chronista-hub` ロビー（Unison QUIC `LobbyEngine` / `LobbySnapshot`）を初回消費者として Phase 1 GO。`transforms/config.rust.js` による Rust 8 テーマ生成（`themes.rs`）と `packages/gpui`（`creo-ui-gpui` 0.1.0、8 プリミティブ・日本語 IME・OS 視差効果同期・Mac/Win `cargo-deny` 検査）を実装。

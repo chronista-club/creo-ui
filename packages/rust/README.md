@@ -2,7 +2,8 @@
 
 creo-ui Design System tokens for Rust consumers.
 
-単一の W3C Design Tokens (DTCG) から生成された `pub const` 定義 (色 / 余白 / typography / radius / shadow) を `creo_ui::tokens` モジュールとして提供する。
+単一の W3C Design Tokens (DTCG) から生成された `pub const` 定義 (色 / 余白 / typography / radius / shadow) を `creo_ui::tokens` モジュールとして、また 8 テーマ一式 (`mint-dark` / `oldschool-dark` 等) を `creo_ui::themes` (`CreoTheme` / `CreoThemeId` / `CreoThemeFamily`) として提供する。
+純 Rust ネイティブデスクトップ GUI 向けの GPUI コンポーネント層は隣接の [`packages/gpui` (`creo-ui-gpui`)](../gpui/README.md) を参照。
 
 ## インストール
 
@@ -155,7 +156,7 @@ let info: egui::Color32 = tokens::COLOR_SEMANTIC_INFO.into();
 
 ## Build 要件
 
-- **Rust edition 2024** (`rust-version = "1.95"` を `mise` と揃えている)
+- **Rust edition 2024** (`rust-version = "1.100.1"`)
 - `#![forbid(unsafe_code)]`
 - `creo_ui::tokens` は `include!()` で外部 module に取り込まれる設計 (`src/lib.rs:21`)
 

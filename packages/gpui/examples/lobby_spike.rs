@@ -1,22 +1,31 @@
-//! Minimal spike window for Chronista Hub Lobby primitives + 8-theme live switcher.
+//! Phase 1 showcase window for Chronista Hub Lobby primitives + 8-theme live switcher.
+//!
+//! Exercises all 8 Phase 1 primitives:
+//! `CreoSurface`, `CreoButton`, `CreoInput` (Japanese IME), `CreoPill`, `PresenceDot`,
+//! `CreoSegmented`, `CreoScrollList`, and `CreoAvatar`.
 //!
 //! Run locally with:
 //! `cargo run --manifest-path packages/gpui/Cargo.toml --example lobby_spike`
 
 use creo_ui_gpui::{
-    CreoAppThemeExt, CreoButton, CreoButtonSize, CreoButtonVariant, CreoInput, CreoPill,
-    CreoPillSize, CreoPillVariant, CreoSurface, CreoThemeId, PresenceDot, PresenceState,
-    SurfaceElevation, SurfacePadding, bind_creo_input_keys, logical_px, tokens,
+    CreoAppThemeExt, CreoAvatar, CreoAvatarSize, CreoButton, CreoButtonSize, CreoButtonVariant,
+    CreoInput, CreoListGap, CreoPill, CreoPillSize, CreoPillVariant, CreoScrollList, CreoSegmented,
+    CreoSegmentedSize, CreoSurface, CreoThemeId, PresenceDot, PresenceState, SurfaceElevation,
+    SurfacePadding, logical_px, tokens,
 };
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render, SharedString,
-    Styled, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
+    App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Render, ScrollHandle,
+    SharedString, Styled, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
 };
 use gpui_platform::application;
 
+const DOOR_MODES: [&str; 4] = ["消灯", "自分のみ", "指定公開", "全体公開"];
+
 struct LobbySpikeView {
+    door_index: usize,
+    timeline_scroll: ScrollHandle,
     message_input: Entity<CreoInput>,
-    messages: Vec<SharedString>,
+    messages: Vec<(SharedString, SharedString)>,
 }
 
 impl LobbySpikeView {
@@ -32,7 +41,7 @@ impl LobbySpikeView {
                         input.set_text("", window, cx);
                     });
                     let _ = this_weak.update(cx, |view, cx| {
-                        view.messages.push(text);
+                        view.messages.push(("mako".into(), text));
                         cx.notify();
                     });
                 },
@@ -40,10 +49,18 @@ impl LobbySpikeView {
         });
 
         Self {
+            door_index: 3,
+            timeline_scroll: ScrollHandle::new(),
             message_input,
             messages: vec![
-                "Unison QUIC Connected — LobbySnapshot synced".into(),
-                "Creo 8 themes (including oldschool-dark) generated from DTCG SSOT".into(),
+                (
+                    "chronista-hub".into(),
+                    "Unison QUIC Connected — LobbySnapshot synced".into(),
+                ),
+                (
+                    "creo-ui".into(),
+                    "Creo 8 themes + 8 GPUI primitives ready for Phase 1 dogfooding".into(),
+                ),
             ],
         }
     }
@@ -53,13 +70,19 @@ impl Render for LobbySpikeView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let active_theme_id = cx.creo_theme_id();
         let reduce_motion = cx.reduce_motion();
+        let door_index = self.door_index;
 
         CreoSurface::new()
             .elevation(SurfaceElevation::Base)
             .padding(SurfacePadding::L)
-            .map_div(|d| d.size_full().flex().flex_col().gap(logical_px(tokens::SPACING_M)))
+            .map_div(|d| {
+                d.size_full()
+                    .flex()
+                    .flex_col()
+                    .gap(logical_px(tokens::SPACING_M))
+            })
             .child(
-                // Header + Theme Switcher
+                // Header + Door Segmented + 8-Theme Switcher
                 CreoSurface::new()
                     .elevation(SurfaceElevation::Card)
                     .padding(SurfacePadding::M)
@@ -75,7 +98,7 @@ impl Render for LobbySpikeView {
                                     .items_center()
                                     .gap(logical_px(tokens::SPACING_S))
                                     .child(PresenceDot::new("conn-dot", PresenceState::Online))
-                                    .child("Chronista Hub Lobby — GPUI Spike")
+                                    .child("Chronista Hub Lobby — creo-ui-gpui Phase 1")
                                     .child(
                                         CreoPill::new(active_theme_id.as_str())
                                             .variant(CreoPillVariant::Brand)
@@ -95,9 +118,25 @@ impl Render for LobbySpikeView {
                                 .size(CreoButtonSize::S)
                                 .on_click(|_, _, cx| {
                                     let next = !cx.reduce_motion();
-                                    cx.set_reduce_motion(next);
-                                    cx.refresh_windows();
+                                    cx.set_creo_reduced_motion_override(Some(next));
                                 }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(logical_px(tokens::SPACING_M))
+                            .child("自分の扉 (DesiredPresence):")
+                            .child(
+                                CreoSegmented::new("door-segmented", DOOR_MODES, door_index)
+                                    .size(CreoSegmentedSize::S)
+                                    .aria_label("自分の扉の公開範囲")
+                                    .on_select(cx.listener(|this, &idx, _, cx| {
+                                        this.door_index = idx;
+                                        cx.notify();
+                                    })),
                             ),
                     )
                     .child(
@@ -117,20 +156,24 @@ impl Render for LobbySpikeView {
                     ),
             )
             .child(
-                // Presence Roster preview
+                // Presence Roster with CreoAvatar + PresenceState ring
                 CreoSurface::new()
                     .elevation(SurfaceElevation::Subtle)
                     .padding(SurfacePadding::M)
-                    .map_div(|d| d.flex().items_center().gap(logical_px(tokens::SPACING_M)))
+                    .map_div(|d| d.flex().items_center().gap(logical_px(tokens::SPACING_L)))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(logical_px(tokens::SPACING_XS))
-                            .child(PresenceDot::new("p-mako", PresenceState::Online))
+                            .gap(logical_px(tokens::SPACING_S))
+                            .child(
+                                CreoAvatar::new("av-mako", "Mako")
+                                    .size(CreoAvatarSize::M)
+                                    .status(PresenceState::Online),
+                            )
                             .child("mako")
                             .child(
-                                CreoPill::new("Online")
+                                CreoPill::new(DOOR_MODES[door_index])
                                     .variant(CreoPillVariant::Success)
                                     .size(CreoPillSize::S),
                             ),
@@ -139,8 +182,12 @@ impl Render for LobbySpikeView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(logical_px(tokens::SPACING_XS))
-                            .child(PresenceDot::new("p-grace", PresenceState::Grace))
+                            .gap(logical_px(tokens::SPACING_S))
+                            .child(
+                                CreoAvatar::new("av-jp", "まこ")
+                                    .size(CreoAvatarSize::M)
+                                    .status(PresenceState::Grace),
+                            )
                             .child("field-alpha")
                             .child(
                                 CreoPill::new("Grace 25s")
@@ -152,8 +199,12 @@ impl Render for LobbySpikeView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(logical_px(tokens::SPACING_XS))
-                            .child(PresenceDot::new("p-reconn", PresenceState::Reconnecting))
+                            .gap(logical_px(tokens::SPACING_S))
+                            .child(
+                                CreoAvatar::new("av-vp", "@vp-world")
+                                    .size(CreoAvatarSize::M)
+                                    .status(PresenceState::Reconnecting),
+                            )
                             .child("vp-world")
                             .child(
                                 CreoPill::new("Reconnecting")
@@ -163,17 +214,40 @@ impl Render for LobbySpikeView {
                     ),
             )
             .child(
-                // Room mailbox + IME Input
+                // Room mailbox timeline (CreoScrollList) + IME Input
                 CreoSurface::new()
                     .elevation(SurfaceElevation::Card)
                     .padding(SurfacePadding::M)
-                    .map_div(|d| d.flex().flex_col().gap(logical_px(tokens::SPACING_S)))
-                    .children(self.messages.iter().cloned().map(|msg| {
-                        CreoSurface::new()
-                            .elevation(SurfaceElevation::Subtle)
-                            .padding(SurfacePadding::S)
-                            .child(msg)
-                    }))
+                    .map_div(|d| {
+                        d.flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap(logical_px(tokens::SPACING_S))
+                    })
+                    .child(
+                        CreoScrollList::new("room-timeline")
+                            .gap(CreoListGap::S)
+                            .aria_label("Room メッセージ一覧")
+                            .track_scroll(&self.timeline_scroll)
+                            .empty_text("まだメッセージはありません")
+                            .children(self.messages.iter().enumerate().map(
+                                |(ix, (author, msg))| {
+                                    CreoSurface::new()
+                                        .elevation(SurfaceElevation::Subtle)
+                                        .padding(SurfacePadding::S)
+                                        .map_div(|d| {
+                                            d.flex()
+                                                .items_center()
+                                                .gap(logical_px(tokens::SPACING_S))
+                                        })
+                                        .child(
+                                            CreoAvatar::new(("msg-av", ix), author.clone())
+                                                .size(CreoAvatarSize::S),
+                                        )
+                                        .child(msg.clone())
+                                },
+                            )),
+                    )
                     .child(
                         div()
                             .flex()
@@ -189,14 +263,15 @@ impl Render for LobbySpikeView {
                                             if input.is_composing() {
                                                 return SharedString::default();
                                             }
-                                            let current = SharedString::from(input.text().to_owned());
+                                            let current =
+                                                SharedString::from(input.text().to_owned());
                                             if !current.trim().is_empty() {
                                                 input.set_text("", window, cx);
                                             }
                                             current
                                         });
                                         if !text.trim().is_empty() {
-                                            this.messages.push(text);
+                                            this.messages.push(("mako".into(), text));
                                             cx.notify();
                                         }
                                     })),
@@ -208,15 +283,14 @@ impl Render for LobbySpikeView {
 
 fn main() {
     application().run(|cx: &mut App| {
-        cx.init_creo_theme();
-        bind_creo_input_keys(cx);
+        cx.init_creo_ui();
 
-        let bounds = Bounds::centered(None, size(px(780.0), px(540.0)), cx);
+        let bounds = Bounds::centered(None, size(px(820.0), px(620.0)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Creo UI × GPUI 0.3 — Lobby Spike".into()),
+                    title: Some("Creo UI × GPUI 0.3 — Phase 1 Primitives".into()),
                     ..Default::default()
                 }),
                 ..Default::default()

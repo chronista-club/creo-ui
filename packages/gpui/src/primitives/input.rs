@@ -11,12 +11,12 @@ use std::ops::Range;
 
 use creo_ui::tokens;
 use gpui::{
-    App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler,
-    Entity, EntityInputHandler, FocusHandle, Focusable, GlobalElementId, InteractiveElement,
-    IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PaintQuad, ParentElement, Pixels, Point, Render, ShapedLine, SharedString, Style, Styled,
-    TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, px,
-    relative, size,
+    App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, Element, ElementId,
+    ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, GlobalElementId,
+    InteractiveElement, IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PaintQuad, ParentElement, Pixels, Point, Render, ShapedLine,
+    SharedString, Style, Styled, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window,
+    actions, div, fill, point, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -266,6 +266,7 @@ pub struct CreoInput {
     placeholder: SharedString,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
+    scroll_offset_x: Pixels,
     is_selecting: bool,
     on_submit: Option<SubmitCallback>,
 }
@@ -278,6 +279,7 @@ impl CreoInput {
             placeholder: placeholder.into(),
             last_layout: None,
             last_bounds: None,
+            scroll_offset_x: px(0.0),
             is_selecting: false,
             on_submit: None,
         }
@@ -311,6 +313,7 @@ impl CreoInput {
     pub fn set_text(&mut self, text: impl Into<String>, window: &Window, cx: &mut Context<Self>) {
         self.buffer = InputBuffer::new(text);
         self.last_layout = None;
+        self.scroll_offset_x = px(0.0);
         window.notify_text_input_changed(&self.focus_handle);
         cx.notify();
     }
@@ -447,7 +450,7 @@ impl CreoInput {
         if position.y > bounds.bottom() {
             return self.buffer.content.len();
         }
-        line.closest_index_for_x(position.x - bounds.left())
+        line.closest_index_for_x((position.x - bounds.left()) + self.scroll_offset_x)
     }
 
     fn on_mouse_down(
@@ -594,15 +597,15 @@ impl EntityInputHandler for CreoInput {
             return None;
         }
         let range = self.buffer.range_from_utf16(&range_utf16);
+        let start_x = (element_bounds.left() + last_layout.x_for_index(range.start)
+            - self.scroll_offset_x)
+            .clamp(element_bounds.left(), element_bounds.right());
+        let end_x = (element_bounds.left() + last_layout.x_for_index(range.end)
+            - self.scroll_offset_x)
+            .clamp(element_bounds.left(), element_bounds.right());
         Some(Bounds::from_corners(
-            point(
-                element_bounds.left() + last_layout.x_for_index(range.start),
-                element_bounds.top(),
-            ),
-            point(
-                element_bounds.left() + last_layout.x_for_index(range.end),
-                element_bounds.bottom(),
-            ),
+            point(start_x, element_bounds.top()),
+            point(end_x, element_bounds.bottom()),
         ))
     }
 
@@ -629,7 +632,7 @@ impl EntityInputHandler for CreoInput {
         if last_layout.text.as_ref() != self.buffer.content {
             return None;
         }
-        let utf8_index = last_layout.closest_index_for_x(line_point.x);
+        let utf8_index = last_layout.closest_index_for_x(line_point.x + self.scroll_offset_x);
         Some(self.buffer.offset_to_utf16(utf8_index))
     }
 }
@@ -642,6 +645,7 @@ struct InputPrepaint {
     line: Option<ShapedLine>,
     cursor: Option<PaintQuad>,
     selection: Option<PaintQuad>,
+    scroll_x: Pixels,
 }
 
 impl Element for CreoInputTextElement {
@@ -732,13 +736,28 @@ impl Element for CreoInputTextElement {
             .text_system()
             .shape_line(display_text, font_size, &runs, None);
 
-        let cursor_pos = line.x_for_index(cursor);
+        let cursor_pos = if input.buffer.content.is_empty() {
+            px(0.0)
+        } else {
+            line.x_for_index(cursor)
+        };
+        let scroll_x = px(compute_horizontal_scroll(
+            f32::from(input.scroll_offset_x),
+            f32::from(cursor_pos),
+            if input.buffer.content.is_empty() {
+                0.0
+            } else {
+                f32::from(line.width)
+            },
+            f32::from(bounds.size.width),
+        ));
+
         let (selection, cursor_quad) = if selected_range.is_empty() {
             (
                 None,
                 Some(fill(
                     Bounds::new(
-                        point(bounds.left() + cursor_pos, bounds.top()),
+                        point(bounds.left() + cursor_pos - scroll_x, bounds.top()),
                         size(px(2.0), bounds.bottom() - bounds.top()),
                     ),
                     to_rgba(theme.brand_primary),
@@ -749,11 +768,11 @@ impl Element for CreoInputTextElement {
                 Some(fill(
                     Bounds::from_corners(
                         point(
-                            bounds.left() + line.x_for_index(selected_range.start),
+                            bounds.left() + line.x_for_index(selected_range.start) - scroll_x,
                             bounds.top(),
                         ),
                         point(
-                            bounds.left() + line.x_for_index(selected_range.end),
+                            bounds.left() + line.x_for_index(selected_range.end) - scroll_x,
                             bounds.bottom(),
                         ),
                     ),
@@ -767,6 +786,7 @@ impl Element for CreoInputTextElement {
             line: Some(line),
             cursor: cursor_quad,
             selection,
+            scroll_x,
         }
     }
 
@@ -786,26 +806,37 @@ impl Element for CreoInputTextElement {
             ElementInputHandler::new(bounds, self.input.clone()),
             cx,
         );
-        if let Some(selection) = prepaint.selection.take() {
-            window.paint_quad(selection);
-        }
-        if let Some(line) = prepaint.line.take() {
-            let _ = line.paint(
-                bounds.origin,
-                window.line_height(),
-                TextAlign::Left,
-                None,
-                window,
-                cx,
-            );
-            if focus_handle.is_focused(window)
-                && let Some(cursor) = prepaint.cursor.take()
-            {
-                window.paint_quad(cursor);
+        let scroll_x = prepaint.scroll_x;
+        let selection = prepaint.selection.take();
+        let line_opt = prepaint.line.take();
+        let cursor_opt = prepaint.cursor.take();
+
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            if let Some(selection) = selection {
+                window.paint_quad(selection);
             }
+            if let Some(ref line) = line_opt {
+                let _ = line.paint(
+                    point(bounds.origin.x - scroll_x, bounds.origin.y),
+                    window.line_height(),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
+                if focus_handle.is_focused(window)
+                    && let Some(cursor) = cursor_opt
+                {
+                    window.paint_quad(cursor);
+                }
+            }
+        });
+
+        if let Some(line) = line_opt {
             self.input.update(cx, |input, _cx| {
                 input.last_layout = Some(line);
                 input.last_bounds = Some(bounds);
+                input.scroll_offset_x = scroll_x;
             });
         }
     }
@@ -825,6 +856,7 @@ impl Render for CreoInput {
             .flex()
             .items_center()
             .w_full()
+            .overflow_hidden()
             .min_h(logical_px(tokens::LAYOUT_TARGET_TAP))
             .px(logical_px(tokens::SPACING_M))
             .py(logical_px(tokens::SPACING_S))
@@ -861,9 +893,48 @@ impl Render for CreoInput {
     }
 }
 
+/// Pure calculation: update horizontal scroll offset (`scroll_x`) so `cursor_x` stays inside
+/// `[0.0, viewport_w - caret_w]` and excess scroll clamps back when `line_width` shrinks.
+#[must_use]
+pub(crate) fn compute_horizontal_scroll(
+    scroll_x: f32,
+    cursor_x: f32,
+    line_width: f32,
+    viewport_w: f32,
+) -> f32 {
+    const CARET_WIDTH: f32 = 2.0;
+    let usable_w = (viewport_w - CARET_WIDTH).max(0.0);
+    if usable_w <= 0.0 {
+        return 0.0;
+    }
+    let max_scroll = (line_width.max(cursor_x) - usable_w).max(0.0);
+    let mut next = scroll_x.clamp(0.0, max_scroll);
+    if cursor_x < next {
+        next = cursor_x;
+    } else if cursor_x > next + usable_w {
+        next = cursor_x - usable_w;
+    }
+    next.clamp(0.0, max_scroll)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn horizontal_scroll_tracks_caret_and_clamps_on_delete() {
+        // Fits inside viewport (200px viewport, 2px caret => 198px usable)
+        assert_eq!(compute_horizontal_scroll(0.0, 120.0, 150.0, 200.0), 0.0);
+        // Caret moves past right edge (cursor at 250px => scroll to 250 - 198 = 52px)
+        let scrolled = compute_horizontal_scroll(0.0, 250.0, 260.0, 200.0);
+        assert_eq!(scrolled, 52.0);
+        // Caret moves left while still inside [52, 250] => scroll stays 52
+        assert_eq!(compute_horizontal_scroll(scrolled, 100.0, 260.0, 200.0), 52.0);
+        // Caret moves left of 52 (to 20px) => scroll follows left to 20px
+        assert_eq!(compute_horizontal_scroll(scrolled, 20.0, 260.0, 200.0), 20.0);
+        // Text deleted so total line_width shrinks to 100px => scroll clamps back to 0
+        assert_eq!(compute_horizontal_scroll(52.0, 100.0, 100.0, 200.0), 0.0);
+    }
 
     #[test]
     fn japanese_ime_composition_and_commit_preserve_utf16_offsets() {

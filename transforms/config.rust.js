@@ -4,9 +4,12 @@
  * Generates Rust const definitions from W3C DTCG tokens.
  * Consumed by creo-ui crate (packages/rust).
  *
- * Theme policy (0.1.0+):
- *   Rust 側は現状 Mint Dark (= Creo Design System default) のみ emit。他 theme は
- *   Phase 3 で要否検討 (ratatui / egui 等、crate 側の theme 概念次第)。
+ * Theme policy (0.1.0+、2026-12-10 に 8 theme 対応):
+ *   - tokens.rs (flat 定数): mint-dark (= Creo Design System default) のみ。
+ *     token.path が `color.themes.*` の場合は mint-dark のみ pick し、
+ *     変数名は themes segment を除去する (例: COLOR_BRAND_PRIMARY)。後方互換 API。
+ *   - themes.rs (CreoTheme struct): 8 theme 全部を const preset + CreoThemeId /
+ *     CreoThemeFamily enum として emit (Swift Themes.swift と完全対称)。
  *   color.$value は "oklch(l c h [/ a])" 文字列なので、transforms/color-utils.js
  *   の oklchStringToHex → hexToRgb255 で Rgb { r, g, b, a } u8 に変換する。
  *

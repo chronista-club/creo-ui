@@ -27,7 +27,7 @@ Platform サポートは **Support Tier** で段階化 — 定義・保証・現
 
 ★ = `:root` default。切替は `[data-theme="{id}"]`、fleetstage 互換 alias として `.dark` / `[data-theme="dark"]` = mint-dark、`[data-theme="light"]` = mint-light。system preference light で `:root:not([data-theme])` は mint-light に逆転。
 
-token 値は **OKLCH** で保持 (`oklch(l c h [/ a])`)、Web は literal で emit し modern browser が解釈。Swift/Rust は build 時に hex / Rgb に変換。Swift は flat 定数 (mint-dark) に加え **8 theme を `CreoTheme` struct として emit** し `@Environment(\.creoTheme)` で注入 (2026-07-30)。Rust は Mint Dark のみ。
+token 値は **OKLCH** で保持 (`oklch(l c h [/ a])`)、Web は literal で emit し modern browser が解釈。Swift/Rust は build 時に hex / Rgb に変換。Swift / Rust ともに flat 定数 (mint-dark) に加え **8 theme を `CreoTheme` struct として emit** し、SwiftUI は `@Environment(\.creoTheme)`、Rust GPUI (`packages/gpui` = `creo-ui-gpui`) は `CreoThemeGlobal` で注入する。
 
 Phase は README.md に記載。
 
@@ -58,8 +58,9 @@ bun run site:down      # 停止・削除
 # 常設: restart=always + host の dnsmasq (*.demo → 127.0.0.1) + podman machine 自動起動
 # LaunchAgent。構成の詳細は compose.yml のコメント参照
 
-# Rust (packages/rust で実行)
-cargo build && cargo test
+# Rust (packages/rust & packages/gpui で実行、Rust 1.100.1)
+cd packages/rust && cargo build && cargo test
+cd packages/gpui && cargo deny check licenses && cargo test
 
 # Swift (repo root で実行。packages/swift の build + test)
 mise run ci:swift
@@ -77,9 +78,9 @@ tokens/**/*.json  (W3C DTCG SSOT — 唯一の真実)
        ▼
 Style Dictionary v4  +  transforms/config.{web,swift,rust}.js
        │
-       ├─► packages/core/dist/tokens.{css,js,d.ts}       (gitignore, npm publish 成果物)
-       ├─► packages/swift/Sources/CreoUI/Generated/Tokens.swift  (git commit 対象)
-       └─► packages/rust/src/generated/tokens.rs        (git commit 対象)
+       ├─► packages/core/dist/tokens.{css,js,d.ts}                   (gitignore, npm publish 成果物)
+       ├─► packages/swift/Sources/CreoUI/Generated/{Tokens,Themes}.swift (git commit 対象)
+       └─► packages/rust/src/generated/{tokens,themes}.rs            (git commit 対象)
 ```
 
 **名前の対応 (2026-10-30)**: Web の本体 package は **directory `packages/core` = npm `@chronista-club/creo-ui`**。「creo-ui」は repo / design system 全体の名前、会話では本体を「core」と呼ぶ。release の単位名は platform 名の **`web`** のまま (tag `web-v*`・`publish-web.yml`・`build:web`・`config.web.js`、rust の `rust-v*` と同じ並び)。directory は 2026-10-30 に `packages/web` から改名 — CHANGELOG の過去の版に出てくる `packages/web` は当時の path。
@@ -115,7 +116,7 @@ Style Dictionary v4  +  transforms/config.{web,swift,rust}.js
 1. **`tokens/<category>/<file>.json` を編集**（SSOT）。DTCG 準拠を維持、3 階層まで。
 2. `bun run build` で全 platform 出力を再生成。
 3. `bun run typecheck && bun run lint` を通す。
-4. **`packages/swift/Sources/CreoUI/Generated/Tokens.swift` と `packages/rust/src/generated/tokens.rs` の diff を必ず commit**（忘れると consumer の build が stale token を使う）。
+4. **`packages/swift/Sources/CreoUI/Generated/{Tokens,Themes}.swift` と `packages/rust/src/generated/{tokens,themes}.rs` の diff を必ず commit**（忘れると consumer の build が stale token を使う）。
 5. Web dist は commit しない（gitignore）。
 
 ### Theme (8 preset) の再生成
@@ -133,7 +134,7 @@ bun run build        # 全 platform に反映
 
 - **TypeScript**: strict mode、`moduleResolution: bundler`、`noEmit: true` (`tsc --noEmit` での型チェック専用)。`include` は `packages/*/src/**/*.ts` と `transforms/**/*.js`。
 - **Biome 1.9**: single quote、no semicolons (as-needed)、trailing commas all、indent 2 space、line width 100。`*.md` は無視。
-- **Rust**: edition `2024`、`rust-version = "1.95"`（mise の `[tools].rust = "1.95.0"` と一致）、`#![forbid(unsafe_code)]`。
+- **Rust**: edition `2024`、`rust-version = "1.100.1"`、`#![forbid(unsafe_code)]`。
 - **Swift**: multi-platform (iOS 17+ / macOS 14+ / watchOS 10+ / tvOS 17+)、tools-version 5.9。UIKit ではなく SwiftUI `Color` を使う（cross-platform のため）。
 - **コミット/PR の言語**: 日本語。ブランチは memory slug ベースの `mako/{slug}` 形式。Issue 管理は creo-memories のタスク・TODO ベース (GitHub Issues は無効化済)。
 
@@ -142,7 +143,7 @@ bun run build        # 全 platform に反映
 3 ジョブが並走:
 
 - **build** (ubuntu): `bun install → typecheck → lint → build` (全 platform token 再生成)。Phase 0 時点では generated diff チェックはスキップ。
-- **rust** (ubuntu): `cargo build && cargo test` を `packages/rust` で。Rust 1.95 (ci.yml の toolchain も Cargo.toml も 1.95 で揃える、 mise の `[tools].rust` と SSOT)。
+- **rust** (ubuntu): `cargo build && cargo test` を `packages/rust` で。Rust `1.100.1` (`ci.yml` の toolchain も `Cargo.toml` も `1.100.1` で揃える)。
 - **swift** (macos-14): `swift build && swift test` を `packages/swift` で。
 
 `publish-web.yml` は `web-v*` tag push で npmjs.com へ `@chronista-club/creo-ui` を publish (認証は npm Trusted Publishing / OIDC で token 不要 — [docs/design/release-flow.md](./docs/design/release-flow.md))。root で `bun run build:web` を実行してから `packages/core/` で `npm publish` する 2 段構え（path が root 相対のため）。
@@ -167,11 +168,11 @@ creo-memories / VP / fleetstage と parity の **「`nightly` = 開発 trunk (de
 - 生成物 (`packages/core/dist/`, `packages/swift/Sources/CreoUI/Generated/`, `packages/rust/src/generated/`) を手編集する。編集すべきは `tokens/` のみ。
 - `tokens/` の変更だけコミットして generated の更新を忘れる (Swift/Rust が古い値のまま残る)。
 - `style-dictionary build` を `packages/*/` の CWD で実行する (path が root 相対なので壊れる)。
-- `rust-version` と mise の Rust バージョンをズラす (CLAUDE.md の global 方針)。
+- `rust-version` と `.mise.toml` (`[tools].rust`) / `.github/workflows/ci.yml` の Rust バージョン (`1.100.1`) をズラす。
 - Rust generated に inner attribute / inner doc を足す (`include!` 先では構文エラー)。
 - Editor Mode を **instance 名** (Studio / DevEditor / etc) で呼ぶ。Editor は **universal mode**、instance 化しない (`docs/design/editor-mode.md` D-1)。
 - Content Layer を Editor Mode が **押し退ける / layout 変える** 設計にする。非侵襲性 (D-6) は最上位原則。
-- Swift / Rust / 他 JS framework の **runtime 実装を本リポジトリに書く**。本 repo が持つ runtime は **SolidJS の reference 実装に限る** — 現状 `packages/{core (shells/controls), editor-host, frame, vision, md-view, icons-web}` が該当 (EH-1 / EH-2)。例外の判定は [docs/design/support-tiers.md](./docs/design/support-tiers.md) に従う (Support Tier 2 の platform は薄い wrapper のみ可 — ST-3)。
+- Editor Mode の **reference runtime (`editor-host`) は SolidJS に限る** (EH-1 / EH-2)。一方で Tier 1 ネイティブ UI 部品層としては Swift (`packages/swift` `CreoUI`) および純 Rust GPUI (`packages/gpui` `creo-ui-gpui`、[docs/design/04-gpui-native-layer.md](./docs/design/04-gpui-native-layer.md)) の基本プリミティブを本リポジトリで保守する。Web 他 JS framework の扱いは [docs/design/support-tiers.md](./docs/design/support-tiers.md) に従う (Support Tier 2 の platform は薄い wrapper のみ可 — ST-3)。
   - core package (`packages/core`) の component layer は 2 段: **CSS-only component** (`components/*.css`、例 `button.css`) と、それを type-safe に wrap した **SolidJS primitive** (`shells/` = layout grammar、`controls/` = interactive control、例 `CUButton`)。新 interactive component は `controls/` に置き `@chronista-club/creo-ui/controls` で export する。
 - `packages/editor-host/` を **SolidJS 以外の framework 対応で抽象化する**。SolidJS 一本で進める方針 (EH-2)。物理分離を急がない。
 - `creo-memories/packages/creoui` の DevEditor を直接触る。参考に留め、 **migration は creo-memories lead の判断** (EH-4)。
