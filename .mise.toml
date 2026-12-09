@@ -9,6 +9,9 @@
 ##
 ## package.json の scripts も残しているので、bun run X 経由でも動く。
 
+[tools]
+rust = "1.100.1"
+
 [tasks.install]
 description = "Install dependencies (bun)"
 run = "bun install"

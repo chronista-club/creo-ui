@@ -10,6 +10,8 @@ packages/*/dist/
 packages/swift/.build/
 packages/rust/target/
 packages/rust/Cargo.lock
+packages/gpui/target/
+packages/gpui/Cargo.lock
 .idea/
 .vscode/
 

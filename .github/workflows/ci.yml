@@ -102,7 +102,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.95"
+          toolchain: "1.100.1"
 
       - name: Build
         working-directory: packages/rust
@@ -115,6 +115,10 @@ jobs:
       - name: Test (ratatui feature)
         working-directory: packages/rust
         run: cargo test --features ratatui --verbose
+
+      - name: Check & Test creo-ui-gpui (lib)
+        working-directory: packages/gpui
+        run: cargo test --lib --verbose
 
   # Swift (packages/swift) は GitHub Actions では回さない (2026-11-21、mako)。macOS runner は高く、
   # 使用量の上限にすぐ届くため。同じ確認 (swift build + swift test) は手元の Mac で `mise run ci:swift`。

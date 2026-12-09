@@ -56,6 +56,7 @@ beforeAll(async () => {
   out.swift = readFileSync(path.join(tmp, 'swift/Tokens.swift'), 'utf-8')
   out.swiftThemes = readFileSync(path.join(tmp, 'swift/Themes.swift'), 'utf-8')
   out.rust = readFileSync(path.join(tmp, 'rust/tokens.rs'), 'utf-8')
+  out.rustThemes = readFileSync(path.join(tmp, 'rust/themes.rs'), 'utf-8')
 })
 
 describe('web (tokens.css)', () => {
@@ -180,6 +181,44 @@ describe('rust (tokens.rs)', () => {
   test('alpha 1 の color は Rgb::new のまま (diff 最小 policy)', () => {
     expect(out.rust).toMatch(/COLOR_BRAND_PRIMARY: Rgb = Rgb::new\(/)
     expect(out.rust).not.toMatch(/COLOR_BRAND_PRIMARY: Rgb = Rgb::with_alpha/)
+  })
+})
+
+describe('rust (themes.rs — CreoTheme 8 preset)', () => {
+  test('include! 制約 — inner attribute / inner doc が無い', () => {
+    expect(out.rustThemes).not.toContain('#![')
+    expect(out.rustThemes).not.toMatch(/^\/\/!/m)
+  })
+
+  test('8 preset が全部 emit される (4 family × light/dark)', () => {
+    for (const name of [
+      'MINT_DARK',
+      'MINT_LIGHT',
+      'SORA_DARK',
+      'SORA_LIGHT',
+      'CONTRAST_DARK',
+      'CONTRAST_LIGHT',
+      'OLDSCHOOL_DARK',
+      'OLDSCHOOL_LIGHT',
+    ]) {
+      expect(out.rustThemes).toMatch(new RegExp(`pub const ${name}: Self = Self \\{`))
+    }
+    expect(out.rustThemes).toMatch(/pub enum CreoThemeId/)
+    expect(out.rustThemes).toMatch(/pub enum CreoThemeFamily/)
+  })
+
+  test('MINT_DARK preset は flat 定数 (tokens.rs) と同一の Rgb literal', () => {
+    const flat = out.rust.match(/COLOR_BRAND_PRIMARY: Rgb = (Rgb::new\([^)]+\))/)[1]
+    const preset = out.rustThemes.match(
+      /pub const MINT_DARK: Self = Self \{[\s\S]*?brand_primary: (Rgb::new\([^)]+\))/,
+    )[1]
+    expect(preset).toBe(flat)
+  })
+
+  test('alpha 付き slot (shadow / focus halo) が Rgb::with_alpha で保持され gradient は除外される', () => {
+    expect(out.rustThemes).toMatch(/shadow_base: Rgb::with_alpha\(/)
+    expect(out.rustThemes).toMatch(/focus_ring_halo: Rgb::with_alpha\(/)
+    expect(out.rustThemes).not.toContain('linear-gradient')
   })
 })
 
