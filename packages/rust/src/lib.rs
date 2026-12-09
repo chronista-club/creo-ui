@@ -96,8 +96,6 @@ pub mod ratatui;
 #[cfg(feature = "egui")]
 pub mod egui;
 
-// iced / dioxus は skeleton (feature gate のみ、実装は将来 issue)
-
 #[cfg(test)]
 mod tests {
     use super::*;

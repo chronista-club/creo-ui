@@ -116,6 +116,10 @@ jobs:
         working-directory: packages/rust
         run: cargo test --features ratatui --verbose
 
+      - name: Test (egui feature)
+        working-directory: packages/rust
+        run: cargo test --features egui --verbose
+
       - name: Check & Test creo-ui-gpui (lib)
         working-directory: packages/gpui
         run: cargo test --lib --verbose

@@ -84,10 +84,7 @@ const NAV: readonly NavGroup[] = [
   },
   {
     title: 'Resources',
-    items: [
-      { href: '/icons', label: 'Icons' },
-      { href: '/content', label: 'Content (Markdown)' },
-    ],
+    items: [{ href: '/icons', label: 'Icons' }],
   },
   {
     title: 'Lab',
