@@ -1,28 +1,3 @@
-/**
- * creo-ui — Sidenav component
- *
- * `.creo-sidenav` base。Slot classes: `.creo-sidenav-group` / `.creo-sidenav-title` /
- * `.creo-sidenav-list` / `.creo-sidenav-link` / `.creo-sidenav-tag`。
- *
- * 現在地は `aria-current="page"` を拾う (router が自動で付ける。header.css の nav と
- * 同じ作法 — 独自 active class を持たない)。幅 / sticky / 高さ / 罫線は持たない —
- * それは page layout の管轄で、consumer 側 (site なら .docs-sidebar) が決める。
- *
- * Token: creo-ui/tokens.css (必須)
- *
- * Usage:
- *   <aside class="creo-sidenav">
- *     <nav>
- *       <section class="creo-sidenav-group">
- *         <h2 class="creo-sidenav-title">Overview</h2>
- *         <ul class="creo-sidenav-list">
- *           <li><a class="creo-sidenav-link" aria-current="page">Home</a></li>
- *         </ul>
- *       </section>
- *     </nav>
- *   </aside>
- */
-
 .creo-sidenav {
   display: block;
   font-family: var(--typography-family-sans);
@@ -45,7 +20,6 @@
   padding-inline-start: var(--spacing-s);
 }
 
-/* section label 前の短い brand rail (視覚階層) */
 .creo-sidenav-title::before {
   content: "";
   width: 10px;
@@ -89,7 +63,6 @@
   font-weight: var(--typography-weight-medium);
 }
 
-/* 現在地 indicator — 左端の bar */
 .creo-sidenav-link[aria-current="page"]::before {
   content: "";
   position: absolute;

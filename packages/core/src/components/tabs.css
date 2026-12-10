@@ -1,19 +1,6 @@
-/**
- * creo-ui — Tabs component (ARIA tablist pattern)
- *
- * `.creo-tabs` wrapper + `.creo-tabs-list` (role=tablist) + `.creo-tabs-tab`
- * (role=tab) + `.creo-tabs-panel` (role=tabpanel)。active 判定は
- * `aria-selected="true"` を SSOT として CSS selector でスタイル切替。
- *
- * Spec: docs/components/tabs.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-tabs {
   display: block;
 }
-
-/* ---------- Tab list (button 列) ---------- */
 
 .creo-tabs-list {
   display: flex;
@@ -30,12 +17,7 @@
   gap: calc(var(--spacing-xs) * var(--density-gap-scale, 1));
 }
 
-/* ---------- Tab button (base) ---------- */
-
-/* tab 側の宣言 (density calc 込み) は 1 箇所に集約 (button.css と同 pattern)。
-   既定値は使用箇所の fallback で与える — .creo-tabs 側で宣言すると要素の値が確定し、
-   Editor Mode の :root override が届かなくなる。[data-size] variant は .creo-tabs に
-   置いたままでよい (custom property 継承で tab に届く)。 */
+/* 既定値は var() fallback で与え :root token override の要素スコープ遮蔽を防ぐ */
 .creo-tabs-tab {
   appearance: none;
   background: transparent;
@@ -65,25 +47,18 @@
   color: var(--color-text-primary);
 }
 
-/* press = veil-2 (_elevation.css の press 語彙)。 color も併記 — touch では
-   :hover を経ずに :active になるため、 hover 側の変化を含めて宣言する。 */
+/* touch 環境では :hover を経ず :active になるため color も併記 */
 .creo-tabs-tab:active:not(:disabled) {
   color: var(--color-text-primary);
   background-color: var(--surface-veil-2);
   transition-duration: var(--motion-mapping-press-duration);
 }
 
-/* :focus-visible policy は _focus.css の component-agnostic articulate に委譲。 */
-
 .creo-tabs-tab:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
 
-/* ---------- Active state (aria-selected=true) ---------- */
-
-/* underline variant (default): 下線で active を示す。 text は readable brand
-   (全 theme WCAG 準拠)、 下線 bar は vivid な --fill-brand の accent。 */
 .creo-tabs[data-variant="underline"] .creo-tabs-tab[aria-selected="true"],
 .creo-tabs:not([data-variant]) .creo-tabs-tab[aria-selected="true"] {
   color: var(--text-brand-readable);
@@ -100,20 +75,14 @@
   border-radius: var(--radius-xs);
 }
 
-/* pill variant: background を埋めて active を示す */
 .creo-tabs[data-variant="pill"] .creo-tabs-tab {
   border-radius: var(--radius-s);
 }
-/* pill active = focal な brand fill (--fill-brand) + auto on-color。
-   button の primary と同じ focal 言語で、 選択 tab が画面で灯る。 */
 .creo-tabs[data-variant="pill"] .creo-tabs-tab[aria-selected="true"] {
   background-color: var(--fill-brand);
   color: var(--on-fill-brand);
 }
 
-/* ---------- Sizes ---------- */
-
-/* size variant は --_tabs-tab__* の差し替えのみ (tab 側の density calc を剥がさない)。 */
 .creo-tabs[data-size="s"] {
   --_tabs-tab__min-h: var(--layout-target-focus);
   --_tabs-tab__pad-y: var(--spacing-xs);
@@ -131,16 +100,12 @@
   font-size: var(--typography-size-l);
 }
 
-/* ---------- Panel ---------- */
-
 .creo-tabs-panel {
   padding: var(--spacing-m) 0;
 }
 .creo-tabs-panel[hidden] {
   display: none;
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-tabs-tab {

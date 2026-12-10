@@ -1,41 +1,22 @@
-/**
- * creo-ui — Menu (Dropdown, popover-based)
- *
- * native `popover` API を推奨。consumer は `<div popover="auto">` + `popovertarget` で
- * open/close 制御、JS 最小化。
- *
- * Spec: docs/components/menu.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-menu {
-  /* popover 指定時は browser が position fixed + top-layer に配置するので、
-     ここは box-style のみを指定。placement (position) は consumer 側 JS or
-     data-placement + anchor positioning (browser 対応進行中) で後付け。 */
   min-width: var(--_menu__min-w, 180px);
   padding: calc(var(--_menu__pad, var(--spacing-xs)) * var(--density-padding-scale, 1));
   background-color: var(--color-surface-surface);
   border: 1px solid var(--color-surface-border);
   border-radius: var(--_menu__radius, var(--radius-m));
-  /* elevation 2 (raised tier)。 rubric 上 dropdown / menu は raised = card:hover と
-     同段で、 dialog / drawer / popover (overlay 3) より一段軽い浮きに置く
-     (transparent backdrop で content を dim しない dropdown の性格に合わせる)。 */
   box-shadow: var(--elevation-2);
   color: var(--color-text-primary);
   font-family: inherit;
   font-size: var(--typography-size-m);
 
-  /* popover 無しで手動配置する場合の保険 */
+  /* native popover 未使用時の手動配置 fallback (popover 時は top-layer で配置) */
   position: absolute;
   margin: 0;
 }
 
-/* popover backdrop: 薄く blur (native popover=auto の自動 backdrop) */
 .creo-menu::backdrop {
   background-color: transparent;
 }
-
-/* ---------- Menu item ---------- */
 
 .creo-menu-item {
   appearance: none;
@@ -71,8 +52,6 @@
   outline: none;
 }
 
-/* press = veil ladder をもう一段 (hover veil-1 → active veil-2、 _elevation.css の
-   press 語彙参照)。 transition-duration を press に落とし、 押下即時・離すと柔らかく復帰。 */
 .creo-menu-item:active:not(:disabled) {
   background-color: var(--surface-veil-2);
   transition-duration: var(--motion-mapping-press-duration);
@@ -83,8 +62,6 @@
   cursor: not-allowed;
 }
 
-/* ---------- Destructive variant ---------- */
-
 .creo-menu-item[data-variant="destructive"] {
   color: var(--color-semantic-error);
 }
@@ -92,19 +69,11 @@
 .creo-menu-item[data-variant="destructive"]:focus-visible {
   background-color: color-mix(in oklch, var(--color-semantic-error) 12%, transparent);
 }
-/* destructive の press (hover 12% → 18% の一段深)。 specificity が plain :active
-   (0,3,0) より高い (0,4,0) ので variant 側にも明示する。 */
 .creo-menu-item[data-variant="destructive"]:active:not(:disabled) {
   background-color: color-mix(in oklch, var(--color-semantic-error) 18%, transparent);
   transition-duration: var(--motion-mapping-press-duration);
 }
 
-/* ---------- Active / current (選択中 item) ---------- */
-
-/* nav-like dropdown で「現在選択中」を示す。 solid fill は menu の静かな面を
-   壊すので、 brand-subtle の面 + readable brand text で灯す (全 8 theme で
-   text-brand-readable が WCAG 準拠、 --color-brand-primary 直挿しは light theme
-   で contrast が崩れる)。 aria-current (nav) と aria-selected (listbox) の両綴り。 */
 .creo-menu-item[aria-current="true"],
 .creo-menu-item[aria-current="page"],
 .creo-menu-item[aria-selected="true"] {
@@ -121,7 +90,6 @@
     var(--color-text-primary)
   );
 }
-/* 選択中 item の press (hover 82% → 72% で text-primary 側へ一段深)。 */
 .creo-menu-item[aria-current="true"]:active:not(:disabled),
 .creo-menu-item[aria-current="page"]:active:not(:disabled),
 .creo-menu-item[aria-selected="true"]:active:not(:disabled) {
@@ -133,16 +101,12 @@
   transition-duration: var(--motion-mapping-press-duration);
 }
 
-/* ---------- Separator ---------- */
-
 .creo-menu-separator {
   height: 1px;
   background-color: var(--color-surface-border);
   border: none;
   margin: var(--spacing-xs) 0;
 }
-
-/* ---------- Group label ---------- */
 
 .creo-menu-label {
   padding: calc(var(--spacing-xs) * var(--density-padding-scale, 1))
@@ -155,8 +119,6 @@
   letter-spacing: 0.04em;
   user-select: none;
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-menu-item {

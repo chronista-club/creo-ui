@@ -1,10 +1,3 @@
-/**
- * creo-ui — Breadcrumbs
- *
- * Spec: docs/components/breadcrumbs.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-breadcrumbs {
   display: block;
   font-size: var(--typography-size-s);
@@ -31,8 +24,6 @@
   min-width: 0;
 }
 
-/* ---------- Separator (::after on item、最後の item には付けない) ---------- */
-
 .creo-breadcrumbs-item:not([aria-current="page"])::after {
   content: "›";
   margin: 0 var(--spacing-xs);
@@ -49,8 +40,6 @@
   content: "·";
 }
 
-/* ---------- Link ---------- */
-
 .creo-breadcrumbs-link {
   color: var(--color-text-secondary);
   text-decoration: none;
@@ -61,8 +50,6 @@
     0;
   border-radius: var(--_breadcrumbs-link__radius, var(--radius-xs));
   transition: color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing);
-
-  /* truncate support */
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -73,24 +60,17 @@
   color: var(--color-text-primary);
 }
 
-/* press。 link は horizontal padding 0 なので veil bg だと text 選択風に見える —
-   text 系 target は readable brand text で「掴んでいる」を表す (veil の代替)。 */
 .creo-breadcrumbs-link:active {
   color: var(--text-brand-readable);
   transition-duration: var(--motion-mapping-press-duration);
 }
 
-/* :focus-visible policy は _focus.css の component-agnostic articulate に委譲。 */
-
-/* 現在 page: link じゃない (span)、font-weight 強調 */
 .creo-breadcrumbs-item[aria-current="page"] > .creo-breadcrumbs-link,
 .creo-breadcrumbs-item[aria-current="page"] > span {
   color: var(--color-text-primary);
   font-weight: var(--typography-weight-medium);
   cursor: default;
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-breadcrumbs-link {

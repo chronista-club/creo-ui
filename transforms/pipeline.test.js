@@ -1,19 +1,3 @@
-/**
- * Token pipeline invariant tests — tokens/**.json → 3 platform 出力の値検査。
- *
- * 各 config の buildPath を tmp に差し替えて実 build し、出力 text の
- * **不変条件 (invariant)** を assert する。snapshot (全文一致) にはしない —
- * token を 1 つ足すたびに壊れるテストではなく、「壊れたら本当に壊れている」
- * テストにするため。
- *
- * 動機 (2026-07-30, ladyland consumer feedback レビュー):
- *   scrim の alpha (oklch(0 0 0 / 0.4)) が Swift 出力で落ち、不透明の純黒として
- *   emit されていた (#11)。この class の bug は transform の unit test が 1 行で
- *   防げる — screenshot も browser も不要。
- *
- * 注意: config の source path は repo root 相対 (CLAUDE.md)。このテストも
- * root から実行すること (`bun run test:transforms`)。
- */
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -25,12 +9,7 @@ import webConfig from './config.web.js'
 
 const out = {}
 
-/** buildPath を tmp に差し替え、検査対象 platform だけに絞った config を返す。
- *
- * platform を絞るのは web の js platform (SD 組み込み javascript/es6 /
- * typescript/es6-declarations format) が bun:test 環境で deadlock するため
- * (CLI 経由の通常 build は無事)。このテストの検査対象は custom format の
- * 出力 (css / swift / rust) なので、絞っても検査能力は落ちない。 */
+// Restrict platforms to custom formats (`css` / `swift` / `rust`): SD built-in `javascript/es6` deadlocks under `bun:test`.
 const retarget = (config, tmp, only) => ({
   ...config,
   log: { verbosity: 'silent' },
@@ -85,7 +64,7 @@ describe('web (tokens.css)', () => {
   })
 
   test('rem 化 policy — 通常 dimension は rem、radius.full (実質無限) は px のまま', () => {
-    expect(out.css).toMatch(/--spacing-m: 1\.125rem/) // 18px → rem
+    expect(out.css).toMatch(/--spacing-m: 1\.125rem/)
     expect(out.css).toMatch(/--radius-full: 9999px/)
   })
 
@@ -97,7 +76,6 @@ describe('web (tokens.css)', () => {
 describe('swift (Tokens.swift)', () => {
   test('alpha 付き color が opacity 引数で emit される (#11 の回帰防止)', () => {
     expect(out.swift).toMatch(/colorSurfaceScrim = Color\([^)]*opacity: 0\.4000\)/)
-    // hex 経由の 1/255 量子化 (0.5 → 0.502) に戻っていないこと
     expect(out.swift).toMatch(/colorSurfaceScrimModal = Color\([^)]*opacity: 0\.5000\)/)
   })
 
@@ -172,8 +150,6 @@ describe('rust (tokens.rs)', () => {
   })
 
   test('alpha 付き color が Rgb::with_alpha で emit される (scrim 40% / 50%)', () => {
-    // 旧実装は alpha を落とし scrim が不透明の純黒だった (swift #11 と同根、
-    // rust-v0.8.0 で根治)。102 = round(0.4 × 255)、128 = round(0.5 × 255)
     expect(out.rust).toMatch(/COLOR_SURFACE_SCRIM: Rgb = Rgb::with_alpha\(0, 0, 0, 102\)/)
     expect(out.rust).toMatch(/COLOR_SURFACE_SCRIM_MODAL: Rgb = Rgb::with_alpha\(0, 0, 0, 128\)/)
   })
