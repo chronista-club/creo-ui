@@ -38,7 +38,7 @@ flowchart TD
 
 - **色変換**: `creo_ui::tokens::Rgb`（8-bit straight alpha）→ `gpui::Rgba` / `gpui::Hsla`（scrim 40%/50% や focus halo 18% の alpha を無損失保持）。
 - **寸法変換**: 生 `wgpu` 描画では `creo_ui::Scale` で物理 px へ変換する必要があったが、**`gpui::Pixels` (`gpui::px(f32)`) は CSS `px` / SwiftUI `pt` と同じ論理 px**（GPUI がラスタライズ時に `window.scale_factor()` 倍する）であるため、`logical_px(tokens::SPACING_M)` で 1:1 直結する。
-- **テーマ注入**: `CreoThemeGlobal`（GPUI `Global`）にアクティブな `CreoThemeId` と `CreoTheme`（`Copy`）および `reduced_motion_override: Option<bool>` を保持。`cx.init_creo_ui()` 1 行でテーマ初期化・OS 視差効果同期・`CreoInput` キーバインド登録が完了する。
+- **テーマ注入**: `CreoThemeGlobal`（GPUI `Global`）にアクティブな `CreoThemeId` と `CreoTheme`（`Copy`）および `reduced_motion_override: Option<bool>` を保持。`cx.init_creo_ui()` 1 行でテーマ初期化・OS 視差効果同期・`CreoInput` / `CreoSelectableText` / `CreoTextarea` キーバインド登録が完了する。
 
 ### 2. OS 視差効果（Reduced Motion）と AccessKit (`theme.rs`, 各 primitive)
 
@@ -56,7 +56,7 @@ flowchart TD
   - 未確定文字列 `marked_range` への `theme.brand_primary` 下線描画と IME 候補窓座標 `bounds_for_range` 応答
   - **日本語変換中の `Enter` 誤送信防止ガード（`InputBuffer::can_submit()`）**: `marked_range.is_some()` の間は `Submit` アクションを発火させず、IME 確定完了後の `Enter` のみ `on_submit` を呼ぶ。
 
-### 4. プリミティブ一覧（12 種）
+### 4. プリミティブ一覧（15 種）
 
 | プリミティブ | 対応 Web / Swift 部品 | 主な用途・特徴 |
 |---|---|---|
@@ -72,6 +72,9 @@ flowchart TD
 | `CreoSwitch` | `.creo-switch` / `CreoSwitch` | `S / M` ピル型トグルスイッチ（`Role::Switch`、Space / Enter キー対応） |
 | `CreoSelect` | `.creo-select` | 任意個数の選択肢チップ（7 択以上は `◀ (i/N) ▶` コンパクトステッパーへ自動切替、ROTO ロータリー段数バッジ対応） |
 | `CreoColorSwatch` | color swatch | CSS `#hex`・`rgb()`・`oklch()` を純 Rust で sRGB プレビュー変換するカラースウォッチ |
+| `CreoIcon` | `@chronista-club/creo-ui-icons-web` / `Image(systemName:)` | 256×256 同梱 SVG 30 種 + 任意バイト列 `Svg::data` ベクタ描画・`Xs..Xl`/`Custom`・`CreoTheme` 着色 |
+| `CreoSelectableText` | `.creo-text` (selectable) | 読み取り専用複数行折り返しテキスト・ドラッグ範囲選択・ダブルクリック単語選択・ストリーミング追記時選択維持・`Cmd+C` コピー |
+| `CreoTextarea` | `.creo-textarea` | 複数行折り返し入力・日本語 IME・確定単位 Undo/Redo（上限 100 件）・`EnterSubmits` / `NewlineOnEnter` 切替・縦自動スクロール |
 
 ## ライセンス境界と機械検査 (`packages/gpui/deny.toml`)
 
@@ -91,3 +94,4 @@ flowchart TD
 
 - 2026-12-10: `chronista-hub` ロビー（Unison QUIC `LobbyEngine` / `LobbySnapshot`）を初回消費者として Phase 1 GO。`transforms/config.rust.js` による Rust 8 テーマ生成（`themes.rs`）と `packages/gpui`（`creo-ui-gpui` 0.1.0、8 プリミティブ・日本語 IME・OS 視差効果同期・Mac/Win `cargo-deny` 検査）を実装。
 - 2026-12-10: 単体ネイティブ Inspector `creo-inspector`（`mem_1ChsNosTLfPnoePjUn4KnC` PR 2）向けに、`CreoSlider`（`SliderSpec` + `CreoKnobBadge` `1..=8` 物理ノブ番号バッジ）・`CreoSwitch`・`CreoSelect`・`CreoColorSwatch`（`oklch()` 純 Rust プレビュー変換対応）の 4 プリミティブを追加（計 12 種）。
+- 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 1/2）として、汎用テキスト・アイコンプリミティブ `CreoIcon`（`CreoIconName` 30 種 + `CreoIconSize`）・`CreoSelectableText`（`SelectableBuffer`）・`CreoTextarea`（`TextareaBuffer` + `TextareaSubmitMode`）の 3 プリミティブを追加（計 15 種）。

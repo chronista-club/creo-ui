@@ -1,12 +1,15 @@
 pub mod avatar;
 pub mod button;
 pub mod color_swatch;
+pub mod icon;
 pub mod input;
 pub mod pill;
 pub mod presence_dot;
 pub mod scroll_list;
 pub mod segmented;
 pub mod select;
+pub mod selectable_text;
 pub mod slider;
 pub mod surface;
 pub mod switch;
+pub mod textarea;
