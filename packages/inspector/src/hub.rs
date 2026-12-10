@@ -630,118 +630,150 @@ mod tests {
 
     #[tokio::test]
     async fn standalone_hub_accepts_surface_and_controller_clamps_set_and_rejects_bad_origin() {
-        let (addr, server_task) = spawn_standalone_server_on("127.0.0.1:0".parse().unwrap())
-            .await
-            .expect("bind");
-        let url = format!("ws://{addr}/link");
+        tokio::time::timeout(Duration::from_secs(10), async {
+            let (addr, server_task) = spawn_standalone_server_on("127.0.0.1:0".parse().unwrap())
+                .await
+                .expect("bind");
+            let url = format!("ws://{addr}/link");
 
-        let mut evil_req = url.as_str().into_client_request().unwrap();
-        evil_req
-            .headers_mut()
-            .insert("Origin", "https://evil.example".parse().unwrap());
-        assert!(tokio_tungstenite::connect_async(evil_req).await.is_err());
+            let mut evil_req = url.as_str().into_client_request().unwrap();
+            evil_req
+                .headers_mut()
+                .insert("Origin", "https://evil.example".parse().unwrap());
+            assert!(tokio_tungstenite::connect_async(evil_req).await.is_err());
 
-        let mut surf_req = url.as_str().into_client_request().unwrap();
-        surf_req
-            .headers_mut()
-            .insert("Origin", "https://localhost:13600".parse().unwrap());
-        let (mut surf_ws, _) = tokio_tungstenite::connect_async(surf_req)
-            .await
-            .expect("surface ws");
-        for msg in [
-            SurfaceOutbound::Hello {
-                v: 1,
-                app: "creo-ui".into(),
-                surface: "site#1".into(),
-            },
-            SurfaceOutbound::Mode {
-                mode: EditorMode::On,
-            },
-            SurfaceOutbound::Fields {
-                fields: vec![LinkField {
-                    id: "pad".into(),
-                    label: "Pad".into(),
-                    field_type: "number".into(),
-                    semantic: "tool".into(),
-                    scope: None,
-                    group: None,
-                    order: None,
-                    role: None,
-                    persistence: None,
-                    constraints: Some(LinkFieldConstraints {
-                        min: Some(0.0),
-                        max: Some(20.0),
-                        step: Some(1.0),
-                        unit: None,
-                        options: None,
-                    }),
-                    initial: json!(8.0),
-                    css_var: Some("--_card__pad".into()),
-                }],
-            },
-            SurfaceOutbound::Values {
-                values: serde_json::from_value(json!({ "pad": 8.0 })).unwrap(),
-            },
-        ] {
-            surf_ws
-                .send(Message::Text(serde_json::to_string(&msg).unwrap().into()))
+            // Connect controller first so we deterministically observe surface registration & fields
+            let (mut ctrl_ws, _) = tokio_tungstenite::connect_async(&url)
+                .await
+                .expect("ctrl ws");
+            ctrl_ws
+                .send(Message::Text(
+                    serde_json::to_string(&ControllerInbound::Hello {
+                        v: 1,
+                        role: "controller".into(),
+                        app: "Creo Inspector".into(),
+                        controller: "test#1".into(),
+                    })
+                    .unwrap()
+                    .into(),
+                ))
                 .await
                 .unwrap();
-        }
-        tokio::time::sleep(Duration::from_millis(30)).await;
 
-        let (mut ctrl_ws, _) = tokio_tungstenite::connect_async(&url)
-            .await
-            .expect("ctrl ws");
-        ctrl_ws
-            .send(Message::Text(
-                serde_json::to_string(&ControllerInbound::Hello {
+            let init_txt = ctrl_ws.next().await.unwrap().unwrap().into_text().unwrap();
+            let init_state: ControllerOutbound = serde_json::from_str(&init_txt).unwrap();
+            assert!(matches!(init_state, ControllerOutbound::HubState { .. }));
+
+            let mut surf_req = url.as_str().into_client_request().unwrap();
+            surf_req
+                .headers_mut()
+                .insert("Origin", "https://localhost:13600".parse().unwrap());
+            let (mut surf_ws, _) = tokio_tungstenite::connect_async(surf_req)
+                .await
+                .expect("surface ws");
+            for msg in [
+                SurfaceOutbound::Hello {
                     v: 1,
-                    role: "controller".into(),
-                    app: "Creo Inspector".into(),
-                    controller: "test#1".into(),
-                })
-                .unwrap()
-                .into(),
-            ))
-            .await
-            .unwrap();
-
-        let first = ctrl_ws.next().await.unwrap().unwrap().into_text().unwrap();
-        let state: ControllerOutbound = serde_json::from_str(&first).unwrap();
-        match state {
-            ControllerOutbound::HubState { surfaces, .. } => {
-                assert_eq!(surfaces.len(), 1);
-                assert_eq!(surfaces[0].surface, "site#1");
-            }
-            other => panic!("expected HubState, got {other:?}"),
-        }
-
-        ctrl_ws
-            .send(Message::Text(
-                serde_json::to_string(&ControllerInbound::SurfaceCmd {
+                    app: "creo-ui".into(),
                     surface: "site#1".into(),
-                    cmd: SurfaceInbound::Set {
+                },
+                SurfaceOutbound::Mode {
+                    mode: EditorMode::On,
+                },
+                SurfaceOutbound::Fields {
+                    fields: vec![LinkField {
                         id: "pad".into(),
-                        value: json!(99.0),
-                    },
-                })
-                .unwrap()
-                .into(),
-            ))
-            .await
-            .unwrap();
-
-        let surf_in = surf_ws.next().await.unwrap().unwrap().into_text().unwrap();
-        let cmd: SurfaceInbound = serde_json::from_str(&surf_in).unwrap();
-        assert_eq!(
-            cmd,
-            SurfaceInbound::Set {
-                id: "pad".into(),
-                value: json!(20.0),
+                        label: "Pad".into(),
+                        field_type: "number".into(),
+                        semantic: "tool".into(),
+                        scope: None,
+                        group: None,
+                        order: None,
+                        role: None,
+                        persistence: None,
+                        constraints: Some(LinkFieldConstraints {
+                            min: Some(0.0),
+                            max: Some(20.0),
+                            step: Some(1.0),
+                            unit: None,
+                            options: None,
+                        }),
+                        initial: json!(8.0),
+                        css_var: Some("--_card__pad".into()),
+                    }],
+                },
+                SurfaceOutbound::Values {
+                    values: serde_json::from_value(json!({ "pad": 8.0 })).unwrap(),
+                },
+            ] {
+                surf_ws
+                    .send(Message::Text(serde_json::to_string(&msg).unwrap().into()))
+                    .await
+                    .unwrap();
             }
-        );
+            surf_ws.flush().await.unwrap();
 
-        server_task.abort();
+            // Deterministically wait until Hub has applied both `Fields` and `Values`
+            let mut saw_fields = false;
+            let mut saw_values = false;
+            while !(saw_fields && saw_values) {
+                let raw = ctrl_ws.next().await.unwrap().unwrap().into_text().unwrap();
+                match serde_json::from_str::<ControllerOutbound>(&raw).unwrap() {
+                    ControllerOutbound::HubState { surfaces, .. } => {
+                        if let Some(s) = surfaces.iter().find(|s| s.surface == "site#1") {
+                            if s.fields.iter().any(|f| f.id == "pad") {
+                                saw_fields = true;
+                            }
+                            if s.values.contains_key("pad") {
+                                saw_values = true;
+                            }
+                        }
+                    }
+                    ControllerOutbound::SurfaceEvent { surface, event } if surface == "site#1" => {
+                        match event {
+                            SurfaceOutbound::Fields { fields }
+                                if fields.iter().any(|f| f.id == "pad") =>
+                            {
+                                saw_fields = true;
+                            }
+                            SurfaceOutbound::Values { values } if values.contains_key("pad") => {
+                                saw_values = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
+
+            ctrl_ws
+                .send(Message::Text(
+                    serde_json::to_string(&ControllerInbound::SurfaceCmd {
+                        surface: "site#1".into(),
+                        cmd: SurfaceInbound::Set {
+                            id: "pad".into(),
+                            value: json!(99.0),
+                        },
+                    })
+                    .unwrap()
+                    .into(),
+                ))
+                .await
+                .unwrap();
+
+            let surf_in = surf_ws.next().await.unwrap().unwrap().into_text().unwrap();
+            let cmd: SurfaceInbound = serde_json::from_str(&surf_in).unwrap();
+            assert_eq!(
+                cmd,
+                SurfaceInbound::Set {
+                    id: "pad".into(),
+                    value: json!(20.0),
+                }
+            );
+
+            server_task.abort();
+        })
+        .await
+        .expect("standalone hub E2E timed out");
     }
 }
