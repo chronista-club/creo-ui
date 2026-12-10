@@ -9,12 +9,16 @@ pub use creo_ui::{CreoTheme, CreoThemeFamily, CreoThemeId, tokens};
 pub use primitives::{
     avatar::{CreoAvatar, CreoAvatarShape, CreoAvatarSize},
     button::{CreoButton, CreoButtonSize, CreoButtonVariant},
+    color_swatch::{CreoColorSwatch, parse_css_color_preview},
     input::{CreoInput, InputBuffer, bind_creo_input_keys},
     pill::{CreoPill, CreoPillShape, CreoPillSize, CreoPillVariant},
     presence_dot::{PresenceDot, PresenceState},
     scroll_list::{CreoListGap, CreoScrollList},
     segmented::{CreoSegmentOption, CreoSegmented, CreoSegmentedSize},
+    select::CreoSelect,
+    slider::{CreoKnobBadge, CreoSlider, SliderSpec},
     surface::{CreoSurface, SurfaceElevation, SurfacePadding},
+    switch::{CreoSwitch, CreoSwitchSize},
 };
 pub use theme::{
     CreoAppThemeExt, CreoThemeGlobal, logical_px, on_solid_fill, readable_brand_text,

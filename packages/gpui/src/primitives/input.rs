@@ -882,9 +882,7 @@ impl Render for CreoInput {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .child(CreoInputTextElement {
-                input: cx.entity(),
-            })
+            .child(CreoInputTextElement { input: cx.entity() })
     }
 }
 
@@ -919,8 +917,14 @@ mod tests {
         assert_eq!(compute_horizontal_scroll(0.0, 120.0, 150.0, 200.0), 0.0);
         let scrolled = compute_horizontal_scroll(0.0, 250.0, 260.0, 200.0);
         assert_eq!(scrolled, 52.0);
-        assert_eq!(compute_horizontal_scroll(scrolled, 100.0, 260.0, 200.0), 52.0);
-        assert_eq!(compute_horizontal_scroll(scrolled, 20.0, 260.0, 200.0), 20.0);
+        assert_eq!(
+            compute_horizontal_scroll(scrolled, 100.0, 260.0, 200.0),
+            52.0
+        );
+        assert_eq!(
+            compute_horizontal_scroll(scrolled, 20.0, 260.0, 200.0),
+            20.0
+        );
         assert_eq!(compute_horizontal_scroll(52.0, 100.0, 100.0, 200.0), 0.0);
     }
 
@@ -931,7 +935,10 @@ mod tests {
 
         buf.replace_and_mark_utf16(None, "にほんご", Some(4..4));
         assert!(buf.is_composing());
-        assert!(!buf.can_submit(), "Enter must NOT submit during active IME composition");
+        assert!(
+            !buf.can_submit(),
+            "Enter must NOT submit during active IME composition"
+        );
         assert_eq!(buf.content, "Hello 🌍 にほんご");
         assert_eq!(buf.marked_range, Some(11..23));
 
@@ -942,7 +949,10 @@ mod tests {
 
         buf.replace_text_utf16(None, "日本語");
         assert!(!buf.is_composing());
-        assert!(buf.can_submit(), "Enter may submit after IME commit finishes");
+        assert!(
+            buf.can_submit(),
+            "Enter may submit after IME commit finishes"
+        );
         assert_eq!(buf.content, "Hello 🌍 日本語");
         assert_eq!(buf.marked_range, None);
     }

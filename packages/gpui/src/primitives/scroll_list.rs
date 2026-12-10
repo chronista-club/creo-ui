@@ -38,7 +38,10 @@ impl CreoListGap {
 }
 
 #[must_use]
-pub(crate) const fn should_show_empty_state(item_count: usize, has_empty_placeholder: bool) -> bool {
+pub(crate) const fn should_show_empty_state(
+    item_count: usize,
+    has_empty_placeholder: bool,
+) -> bool {
     item_count == 0 && has_empty_placeholder
 }
 

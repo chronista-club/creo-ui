@@ -144,10 +144,7 @@ impl CreoSegmented {
     }
 
     #[must_use]
-    pub fn on_select(
-        mut self,
-        handler: impl Fn(&usize, &mut Window, &mut App) + 'static,
-    ) -> Self {
+    pub fn on_select(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
         self
     }
@@ -249,7 +246,9 @@ impl RenderOnce for CreoSegmented {
                             .focusable()
                             .tab_stop(true)
                             .cursor_pointer()
-                            .when(!is_selected, move |s| s.hover(move |h| h.text_color(hover_fg)))
+                            .when(!is_selected, move |s| {
+                                s.hover(move |h| h.text_color(hover_fg))
+                            })
                             .active(move |s| s.bg(active_bg))
                             .focus_visible(move |s| s.border_2().border_color(focus_ring));
 
