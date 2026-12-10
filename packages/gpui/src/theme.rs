@@ -4,7 +4,10 @@
 use creo_ui::{CreoTheme, CreoThemeFamily, CreoThemeId, tokens::Rgb};
 use gpui::{App, Global, Hsla, Pixels, Rgba, Window, WindowAppearance, px};
 
-use crate::primitives::input::bind_creo_input_keys;
+use crate::primitives::{
+    input::bind_creo_input_keys, selectable_text::bind_creo_selectable_text_keys,
+    textarea::bind_creo_textarea_keys,
+};
 
 /// Convert Creo DTCG `Rgb` (8-bit straight alpha) into `gpui::Rgba` (0.0..=1.0).
 #[inline]
@@ -83,7 +86,7 @@ impl Global for CreoThemeGlobal {}
 
 /// Extension methods on `gpui::App` for Creo theme switching and OS reduced-motion sync.
 pub trait CreoAppThemeExt {
-    /// Bootstrap `CreoThemeGlobal`, sync OS reduced-motion, and bind `CreoInput` keys.
+    /// Bootstrap `CreoThemeGlobal`, sync OS reduced-motion, and bind `CreoInput` / `CreoSelectableText` / `CreoTextarea` keys.
     fn init_creo_ui(&mut self);
     /// Initialize `CreoThemeGlobal` (`mint-dark`) and sync OS reduced-motion if not yet set.
     fn init_creo_theme(&mut self);
@@ -107,6 +110,8 @@ impl CreoAppThemeExt for App {
     fn init_creo_ui(&mut self) {
         self.init_creo_theme();
         bind_creo_input_keys(self);
+        bind_creo_selectable_text_keys(self);
+        bind_creo_textarea_keys(self);
     }
 
     fn init_creo_theme(&mut self) {
