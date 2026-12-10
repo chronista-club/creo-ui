@@ -1,8 +1,3 @@
-/**
- * bun test packages/editor-host/src/control.test.ts
- *
- * Control factory の単体テスト。shape と default 値を確認。
- */
 import { describe, expect, test } from 'bun:test'
 import { boolean, color, number, readonlyText, select, string } from './control'
 

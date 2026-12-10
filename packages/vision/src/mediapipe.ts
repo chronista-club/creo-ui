@@ -1,26 +1,3 @@
-/**
- * MediaPipe-backed VisionSource — 実 webcam + Tasks Web SDK で hand / face inference。
- *
- * `@mediapipe/tasks-vision` は **optional peerDependency**。 consumer が createMediaPipeSource
- * を呼んだ時のみ dynamic import で load (~3MB)。 mock-only consumer は install 不要。
- *
- * Lifecycle:
- *   1. createMediaPipeSource(options) — async factory (FilesetResolver + Landmarker init)
- *   2. source.start() — webcam permission request + inference loop 開始
- *   3. source.on(listener) で update subscribe
- *   4. source.stop() — loop 停止 + camera release + landmarker.close()
- *
- * V-4 不変条件 (privacy): raw frame は VisualVideoElement → HandLandmarker / FaceLandmarker
- * の WASM 内に閉じ、 server 送信なし。 server endpoint への通信は一切発生しない。
- *
- * Coordinate space (V-6, 2026-05-03):
- *   MediaPipe の生 landmark は camera image plane (selfie だと user の右手は x が小さい側に映る)。
- *   creo-ui vision API は **user-space を canonical** とする — `camera: 'user'` の時 x を 1-x で
- *   反転、 user の右手 → x 大、 左手 → x 小。 これにより VP の ARKit (worldspace、 user 視点と
- *   一致) と semantic 互換になり、 consumer の UI 層は coord 変換不要で書ける。 raw camera POV が
- *   必要な spatial reasoning consumer は `coordSpace: 'camera'` で opt-out 可。
- */
-
 import type {
   FaceLandmarker as FaceLandmarkerType,
   HandLandmarker as HandLandmarkerType,
@@ -33,43 +10,25 @@ import type { Point3D } from './types'
 import { isPinchActive, pinchCenter } from './utils'
 
 export interface MediaPipeSourceOptions {
-  /** Camera facing — default 'user' (front) */
+  /** default `'user'` */
   camera?: 'user' | 'environment'
-  /** Models to load — default ['hand'] (face は重いので opt-in) */
+  /** default `['hand']` */
   models?: readonly ('hand' | 'face')[]
-  /** WASM assets base URL — default jsDelivr CDN (npm package mirror) */
+  /** WASM assets base URL (default jsDelivr CDN) */
   wasmBase?: string
-  /** Hand model URL — default Google MediaPipe model */
   handModelPath?: string
-  /** Face model URL — default Google MediaPipe model */
   faceModelPath?: string
-  /** Inference delegate — 'GPU' (default) or 'CPU' */
+  /** default `'GPU'` */
   delegate?: 'GPU' | 'CPU'
-  /**
-   * Coordinate space for emitted landmarks (V-6).
-   * - `'user'`: x mirrored so user's right hand → high x。 Selfie UI / VP ARKit と semantic 一致。
-   * - `'camera'`: raw image plane (MediaPipe convention)。 3D reasoning / multi-view fusion 用。
-   *
-   * Default: `'user'` for `camera: 'user'`、 `'camera'` for `camera: 'environment'` (背面 camera は
-   * user 視点と camera POV がほぼ一致するため反転不要)。
-   */
+  /** `'user'` = x 反転 (右手→x大、`camera: 'user'` 既定) / `'camera'` = 生画像座標 (`camera: 'environment'` 既定) */
   coordSpace?: 'user' | 'camera'
-  /**
-   * 平滑化 (smoothing) 設定。 One-Euro Filter による hand-tracking jitter 除去。
-   * default: enabled、 minCutoff=1.0、 beta=0.0、 gain=1.0。
-   */
   smoothing?: SmoothingOptions
 }
 
-// jsDelivr serves @mediapipe/tasks-vision npm package's `wasm/` directory directly.
-// `storage.googleapis.com/mediapipe-tasks/wasm` was the old default but is now unreliable
-// (404 / 403 observed 2026-05). jsDelivr is the recommended CDN per MediaPipe docs.
-//
-// **WASM は npm から読み込む JS と同じ版でなければならない。** 版が食い違うと
-// 型検査も build も通るのに **実行時だけ壊れる** (2026-08-30 の 0.10 → 1.0 更新で顕在化)。
-// tasks-vision は runtime に版を expose せず (`VERSION` export も `./package.json`
-// への exports も無い) 動的導出ができないため、 **ここを版の SSOT とし、
-// package.json との一致を CI で照合する** (scripts/check-mediapipe-version.mjs)。
+/**
+ * `@mediapipe/tasks-vision` の JS と WASM 版不一致は実行時のみ壊れるためここを SSOT とし、
+ * `package.json` との一致を `scripts/check-mediapipe-version.mjs` で照合する。
+ */
 export const MEDIAPIPE_WASM_VERSION = '1.0.1'
 const DEFAULT_WASM_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_WASM_VERSION}/wasm`
 const DEFAULT_HAND_MODEL =
@@ -77,20 +36,13 @@ const DEFAULT_HAND_MODEL =
 const DEFAULT_FACE_MODEL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task'
 
-// MediaPipe landmark indices (HandLandmarker)
 const LANDMARK_WRIST = 0
 const LANDMARK_THUMB_TIP = 4
 const LANDMARK_INDEX_TIP = 8
 
 /**
- * Create a real MediaPipe-backed VisionSource。 Webcam permission は start() 内で request。
- *
- * @example
- * const source = await createMediaPipeSource({ camera: 'user', models: ['hand', 'face'] })
- * <VisionProvider source={source} autoStart={false}>
- *   <button onClick={() => source.start()}>Enable camera</button>
- *   ...
- * </VisionProvider>
+ * MediaPipe Tasks Web SDK (`@mediapipe/tasks-vision` optional peerDep) を動的 import して `VisionSource` を構築。
+ * カメラ権限は `start()` 時に要求され、映像フレームは WASM 内で完結する (外部送信なし)。
  */
 export async function createMediaPipeSource(
   options: MediaPipeSourceOptions = {},
@@ -114,7 +66,6 @@ export async function createMediaPipeSource(
   const pitchSmoother = smoothEnabled ? new OneEuroFilter(minCutoff, beta) : null
   const rollSmoother = smoothEnabled ? new OneEuroFilter(minCutoff, beta) : null
 
-  // Dynamic import — keeps mediapipe out of base bundle
   // eslint-disable-next-line import/no-unresolved
   const tasksVision = await import('@mediapipe/tasks-vision')
   const { FilesetResolver, HandLandmarker, FaceLandmarker } = tasksVision
@@ -160,14 +111,13 @@ export async function createMediaPipeSource(
 
   const tick = (): void => {
     if (!running) return
-    if (!video || video.readyState < 2 /* HAVE_CURRENT_DATA */) {
+    if (!video || video.readyState < 2) {
       rafId = requestAnimationFrame(tick)
       return
     }
 
     const ts = performance.now()
 
-    // Hand inference
     if (handLandmarker) {
       try {
         const result = handLandmarker.detectForVideo(video, ts)
@@ -178,7 +128,6 @@ export async function createMediaPipeSource(
             landmarks[LANDMARK_INDEX_TIP] &&
             landmarks[LANDMARK_WRIST]
           ) {
-            // Apply coordSpace transform — user-space mirror is the V-6 canonical.
             const thumb = toUserSpace(landmarks[LANDMARK_THUMB_TIP] as Point3D)
             const indexTip = toUserSpace(landmarks[LANDMARK_INDEX_TIP] as Point3D)
             const wrist = toUserSpace(landmarks[LANDMARK_WRIST] as Point3D)
@@ -193,7 +142,6 @@ export async function createMediaPipeSource(
               z: indexTip.z - wrist.z,
             })
 
-            // 平滑化 (One-Euro filter) — jitter 除去 + adaptive cutoff で lag 抑制
             const center = pinchSmoother ? pinchSmoother.filter(rawCenter, ts) : rawCenter
             const origin = pointingOriginSmoother ? pointingOriginSmoother.filter(wrist, ts) : wrist
             const direction = pointingDirSmoother ? pointingDirSmoother.filter(rawDir, ts) : rawDir
@@ -202,7 +150,6 @@ export async function createMediaPipeSource(
               type: 'hand-pinch',
               data: {
                 active,
-                // gain: 中心 0.5 周りで range compress (腕を大きく振らずに済む)
                 x: applyGain(center.x, gain),
                 y: applyGain(center.y, gain),
                 z: center.z,
@@ -230,7 +177,6 @@ export async function createMediaPipeSource(
       }
     }
 
-    // Face inference
     if (faceLandmarker) {
       try {
         const result = faceLandmarker.detectForVideo(video, ts)
@@ -238,9 +184,7 @@ export async function createMediaPipeSource(
           const matrix = result.facialTransformationMatrixes?.[0]?.data
           if (matrix) {
             const euler = matrixToEuler(matrix)
-            // yaw / roll は左右に符号を持つので、 user-space に揃える時は反転 (V-6)。
-            // pitch は上下なので変えない。 4x4 matrix を直接 mirror すると pitch にも影響する
-            // 計算誤差が乗るので、 Tait-Bryan 角に分解した後に scalar 反転する shortcut。
+            // 4x4 行列の直接 mirror は pitch に誤差が乗るため、Euler 分解後に yaw / roll のみ符号反転する
             const rawPitch = euler.pitch
             const rawYaw = mirrorX ? -euler.yaw : euler.yaw
             const rawRoll = mirrorX ? -euler.roll : euler.roll
@@ -285,8 +229,7 @@ export async function createMediaPipeSource(
       try {
         await video.play()
       } catch {
-        // Some browsers throw on autoplay even with muted=true; safe to ignore
-        // (frames will still be available once readyState >= 2)
+        // muted=true でも autoplay が reject するブラウザがあるが readyState >= 2 以降はフレーム取得可能
       }
       running = true
       rafId = requestAnimationFrame(tick)
@@ -310,7 +253,7 @@ export async function createMediaPipeSource(
       handLandmarker = null
       faceLandmarker = null
 
-      // Reset smoother state — 次回 start() で snap せず正常に立ち上がる
+      // 再 start() 時の急ジャンプ防止
       pinchSmoother?.reset()
       pointingOriginSmoother?.reset()
       pointingDirSmoother?.reset()
@@ -318,7 +261,6 @@ export async function createMediaPipeSource(
       pitchSmoother?.reset()
       rollSmoother?.reset()
 
-      // Notify nulls — consumers can show "stopped" UI
       dispatch({ type: 'hand-pinch', data: null })
       dispatch({ type: 'hand-pointing', data: null })
       dispatch({ type: 'head-pose', data: null })

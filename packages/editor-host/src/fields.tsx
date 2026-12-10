@@ -1,10 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — FieldEditor dispatcher + per-type editors
- *
- * RIGHT region (panel) 向けは縦並び (`<FieldEditor>`)、TOP region (inline)
- * 向けは横並びコンパクト (`<FieldEditorInline>`) の 2 variants を提供。
- */
-
 import type { JSX } from '@solidjs/web'
 import { For, Show } from 'solid-js'
 import { messages, useT } from './i18n'
@@ -18,8 +11,6 @@ import {
 } from './oklch'
 import { useEditorHost } from './provider'
 import type { EditorField } from './types'
-
-// ---------- Styles ----------
 
 const labelBlockStyle: JSX.CSSProperties = {
   display: 'block',
@@ -40,8 +31,6 @@ const rowStyle: JSX.CSSProperties = {
   'align-items': 'center',
 }
 
-/* number ノブの 1 ライナー行: name | slider (50% 固定) | 値 | ↺。
-   name は残り幅で ellipsis (全文は title tooltip)。gap を詰めて name に幅を返す */
 const numberRowStyle: JSX.CSSProperties = {
   display: 'flex',
   gap: '6px',
@@ -66,7 +55,6 @@ const monoValueStyle: JSX.CSSProperties = {
   'font-family': 'var(--typography-family-sans)',
 }
 
-/** 値の右の ↺ — SSOT 既定値へ戻す。既定のままの間は visibility hidden で列幅を保つ */
 const resetButtonStyle: JSX.CSSProperties = {
   border: 'none',
   background: 'transparent',
@@ -104,9 +92,6 @@ const readonlyTextStyle: JSX.CSSProperties = {
   'white-space': 'pre-wrap',
 }
 
-// ---------- Per-type editors ----------
-
-/** 値の右の ↺ — 既定値 (field.initial) へ戻す。既定のままは hidden で列幅を保つ */
 function ResetButton(props: { visible: boolean; onReset: () => void }): JSX.Element {
   const t = useT()
   return (
@@ -163,14 +148,9 @@ function NumberEditor(props: {
   )
 }
 
-/**
- * color field の dispatcher: OKLCH literal は OKLCH editor (L/C/H/A slider)、
- * それ以外 (hex 等) は native color input に fallback。
- */
 function ColorEditor(props: {
   value: string
   onChange: (v: string) => void
-  /** 既定値 (↺ の戻し先)。無指定なら reset を出さない */
   initial?: string
 }): JSX.Element {
   return (
@@ -228,10 +208,7 @@ function HexColorEditor(props: {
   )
 }
 
-// ---------- OKLCH editor (Phase M6) ----------
-
-/* input[type=range] の thumb は pseudo-element でしか style できないため、
-   inline style ではなく 1 回だけ <style> を注入する */
+// Range slider thumbs require pseudo-element selectors, so inject a single <style> tag.
 const OKLCH_STYLE_ID = 'creo-eh-oklch-style'
 const OKLCH_SLIDER_CSS = `
 .creo-eh-oklch-range {
@@ -276,7 +253,6 @@ function ensureOklchStyle(): void {
   document.head.appendChild(style)
 }
 
-/** alpha track の下に敷く市松模様 (transparent の視認用) */
 const CHECKER_BG =
   'repeating-conic-gradient(rgba(128,128,128,0.5) 0% 25%, rgba(220,220,220,0.5) 0% 50%) 0 0 / 8px 8px'
 
@@ -426,8 +402,6 @@ function ReadonlyTextEditor(props: { value: string }): JSX.Element {
   return <div style={readonlyTextStyle}>{props.value}</div>
 }
 
-// ---------- Dispatcher (縦並び、RIGHT region 向け) ----------
-
 export function FieldEditor(props: { field: EditorField }): JSX.Element {
   const host = useEditorHost()
   const value = (): unknown => {
@@ -471,8 +445,6 @@ export function FieldEditor(props: { field: EditorField }): JSX.Element {
     </div>
   )
 }
-
-// ---------- Inline variant (TOP region 向け、label + 小さな control を横並び) ----------
 
 export function FieldEditorInline(props: { field: EditorField }): JSX.Element {
   const host = useEditorHost()

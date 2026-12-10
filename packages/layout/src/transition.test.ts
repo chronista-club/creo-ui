@@ -1,7 +1,3 @@
-/**
- * engine transition — scrub の中間形 / commit・cancel の着地 / 連鎖 / seize（LE-7 / P3）。
- */
-
 import { describe, expect, test } from 'bun:test'
 import { createLayoutEngine } from './engine'
 import { solo } from './gestures'
@@ -17,7 +13,6 @@ function makeEngine() {
   return createLayoutEngine({ clock: () => now++ })
 }
 
-/** 半々の a | b から「a solo」への遷移を開いた状態を作る */
 function opened() {
   const engine = makeEngine()
   engine.update('s', () => layoutOf('a | b', { a: 1, b: 1 }))
@@ -35,7 +30,6 @@ describe('transition — scrub の中間形', () => {
   test('t = 0.5 で rect が線形補間される', () => {
     const { engine, handle } = opened()
     handle.scrub(0.5)
-    // a: 0.5 → 1 の中点 = 0.75 / b: 0.5 → 0 の中点 = 0.25
     expect(engine.resolved('s').a?.rect.w).toBeCloseTo(0.75)
     expect(engine.resolved('s').b?.rect.w).toBeCloseTo(0.25)
   })
@@ -101,11 +95,11 @@ describe('transition — 連鎖と再目標', () => {
   test('遷移中の begin は「今見えている中間形」を base にする（表示が飛ばない）', () => {
     const { engine, handle } = opened()
     handle.scrub(0.5)
-    const midWidth = engine.resolved('s').a?.rect.w // 0.75
+    const midWidth = engine.resolved('s').a?.rect.w
 
     const next = engine.beginTransition('s', layoutOf('a | b', { a: 1, b: 1 }))
-    expect(handle.done).toBe(true) // 前の遷移は置き換え
-    expect(engine.resolved('s').a?.rect.w).toBeCloseTo(midWidth ?? -1) // t = 0 = 中間形のまま
+    expect(handle.done).toBe(true)
+    expect(engine.resolved('s').a?.rect.w).toBeCloseTo(midWidth ?? -1)
     next.scrub(1)
     expect(engine.resolved('s').a?.rect.w).toBeCloseTo(0.5)
   })
@@ -116,7 +110,6 @@ describe('transition — 連鎖と再目標', () => {
     handle.updateTarget((l) => ({ ...l, attention: { ...l.attention, b: 0.5 } }))
     expect(handle.done).toBe(false)
     handle.scrub(1)
-    // 新 target: a:1, b:0.5 → 幅 2/3 : 1/3
     expect(engine.resolved('s').a?.rect.w).toBeCloseTo(2 / 3)
   })
 })
@@ -128,7 +121,6 @@ describe('transition — seize（直接操作の奪取）', () => {
     engine.update('s', (l) => solo(l, 'b'))
     expect(handle.done).toBe(true)
     expect(engine.resolved('s').b?.rect.w).toBeCloseTo(1)
-    // stale handle の commit は効かない
     handle.commit('ai')
     expect(engine.current('s').attention.a).toBe(0)
   })

@@ -1,6 +1,3 @@
-/**
- * bun test packages/editor-host/src/helpers/concentric.test.ts
- */
 import { describe, expect, test } from 'bun:test'
 import { concentric, concentricTokens } from './concentric'
 

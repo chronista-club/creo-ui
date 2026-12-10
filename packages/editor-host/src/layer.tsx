@@ -1,20 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — <EditorLayer> (Editor Mode の UI root)
- *
- * consumer は `<EditorHostProvider>` と一緒に配置:
- *   <EditorHostProvider>
- *     <App />
- *     <EditorLayer />
- *   </EditorHostProvider>
- *
- * Mode OFF では `visibility: hidden`。Mode ON で floating panel 1 枚 +
- * selection outline を描画する (D-6 非侵襲 — Content の layout は一切変えない)。
- *
- * アプリ全体 / 画面の各部 / 変更した項目のナビゲーションは app-panel.tsx。
- * この module は floating panel の位置、DOM discovery、選択 outline を扱う。
- * 画面からの選択は明示 picking 中のみ。component class の調整は同種すべてに効く。
- */
-
 import { type JSX, Portal } from '@solidjs/web'
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { AppEditorPanel, type EditorLayerProps } from './app-panel'
@@ -27,8 +10,6 @@ import { messages, useT } from './i18n'
 import { useClassOverrides, useComponentResolver, useEditorHost } from './provider'
 import type { EditorField, SelectionInfo } from './types'
 
-// ---------- Styles ----------
-
 const layerRootStyle = (visible: boolean): JSX.CSSProperties => ({
   position: 'fixed',
   inset: '0',
@@ -37,8 +18,6 @@ const layerRootStyle = (visible: boolean): JSX.CSSProperties => ({
   visibility: visible ? 'visible' : 'hidden',
 })
 
-// ドラッグ移動できる floating card。位置座標 (left/top) は JSX 側で pos() から与える。
-// 未ドラッグ時は右上 default (top=--editor-mode-dock-top / right=12px)。
 const panelBaseStyle: JSX.CSSProperties = {
   position: 'fixed',
   width: 'min(var(--editor-mode-dock-width, 360px), calc(100vw - 24px))',
@@ -111,8 +90,6 @@ const dotStyle = (accent: string): JSX.CSSProperties => ({
   background: accent,
   'flex-shrink': '0',
 })
-
-// ---------- Discovery section ----------
 
 const sectionStyle: JSX.CSSProperties = {
   display: 'flex',
@@ -235,8 +212,6 @@ const breadcrumbItemStyle: JSX.CSSProperties = {
   cursor: 'pointer',
 }
 
-// ---------- 脱出ハッチ: 他の property (class override) ----------
-
 const propRowStyle: JSX.CSSProperties = {
   display: 'grid',
   'grid-template-columns': '1fr 1.2fr auto',
@@ -281,21 +256,15 @@ const hatchHintStyle: JSX.CSSProperties = {
   color: 'var(--color-text-tertiary)',
 }
 
-/**
- * 脱出ハッチ — 選択中 component の base rule の宣言を並べ、任意の property を
- * class 単位で上書きする。ノブに無いものへの第 2 経路 (まずノブ、無ければここ)。
- */
 function OtherPropsSection(props: { componentId: string }): JSX.Element {
   const overrides = useClassOverrides()
   const t = useT()
   const [copied, setCopied] = createSignal(false)
 
-  // base rule の宣言 (component が変わったら読み直す)
   const declarations = createMemo(() => readClassDeclarations(props.componentId))
   const componentOverrides = (): Record<string, string> =>
     overrides?.overrides()[props.componentId] ?? {}
 
-  /** base 宣言 + override で追加された property (base に無いもの) を後ろに */
   const rows = (): { property: string; base: string | null }[] => {
     const base = declarations()
     const known = new Set(base.map((d) => d.property))
@@ -378,8 +347,6 @@ function OtherPropsSection(props: { componentId: string }): JSX.Element {
   )
 }
 
-// ---------- Global group (Size scale 等、global section 内の折りたたみ) ----------
-
 const groupToggleStyle: JSX.CSSProperties = {
   display: 'flex',
   'align-items': 'center',
@@ -399,18 +366,12 @@ const groupToggleStyle: JSX.CSSProperties = {
 function GlobalGroup(props: {
   title: string
   defaultOpen?: boolean
-  /** title の色 (Discovery 等の accent 用。省略時は tertiary) */
   accent?: string
-  /** 右端の件数 badge (Discovery のツリー件数等) */
   count?: number
-  /** 制御 mode: 開閉 state を親が持つ (onToggle とセットで指定)。
-      この component は fields の変化や selection の往復で作り直されるので、
-      作り直しをまたいで残したい開閉 state は親 (panel) 側に置く */
   open?: boolean
   onToggle?: (open: boolean) => void
   children: JSX.Element
 }): JSX.Element {
-  // 非制御時のみ使うローカル state (OtherProps 等、選択ごとに閉じ直してよい所)
   const [localOpen, setLocalOpen] = createSignal(props.defaultOpen ?? false)
   const open = (): boolean => (props.onToggle ? (props.open ?? false) : localOpen())
   const toggle = (): void => {
@@ -454,8 +415,6 @@ function GlobalGroup(props: {
     </div>
   )
 }
-
-// ---------- Discovery tree ----------
 
 function TreeRow(props: {
   node: ComponentTreeNode
@@ -517,14 +476,6 @@ function TreeRow(props: {
   )
 }
 
-// ---------- Outline (selection / siblings / hover) ----------
-
-/**
- * 選択の実体は class なので、outline は 3 段で「効果範囲」を正直に見せる:
- * - active:  選択のアンカー instance (fallback 解決の基準。強い枠)
- * - sibling: 同 class の他 instance (ノブを回すとここも変わる。淡い枠)
- * - hover:   クリック/選択前のプレビュー (中間)
- */
 function Outline(props: { rect: DOMRect; kind: 'active' | 'sibling' | 'hover' }): JSX.Element {
   const border = (): string =>
     props.kind === 'active'
@@ -551,7 +502,6 @@ function Outline(props: { rect: DOMRect; kind: 'active' | 'sibling' | 'hover' })
   )
 }
 
-/** hover / 選択対象の class 名を rect の上に浮かべる小ラベル */
 function OutlineLabel(props: { rect: DOMRect; text: string }): JSX.Element {
   return (
     <div
@@ -574,7 +524,6 @@ function OutlineLabel(props: { rect: DOMRect; text: string }): JSX.Element {
   )
 }
 
-/** element の祖先から creo component を集める (近い順)。breadcrumb 用 */
 function ancestorComponents(el: Element): { componentId: string; element: Element }[] {
   const out: { componentId: string; element: Element }[] = []
   let cur = el.parentElement
@@ -586,11 +535,9 @@ function ancestorComponents(el: Element): { componentId: string; element: Elemen
   return out
 }
 
-/** 同 class の instance 数上限 — table-cell 等で outline が描画負荷にならないように */
 const SIBLING_OUTLINE_MAX = 80
 
-// ---------- EditorLayer ----------
-
+/** Editor Mode UI layer: floating panel, DOM component discovery, and selection outlines. */
 export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
   const host = useEditorHost()
   const mode = useEditorMode()
@@ -599,20 +546,12 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
   const resolver = useComponentResolver()
   const t = useT()
 
-  // ---- Discovery: ページの実 DOM から作る component ツリー ----
-  //
-  // resolver.tree() は副作用なしで、呼ぶたびに DOM を歩き直す。
-  // 「Mode ON」と「detail から戻った」タイミングで取り直す — SPA の route 遷移や
-  // 編集中の DOM 変化で顔ぶれが変わるので、開いた瞬間のツリーを固定しない。
   const [tree, setTree] = createSignal<ComponentTreeNode[]>([])
   const refresh = (): void => {
     setTree(resolver ? resolver.tree() : [])
   }
 
-  // アコーディオン開閉 state — group 名を key に panel 側で持つ。group の DOM は
-  // fields の register (= component 選択) や selection の往復で作り直されるため、
-  // group ローカルの state だと選択のたび勝手に閉じる。Mode ON の瞬間だけ全閉じに
-  // リセット (「開くたびコンパクトから」の既定は維持)
+  // selection 往復で子 group が再 mount されても開閉を維持するため panel 側で保持
   const [openGroups, setOpenGroups] = createSignal<Record<string, boolean>>({})
   const groupOpen = (key: string): boolean => !!openGroups()[key]
   const toggleGroup = (key: string, open: boolean): void => {
@@ -638,10 +577,8 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
     host.select({ ...sel, rect: sel.element.getBoundingClientRect() })
   }
 
-  /** 要素を選択の実体として確定する共通経路 (tree pick / breadcrumb / ページ click 後段) */
   const selectElement = (element: Element, componentId: string): void => {
     if (!resolver) return
-    // その instance の class からノブを引き、fallback もその instance で解決する
     const fieldIds = resolver.register(resolver.match(element), element)
     host.select({
       targetId: componentDisplayName(componentId),
@@ -650,8 +587,6 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
       element,
       rect: element.getBoundingClientRect(),
     })
-    // 画面外の instance を選んだときに「どこにあるか」が判らないので寄せる。
-    // 明示的な選択操作に対する応答なので D-6 の非侵襲には抵触しない。
     element.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }
 
@@ -659,7 +594,6 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
     selectElement(node.element, node.componentId)
   }
 
-  /** tree の行 hover → ページ上の該当 instance に outline (双方向 hover の tree 側) */
   const hoverNode = (node: ComponentTreeNode | null): void => {
     if (!node) {
       host.setHover(null)
@@ -674,10 +608,6 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
     })
   }
 
-  // ---- Hybrid outline: 選択の実体は class なので、同 class の全 instance を淡く囲う ----
-  //
-  // 「囲っていないものが変わった」驚きを防ぐ (編集は component scope = 全 instance)。
-  // rect は scroll / resize / 選択変更で引き直す。
   const [siblingRects, setSiblingRects] = createSignal<DOMRect[]>([])
 
   const syncSiblingsFor = (sel: SelectionInfo | null | undefined): void => {
@@ -689,7 +619,7 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
       const all = document.querySelectorAll(componentSelector(sel.componentId))
       const rects: DOMRect[] = []
       for (const el of Array.from(all).slice(0, SIBLING_OUTLINE_MAX)) {
-        if (el === sel.element) continue // アンカーは active outline が担当
+        if (el === sel.element) continue
         rects.push(el.getBoundingClientRect())
       }
       setSiblingRects(rects)
@@ -709,8 +639,6 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
     },
   )
 
-  // ---- Detail: 選択中 component のノブ + 祖先への梯子 ----
-
   const detailFields = (): EditorField[] => {
     const sel = selection()
     if (!sel) return []
@@ -721,7 +649,6 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
       .sort((a: EditorField, b: EditorField) => (a.order ?? 0) - (b.order ?? 0))
   }
 
-  /** 選択アンカーの祖先 creo component (近い順)。detail の breadcrumb に出す */
   const ancestors = (): { componentId: string; element: Element }[] => {
     const el = selection()?.element
     return el ? ancestorComponents(el) : []
@@ -731,7 +658,6 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
     host.clearSelection()
   }
 
-  // scroll / resize で outline がズレないよう rect を引き直す (anchor + siblings)
   const syncAll = (): void => {
     syncRect()
     syncSiblings()
@@ -749,8 +675,6 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
     },
   )
 
-  // ---- ドラッグ移動 (位置は localStorage 永続化) ----
-  // pos = null なら右上 default 配置、掴んで動かすと {x,y} (viewport 座標) に切替。
   let panelRef: HTMLDivElement | undefined
   const posKey = `${host.namespace}:layer:panel-pos`
   const readSavedPos = (): { x: number; y: number } | null => {
@@ -772,12 +696,10 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
     try {
       localStorage.setItem(posKey, JSON.stringify(p))
     } catch {
-      // quota / serialization 失敗は D-6 非侵襲で silent
+      // ignore
     }
   }
 
-  // 復元位置が (リサイズ後・別解像度などで) 画面外なら viewport 内へ引き戻す。
-  // panel の ref callback から queueMicrotask で呼ぶ (mode off→on の再 mount 毎に効く)。
   const clampToViewport = (): void => {
     const p = pos()
     if (!p || !panelRef) return
@@ -791,8 +713,7 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
     }
   }
 
-  // drag 中の listener を確実に解除するための cleanup ref。pointerup 前に component が
-  // unmount (Esc で mode off → Show 破棄 / page 遷移) しても window listener を leak しない。
+  // pointerup 前の unmount (Esc → Show 破棄等) で window listener を leak させない
   let stopDrag: (() => void) | null = null
 
   const onHandleDown = (e: PointerEvent): void => {
@@ -835,9 +756,7 @@ export function EditorLayer(props: EditorLayerProps = {}): JSX.Element {
       : { top: 'var(--editor-mode-dock-top, 12px)', right: '12px' }
   }
 
-  // Portal で document.body 直下に mount し、祖先 (.docs-main の perspective 等) が
-  // 作る containing block から脱出する。これで position:fixed が viewport 基準に戻り、
-  // ドラッグ座標も viewport と一致する。
+  // Portal で祖先の perspective 等による containing block を避け、position:fixed を viewport 基準に保つ
   return (
     <Portal>
       <div data-editor-layer style={layerRootStyle(mode() === 'on')}>

@@ -1,11 +1,4 @@
-/**
- * @chronista-club/creo-ui-editor-host — 8 theme meta (name / family / flavor)
- *
- * creo-ui 0.1.0 が同梱する 8 theme に対応。`theme.mode` field の値を引けば
- * ThemeEditor が name / family / flavor を表示できる。theme 追加時は
- * `tokens/color/themes/` と合わせてここも更新する。
- */
-
+/** Metadata for a built-in Creo theme (`tokens/color/themes/`). */
 export interface ThemeInfo {
   id: string
   name: string
@@ -64,7 +57,7 @@ export const THEME_INFO: Record<string, ThemeInfo> = {
   },
 }
 
-/** 8 theme の id (default = mint-dark が先頭) */
+/** Built-in theme IDs (`mint-dark` default first). */
 export const THEME_IDS = [
   'mint-dark',
   'mint-light',
@@ -80,9 +73,7 @@ export type ThemeId = (typeof THEME_IDS)[number]
 
 export const DEFAULT_THEME_ID: ThemeId = 'mint-dark'
 
-/**
- * ThemeEditor / swatch grid で表示する代表 token (15 種、CSS 変数で theme 追従)。
- */
+/** Representative color token CSS variables displayed in theme swatch previews. */
 export const SWATCH_ROWS: readonly { label: string; cssVar: string }[] = [
   { label: 'brand.primary', cssVar: '--color-brand-primary' },
   { label: 'brand.primary-hover', cssVar: '--color-brand-primary-hover' },

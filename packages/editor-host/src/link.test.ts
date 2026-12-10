@@ -1,10 +1,3 @@
-/**
- * bun test packages/editor-host/src/link.test.ts
- *
- * Editor Link (D-16) — host を外の相手 (VP hub 等) と JSON で繋ぐ。transport は
- * 差し替え可能なので、ここでは fake transport で wire の往復だけを検証する。
- * WebSocket 本体は触らない (ws-link.test.ts は backoff の純計算のみ)。
- */
 import { describe, expect, test } from 'bun:test'
 import { createEditorHost } from './host'
 import {
@@ -46,7 +39,6 @@ function makeRect(): DOMRect {
   } as DOMRect
 }
 
-/** 送信を配列に貯め、open / message を手で起こせる fake transport */
 function fakeTransport(opts: { open?: boolean } = {}) {
   const sent: LinkOutbound[] = []
   const openHandlers = new Set<() => void>()
@@ -88,8 +80,6 @@ function fakeTransport(opts: { open?: boolean } = {}) {
 
 const kinds = (sent: LinkOutbound[]): string[] => sent.map((m) => m.t)
 
-// ---------- Pure mapping ----------
-
 describe('toLinkField', () => {
   test('keeps the declarative part and drops functions', () => {
     const field = numberField({
@@ -118,7 +108,6 @@ describe('toLinkField', () => {
       cssVar: '--_card__pad',
     })
     expect('apply' in link).toBe(false)
-    // wire に乗る形そのものが JSON round-trip で不変
     expect(JSON.parse(JSON.stringify(link))).toEqual(link)
   })
 
@@ -160,8 +149,6 @@ describe('parseInbound', () => {
     expect(parseInbound('{"t":"mode","mode":"maybe"}')).toBeNull()
   })
 })
-
-// ---------- installLink: outbound ----------
 
 describe('installLink / outbound', () => {
   test('sends hello and a full snapshot when the transport opens', () => {
@@ -205,7 +192,7 @@ describe('installLink / outbound', () => {
     host.setValue('a', 2)
     host.enable()
     host.select({ targetId: 'card-1', fieldIds: ['a'], rect: makeRect() })
-    host.disable() // selection も消える
+    host.disable()
     unregister()
 
     expect(fake.sent).toEqual([
@@ -234,8 +221,6 @@ describe('installLink / outbound', () => {
   })
 })
 
-// ---------- installLink: inbound ----------
-
 describe('installLink / inbound', () => {
   test('set applies to a known field without echoing it back', () => {
     const host = createEditorHost()
@@ -249,9 +234,7 @@ describe('installLink / inbound', () => {
     fake.receive({ t: 'set', id: 'a', value: 42 })
 
     expect(host.getValue<number>('a')).toBe(42)
-    // Content 側の購読者 (bind の signal mirror 等) には届く
     expect(seen).toEqual([42])
-    // 送り主へは返さない (echo loop 回避)
     expect(fake.sent).toHaveLength(0)
   })
 
@@ -273,7 +256,6 @@ describe('installLink / inbound', () => {
     fake.receive({ t: 'mode', mode: 'off' })
 
     expect(host.selection()).toBeNull()
-    // mode そのものは echo しないが、相手が知らない副作用 (selection の clear) は流す
     expect(fake.sent).toEqual([{ t: 'selection', selection: null }])
   })
 

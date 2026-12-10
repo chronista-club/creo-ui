@@ -1,9 +1,3 @@
-/**
- * bun test packages/editor-host/src/class-overrides.test.ts
- *
- * 脱出ハッチの pure 部分 (宣言 parse / override CSS 生成)。
- * CSSOM 読み出しと stylesheet 注入は browser 前提なので対象外。
- */
 import { describe, expect, test } from 'bun:test'
 import { parseDeclarations, renderOverridesCss } from './class-overrides'
 

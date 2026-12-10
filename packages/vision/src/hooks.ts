@@ -1,10 +1,3 @@
-/**
- * Vision hooks — 個別 signal access を ergonomic に提供。
- *
- * `useVision()` で context 全体取得もできるが、 「pinch だけ欲しい」 ようなケースで
- * `useHandPinch()` を呼ぶ方が宣言的で意図が明確。
- */
-
 import type { Accessor } from 'solid-js'
 import { onCleanup } from 'solid-js'
 import { useVision } from './provider'
@@ -17,47 +10,38 @@ import type {
   VisionState,
 } from './types'
 
-/** Vision system 全体 state */
+/** Vision system 全体 state の signal accessor */
 export function useVisionState(): Accessor<VisionState> {
   return useVision().state
 }
 
-/** Hand pinch (active + position + confidence) */
+/** Hand pinch signal accessor */
 export function useHandPinch(): Accessor<HandPinch | null> {
   return useVision().handPinch
 }
 
-/** Hand pointing (origin + direction) */
+/** Hand pointing signal accessor */
 export function useHandPointing(): Accessor<HandPointing | null> {
   return useVision().handPointing
 }
 
-/** Head pose (pitch / yaw / roll) */
+/** Head pose signal accessor (pitch / yaw / roll, deg) */
 export function useHeadPose(): Accessor<HeadPose | null> {
   return useVision().headPose
 }
 
-/** Face mesh (present / focused / expression) */
+/** Face mesh signal accessor */
 export function useFaceMesh(): Accessor<FaceMesh | null> {
   return useVision().faceMesh
 }
 
-/** Face presence (boolean — mesh.present の short access) */
+/** Face presence boolean accessor */
 export function useFacePresence(): Accessor<boolean> {
   const face = useFaceMesh()
   return () => face()?.present ?? false
 }
 
-/**
- * Gesture event subscribe — wave / nod / shake / pinch-tap 等の離散 event。
- *
- * onCleanup で auto unsubscribe。 component unmount 時に cleanup。
- *
- * @example
- * useGesture((event) => {
- *   if (event.type === 'wave') setFrame('next')
- * })
- */
+/** 離散 gesture event を購読 (`onCleanup` で自動解除) */
 export function useGesture(callback: (event: GestureEvent) => void): void {
   const unsubscribe = useVision().onGesture(callback)
   onCleanup(unsubscribe)

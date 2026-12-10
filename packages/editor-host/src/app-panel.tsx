@@ -1,4 +1,3 @@
-/** Application-wide navigation. DOM discovery remains an optional input to this panel. */
 import type { JSX } from '@solidjs/web'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { FieldEditor } from './fields'
@@ -6,12 +5,12 @@ import { useT } from './i18n'
 import { useClassOverrides, useEditorHost, useEditorPicking } from './provider'
 import type { EditorField } from './types'
 
-/** A consumer-owned collection. fieldIds reference bind() IDs; they do not register fields. */
+/** Consumer-owned section grouping registered `bind()` field IDs. */
 export interface EditorSection {
   id: string
   label: string
   fieldIds: readonly string[]
-  /** Describe the real write target, e.g. "All repository names in the sidebar". */
+  /** Human-readable write target scope. */
   scopeLabel: string
 }
 export interface EditorLayerProps {

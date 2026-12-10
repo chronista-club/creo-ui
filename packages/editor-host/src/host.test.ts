@@ -1,9 +1,3 @@
-/**
- * bun test packages/editor-host/src/host.test.ts
- *
- * Core state のユニットテスト。DOM / localStorage が無い bun 環境でも通せるよう、
- * cssVar / localStorage persistence は条件付きスキップ (host.ts 側で guard)。
- */
 import { describe, expect, test } from 'bun:test'
 import { createEditorHost } from './host'
 import type { EditorField } from './types'
@@ -19,7 +13,6 @@ function numberField(overrides: Partial<EditorField<number>> = {}): EditorField<
   }
 }
 
-/** bun test 環境 (Node) には DOMRect が無いので plain object を cast */
 function makeRect(x = 0, y = 0, w = 0, h = 0): DOMRect {
   return {
     x,
@@ -33,8 +26,6 @@ function makeRect(x = 0, y = 0, w = 0, h = 0): DOMRect {
     toJSON: () => ({}),
   } as DOMRect
 }
-
-// ---------- Mode ----------
 
 describe('mode', () => {
   test('default is off', () => {
@@ -70,8 +61,6 @@ describe('mode', () => {
   })
 })
 
-// ---------- Registration ----------
-
 describe('register / getField / fields', () => {
   test('register adds fields and sets initial values', () => {
     const host = createEditorHost()
@@ -86,7 +75,6 @@ describe('register / getField / fields', () => {
     host.register([numberField({ id: 'a', initial: 1 })])
     host.register([numberField({ id: 'a', initial: 999 })])
     expect(host.fields().filter((f) => f.id === 'a')).toHaveLength(1)
-    // value は既に入っていたので上書きしない
     expect(host.getValue<number>('a')).toBe(1)
   })
 
@@ -100,12 +88,9 @@ describe('register / getField / fields', () => {
     const unregister = host.register([numberField({ id: 'a', initial: 5 })])
     unregister()
     expect(host.fields()).toHaveLength(0)
-    // 値は retain (再 mount 用)
     expect(host.getValue<number>('a')).toBe(5)
   })
 })
-
-// ---------- Values ----------
 
 describe('setValue / getValue / subscribe', () => {
   test('setValue updates and getValue returns', () => {
@@ -149,8 +134,6 @@ describe('setValue / getValue / subscribe', () => {
   })
 })
 
-// ---------- Selection ----------
-
 describe('selection', () => {
   test('select / clearSelection', () => {
     const host = createEditorHost()
@@ -168,8 +151,6 @@ describe('selection', () => {
     expect(host.selection()).toBeNull()
   })
 })
-
-// ---------- MCP ----------
 
 describe('mcp', () => {
   test('listFields returns all when no filter', () => {
@@ -217,8 +198,6 @@ describe('mcp', () => {
     expect(host.mcp.mode()).toBe('off')
   })
 })
-
-// ---------- Change listeners (Link / infra 用、Solid owner 不要) ----------
 
 describe('onModeChange', () => {
   test('fires on enable / disable / toggle with the new mode', () => {

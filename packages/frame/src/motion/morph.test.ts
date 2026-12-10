@@ -1,15 +1,7 @@
-/**
- * morphFrame coordinator の sanity check (bun test + happy-dom)。
- *
- * Pure path (empty input / prev 不在 slot skip) と DOM 介在 path
- * (real document.createElement + animate spy) の両方を網羅。
- */
-
 import { afterEach, describe, expect, it } from 'bun:test'
 import { fadeIn, measureSlots, morphFrame } from './morph'
 import { _resetReducedMotionCache } from './reduced-motion'
 
-/** getBoundingClientRect / animate を持つ最小 mock (no-DOM tests 用) */
 function mockElement(rect: Partial<DOMRect> = {}): HTMLElement {
   const r: DOMRect = {
     x: 0,
@@ -31,7 +23,6 @@ function mockElement(rect: Partial<DOMRect> = {}): HTMLElement {
   } as unknown as HTMLElement
 }
 
-/** real document.createElement + animate spy + 任意 rect override */
 function realElement(rect?: Partial<DOMRect>): {
   el: HTMLElement
   getCalls: () => number
@@ -185,7 +176,6 @@ describe('morphFrame (DOM-based)', () => {
 })
 
 describe('morphFrame — cancel / rejection graceful skip', () => {
-  /** finished が reject (cancel 相当) する mock animation を返す element */
   function elementWithCancelledAnimate(rect: Partial<DOMRect>): HTMLElement {
     const el = document.createElement('div')
     document.body.appendChild(el)
@@ -206,17 +196,14 @@ describe('morphFrame — cancel / rejection graceful skip', () => {
       configurable: true,
     })
     el.animate = (() => {
-      // 仕様: animation.cancel() で finished は AbortError で reject。
-      // mock では DOMException 相当を Promise.reject で再現。
       const finished = Promise.reject(new DOMException('Animation cancelled', 'AbortError'))
-      // unhandled rejection を出さないため事前 catch (test スイッチで surface しない)
+      // unhandled rejection を抑制
       finished.catch(() => {})
       return { finished } as Animation
     }) as HTMLElement['animate']
     return el
   }
 
-  /** 正常完走する mock (finished が即 resolve) */
   function elementWithFulfilledAnimate(rect: Partial<DOMRect>): HTMLElement {
     const el = document.createElement('div')
     document.body.appendChild(el)
@@ -250,7 +237,6 @@ describe('morphFrame — cancel / rejection graceful skip', () => {
     const prevRects = new Map<string, DOMRect>([
       ['cancelled', { left: 200, top: 0, width: 50, height: 50 } as DOMRect],
     ])
-    // 期待: throw せずに resolve、 結果は cancel された animation を除いた空配列
     const result = await morphFrame(elements, prevRects)
     expect(result).toEqual([])
   })
@@ -267,12 +253,10 @@ describe('morphFrame — cancel / rejection graceful skip', () => {
       ['fulfilled', { left: 100, top: 0, width: 50, height: 50 } as DOMRect],
     ])
     const result = await morphFrame(elements, prevRects)
-    // 1 件 (fulfilled のみ) が返る
     expect(result.length).toBe(1)
   })
 })
 
-/** animate の keyframes を記録する spy (enter / fadeIn の検証用) */
 function recordAnimate(el: HTMLElement): Keyframe[][] {
   const calls: Keyframe[][] = []
   el.animate = ((keyframes: Keyframe[]) => {

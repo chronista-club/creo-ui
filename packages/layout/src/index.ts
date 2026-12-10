@@ -1,8 +1,3 @@
-/**
- * creo-ui-layout — Layout Engine protocol core（LE-P0）。
- * 設計 SSOT: docs/design/layout-engine.md
- */
-
 export type { DriverRun, TimeCurve, TimeDriverOptions, TransitionDriver } from './drivers'
 export { createTimeDriver, defaultCurve, jumpDriver, settleRelease } from './drivers'
 export type {

@@ -1,10 +1,3 @@
-/**
- * <VisionProvider> — VisionSource を管理する SolidJS context provider。
- *
- * source.on() で update を受け取り、 内部 signal を更新。 子の hooks
- * (useHandPinch / useHeadPose / 等) が context 経由で signal を購読する。
- */
-
 import type { JSX } from '@solidjs/web'
 import { type Accessor, createContext, createSignal, onSettled, useContext } from 'solid-js'
 import type { VisionSource } from './source'
@@ -17,13 +10,13 @@ import type {
   VisionState,
 } from './types'
 
+/** Vision context の公開契約 */
 export interface VisionContextValue {
   state: Accessor<VisionState>
   handPinch: Accessor<HandPinch | null>
   handPointing: Accessor<HandPointing | null>
   headPose: Accessor<HeadPose | null>
   faceMesh: Accessor<FaceMesh | null>
-  /** Gesture event listeners — subscribe pattern */
   onGesture: (callback: (event: GestureEvent) => void) => () => void
   start: () => Promise<void>
   stop: () => void
@@ -33,11 +26,12 @@ const VisionCtx = createContext<VisionContextValue | null>(null)
 
 export interface VisionProviderProps {
   source: VisionSource
-  /** Mount 時に start() を auto 実行 (default false = V-5 opt-in) */
+  /** Mount 時に `start()` を自動実行するか (default `false` = 明示 opt-in) */
   autoStart?: boolean
   children?: JSX.Element
 }
 
+/** `VisionSource` の購読・ライフサイクルと Solid signals を提供する provider */
 export function VisionProvider(props: VisionProviderProps): JSX.Element {
   const [state, setState] = createSignal<VisionState>({
     ready: false,
@@ -123,6 +117,7 @@ export function VisionProvider(props: VisionProviderProps): JSX.Element {
   return <VisionCtx value={ctx}>{props.children}</VisionCtx>
 }
 
+/** Vision context にアクセスする hook (`<VisionProvider>` 外では throw) */
 export function useVision(): VisionContextValue {
   const ctx = useContext(VisionCtx)
   if (!ctx) {

@@ -1,9 +1,3 @@
-/**
- * Spring physics の sanity check (bun test)。
- *
- * 物理的に正しい挙動か (始点 0、 終点 1、 振動回数妥当) を確認。
- */
-
 import { describe, expect, it } from 'bun:test'
 import { type SpringPreset, springCurve, springEasing, springPreset } from './spring'
 
@@ -17,7 +11,6 @@ describe('springEasing', () => {
   it('contains start (0) and end (1) keyframes', () => {
     const easing = springEasing({ samples: 30 })
     const points = parseLinearEasing(easing)
-    // 始点は 0 (position at t=0)、 終点は 1 (clamped)
     expect(points[0]).toBeCloseTo(0, 3)
     expect(points[points.length - 1]).toBe(1)
   })
@@ -29,19 +22,17 @@ describe('springEasing', () => {
   })
 
   it('underdamped (ζ < 1) overshoots beyond 1', () => {
-    // bouncy spring: stiffness 200, damping 8 → ζ ≈ 0.28 (underdamped)
     const easing = springEasing({ stiffness: 200, damping: 8, samples: 100 })
     const points = parseLinearEasing(easing)
-    const max = Math.max(...points.slice(0, -1)) // 最終 clamp 除外
-    expect(max).toBeGreaterThan(1) // overshoot あり
+    const max = Math.max(...points.slice(0, -1))
+    expect(max).toBeGreaterThan(1)
   })
 
   it('critically/overdamped (ζ ≥ 1) does not overshoot', () => {
-    // overdamped: stiffness 100, damping 30 → ζ ≈ 1.5 (overdamped)
     const easing = springEasing({ stiffness: 100, damping: 30, samples: 100 })
     const points = parseLinearEasing(easing)
     const max = Math.max(...points)
-    expect(max).toBeLessThanOrEqual(1.001) // overshoot なし (浮動小数誤差許容)
+    expect(max).toBeLessThanOrEqual(1.001)
   })
 
   it('respects custom samples count', () => {
@@ -90,14 +81,12 @@ describe('springEasing — preset overload', () => {
   }
 
   it('"gentle" produces overshoot (underdamped)', () => {
-    // gentle: ζ = 14 / (2 * sqrt(120 * 1)) ≈ 0.64 → underdamped、 overshoot あり
     const points = parseLinearEasing(springEasing('gentle'))
     const max = Math.max(...points.slice(0, -1))
     expect(max).toBeGreaterThan(1)
   })
 
   it('"tight" produces minimal overshoot (high damping)', () => {
-    // tight: ζ = 30 / (2 * sqrt(300 * 1)) ≈ 0.866 → underdamped だが overshoot 小
     const points = parseLinearEasing(springEasing('tight'))
     const max = Math.max(...points)
     expect(max).toBeLessThan(1.05)
@@ -119,8 +108,6 @@ describe('springCurve — t 外部化 (LE-P3)', () => {
   })
 
   it('springEasing と同じ物理 — sample 一致 (重複実装ではなく同一の position 関数)', () => {
-    // springEasing は precision 0.01 で打ち切った curve を samples=60 で等間隔 sample し、
-    // 打ち切り時点の残りを i / 60 に比例して足している (0.3.1〜)
     const curve = springCurve({ ...springPreset('gentle'), precision: 0.01 })
     const residual = 1 - curve.position(curve.settleTime)
     const points = parseLinearEasing(springEasing('gentle'))
@@ -147,7 +134,6 @@ describe('springCurve — t 外部化 (LE-P3)', () => {
 })
 
 describe('springEasing — 見える動きを duration 全体に配る (anycreative.tech の dogfood、改善 5)', () => {
-  // 'slow' を 60 sample (61 点) で。index 15 = duration の 25%、index 30 = 50%
   it('目に見えない尾 (差 1% 未満) は引き伸ばさない — slow でも 25% の時点ではまだ半分に届かない', () => {
     const points = parseLinearEasing(springEasing('slow'))
     expect(points[15]!).toBeLessThan(0.5)
