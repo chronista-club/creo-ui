@@ -7,7 +7,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
+import { ComponentDoc, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -119,23 +119,8 @@ export default function Input() {
         </>,
         'error は色だけで示さない (色覚多様性配慮、 aria-invalid + icon 併用)',
       ]}
-    >
-      <DocSection title="Code">
-        <pre class="docs-code">
-          <code>{CODE}</code>
-        </pre>
-        <p class="docs-page-helper">
-          詳細 spec:{' '}
-          <a
-            href="https://github.com/chronista-club/creo-ui/blob/main/docs/components/input.md"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            docs/components/input.md ↗
-          </a>
-        </p>
-      </DocSection>
-    </ComponentDoc>
+      code={CODE}
+    />
   )
 }
 

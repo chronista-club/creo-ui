@@ -49,7 +49,7 @@ v0.27.0 までの運用には 3 つの脆さがあった:
 
 | 層 | 持ち物 | 役割 |
 |---|---|---|
-| CLAUDE.md | 原則 1 段落 + pointer | 憲法。詳細は持たない |
+| AGENTS.md | 原則 1 段落 + pointer | 憲法。詳細は持たない |
 | `.claude/skills/release/` | 手順 / 判断表 / recovery | 実行知識。Claude と人間の共通手順書 |
 | `.github/workflows/release-tag.yml` | tag 導出 + publish dispatch | 機械の保証。判断を持たない |
 
@@ -124,5 +124,5 @@ dispatch して `already exists` で落ちていた (main push のたびに失�
 ## 関連
 
 - 手順: [.claude/skills/release/SKILL.md](../../.claude/skills/release/SKILL.md)
-- ブランチ運用: CLAUDE.md「ブランチ運用」節
+- ブランチ運用: [AGENTS.md](../../AGENTS.md)「4. ブランチ・リリース安全柵」節
 - 実績記録: creo-memories (atlas `creo-ui`)

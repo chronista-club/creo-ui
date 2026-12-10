@@ -64,7 +64,7 @@ utility を作る前に、**何を utility 名にするか**が creo-ui 自身�
 「どのサイズか」ではなく「何と何の間か」で選ばせる設計で、数値を覚えずに済む。
 
 一方 **radius / shadow は大きさの語彙しかない**。radius は
-`docs/components/` 側に 4 axis の operational definition (形状語彙 × 適用 surface ×
+`apps/site` 側に 4 axis の operational definition (形状語彙 × 適用 surface ×
 柔らかさ × 用例) を書いて人間が読んで選ぶ形になっており、**token 側には出ていない**。
 
 実装での使われ方を見ると、意味の階層は事実上存在する:
@@ -124,7 +124,7 @@ CSS に切り出すと class を新設し続けることになる。ここだけ
 
 ### Open — 議論が要る
 
-1. **そもそも持つべきか。** 持つと creo-ui の責務が 1 つ増える。CLAUDE.md の 3 本柱
+1. **そもそも持つべきか。** 持つと creo-ui の責務が 1 つ増える。AGENTS.md の 3 本柱
    (token SSOT / Editor Mode protocol / Web reference runtime) は **Design System** としての
    定義で、GUI ライブラリとしての「組み立て語彙」は含まれていない。**自己定義の更新を伴う**
 2. **語彙をどう決めるか。** 意味ベースは creo-ui らしいが、**任意の組み合わせに耐えるか**は別問題。

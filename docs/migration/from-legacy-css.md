@@ -142,4 +142,4 @@ A. できる。`@chronista-club/creo-ui-editor-host` は `creo-ui` の token に
 
 ## 関連
 
-- [docs/components/README.md](../components/README.md) — MVP component index
+- [apps/site/src/pages/Components/](../../apps/site/src/pages/Components/) — Component catalog & token reference

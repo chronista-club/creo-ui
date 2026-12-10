@@ -2,9 +2,9 @@
 
 creo-ui の Web 向け Design Token + Component 配布パッケージ。
 
-Creo ecosystem (creo-memories / vantage-point / fleetstage 他) の Web app に、 共通の **色 / 余白 / typography / radius / shadow** を **CSS custom properties** + **JavaScript 定数** + **28 個の class-based component CSS** として提供。
+Creo ecosystem (creo-memories / vantage-point / fleetstage 他) の Web app に、共通の **色 / 余白 / typography / radius / shadow** を **CSS custom properties** + **class-based component CSS** + **SolidJS shells / controls** として提供。
 
-単一の W3C Design Tokens (DTCG) から style-dictionary v4 で生成され、 どの consumer から読み込んでも Creo の **視覚的一貫性** が保たれる (Apple SPM / Rust crate も同 token SSOT から派生)。
+単一の W3C Design Tokens (DTCG) から Style Dictionary v5 で生成され、どの consumer から読み込んでも Creo の **視覚的一貫性** が保たれる (Apple SPM / Rust crate も同 token SSOT から派生)。
 
 ## Install
 
@@ -113,19 +113,7 @@ theme 切替は `[data-theme="<id>"]` attribute で。 詳細は [`docs/design/t
 }
 ```
 
-### JS 定数として参照
-
-```ts
-import { ColorBrandPrimary, SpacingM, RadiusS } from '@chronista-club/creo-ui/tokens.js'
-
-// Build time に値を埋め込みたい場合
-console.log(ColorBrandPrimary)  // 'oklch(...)'
-console.log(SpacingM)             // '18px'
-```
-
-camelCase identifier (`SpacingM` 等) も 5 tier convention に揃う。 完全な型定義は同梱の `tokens.d.ts`。
-
-### Component class で 28 component を使う
+### Component class で component を使う
 
 ```html
 <!-- Button -->
@@ -148,7 +136,7 @@ camelCase identifier (`SpacingM` 等) も 5 tier convention に揃う。 完全�
 </div>
 ```
 
-28 component の完全 catalog は [docs site](https://creo-ui.in) (WIP) または [`docs/components/`](https://github.com/chronista-club/creo-ui/tree/main/docs/components) を参照。
+全 component の live catalog と Props / Token reference は公式 site（[`apps/site/src/pages/Components/`](../../apps/site/src/pages/Components/)）を参照。
 
 > **note**: v0.18 で `data-size` / `data-padding` / `data-elevation` attribute も 5 tier 統一 (`s/m/l`)。 token と attribute の **convention drift は完全解消**。
 

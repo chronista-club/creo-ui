@@ -3,7 +3,7 @@
 **Status**: P-0〜P-5 shipped (2026-05-05 時点 — `creo-ui-frame` v0.1.0 / `creo-ui-vision` / docs Playground dogfood)、 P-6 (VP 統合) 残。 詳細は §9 Phase plan
 **Owners**: creo-ui (schema + protocol)、 consumer packages (runtime 実装)
 **Scope**: layout philosophy at the same level as Editor Mode protocol。 既存の Story / Scene / Field 統一メンタルモデル (creo-memories `mem_1CZCk1Zg8cQpiLvjqqDKNA`) の **Scene 層** を spatial に articulate する protocol
-**Related**: [editor-mode.md](./editor-mode.md), [theme-system.md](./theme-system.md), [stack-adr.md](./stack-adr.md), [vision-input.md](./vision-input.md), [vision-cross-platform.md](./vision-cross-platform.md), [immersive-field.md](./immersive-field.md)
+**Related**: [editor-mode.md](./editor-mode.md), [theme-system.md](./theme-system.md), [stack-adr.md](./stack-adr.md), [vision-input.md](./vision-input.md), [vision-cross-platform.md](./vision-cross-platform.md)
 
 ---
 
@@ -77,7 +77,7 @@ Frame morph 時の transform は protocol が自動計算。 component author �
 
 ### F-3 詳細
 
-Web は CSS 3D で literal な perspective を持てるが、 TUI (ratatui) / native (SwiftUI / iced) では
+Web は CSS 3D で literal な perspective を持てるが、 TUI (ratatui) / native (SwiftUI / GPUI) では
 literal 3D 不可。 しかし「奥行き」 という **知覚** は表現可能 — TUI は dim/bright で深度、 SwiftUI は
 Liquid Glass + shadow、 ratatui は border 強度で foreground / background。
 Frame system は **「depth metaphor」 として abstract**、 platform は最良の表現を選択。
@@ -99,7 +99,7 @@ Web 単体でも 「metaphor → literal 3D」 の **段階** が存在する:
 
 これは `<picture>` の progressive enhancement pattern と同 哲学。 Frame system の slot に
 `<model>` を入れると、 slot transform は VP でも他 browser でも適用され、 Frame morph 時に
-3D entity / 平面 image が等しく spatial 移動する。 demo: [Playground](../../apps/site/src/pages/Lab/Playground.tsx) の Phase B-spatial-web demo 参照。
+3D entity / 平面 image が等しく spatial 移動する。 demo: [FrameLab](../../apps/site/src/pages/Lab/FrameLab.tsx) の Phase B-spatial-web demo 参照。
 
 #### 他 platform F-3 mapping
 
@@ -168,7 +168,7 @@ Frame system では:
 | **P-2** | **自作 motion engine** (Web Animations API 直叩き、 FLIP + spring + easing token bridge) — Motion One が 2024 年 archive 化したため自作必須。 詳細は [stack-adr.md](./stack-adr.md) | 2-3h | ✅ Ship (`packages/frame/src/motion/`) |
 | **P-3** | 新 package `creo-ui-frame` (Solid + 自作 motion engine 同梱)、 `<FrameProvider>` `<FrameSlot>` `setFrame()` | 1 session | ✅ Ship (v0.1.0) |
 | **P-4** | 新 package `creo-ui-vision` (webcam motion との統合)。 詳細は [vision-input.md](./vision-input.md) | 1 session | ✅ Ship (mock source + MediaPipe lazy load + One-Euro Filter) |
-| **P-5** | docs site Playground で Frame morph + gesture demo (P-3, P-4 合成) | 0.5 session | ✅ Ship (`apps/site/src/pages/Lab/Playground.tsx` — wave gesture / spatial pinch / `<model>` element / camera probe) |
+| **P-5** | docs site Lab で Frame morph + gesture demo (P-3, P-4 合成) | 0.5 session | ✅ Ship (`apps/site/src/pages/Lab/FrameLab.tsx` — wave gesture / spatial pinch / `<model>` element / camera probe) |
 | **P-6** | VP 統合 (VP の pane を Frame protocol に refactor) | multi-session | ⏳ 別 repo (`vantage-point`) で着手予定 |
 
 ### 後続改善 (B 系列、 2026-05-05 articulate / 2026-05-06 partial ship as v0.1.1)

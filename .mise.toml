@@ -59,3 +59,7 @@ run = "bun x biome check ."
 [tasks.format]
 description = "Biome format (write)"
 run = "bun x biome check . --write"
+
+[tasks.health]
+description = "Fast repository self-check (<0.2s)"
+run = "bun scripts/check-health.mjs"

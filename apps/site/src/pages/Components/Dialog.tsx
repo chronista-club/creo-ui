@@ -216,16 +216,6 @@ export default function Dialog() {
         <pre class="docs-code">
           <code>{CODE}</code>
         </pre>
-        <p class="docs-page-helper">
-          詳細 spec:{' '}
-          <a
-            href="https://github.com/chronista-club/creo-ui/blob/main/docs/components/dialog.md"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            docs/components/dialog.md ↗
-          </a>
-        </p>
       </DocSection>
     </ComponentDoc>
   )

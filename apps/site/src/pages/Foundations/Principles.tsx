@@ -200,24 +200,24 @@ export default function Principles() {
           は最悪の入り口)。
         </p>
         <h3>How it shows up</h3>
-        <p>3 文献が canonical な spec / state を持ち、 sync 義務がある:</p>
+        <p>3 つの正本が canonical な spec / state を持ち、 sync 義務がある:</p>
         <ul>
           <li>
             <code>{'tokens/**/*.json'}</code> — DTCG SSOT。 全 platform token はここから生成。
           </li>
           <li>
-            <code>packages/core/src/components/*.css</code> — component class API の実装。 token を
-            参照する側 — token 名 rename したら同 PR で sync。
+            <code>apps/site/src/pages/</code> — component class API (Props / Token reference / A11y
+            / Live preview) の単一正本。 <code>packages/core/src/components/*.css</code> の実定義と{' '}
+            <code>bun run check:drift</code> で静的照合。
           </li>
           <li>
-            <code>docs/components/*.md</code> + <code>docs/design/*.md</code> — class API canonical
-            spec + Architecture Decision Record。 内容は実装と drift しないこと。
+            <code>docs/design/*.md</code> — Architecture Decision Record / 設計境界。 実装と同一 PR
+            で同期。
           </li>
         </ul>
         <p>
-          Dogfood (<code>apps/site/</code>) は <strong>viewer</strong> で、 spec の役割は持たない
-          (visual reference の SSOT は markdown / generated tokens)。 doc の hardcode が token
-          reality と乖離していたら <strong>即時止血</strong> が原則 06 より優先。
+          doc や showcase の記述が token / CSS の実体と乖離していたら <strong>即時止血</strong>{' '}
+          が原則 06 より優先。
         </p>
       </Principle>
 

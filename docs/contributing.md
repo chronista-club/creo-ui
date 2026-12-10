@@ -30,10 +30,10 @@ xs  /  s  /  m  /  l  /  xl
 
 1. **SSOT は `tokens/**/*.json`** のみ。 platform 別 generated 出力 (`packages/core/dist/`, `packages/swift/Sources/CreoUI/Generated/`, `packages/rust/src/generated/`) を直接編集してはいけない。
 2. **Issue は creo-memories** で管理: タスク・TODO として起票し、 PR と pair にする (GitHub Issues は無効化済)。
-3. branch naming は memory slug ベースの `mako/{slug}` 形式。
+3. branch naming は `<stage>/<slug>` 形式（`wip/<slug>` → `review/<slug>`、PR base は `nightly`）。
 4. `tokens/<category>/<file>.json` を編集。 DTCG 準拠を維持、 3 階層まで dot-notation。
 5. **`bun run build` で全 platform 出力を再生成**。 Swift / Rust の generated は **commit 対象** (consumer は generated 前提で build する)、 Web の `packages/core/dist/` は **gitignore** (npm publish workflow が再生成)。
-6. `bun run typecheck && bun run lint && bun test` を通す。
+6. `bun run typecheck && bun run lint && bun run test:runtime && bun run test:transforms && bun run health` を通す。
 7. PR description に memory ID (creo-memories) を記載。
 8. Breaking change (既存 token の rename / 削除) は **必ず** [`CHANGELOG.md`](../CHANGELOG.md) に migration 記載 + [`docs/migration/v0.X-to-v0.Y.md`](./migration/) を新設、 consumer 視点で migration steps を articulate する。
 9. dogfood (`apps/site/`) との drift が出た場合は同 PR で sync (5 tier 表記 / version literal / sample code 全部)。
@@ -67,9 +67,9 @@ token name 変更 (例: v0.17 で `sm/md/lg` → `s/m/l`) は **ecosystem 全層
 
 ### Layer D: Documentation (Living docs sync、 原則 07)
 
-- [ ] `packages/{core,swift,rust,editor-host,frame,...}/README.md` — npm / SPM / crates.io 表示の consumer 入口
-- [ ] `docs/components/*.md` — component spec
-- [ ] `docs/design/*.md` — ADR
+- [ ] `packages/{core,swift,rust,gpui,editor-host,frame,layout,icons-web,vision}/README.md` — consumer 入口
+- [ ] `apps/site/src/pages/Components/*.tsx` — component 仕様の単一正本（`bun run check:drift` で検証）
+- [ ] `docs/design/*.md` — ADR / design 文書
 - [ ] `docs/migration/*.md` — migration guide
 - [ ] `docs/contributing.md` — 自身も sweep 対象 (例 / sample が古い token を参照する)
 
@@ -84,8 +84,10 @@ token name 変更 (例: v0.17 で `sm/md/lg` → `s/m/l`) は **ecosystem 全層
 - [ ] `cd apps/site && bun x tsc --noEmit` 0 errors
 - [ ] `bun test packages/editor-host/src` pass
 - [ ] `cd packages/frame && bun run test` pass
-- [ ] `cd packages/rust && cargo build` pass (mise rustc 1.95 必須、 local env が古いと skip しがち)
+- [ ] `cd packages/rust && cargo test --features ratatui && cargo test --features egui` pass (Rust `1.100.1`)
+- [ ] `cd packages/gpui && cargo test --lib` pass
 - [ ] `mise run ci:swift` pass (= `packages/swift` の `swift build && swift test`、macOS のみ)。**Swift は CI で回さないので、ここが唯一の確認** (2026-11-21〜)
+- [ ] `bun run health` pass (<0.2s セルフチェック)
 
 ### Verify (CI、 必須)
 
@@ -153,10 +155,10 @@ Chrome の CSS parser は `:root { ... }` block 内 prop 数が **150+ で block
 
 ## Living doc 原則
 
-`tokens/`、 `packages/`、 `docs/` の **3 SSOT** は同期義務:
+`tokens/`、`packages/`、`apps/site` + `docs/` の **3 正本** は同期義務:
 
 - `tokens/` を変えたら `packages/core/src/components/*.css` の `var(--...)` ref も sync。
-- token を rename したら `docs/components/*.md` の token reference 表も sync。
+- token を rename したら `apps/site/src/pages/Components/*.tsx` の token reference 表も sync（`bun run check:drift`）。
 - 設計判断を変えたら `docs/design/*.md` の ADR も update (新 ADR 追加 or 既存 modify)。
 
 「page と token reality は同期する」 が鉄則 (sweep 漏れの literal が consumer を hallucinate に誘導することの防止)。
