@@ -56,7 +56,7 @@ flowchart TD
   - 未確定文字列 `marked_range` への `theme.brand_primary` 下線描画と IME 候補窓座標 `bounds_for_range` 応答
   - **日本語変換中の `Enter` 誤送信防止ガード（`InputBuffer::can_submit()`）**: `marked_range.is_some()` の間は `Submit` アクションを発火させず、IME 確定完了後の `Enter` のみ `on_submit` を呼ぶ。
 
-### 4. Phase 1 プリミティブ一覧（8 種）
+### 4. プリミティブ一覧（12 種）
 
 | プリミティブ | 対応 Web / Swift 部品 | 主な用途・特徴 |
 |---|---|---|
@@ -68,6 +68,10 @@ flowchart TD
 | `CreoScrollList` | scrollable list | `ScrollHandle` 追従・5-tier gap・空状態テキスト付きスクロールリスト |
 | `CreoAvatar` | `.creo-avatar` / `CreoAvatar` | ハンドル/日本語名からのイニシャル自動導出＋`PresenceState` 状態リング |
 | `PresenceDot` | status indicator | `Online / Grace / Reconnecting / Offline`（`Reconnecting` は reduced-motion 対応パルス） |
+| `CreoSlider` + `CreoKnobBadge` | range slider + MIDI badge | 連続・step 丸め数値調整、矢印キー（Shift 10 倍）・リセット `↺`・物理ノブ `1..=8` 番号バッジ（待機＝控えめ枠／捕捉中＝ブランド点灯） |
+| `CreoSwitch` | `.creo-switch` / `CreoSwitch` | `S / M` ピル型トグルスイッチ（`Role::Switch`、Space / Enter キー対応） |
+| `CreoSelect` | `.creo-select` | 任意個数の選択肢チップ（7 択以上は `◀ (i/N) ▶` コンパクトステッパーへ自動切替、ROTO ロータリー段数バッジ対応） |
+| `CreoColorSwatch` | color swatch | CSS `#hex`・`rgb()`・`oklch()` を純 Rust で sRGB プレビュー変換するカラースウォッチ |
 
 ## ライセンス境界と機械検査 (`packages/gpui/deny.toml`)
 
@@ -86,3 +90,4 @@ flowchart TD
 ## Status log
 
 - 2026-12-10: `chronista-hub` ロビー（Unison QUIC `LobbyEngine` / `LobbySnapshot`）を初回消費者として Phase 1 GO。`transforms/config.rust.js` による Rust 8 テーマ生成（`themes.rs`）と `packages/gpui`（`creo-ui-gpui` 0.1.0、8 プリミティブ・日本語 IME・OS 視差効果同期・Mac/Win `cargo-deny` 検査）を実装。
+- 2026-12-10: 単体ネイティブ Inspector `creo-inspector`（`mem_1ChsNosTLfPnoePjUn4KnC` PR 2）向けに、`CreoSlider`（`SliderSpec` + `CreoKnobBadge` `1..=8` 物理ノブ番号バッジ）・`CreoSwitch`・`CreoSelect`・`CreoColorSwatch`（`oklch()` 純 Rust プレビュー変換対応）の 4 プリミティブを追加（計 12 種）。
