@@ -14,6 +14,7 @@
 | `packages/swift` | `CreoUI` (SPM) | root `Package.swift`（8 theme + SwiftUI 基本部品） |
 | `packages/rust` | `creo-ui` (crates.io) | `rust-v*`（`tokens` + 8 `CreoTheme` + `ratatui` / `egui`） |
 | `packages/gpui` | `creo-ui-gpui` | GPUI 0.3 GUI 部品層（`docs/design/04-gpui-native-layer.md`） |
+| `packages/inspector` | `creo-ui-inspector` | 単体 GPUI Inspector `creo-inspector`（`docs/design/05-creo-inspector.md`） |
 
 ## 2. 生成物・下流互換の不変条件
 - **SSOT は `tokens/**/*.json` のみ**（3 階層まで、5-tier `xs/s/m/l/xl`）。生成物は手編集禁止。
@@ -24,7 +25,7 @@
 ## 3. 検証・セルフチェック
 - **高速セルフチェック (`<0.2s`)**: `bun run health`（`mise run health`）— 指示書・リンク切れ・Rust 版・生成物鮮度・`:root` 閾値を診断。
 - **Web**: `bun run typecheck && bun run lint && bun run test:runtime && bun run test:components && bun run build && bun run build:packages && bun run test:transforms && bun run check:drift && bun run check:tweak-vars && bun run check:mediapipe`（配布検査: `bun run test:packages`、site: `cd apps/site && bun x tsc --noEmit`）。
-- **Rust (`1.100.1` 統一)**: `(cd packages/rust && cargo test --features ratatui && cargo test --features egui)` / `(cd packages/gpui && cargo test --lib)`。
+- **Rust (`1.100.1` 統一)**: `(cd packages/rust && cargo test --features ratatui && cargo test --features egui)` / `(cd packages/gpui && cargo test --lib)` / `(cd packages/inspector && cargo test --lib --no-default-features)`。
 - **Swift（CI 非実行）**: PR CI では回さないため、`packages/swift`・`tokens/`・`transforms/config.swift.js` 変更時は手元で `mise run ci:swift` 必須。
 
 ## 4. ブランチ・リリース・設計境界

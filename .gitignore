@@ -12,6 +12,8 @@ packages/rust/target/
 packages/rust/Cargo.lock
 packages/gpui/target/
 packages/gpui/Cargo.lock
+packages/inspector/target/
+packages/inspector/Cargo.lock
 .idea/
 .vscode/
 

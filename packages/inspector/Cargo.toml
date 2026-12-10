@@ -1,0 +1,39 @@
+[package]
+name = "creo-ui-inspector"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+description = "Standalone GPUI native Editor Mode Inspector with Editor Link, LNX (ROTO / nanoKONTROL2), and sandboxed Luau hot-reload"
+license = "Apache-2.0"
+repository = "https://github.com/chronista-club/creo-ui"
+publish = false
+
+[features]
+default = ["desktop", "midi-io"]
+desktop = ["dep:gpui_platform"]
+midi-io = ["dep:lnx-client", "dep:midir"]
+
+[lib]
+name = "creo_ui_inspector"
+path = "src/lib.rs"
+
+[[bin]]
+name = "creo-inspector"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[dependencies]
+anyhow = "1"
+creo-ui = { path = "../rust" }
+creo-ui-gpui = { path = "../gpui" }
+futures-util = "0.3"
+gpui = { version = "0.3.0", default-features = false }
+gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "runtime_shaders"], optional = true }
+lnx-client = { git = "https://github.com/chronista-club/lnx.git", tag = "v0.4.1", optional = true }
+lnx-gear = { git = "https://github.com/chronista-club/lnx.git", tag = "v0.4.1" }
+midir = { version = "0.11", optional = true }
+mlua = { version = "0.12", features = ["luau", "send"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
+tokio-tungstenite = "0.30"

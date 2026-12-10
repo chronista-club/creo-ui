@@ -37,6 +37,8 @@
 - [`design/frame-system.md`](./design/frame-system.md) — 3D Frame system（`@chronista-club/creo-ui-frame`：FLIP / spring / timeline）
 - [`design/vision-input.md`](./design/vision-input.md) / [`design/vision-cross-platform.md`](./design/vision-cross-platform.md) — MediaPipe + One-Euro Filter によるオンデバイス Vision 入力
 - [`design/04-gpui-native-layer.md`](./design/04-gpui-native-layer.md) — 純 Rust ネイティブデスクトップ GUI 部品層（`creo-ui-gpui` / GPUI 0.3）
+- [`design/05-creo-inspector.md`](./design/05-creo-inspector.md) — 単体ネイティブ Inspector（`creo-inspector`）と LNX（ROTO / nanoKONTROL2）・Luau・VP `wire` 統合
+- [`guide/creo-inspector.md`](./guide/creo-inspector.md) — `creo-inspector` の起動・物理機材連携・Luau カスタマイズ手順
 
 ### 🛠 Contributing & Migration
 - [`contributing.md`](./contributing.md) — 5-tier convention、トークン追加・改名チェックリスト、Chrome `:root` 閾値ガード

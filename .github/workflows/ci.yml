@@ -124,6 +124,10 @@ jobs:
         working-directory: packages/gpui
         run: cargo test --lib --verbose
 
+      - name: Check & Test creo-ui-inspector (headless core + Luau + LinkHub)
+        working-directory: packages/inspector
+        run: cargo test --lib --no-default-features --verbose
+
   # Swift (packages/swift) は GitHub Actions では回さない (2026-11-21、mako)。macOS runner は高く、
   # 使用量の上限にすぐ届くため。同じ確認 (swift build + swift test) は手元の Mac で `mise run ci:swift`。
   # tokens/ から生成する Swift の generated が commit 漏れしていないかは、上の Web job の
