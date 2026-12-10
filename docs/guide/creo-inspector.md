@@ -22,7 +22,9 @@ cargo run --release
 `Lnx Create.app`（`lnx-server`）が常駐している環境では、Inspector 上部に検出された機材ボタン（`ROTO-CONTROL` / `nanoKONTROL2` 等）が並びます。
 
 - ボタンをクリックすると LNX 上で `creo-inspector` が lease を取得し（再度クリック、または Inspector 終了で元のアプリへ自動返却）、即座に連動が始まります：
-  - **ROTO-CONTROL**: 現在のバンク 8 項目がモーターノブに自動回転同期し、13 文字ラベルと `select` 項目の物理ロータリー段数クリック（選択肢名表示つき）が投影されます（`◄` / `►` でバンク移動）。
+  - **ROTO-CONTROL**（MIDI モード `SETUP 10 ("CREO")` ＋ ビルトイン `roto.luau`）:
+    - lease 取得時に自動で `SETUP 10 ("CREO")`（内部 index `9`）へ切り替わり、現在タブの最大 32 項目（4 ページ × 8 ノブ、日本語ラベルは `text.body` 等の 12 文字 ASCII 名へ自動変換）と段付きクリック触感・モーター位置が同期されます（ROTO 本体の `◄` / `►` または下部ボタン 1/2 でページ・バンク移動）。
+    - 下部ボタン 1〜8（Channel 15 `CC 64..71`）: `1: < BANK` / `2: BANK >` / `3: TAB` / `4: PICK` / `5: EDITOR` / `6: SURFACE` / `7: RESET` / `8: SEND WIRE`（`~/.config/creo/midi/roto.luau` でホットリロード変更可）。
   - **KORG nanoKONTROL2**（ビルトイン `nanokontrol2.luau`）:
     - `CYCLE` (CC 46): Editor Mode ON / OFF
     - `SET` (CC 60): 「画面から選ぶ (Pick)」ON / OFF
@@ -35,7 +37,7 @@ cargo run --release
 
 ## 4. Luau スクリプトの無停止ホットリロード
 
-`~/.config/creo/midi/nanokontrol2.luau`（無ければ `~/.config/vp/midi/nanokontrol2.luau` も参照）にスクリプトを置いて保存すると、Inspector を再起動せずに即座にボタン割り当てや LED 点灯条件を更新できます（文法エラー時は直前の正常スクリプトが維持され、ヘッダにエラー行番号が表示されます）。
+`~/.config/creo/midi/roto.luau` や `~/.config/creo/midi/nanokontrol2.luau`（固定 CC 機材の `nanokontrol2.luau` 等は `~/.config/vp/midi/` もフォールバック参照。ROTO はアプリ別 Setup 番号を使うため `~/.config/creo/midi/roto.luau` 専用）にスクリプトを置いて保存すると、Inspector を再起動せずに即座にボタン割り当てや LED 点灯条件を更新できます（文法エラー時は直前の正常スクリプトが維持され、ヘッダにエラー行番号が表示されます）。
 
 ## 5. 追い込んだ差分を Agent へ送る
 

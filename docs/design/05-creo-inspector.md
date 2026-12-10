@@ -33,7 +33,7 @@ flowchart LR
     end
 
     subgraph LNX["lnx-server (Signal Hub + Lease Broker)"]
-        ROTO["Melbourne Instruments ROTO-CONTROL<br/>(DAW SysEx RotoProfile · 14bit Motor · Steps)"]
+        ROTO["Melbourne Instruments ROTO-CONTROL<br/>(MIDI Mode SETUP 10 'CREO' · 32席 · 7bit Motor + roto.luau)"]
         NK2["KORG nanoKONTROL2<br/>(8ch CC + External LED)"]
     end
 
@@ -53,12 +53,13 @@ flowchart LR
    - macOS（BSD ソケット）では `vp-daemon` が IPv6 `*:32000`（`[::]:32000`）を LISTEN 中でも別プロセスの IPv4 `127.0.0.1:32000` bind が `AddrInUse` にならず通ってしまうため、起動時は **先に `ws://[::1]:32000/link` → `ws://127.0.0.1:32000/link` へ `{ t: "hello", v: 1, role: "controller" }` での Peer 接続を試行**する。
    - `vp-daemon`（`v0.104.0+`）が応答した場合は `VP Hub :32000` として合流し、VP `LinkHub` 上の全 Surface と稼働中 Lane 一覧（`lanes` / `activeLane`）を購読する。
    - `:32000` に誰も LISTEN していない場合のみ、`creo-inspector` 自身が内蔵 `EmbeddedHub`（IPv4 `127.0.0.1:32000` + IPv6 `[::1]:32000` dual-stack）を bind して単体完結する。非対応プロセスが `:32000` を占有中の場合は `:32010` でフォールバック待機しつつ 3 秒周期で再試行する。
-2. **ROTO-CONTROL は DAW SysEx 経路（`RotoProfile`）を使用（`bank.rs`, `gear_bridge.rs`）**:
-   - USB Serial の `ApplyGearSetup` は Flash 書き込み中に MIDI が停止するため動的選択追従には使わない。
-   - `lnx_gear::gear_profile::roto::RotoProfile`（`DAW_START` + 1 秒 `ping()` + `learn_parameter` + `knob_position` Ch16 14bit CC）を用い、`number` は連続モーター追従（双極は `center_detent`）、`select`（2〜16 択）は物理 N 段ロータリースイッチ＋選択肢名液晶表示、`boolean` は 2 段（`OFF` / `ON`）へ即時投影する。静電容量 `KnobTouch` 押下中はモーター逆駆動を抑止する（「手が主」）。
+2. **ROTO-CONTROL は「MIDI モード `SETUP 10 ("CREO")`（内部 index `9`）＋ `roto.luau`」の 2 層ハイブリッド（`bank.rs`, `gear_bridge.rs`, `builtin/roto.luau`）**:
+   - Ladyland（`SETUP 01–04` = `0..3`）・VP（`SETUP 09` = `8`）と同じ LNX の流儀に揃え、`SetGearSetups([9])` で空き枠 `SETUP 10 ("CREO")` を確保する（lease 解放時は `lnx-server` が元のアプリの Setup へ自動復帰）。
+   - **ハードウェア配線・液晶・モーター層（Rust）**: 1 Setup 内の全 32 ノブ席（4 ページ × 8 ノブ、Channel 15 `CC 0..31`）と 8 アクションスイッチ（全 4 ページ共通、Channel 15 `CC 64..71`）をデバウンス差分 `ApplyGearSetup` で同期する。日本語ラベル項目は `field.id` / `css_var` 末尾から 12 文字以内の印字可能 ASCII 名（例: `"本文"` → `"text.body"`）を自動導出し、`select` / `boolean` は段付きロータリークリック（`Steps`）、双極 `number` は `CentreIndent` を付与する。値の変更中は Serial 書き込みを一切行わず、7-bit CC モーター追従 `RotoMidiSync`（手回し受信から `0.3s` の逆駆動抑止ホールドつき）のみで滑らかに追従する。
+   - **操作マッピング・LED 層（Luau）**: 同梱 `builtin/roto.luau`（`~/.config/creo/midi/roto.luau` で無停止ホットリロード上書き可）が `CC 0..31` → `act:set_roto_knob(seat, val)`（ページ `2..4` 操作時は UI バンクも自動追従）および下部 8 ボタン（`< BANK` / `BANK >` / `TAB` / `PICK` / `EDITOR` / `SURFACE` / `RESET` / `SEND WIRE`）と `LedReconciler` 差分 LED 点灯を担う。
 3. **nanoKONTROL2 等はサンドボックス化 Luau + Pickup + `LedReconciler`（`luau.rs`）**:
    - `mlua 0.12`（`sandbox(true)`、メモリ上限 `4 MiB`、1 呼び出し `100,000` 命令上限、入力テーブル `readonly`）。
-   - `~/.config/creo/midi/<gear>.luau` → `~/.config/vp/midi/<gear>.luau` → 同梱 `builtin/nanokontrol2.luau` の順で解決し、ファイルの `(mtime, len)` 変化で無停止ホットリロードする（構文エラー時は直前の正常 VM を維持し UI にエラーピルを表示）。
+   - `~/.config/creo/midi/<gear>.luau` →（`roto` 以外の固定 CC 機材のみ `~/.config/vp/midi/<gear>.luau`）→ 同梱 `builtin/{roto,nanokontrol2}.luau` の順で解決し、ファイルの `(mtime, len)` 変化で無停止ホットリロードする（構文エラー時は直前の正常 VM を維持し UI にエラーピルを表示）。
    - 非モーターノブの値飛びを防ぐため、`PICKUP_EPS = 1.5 / 127.0` または現在値またぎまで値を動かさない Pickup 状態機械を通す。
 4. **Linux Headless CI と macOS ネイティブ実行の feature 分離（`Cargo.toml`）**:
    - `default = ["desktop", "midi-io"]` で macOS ネイティブ GUI + CoreMIDI + LNX が動く一方、Ubuntu CI では `cargo test --lib --no-default-features` により ALSA / X11 システムヘッダ不要で `protocol`・`bank`・`luau`・`hub`（実 TCP WebSocket 往復）を全件自動検証できる。
@@ -66,7 +67,7 @@ flowchart LR
 ## やってはいけない
 
 - **物理 CoreMIDI ポートを `lnx-server` を飛ばして直接開く**: 他アプリ（VP / Ladyland）との混線・ゴースト点灯の原因になる。必ず `lnx_client::Client` で lease した `Lnx/creo-inspector/...` 仮想ポートのみを開き、`Event::Quiesce` と終了時の `SetEnabled(false)` を守る。
-- **ROTO の動的 `selection` 切替ごとに `ApplyGearSetup`（USB Serial Flash 書換）を呼ぶ**: Flash 摩耗と数百 ms〜数秒の MIDI 停止を招くため、動的投影は必ず `RotoProfile::learn_parameter` を使う。
+- **ROTO の連続値変更（スライダー操作・ノブ回転）ごとに `ApplyGearSetup` を呼ぶ**: Serial 書き込み中は `configuring=true` で MIDI が一時停止するため、`ApplyGearSetup` はタブ／選択部品の席レイアウトが変わったときだけ（デバウンス＋同一内容スキップ付きで）呼び、値追従は必ず 7-bit MIDI CC（`RotoMidiSync`）で行う。
 - **非ループバック接続や `Origin: null` を内蔵 Hub で通す**: Cross-Site WebSocket Hijacking 防止のため `admit_loopback_origin` の検査を外さない。
 
 ## Status log

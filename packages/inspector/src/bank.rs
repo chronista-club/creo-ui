@@ -1,13 +1,20 @@
 //! 8-knob banking, nanoKONTROL2 soft-takeover Pickup, ROTO `ParamSpec` & Touch arbitration.
 // Action: mem_1ChsNosTLfPnoePjUn4KnC
 
+use std::time::{Duration, Instant};
+
 use creo_ui_gpui::SliderSpec;
-use lnx_gear::gear_profile::ParamSpec;
+use lnx_gear::{gear_profile::ParamSpec, roto_palette::closest_index};
 use serde_json::{Value, json};
 
 use crate::protocol::{LinkField, ReviewChange, SurfaceSnapshot};
 
 pub const BANK_SIZE: usize = 8;
+pub const ROTO_DEFAULT_SETUP: u8 = 9;
+pub const ROTO_MIDI_CHANNEL: u8 = 15;
+pub const ROTO_SEAT_COUNT: usize = 32;
+pub const ROTO_SWITCH_CC_BASE: u8 = 64;
+pub const ROTO_HOLD_DURATION: Duration = Duration::from_millis(300);
 pub const PICKUP_EPS: f64 = 1.5 / 127.0;
 const SAME_VALUE_EPS: f64 = 1e-6;
 
@@ -384,6 +391,293 @@ impl BankController {
     pub fn should_drive_roto_motor(&self, slot: usize) -> bool {
         slot < BANK_SIZE && !self.roto_touched[slot]
     }
+
+    /// Applies a 0-based ROTO MIDI-mode seat (`0..32`, 4 pages × 8 knobs),
+    /// auto-following the visible UI 8-knob bank to `seat / 8`.
+    pub fn apply_roto_seat(
+        &mut self,
+        seat: usize,
+        knob_norm: f64,
+        knob_fields: &[&LinkField],
+    ) -> Option<(String, Value)> {
+        if seat >= ROTO_SEAT_COUNT || !knob_norm.is_finite() {
+            return None;
+        }
+        let field = *knob_fields.get(seat)?;
+        let target_bank = seat / BANK_SIZE;
+        if self.bank_index != target_bank {
+            self.bank_index = target_bank;
+            self.reset_pickup();
+        }
+        let slot_in_bank = seat % BANK_SIZE;
+        let val = self.apply_roto_knob(slot_in_bank, knob_norm, field)?;
+        Some((field.id.clone(), val))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RotoSeatHaptics {
+    Smooth,
+    CentreIndent,
+    Steps(Vec<String>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RotoSeatSpec {
+    pub seat: u8,
+    pub name: String,
+    pub color: u8,
+    pub haptics: RotoSeatHaptics,
+}
+
+fn is_printable_ascii(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| (0x20..=0x7E).contains(&b))
+}
+
+fn clip_ascii_12(s: &str) -> String {
+    let clipped: String = s
+        .chars()
+        .filter(|c| c.is_ascii() && !c.is_ascii_control())
+        .take(12)
+        .collect();
+    clipped.trim().to_string()
+}
+
+/// Derives a guaranteed `1..=12` printable-ASCII label for ROTO-CONTROL's MIDI setup LCD.
+/// Falls back cleanly from non-ASCII Japanese labels (e.g. `"本文"`) to compact `field_id` / `css_var` tails (`"text.body"`).
+#[must_use]
+pub fn roto_ascii_label(
+    label: &str,
+    field_id: &str,
+    css_var: Option<&str>,
+    seat_num: usize,
+) -> String {
+    let trimmed = label.trim();
+    if is_printable_ascii(trimmed) {
+        let out = clip_ascii_12(trimmed);
+        if !out.is_empty() {
+            return out;
+        }
+    }
+
+    for candidate in [Some(field_id), css_var] {
+        let Some(raw) = candidate else { continue };
+        let cleaned = raw
+            .trim()
+            .trim_start_matches('-')
+            .trim_start_matches('_')
+            .replace("__", ".");
+        let ascii: String = cleaned
+            .chars()
+            .filter(|c| c.is_ascii() && !c.is_ascii_control())
+            .collect();
+        let ascii = ascii.trim();
+        if ascii.is_empty() {
+            continue;
+        }
+        if ascii.len() <= 12 {
+            return ascii.to_string();
+        }
+        let parts: Vec<&str> = ascii.split(['.', '-']).filter(|p| !p.is_empty()).collect();
+        if parts.len() >= 2 {
+            let last = parts[parts.len() - 1];
+            let prev = parts[parts.len() - 2];
+            let pair = format!("{prev}.{last}");
+            if pair.len() <= 12 {
+                return pair;
+            }
+            let prev_short: String = prev.chars().take(3).collect();
+            let compact = format!("{prev_short}.{last}");
+            if compact.len() <= 12 {
+                return compact;
+            }
+            let last_clipped = clip_ascii_12(last);
+            if !last_clipped.is_empty() {
+                return last_clipped;
+            }
+        }
+        let direct = clip_ascii_12(ascii);
+        if !direct.is_empty() {
+            return direct;
+        }
+    }
+
+    format!("Knob {seat_num}")
+}
+
+#[must_use]
+pub fn roto_ascii_step_name(option: &str, idx: usize) -> String {
+    let trimmed = option.trim();
+    if is_printable_ascii(trimmed) {
+        let out = clip_ascii_12(trimmed);
+        if !out.is_empty() {
+            return out;
+        }
+    }
+    let fallback = clip_ascii_12(trimmed);
+    if fallback.len() >= 2 {
+        fallback
+    } else {
+        format!("OPT {}", idx + 1)
+    }
+}
+
+#[must_use]
+pub fn build_roto_seat_specs(fields: &[&LinkField]) -> Vec<RotoSeatSpec> {
+    let mint = closest_index(68, 194, 181);
+    let cyan = closest_index(90, 178, 255);
+    let amber = closest_index(245, 176, 65);
+
+    let mut out = Vec::new();
+    for (idx, field) in fields.iter().take(ROTO_SEAT_COUNT).enumerate() {
+        let name = roto_ascii_label(&field.label, &field.id, field.css_var.as_deref(), idx + 1);
+        match field.field_type.as_str() {
+            "number" => {
+                let spec = slider_spec_for(field);
+                let bipolar = spec.min < 0.0 && (spec.min + spec.max).abs() < 1e-6;
+                out.push(RotoSeatSpec {
+                    seat: idx as u8,
+                    name,
+                    color: mint,
+                    haptics: if bipolar {
+                        RotoSeatHaptics::CentreIndent
+                    } else {
+                        RotoSeatHaptics::Smooth
+                    },
+                });
+            }
+            "select" => {
+                let Some(opts) = field.constraints.as_ref().and_then(|c| c.options.as_ref()) else {
+                    continue;
+                };
+                if !(2..=16).contains(&opts.len()) {
+                    continue;
+                }
+                let names = opts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| roto_ascii_step_name(o, i))
+                    .collect();
+                out.push(RotoSeatSpec {
+                    seat: idx as u8,
+                    name,
+                    color: cyan,
+                    haptics: RotoSeatHaptics::Steps(names),
+                });
+            }
+            "boolean" => {
+                out.push(RotoSeatSpec {
+                    seat: idx as u8,
+                    name,
+                    color: amber,
+                    haptics: RotoSeatHaptics::Steps(vec!["OFF".into(), "ON".into()]),
+                });
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+#[must_use]
+pub fn build_roto_target_norms(
+    fields: &[&LinkField],
+    surface: &SurfaceSnapshot,
+) -> [Option<f64>; ROTO_SEAT_COUNT] {
+    let mut out = [None; ROTO_SEAT_COUNT];
+    for (idx, field) in fields.iter().take(ROTO_SEAT_COUNT).enumerate() {
+        let cur = surface.values.get(&field.id);
+        out[idx] = match field.field_type.as_str() {
+            "number" => {
+                let spec = slider_spec_for(field);
+                Some(spec.normalize(field_number_value(field, cur)))
+            }
+            "select" => {
+                let opts = field
+                    .constraints
+                    .as_ref()
+                    .and_then(|c| c.options.as_ref())
+                    .filter(|o| (2..=16).contains(&o.len()));
+                opts.map(|o| {
+                    let s = cur
+                        .and_then(Value::as_str)
+                        .or_else(|| field.initial.as_str())
+                        .unwrap_or("");
+                    let pos = o.iter().position(|x| x == s).unwrap_or(0);
+                    (pos as f64) / ((o.len() - 1) as f64)
+                })
+            }
+            "boolean" => {
+                let b = cur
+                    .and_then(Value::as_bool)
+                    .or_else(|| field.initial.as_bool())
+                    .unwrap_or(false);
+                Some(if b { 1.0 } else { 0.0 })
+            }
+            _ => None,
+        };
+    }
+    out
+}
+
+/// Differential 7-bit CC motor follower for ROTO-CONTROL MIDI mode (`0.3s` hand-hold suppression).
+#[derive(Debug, Clone)]
+pub struct RotoMidiSync {
+    last_byte: [Option<u8>; ROTO_SEAT_COUNT],
+    hold_until: [Option<Instant>; ROTO_SEAT_COUNT],
+}
+
+impl Default for RotoMidiSync {
+    fn default() -> Self {
+        Self {
+            last_byte: [None; ROTO_SEAT_COUNT],
+            hold_until: [None; ROTO_SEAT_COUNT],
+        }
+    }
+}
+
+impl RotoMidiSync {
+    pub fn note_received(&mut self, channel: u8, cc: u8, value: u8, now: Instant) {
+        if channel == ROTO_MIDI_CHANNEL && (cc as usize) < ROTO_SEAT_COUNT {
+            let idx = cc as usize;
+            self.last_byte[idx] = Some(value & 0x7F);
+            self.hold_until[idx] = Some(now + ROTO_HOLD_DURATION);
+        }
+    }
+
+    pub fn pending_sends(
+        &mut self,
+        targets: &[Option<f64>; ROTO_SEAT_COUNT],
+        now: Instant,
+    ) -> Vec<[u8; 3]> {
+        let mut sends = Vec::new();
+        let status = 0xB0 | (ROTO_MIDI_CHANNEL - 1);
+        for (seat, target_opt) in targets.iter().enumerate().take(ROTO_SEAT_COUNT) {
+            if self.hold_until[seat].is_some_and(|until| until > now) {
+                continue;
+            }
+            let Some(norm) = target_opt else {
+                continue;
+            };
+            let byte = (norm.clamp(0.0, 1.0) * 127.0).round() as u8;
+            if self.last_byte[seat] != Some(byte) {
+                self.last_byte[seat] = Some(byte);
+                sends.push([status, seat as u8, byte]);
+            }
+        }
+        sends
+    }
+
+    /// Clears sent-value cache so motors resync after setup switch / `configuring` completion,
+    /// while keeping active `hold_until` guards intact.
+    pub fn forget_sent(&mut self) {
+        self.last_byte = [None; ROTO_SEAT_COUNT];
+    }
+
+    pub fn reset(&mut self) {
+        self.last_byte = [None; ROTO_SEAT_COUNT];
+        self.hold_until = [None; ROTO_SEAT_COUNT];
+    }
 }
 
 #[must_use]
@@ -579,5 +873,51 @@ mod tests {
         let changes = collect_review_changes(&snap);
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].id, "a");
+    }
+
+    #[test]
+    fn roto_midi_ascii_labels_and_motor_sync_respect_12_char_ascii_and_hand_hold() {
+        assert_eq!(
+            roto_ascii_label(
+                "Typography scale",
+                "typography.scale",
+                Some("--typography-scale"),
+                1
+            ),
+            "Typography s"
+        );
+        assert_eq!(
+            roto_ascii_label("本文", "chat.text.body", Some("--chat-text-body"), 2),
+            "text.body"
+        );
+        assert_eq!(
+            roto_ascii_label("左 peek の幅", "shell.leftEdge.peek.width", None, 3),
+            "peek.width"
+        );
+        assert_eq!(
+            roto_ascii_label("選択輪郭", "sb.selection.border", None, 4),
+            "sel.border"
+        );
+
+        let mut sync = RotoMidiSync::default();
+        let t0 = Instant::now();
+        let mut targets = [None; ROTO_SEAT_COUNT];
+        targets[0] = Some(0.5);
+        targets[1] = Some(1.0);
+
+        let first = sync.pending_sends(&targets, t0);
+        assert_eq!(first, vec![[0xBE, 0, 64], [0xBE, 1, 127]]);
+        assert!(sync.pending_sends(&targets, t0).is_empty());
+
+        // Seat 0 turned by hand on ROTO -> hold suppresses echo for 300ms
+        sync.note_received(ROTO_MIDI_CHANNEL, 0, 30, t0);
+        targets[0] = Some(0.25); // quantized to 32 != 30
+        assert!(
+            sync.pending_sends(&targets, t0 + Duration::from_millis(100))
+                .is_empty()
+        );
+        // Once 300ms hold expires, corrective snap CC 32 is emitted once
+        let snapped = sync.pending_sends(&targets, t0 + Duration::from_millis(350));
+        assert_eq!(snapped, vec![[0xBE, 0, 32]]);
     }
 }
