@@ -1,16 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — Control (UI 操作体系)
- *
- * "どう編集するか" の抽象。Target (データ源) と直交。kind で型を、variant で
- * UI widget の好みを表す。
- *
- * Built-in kinds: number / color / boolean / select / string / readonly-text
- *
- * consumer が独自 Control kind を追加したい場合は `Control<T>` に `'custom'`
- * 系の extension を作り、FieldEditor 側で `registerControlRenderer` で表示
- * (Phase 2 で拡張予定)。
- */
-
 export type NumberVariant = 'slider' | 'input' | 'stepper'
 export type ColorVariant = 'picker' | 'oklch-sliders' | 'palette'
 export type BooleanVariant = 'switch' | 'checkbox'
@@ -52,6 +39,7 @@ export interface ReadonlyTextControl {
   kind: 'readonly-text'
 }
 
+/** UI control descriptor orthogonal to data `Target`. */
 // biome-ignore lint/suspicious/noExplicitAny: Control<T=any> default で異なる value type を bind に渡す自由度を確保
 export type Control<_T = any> =
   | NumberControl
@@ -60,8 +48,6 @@ export type Control<_T = any> =
   | SelectControl
   | StringControl
   | ReadonlyTextControl
-
-// ---------- Factories ----------
 
 export function number(opts: Omit<NumberControl, 'kind'> = {}): NumberControl {
   return { kind: 'number', ...opts }

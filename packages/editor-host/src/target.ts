@@ -1,35 +1,16 @@
-/**
- * @chronista-club/creo-ui-editor-host — Target (対象、データ源)
- *
- * "何をどこから read/write するか" の抽象。UI 操作体系 (Control) と直交。
- * Target factory を組み合わせて `bind()` で binder を作る。
- *
- * Built-in factories:
- *  - cssVarTarget        CSS 変数 (document.documentElement.style)
- *  - cssVarNumberTarget  CSS 変数 number (unit 付き)
- *  - signalTarget        SolidJS signal (Accessor + setter)
- *  - localStorageTarget  永続化のみ
- *  - ephemeralTarget     in-memory + subscribe
- *  - editorHostTarget    EditorHost.values に直結
- *
- * consumer は `Target<T>` interface を満たす任意の factory を追加できる
- * (remote / GraphQL / SurrealDB / WebSocket 等、plugin 性)。
- */
 import type { Accessor } from 'solid-js'
 import type { EditorHost } from './types'
 
+/** Read/write data source abstraction bound to an editor control via `bind()`. */
 export interface Target<T> {
   readonly id: string
   readonly initial: T
   get(): T
   set(value: T): void
-  /** 値変化の subscribe (optional、持てば 2-way sync が効率化) */
   subscribe?(listener: (value: T) => void): () => void
 }
 
-// ---------- CSS variable ----------
-
-/** CSS custom property に setProperty。string をそのまま read/write */
+/** Target backed by a string CSS custom property on `:root`. */
 export function cssVarTarget(id: string, cssVar: string, initial: string): Target<string> {
   return {
     id,
@@ -46,7 +27,7 @@ export function cssVarTarget(id: string, cssVar: string, initial: string): Targe
   }
 }
 
-/** CSS custom property に number を unit 付きで書き込む */
+/** Target backed by a numeric CSS custom property (with unit) on `:root`. */
 export function cssVarNumberTarget(
   id: string,
   cssVar: string,
@@ -70,9 +51,7 @@ export function cssVarNumberTarget(
   }
 }
 
-// ---------- SolidJS signal ----------
-
-/** SolidJS accessor + setter に接続 */
+/** Target backed by a SolidJS signal accessor and setter. */
 export function signalTarget<T>(
   id: string,
   accessor: Accessor<T>,
@@ -86,12 +65,7 @@ export function signalTarget<T>(
   }
 }
 
-// ---------- localStorage ----------
-
-/**
- * localStorage に JSON 永続化する target。SSR safe (localStorage 無ければ
- * メモリに fallback)。
- */
+/** Target persisted as JSON in localStorage (in-memory fallback when unavailable). */
 export function localStorageTarget<T>(
   id: string,
   initial: T,
@@ -117,7 +91,7 @@ export function localStorageTarget<T>(
     try {
       localStorage.setItem(key, JSON.stringify(v))
     } catch {
-      // quota / serialization 失敗 — D-6 非侵襲原則で silent
+      // ignore
     }
   }
 
@@ -129,9 +103,7 @@ export function localStorageTarget<T>(
   }
 }
 
-// ---------- ephemeral (in-memory) ----------
-
-/** In-memory に値を保持、subscribe 対応 */
+/** In-memory target with change subscription support. */
 export function ephemeralTarget<T>(id: string, initial: T): Target<T> {
   let value = initial
   const listeners = new Set<(v: T) => void>()
@@ -154,9 +126,7 @@ export function ephemeralTarget<T>(id: string, initial: T): Target<T> {
   }
 }
 
-// ---------- editorHost ----------
-
-/** EditorHost.values に直結 (persistence / subscribe も host に委譲) */
+/** Target backed directly by `EditorHost` field state and subscriptions. */
 export function editorHostTarget<T>(id: string, host: EditorHost, initial: T): Target<T> {
   return {
     id,

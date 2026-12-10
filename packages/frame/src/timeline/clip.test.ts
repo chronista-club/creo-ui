@@ -1,8 +1,3 @@
-/**
- * Clip の木の合成 (flattenClip) / 置き直し (setPlacement, dragPlacement) / local t /
- * keyframe への焼き込み — 純関数の test。
- */
-
 import { describe, expect, it } from 'bun:test'
 import {
   bakeKeyframes,
@@ -40,7 +35,6 @@ describe('flattenClip — 区間の合成', () => {
     expect(c?.start).toBeCloseTo(0.4)
     expect(c?.end).toBeCloseTo(0.6)
     expect(c?.depth).toBe(2)
-    // 親の絶対区間も持つ (inspector が絶対 → at に戻すのに使う)
     expect(c?.parentStart).toBeCloseTo(0.2)
     expect(c?.parentEnd).toBeCloseTo(0.6)
   })

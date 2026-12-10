@@ -1,6 +1,3 @@
-/**
- * bun test packages/editor-host/src/url-sync.test.ts
- */
 import { describe, expect, test } from 'bun:test'
 import { __test__ } from './url-sync'
 
@@ -49,7 +46,6 @@ describe('base64url', () => {
     expect(fromBase64Url(encoded)).toBe(input)
   })
   test('decode failure returns null', () => {
-    // atob may throw on most invalid; we just assert no uncaught error
     const r = fromBase64Url('!!!invalid!!!')
     expect(r === null || typeof r === 'string').toBe(true)
   })
@@ -57,7 +53,6 @@ describe('base64url', () => {
 
 describe('collectPayload', () => {
   test('onlyChanged=false returns all', () => {
-    // host stub
     const host = {
       values: () => ({ a: 1, b: 'hi' }),
       fields: () => [

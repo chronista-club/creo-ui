@@ -1,10 +1,3 @@
-/**
- * Frame utility 関数の sanity check (bun test)。
- *
- * 純粋関数のみ test。 Provider / Slot は SolidJS reactivity が絡むので component
- * test は別 setup (happy-dom) で実装する余地。
- */
-
 import { describe, expect, it } from 'bun:test'
 import {
   buildTransformString,
@@ -80,7 +73,7 @@ describe('mergePlacement', () => {
     const merged = mergePlacement(base, override)
     expect(merged).not.toBe(base)
     expect(merged).not.toBe(override)
-    expect(base.y).toBe(2) // unchanged
+    expect(base.y).toBe(2)
   })
 })
 

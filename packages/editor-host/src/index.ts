@@ -1,7 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — public API
- */
-
 export type { EditorLayerProps, EditorSection } from './app-panel'
 export {
   type AutoDiscoverOptions,

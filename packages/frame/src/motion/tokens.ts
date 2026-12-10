@@ -1,12 +1,3 @@
-/**
- * Motion token bridge — creo-ui の motion CSS variable と runtime API を繋ぐ。
- *
- * 2 つの取得経路:
- *   - 静的: `ease('spring')` / `duration('normal')` — hardcode 値、 SSR / test 等で安全
- *   - CSS 由来: `easeFromCss('spring')` / `durationFromCss('normal')` — runtime
- *     に CSS variable を読む (theme 切替 / consumer override に追従)
- */
-
 export type EasingName = 'linear' | 'in' | 'out' | 'in-out' | 'spring'
 export type DurationName = 'instant' | 'fast' | 'normal' | 'slow' | 'lazy'
 
@@ -26,20 +17,17 @@ const DURATION_VALUES: Record<DurationName, number> = {
   lazy: 480,
 }
 
-/** Easing name → cubic-bezier (静的、 hardcode 値)。 SSR / test で確実 */
+/** 静的 easing 値を返す (SSR 安全) */
 export function ease(name: EasingName): string {
   return EASING_VALUES[name]
 }
 
-/** Duration name → ms (静的、 hardcode 値)。 SSR / test で確実 */
+/** 静的 duration 値 (ms) を返す (SSR 安全) */
 export function duration(name: DurationName): number {
   return DURATION_VALUES[name]
 }
 
-/**
- * Easing を CSS variable から runtime 取得。 consumer が `--motion-easing-*` を
- * override していれば追従。 Browser (document) が無い環境では fallback で hardcode。
- */
+/** `--motion-easing-{name}` を runtime 解決 (非 browser 環境・未定義時は静的値に fallback) */
 export function easeFromCss(name: EasingName): string {
   if (typeof document === 'undefined') return EASING_VALUES[name]
   const v = getComputedStyle(document.documentElement)
@@ -48,12 +36,7 @@ export function easeFromCss(name: EasingName): string {
   return v || EASING_VALUES[name]
 }
 
-/**
- * Duration を CSS variable から runtime 取得 (ms 数値)。 consumer が `--motion-duration-*`
- * を override していれば追従。 Browser (document) が無い環境では fallback。
- *
- * CSS variable は文字列なので 'ms' 単位を strip して number に変換。
- */
+/** `--motion-duration-{name}` を ms 数値で runtime 解決 (非 browser 環境・未定義時は静的値に fallback) */
 export function durationFromCss(name: DurationName): number {
   if (typeof document === 'undefined') return DURATION_VALUES[name]
   const raw = getComputedStyle(document.documentElement)

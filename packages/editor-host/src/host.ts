@@ -1,10 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — core state
- *
- * Editor Mode protocol (docs/design/editor-mode.md D-1〜D-12) の reference
- * runtime 実装。SolidJS signal を内部で使うが、`EditorHost` interface 越しに
- * 公開されるのは Accessor / plain method のみなので consumer との契約は厚くない。
- */
 import { createSignal } from 'solid-js'
 import type {
   EditorField,
@@ -15,8 +8,6 @@ import type {
   EditorSemantic,
   SelectionInfo,
 } from './types'
-
-// ---------- Persistence strategy ----------
 
 const DEFAULT_NAMESPACE = '@chronista-club/creo-ui-editor-host'
 
@@ -42,12 +33,9 @@ function writePersisted<T>(namespace: string, field: EditorField<T>, value: T): 
   try {
     localStorage.setItem(persistKey(namespace, field.id), JSON.stringify(value))
   } catch {
-    // quota / serialization 失敗は silently 吸収 — Editor Mode が Content を
-    // 壊さない (D-6) 原則に従う。
+    // ignore quota / serialization errors
   }
 }
-
-// ---------- CSS 変数 bind ----------
 
 function applyCssVar<T>(field: EditorField<T>, value: T): void {
   if (!field.cssVar) return
@@ -56,8 +44,6 @@ function applyCssVar<T>(field: EditorField<T>, value: T): void {
   const formatted = typeof value === 'boolean' ? (value ? '1' : '0') : `${String(value)}${unit}`
   document.documentElement.style.setProperty(field.cssVar, formatted)
 }
-
-// ---------- Factory ----------
 
 export function createEditorHost(config: EditorHostConfig = {}): EditorHost {
   const namespace = config.localStorageNamespace ?? DEFAULT_NAMESPACE
@@ -79,15 +65,9 @@ export function createEditorHost(config: EditorHostConfig = {}): EditorHost {
   })
   const [hover, setHoverSignal] = createSignal<SelectionInfo | null>(null, { ownedWrite: true })
 
-  /** field id → value change listeners */
   const subscribers = new Map<string, Set<(value: unknown) => void>>()
-  /** 全 field の change を一括で購読する listeners (cross-tab / history / FLIP で使用) */
   const anyChangeListeners = new Set<(id: string, value: unknown) => void>()
-  /**
-   * mode / fields / selection の変化を Solid owner 無しで購読する listeners (Link 等の
-   * infra 用)。signal は provider の外からは追えないので、値が実際に変わった時だけ
-   * plain callback で知らせる。
-   */
+  // Plain callbacks for non-Solid consumers (e.g. Link) running outside reactive owner tracking.
   const modeListeners = new Set<(mode: EditorMode) => void>()
   const fieldsListeners = new Set<(fields: EditorField[]) => void>()
   const selectionListeners = new Set<(selection: SelectionInfo | null) => void>()
@@ -134,7 +114,6 @@ export function createEditorHost(config: EditorHostConfig = {}): EditorHost {
   }
 
   function subscribe<T>(id: string, listener: (value: T) => void): () => void {
-    // wrapper で unknown → T cast を 1 度に閉じ込める (listener 本体の型は保つ)
     const wrapped = (value: unknown): void => listener(value as T)
     let set = subscribers.get(id)
     if (!set) {
@@ -187,12 +166,9 @@ export function createEditorHost(config: EditorHostConfig = {}): EditorHost {
         setFields(currentFields)
         notifyFields()
       }
-      // note: values / persisted entries は register-unregister で消さない
-      // (再マウント時に保持したい)。完全削除が必要なら別 API (forget) を追加。
+      // Retain values and persisted entries across unregister so remounts preserve edits.
     }
   }
-
-  // --- Selection ---
 
   function applySelection(info: SelectionInfo | null): void {
     if (info === currentSelection) return
@@ -213,8 +189,6 @@ export function createEditorHost(config: EditorHostConfig = {}): EditorHost {
     setHoverSignal(info)
   }
 
-  // --- Mode ---
-
   function applyMode(next: EditorMode): void {
     if (next === currentMode) return
     currentMode = next
@@ -228,7 +202,7 @@ export function createEditorHost(config: EditorHostConfig = {}): EditorHost {
 
   function disable(): void {
     applyMode('off')
-    // mode OFF で selection / hover も自動 clear (D-8: Layer 不可視、値は保持)
+    // Clear selection/hover on mode off while preserving field values.
     applySelection(null)
     setHoverSignal(null)
   }
@@ -240,8 +214,6 @@ export function createEditorHost(config: EditorHostConfig = {}): EditorHost {
       enable()
     }
   }
-
-  // --- MCP ---
 
   function listFields(filter?: { semantic?: EditorSemantic; role?: EditorRole }): EditorField[] {
     let list = currentFields

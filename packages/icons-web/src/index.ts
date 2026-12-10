@@ -1,5 +1,3 @@
-// Public API
-
 export type { CreoIconProps } from './core/CreoIcon'
 export { CreoIcon } from './core/CreoIcon'
 export type { IconName, IconPrefix, PhosphorWeight } from './core/types'
@@ -10,5 +8,4 @@ export { FILETYPE, type FileTypeIconKey } from './registry/filetype'
 export { FLAG, type FlagIconKey } from './registry/flag'
 export { MOTION, type MotionIconKey } from './registry/motion'
 export { STATUS, type StatusIconKey } from './registry/status'
-// Semantic registry (universal categories)
 export { SYSTEM, type SystemIconKey } from './registry/system'

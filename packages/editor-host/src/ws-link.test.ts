@@ -1,9 +1,3 @@
-/**
- * bun test packages/editor-host/src/ws-link.test.ts
- *
- * WebSocket transport の純計算部分 (再接続の間隔) だけ検証する。
- * 実 WebSocket は bun test で開かない。
- */
 import { describe, expect, test } from 'bun:test'
 import { __test__ } from './ws-link'
 

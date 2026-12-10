@@ -1,15 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — Editor Link (D-16)
- *
- * host の fields / selection / values / mode を、外の相手 (VP daemon の hub 等) と
- * JSON で往復する。creo-ui が出すのは Editor protocol そのもので、相手がそれを
- * 何に写すか (机の MIDI 機材 / AI / 別アプリ) はここでは知らない。
- *
- * transport は差し替え可能 (default は `ws-link` の固定 URL)。cross-tab (F5) と
- * 同じ「install して返り値で外す」形で、相手が居なければ何も起きない (D-6)。
- *
- * wire の SSOT: docs/design/editor-link.md
- */
 import type {
   EditorField,
   EditorFieldConstraints,
@@ -24,15 +12,13 @@ import type {
 } from './types'
 import { wsLink } from './ws-link'
 
-/** 固定 URL — 面の側は設定なしで VP daemon に顔を出せる (mako 裁定 2026-10-30) */
+/** Default WebSocket endpoint for Editor Link. */
 export const DEFAULT_LINK_URL = 'ws://127.0.0.1:32000/link'
 
-/** wire の版。互換を壊す変更で上げ、hello に載せる */
+/** Wire protocol version sent in `hello`. */
 export const LINK_VERSION = 1
 
-// ---------- Wire types ----------
-
-/** EditorField の宣言部分だけ (関数は乗らない) */
+/** Serializable declarative subset of EditorField. */
 export interface LinkField {
   id: string
   label: string
@@ -48,14 +34,14 @@ export interface LinkField {
   cssVar?: string
 }
 
-/** SelectionInfo のうち、画面の外でも意味を持つ部分 (element / rect は乗らない) */
+/** DOM-independent subset of SelectionInfo sent over the wire. */
 export interface LinkSelection {
   targetId: string
   fieldIds: string[]
   componentId?: string
 }
 
-/** 面 → 相手 */
+/** Outbound message from host to peer. */
 export type LinkOutbound =
   | { t: 'hello'; v: number; app: string; surface: string }
   | { t: 'mode'; mode: EditorMode }
@@ -64,37 +50,28 @@ export type LinkOutbound =
   | { t: 'values'; values: Record<string, unknown> }
   | { t: 'set'; id: string; value: unknown }
 
-/** 相手 → 面 */
+/** Inbound command from peer to host. */
 export type LinkInbound =
   | { t: 'set'; id: string; value: unknown }
   | { t: 'mode'; mode: EditorMode }
   | { t: 'get' }
 
-/**
- * Link が使う transport。文字列を送受するだけで、JSON の encode / decode は
- * Link 側が持つ。WebSocket 以外 (wry の ipc 等) に差し替えられる。
- */
+/** String message transport abstraction for Editor Link. */
 export interface LinkTransport {
   send(text: string): void
   onOpen(cb: () => void): () => void
   onMessage(cb: (text: string) => void): () => void
-  /** install 時点で既に開いていれば、open を待たずに snapshot を送る */
   isOpen?(): boolean
   close(): void
 }
 
+/** Options for {@link installLink}. */
 export interface LinkOptions {
-  /** 面の名札 (相手の一覧に出る)。default: document.title → location.host → 'editor-host' */
   app?: string
-  /** 面の id。default: 生成 (tab ごとに違う) */
   surface?: string
-  /** transport の差し替え。省略時は `wsLink(url)` */
   transport?: LinkTransport
-  /** transport 省略時の WebSocket URL。default: DEFAULT_LINK_URL */
   url?: string
 }
-
-// ---------- Pure mapping ----------
 
 export function toLinkField(field: EditorField): LinkField {
   const out: LinkField = {
@@ -121,7 +98,6 @@ export function toLinkSelection(info: SelectionInfo | null): LinkSelection | nul
   return out
 }
 
-/** 相手からの 1 message を検証して型に落とす。形が合わなければ null (黙って捨てる) */
 export function parseInbound(text: string): LinkInbound | null {
   let raw: unknown
   try {
@@ -158,27 +134,19 @@ function generateSurfaceId(): string {
   return `surface-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`
 }
 
-// ---------- Install ----------
-
-/**
- * host を transport に繋ぐ。open のたびに hello + snapshot を送り、以後は変化を
- * 流す。相手から届いた set / mode は host に適用するが、その結果 (set / mode そのもの)
- * を相手へ返さない (echo loop 回避)。相手が確認したければ `get` で snapshot を引く。
- * 適用の副作用で起きた selection の変化は返す (相手はそれを知らないため)。
- */
+/** Connects host state to a LinkTransport (returns cleanup). Inbound set/mode are applied without echoing back. */
 export function installLink(host: EditorHost, opts: LinkOptions = {}): () => void {
   const transport = opts.transport ?? wsLink(opts.url ?? DEFAULT_LINK_URL)
   const app = opts.app ?? defaultAppName()
   const surface = opts.surface ?? generateSurfaceId()
 
-  /** 相手からの適用中は、その変化を相手へ流さない */
   let applyingRemote = false
 
   function send(msg: LinkOutbound): void {
     try {
       transport.send(JSON.stringify(msg))
     } catch {
-      // serialization 失敗 / 閉じた socket は無視 — Editor が Content を壊さない (D-6)
+      // ignore
     }
   }
 
@@ -222,8 +190,7 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
     host.onFieldsChange((fields) => {
       send({ t: 'fields', fields: fields.map(toLinkField) })
     }),
-    // selection は相手からの適用中でも流す — 相手の `mode off` で消える selection は
-    // 相手が知らない副作用なので、止めると相手の状態が古いまま残る (review #178-1)
+    // applyingRemote 中も selection 変化は送る (remote mode off の副作用による clear を相手へ伝えるため)
     host.onSelectionChange((selection) => {
       send({ t: 'selection', selection: toLinkSelection(selection) })
     }),

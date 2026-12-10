@@ -1,21 +1,10 @@
-/**
- * Camera permission helpers — getUserMedia の thin wrapper。
- *
- * V-2 (camera ON indicator) と V-5 (opt-in default) の支援用。 actual webcam
- * frame capture は MediaPipe source 側で行う、 こちらは permission 取得 + 状態取得のみ。
- */
-
 export type CameraPermissionState = 'unknown' | 'granted' | 'denied' | 'pending'
 
-/**
- * 現在の camera permission state を navigator.permissions API で取得。
- * 古い browser や API 未対応環境では 'unknown' を返す。
- */
+/** `navigator.permissions` からカメラ権限状態を取得 (未対応環境では `'unknown'`) */
 export async function getCameraPermission(): Promise<CameraPermissionState> {
   if (typeof navigator === 'undefined') return 'unknown'
   if (!navigator.permissions?.query) return 'unknown'
   try {
-    // 'camera' は PermissionName の Permissions API 拡張 (lib.dom.d.ts のバージョンによる)
     const status = await navigator.permissions.query({
       name: 'camera' as PermissionName,
     })
@@ -27,11 +16,7 @@ export async function getCameraPermission(): Promise<CameraPermissionState> {
   }
 }
 
-/**
- * Camera permission を request して MediaStream を返す。 user は dialog で許可 / 拒否。
- *
- * 拒否時は permission denied error を throw。 caller は graceful fallback (mock source / disabled UI) を実装。
- */
+/** カメラ権限を要求して `MediaStream` を取得 (拒否・未対応時は throw) */
 export async function requestCameraStream(
   facingMode: 'user' | 'environment' = 'user',
 ): Promise<MediaStream> {
@@ -44,10 +29,7 @@ export async function requestCameraStream(
   })
 }
 
-/**
- * MediaStream を停止 (track を全 stop)。 unmount や stop() 時に呼ぶ、
- * 「camera ON indicator」 が消えるための contract。
- */
+/** 全 track を停止して OS / ブラウザのカメラ ON インジケータを消灯する */
 export function stopCameraStream(stream: MediaStream): void {
   for (const t of stream.getTracks()) t.stop()
 }

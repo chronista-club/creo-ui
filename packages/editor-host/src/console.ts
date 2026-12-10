@@ -1,14 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — Console REPL (F1)
- *
- * `window.creoEditor` に expose される DevTools Console / Claude
- * (claude-in-chrome) 兼用の live design API。Target × Control 分離が factory
- * 関数の組合せなので、rebuild なしで console から slider / picker / flip /
- * chooser を増やせる。
- *
- * provider.tsx が getOwner() を保持して buildConsoleApi に渡すことで、console
- * 側の bind() が SolidJS の provider context 内で実行される。
- */
 import { type Owner, runWithOwner } from 'solid-js'
 import { type Binder, type BindOptions, bind } from './binder'
 import {
@@ -36,11 +25,11 @@ import type { EditorField, EditorHost, EditorMode, EditorRole, EditorSemantic } 
 
 const VERSION = '0.1.0-dev'
 
+/** Live design REPL API exposed on `window.creoEditor`. */
 export interface ConsoleApi {
   readonly host: EditorHost
   readonly version: string
 
-  // --- Full form (Target × Control × Placement) ---
   bind<T>(opts: BindOptions<T>): Binder<T>
 
   readonly t: {
@@ -60,7 +49,6 @@ export interface ConsoleApi {
     readonlyText: typeof readonlyText
   }
 
-  // --- Sugar (最頻用) ---
   slider(
     cssVar: string,
     initial: number,
@@ -91,20 +79,16 @@ export interface ConsoleApi {
     opts?: Omit<StringControl, 'kind'> & { label?: string; semantic?: EditorSemantic },
   ): Binder<string>
 
-  // --- Direct value read/write (host.mcp alias) ---
   getValue<T>(id: string): T | undefined
   setValue<T>(id: string, value: T): void
 
-  // --- Inspection ---
   fields(filter?: { semantic?: EditorSemantic; role?: EditorRole }): EditorField[]
   values(): Record<string, unknown>
   describe(id: string): void
 
-  // --- Snapshot / Restore (AI 親和: safe experiment → rollback) ---
   snapshot(): Record<string, unknown>
   restore(snapshot: Record<string, unknown>): void
 
-  // --- Mode control ---
   readonly mode: {
     enable(): void
     disable(): void
@@ -112,7 +96,6 @@ export interface ConsoleApi {
     is(): EditorMode
   }
 
-  // --- Share / Export / Auto-discover (F3/F4/F2 から注入) ---
   share(): string
   export(opts?: {
     format?: 'json' | 'yaml' | 'css' | 'css-patch'
@@ -124,7 +107,6 @@ export interface ConsoleApi {
     semantic?: EditorSemantic
     skipExisting?: boolean
   }): Binder[]
-  /** F2b: private tweak var (`--_component-knob`) を CSSOM から自動 bind */
   discoverTweaks(opts?: {
     prefix?: string
     semantic?: EditorSemantic
@@ -132,17 +114,11 @@ export interface ConsoleApi {
     requirePresence?: boolean
   }): Binder[]
 
-  // --- Meta ---
   help(): void
 }
 
-/**
- * Provider から注入される sibling feature 群。循環依存を避けるため interface で
- * 受ける (実装は export.ts / url-sync.ts / auto-discover.ts が提供)。
- */
 export interface ConsoleApiDeps {
   host: EditorHost
-  /** provider の onMount で保持した getOwner() の結果 */
   owner: Owner | null
   exportSnapshot: (
     host: EditorHost,
@@ -170,7 +146,6 @@ export interface ConsoleApiDeps {
   ) => Binder[]
 }
 
-/** provider 側で deps を wire して console API object を構築する */
 export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
   const { host, owner } = deps
 
@@ -187,9 +162,7 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
     return fn()
   }
 
-  // console 経由の bind は provider context (EditorHostContext) の外側の owner で走るため、
-  // useEditorHost() では host を解決できない。host を明示注入する (binder.ts の host 経路)。
-  // owner は reactive scope (cleanup 紐付け) のために withOwner で復元する。
+  // Console runs outside EditorHostContext; inject `host` explicitly and restore `owner` via runWithOwner for cleanup.
   const boundBind = <T>(opts: BindOptions<T>): Binder<T> => withOwner(() => bind({ ...opts, host }))
 
   const api: ConsoleApi = {
@@ -217,7 +190,6 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
       readonlyText,
     },
 
-    // --- Sugar ---
     slider(cssVar, initial, opts = {}) {
       const { label, semantic = 'tool', ...controlOpts } = opts
       return boundBind<number>({
@@ -263,7 +235,6 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
       })
     },
 
-    // --- Value ---
     getValue<T>(id: string): T | undefined {
       return host.getValue<T>(id)
     },
@@ -271,7 +242,6 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
       host.setValue<T>(id, value)
     },
 
-    // --- Inspection ---
     fields(filter) {
       return host.mcp.listFields(filter)
     },
@@ -299,7 +269,6 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
       })
     },
 
-    // --- Snapshot ---
     snapshot() {
       return { ...host.values() }
     },
@@ -309,7 +278,6 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
       }
     },
 
-    // --- Mode ---
     mode: {
       enable: () => host.enable(),
       disable: () => host.disable(),
@@ -317,7 +285,6 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
       is: () => host.mode(),
     },
 
-    // --- Share / Export / AutoDiscover (deps 経由) ---
     share() {
       return deps.shareUrl(host)
     },
@@ -331,7 +298,6 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
       return withOwner(() => deps.autoDiscoverTweaks(host, owner, opts))
     },
 
-    // --- Help ---
     help() {
       const msg = [
         '────────────────────────────────────────────────',
@@ -376,7 +342,6 @@ export function buildConsoleApi(deps: ConsoleApiDeps): ConsoleApi {
   return api
 }
 
-/** window[name] に api を expose。戻り値で uninstall (delete) */
 export function installConsoleApi(api: ConsoleApi, name = 'creoEditor'): () => void {
   if (typeof window === 'undefined') return () => {}
   // biome-ignore lint/suspicious/noExplicitAny: window への dynamic property 設定
