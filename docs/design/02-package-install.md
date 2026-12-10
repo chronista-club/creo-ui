@@ -27,4 +27,4 @@ tarball の整合性と再導入を検査するもので、将来の全ての依
 ## Status log
 
 - 2026-09-14: R02 で tarball 単独導入検査（`scripts/check-package-install.mjs`）と sibling checkout 不要化を導入。
-- 2026-12-10: アスリート体型化（`mem_1Chs28dbjhtgV3epSSz7FN`）で `packages/md-view` を撤去（再設計時はゼロから構築）し、残る公開対象 Web パッケージ群の配布契約文書へ整理。
+- 2026-12-10: アスリート体型化（`mem_1Chs28dbjhtgV3epSSz7FN`）で `packages/md-view` を撤去（再設計時はゼロから構築）し、残る公開対象 Web パッケージ群の配布契約文書へ整理。さらに配布 `dist/*.css` のビルド時コメント除去と npm tarball からの `.map` 除外（`sourcemap: false` / `declarationMap: false` / `files` 除外指定）を適用。

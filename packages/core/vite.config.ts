@@ -44,8 +44,8 @@ export default defineConfig({
     target: 'es2022',
     lib: {
       entry: {
-        'shells/index': resolve(__dirname, 'src/shells/index.ts'),
-        'controls/index': resolve(__dirname, 'src/controls/index.ts'),
+        'shells/index': resolve(import.meta.dirname, 'src/shells/index.ts'),
+        'controls/index': resolve(import.meta.dirname, 'src/controls/index.ts'),
       },
       formats: ['es'],
     },
@@ -62,7 +62,7 @@ export default defineConfig({
     },
     // 既存 dist/tokens.css 等を残す
     emptyOutDir: false,
-    sourcemap: true,
+    sourcemap: false,
     cssCodeSplit: false,
   },
   css: {

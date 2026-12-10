@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -52,30 +50,48 @@ const TOKENS = [
   { slot: 'header text', token: 'color.text.secondary、 typography.weight.semibold' },
 ] as const
 
+const CODE = `<table class="creo-table">
+  <thead class="creo-table-head">
+    <tr class="creo-table-row">
+      <th class="creo-table-cell" scope="col">Name</th>
+      <th class="creo-table-cell" scope="col" aria-sort="ascending">
+        Date ▴
+      </th>
+      <th class="creo-table-cell" scope="col" data-align="end">Size</th>
+    </tr>
+  </thead>
+  <tbody class="creo-table-body">
+    <tr class="creo-table-row">
+      <td class="creo-table-cell">avatar.tsx</td>
+      <td class="creo-table-cell">2026-05-06</td>
+      <td class="creo-table-cell" data-align="end">3.2 KB</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- Striped + sticky head + sm size -->
+<table class="creo-table" data-variant="striped" data-sticky-head="true" data-size="s">
+  ...
+</table>`
+
+type TableVariant = 'default' | 'striped'
+type TableSize = 's' | 'm' | 'l'
+
 export default function Table() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Table</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Table"
+      lead={
+        <>
           tabular data display。 native HTML <code>&lt;table&gt;</code> + semantic structure (thead
           / tbody / tr / td) を CSS class で装飾、 a11y は browser native。 sortable column は{' '}
           <code>aria-sort</code> + <code>scope="col"</code>、 sticky head は long-list で context
           保持。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground table の variant / size / sticky-head
-          を即時編集できる。 「画面から選ぶ」を押してから playground table を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground table の variant / size / sticky-head を即時編集できる。"
+      preview={
+        <>
           <TableLivePreview />
           <div class="docs-preview-row-label">Default</div>
           <table class="creo-table">
@@ -156,76 +172,33 @@ export default function Table() {
               </tr>
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            semantic structure (<code>&lt;table&gt;</code> / <code>&lt;thead&gt;</code> /{' '}
-            <code>&lt;tbody&gt;</code> / <code>&lt;tr&gt;</code> / <code>&lt;th&gt;</code> /{' '}
-            <code>&lt;td&gt;</code>) を必ず使用、 div で代替しない
-          </li>
-          <li>
-            header cell に <code>scope="col"</code> (列見出し) or <code>scope="row"</code>{' '}
-            (行見出し) を付与
-          </li>
-          <li>
-            sortable は <code>aria-sort="ascending"|"descending"|"none"</code>、 sort button click
-            で toggle
-          </li>
-          <li>
-            caption が必要なら <code>&lt;caption&gt;</code> で table の意味を説明
-          </li>
-          <li>row count 100+ になる時は pagination + sticky head を併用、 scroll 距離を制限</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<table class="creo-table">
-  <thead class="creo-table-head">
-    <tr class="creo-table-row">
-      <th class="creo-table-cell" scope="col">Name</th>
-      <th class="creo-table-cell" scope="col" aria-sort="ascending">
-        Date ▴
-      </th>
-      <th class="creo-table-cell" scope="col" data-align="end">Size</th>
-    </tr>
-  </thead>
-  <tbody class="creo-table-body">
-    <tr class="creo-table-row">
-      <td class="creo-table-cell">avatar.tsx</td>
-      <td class="creo-table-cell">2026-05-06</td>
-      <td class="creo-table-cell" data-align="end">3.2 KB</td>
-    </tr>
-  </tbody>
-</table>
-
-<!-- Striped + sticky head + sm size -->
-<table class="creo-table" data-variant="striped" data-sticky-head="true" data-size="s">
-  ...
-</table>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          semantic structure (<code>&lt;table&gt;</code> / <code>&lt;thead&gt;</code> /{' '}
+          <code>&lt;tbody&gt;</code> / <code>&lt;tr&gt;</code> / <code>&lt;th&gt;</code> /{' '}
+          <code>&lt;td&gt;</code>) を必ず使用、 div で代替しない
+        </>,
+        <>
+          header cell に <code>scope="col"</code> (列見出し) or <code>scope="row"</code> (行見出し)
+          を付与
+        </>,
+        <>
+          sortable は <code>aria-sort="ascending"|"descending"|"none"</code>、 sort button click で
+          toggle
+        </>,
+        <>
+          caption が必要なら <code>&lt;caption&gt;</code> で table の意味を説明
+        </>,
+        'row count 100+ になる時は pagination + sticky head を併用、 scroll 距離を制限',
+      ]}
+      code={CODE}
+    />
   )
 }
-
-type TableVariant = 'default' | 'striped'
-type TableSize = 's' | 'm' | 'l'
 
 function TableLivePreview() {
   const [variant, setVariant] = createSignal<TableVariant>('default')
@@ -253,55 +226,51 @@ function TableLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'table-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <table
-          ref={selectable}
-          class="creo-table"
-          data-variant={variant() === 'default' ? undefined : variant()}
-          data-size={size() === 'm' ? undefined : size()}
-          data-sticky-head={stickyHead() ? 'true' : undefined}
-        >
-          <thead class="creo-table-head">
-            <tr class="creo-table-row">
-              <th class="creo-table-cell" scope="col">
-                Component
-              </th>
-              <th class="creo-table-cell" scope="col">
-                Status
-              </th>
-              <th class="creo-table-cell" scope="col" data-align="end">
-                Bindings
-              </th>
-            </tr>
-          </thead>
-          <tbody class="creo-table-body">
-            <tr class="creo-table-row">
-              <td class="creo-table-cell">Button</td>
-              <td class="creo-table-cell">Detail + dogfood</td>
-              <td class="creo-table-cell" data-align="end">
-                4
-              </td>
-            </tr>
-            <tr class="creo-table-row">
-              <td class="creo-table-cell">Card</td>
-              <td class="creo-table-cell">Detail + dogfood</td>
-              <td class="creo-table-cell" data-align="end">
-                5
-              </td>
-            </tr>
-            <tr class="creo-table-row">
-              <td class="creo-table-cell">Dialog</td>
-              <td class="creo-table-cell">Detail + dogfood</td>
-              <td class="creo-table-cell" data-align="end">
-                4
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <EditorModeToggle />
-    </>
+    <EditorPlayground>
+      <table
+        ref={selectable}
+        class="creo-table"
+        data-variant={variant() === 'default' ? undefined : variant()}
+        data-size={size() === 'm' ? undefined : size()}
+        data-sticky-head={stickyHead() ? 'true' : undefined}
+      >
+        <thead class="creo-table-head">
+          <tr class="creo-table-row">
+            <th class="creo-table-cell" scope="col">
+              Component
+            </th>
+            <th class="creo-table-cell" scope="col">
+              Status
+            </th>
+            <th class="creo-table-cell" scope="col" data-align="end">
+              Bindings
+            </th>
+          </tr>
+        </thead>
+        <tbody class="creo-table-body">
+          <tr class="creo-table-row">
+            <td class="creo-table-cell">Button</td>
+            <td class="creo-table-cell">Detail + dogfood</td>
+            <td class="creo-table-cell" data-align="end">
+              4
+            </td>
+          </tr>
+          <tr class="creo-table-row">
+            <td class="creo-table-cell">Card</td>
+            <td class="creo-table-cell">Detail + dogfood</td>
+            <td class="creo-table-cell" data-align="end">
+              5
+            </td>
+          </tr>
+          <tr class="creo-table-row">
+            <td class="creo-table-cell">Dialog</td>
+            <td class="creo-table-cell">Detail + dogfood</td>
+            <td class="creo-table-cell" data-align="end">
+              4
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </EditorPlayground>
   )
 }

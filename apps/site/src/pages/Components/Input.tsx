@@ -7,9 +7,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -52,83 +50,7 @@ const TOKENS = [
   { slot: 'min-height', token: 'layout.target.{focus/tap}' },
 ] as const
 
-export default function Input() {
-  return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Input</h1>
-        <p class="docs-page-lead">
-          single-line text field (native <code>&lt;input&gt;</code>)。 form の主役。 Creo aesthetic
-          では "輪郭の柔らかさ + focus 時のはっきりした意思" を両立。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground input の variant / size / placeholder / value /
-          disabled を即時編集できる。 「画面から選ぶ」を押してから playground input を click
-          するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
-          <InputLivePreview />
-          <div class="docs-preview-row-label">Variants × Sizes</div>
-          <div class="cu-col cu-gap-s docs-preview-stack">
-            <input class="creo-input" type="text" placeholder="Bordered s" data-size="s" />
-            <input class="creo-input" type="text" placeholder="Bordered m (default)" />
-            <input class="creo-input" type="text" placeholder="Bordered l" data-size="l" />
-            <input class="creo-input" type="text" placeholder="Filled m" data-variant="filled" />
-          </div>
-          <div class="docs-preview-row-label">States</div>
-          <div class="cu-col cu-gap-s docs-preview-stack">
-            <input
-              class="creo-input"
-              type="text"
-              data-state="error"
-              aria-invalid="true"
-              placeholder="Error state"
-            />
-            <input class="creo-input" type="text" disabled value="Disabled" />
-            <input class="creo-input" type="text" readonly value="Read only" />
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            必ず <code>&lt;label for="id"&gt;</code> を関連付ける (implicit / explicit どちらでも)
-          </li>
-          <li>
-            error state は <code>aria-invalid="true"</code> + <code>aria-describedby</code>{' '}
-            でメッセージを関連付け
-          </li>
-          <li>placeholder を label 代わりに使わない (focus 時に消えて context が失われる)</li>
-          <li>
-            autocomplete 属性を適切に (<code>email</code> / <code>current-password</code> 等)
-          </li>
-          <li>error は色だけで示さない (色覚多様性配慮、 aria-invalid + icon 併用)</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<!-- Basic bordered -->
+const CODE = `<!-- Basic bordered -->
 <label for="email">Email</label>
 <input id="email" class="creo-input" type="email" placeholder="you@example.com">
 
@@ -143,7 +65,64 @@ export default function Input() {
   aria-invalid="true"
   aria-describedby="pw-err"
 >
-<p id="pw-err" class="creo-helper-text creo-helper-text--error">パスワードが短すぎます</p>`}</code>
+<p id="pw-err" class="creo-helper-text creo-helper-text--error">パスワードが短すぎます</p>`
+
+type InputVariant = 'bordered' | 'filled'
+type InputSize = 's' | 'm' | 'l'
+
+export default function Input() {
+  return (
+    <ComponentDoc
+      title="Input"
+      lead={
+        <>
+          single-line text field (native <code>&lt;input&gt;</code>)。 form の主役。 Creo aesthetic
+          では "輪郭の柔らかさ + focus 時のはっきりした意思" を両立。
+        </>
+      }
+      playgroundHint="playground input の variant / size / placeholder / value / disabled を即時編集できる。"
+      preview={
+        <>
+          <InputLivePreview />
+          <PreviewGroup label="Variants × Sizes" class="cu-col cu-gap-s docs-preview-stack">
+            <input class="creo-input" type="text" placeholder="Bordered s" data-size="s" />
+            <input class="creo-input" type="text" placeholder="Bordered m (default)" />
+            <input class="creo-input" type="text" placeholder="Bordered l" data-size="l" />
+            <input class="creo-input" type="text" placeholder="Filled m" data-variant="filled" />
+          </PreviewGroup>
+          <PreviewGroup label="States" class="cu-col cu-gap-s docs-preview-stack">
+            <input
+              class="creo-input"
+              type="text"
+              data-state="error"
+              aria-invalid="true"
+              placeholder="Error state"
+            />
+            <input class="creo-input" type="text" disabled value="Disabled" />
+            <input class="creo-input" type="text" readonly value="Read only" />
+          </PreviewGroup>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          必ず <code>&lt;label for="id"&gt;</code> を関連付ける (implicit / explicit どちらでも)
+        </>,
+        <>
+          error state は <code>aria-invalid="true"</code> + <code>aria-describedby</code>{' '}
+          でメッセージを関連付け
+        </>,
+        'placeholder を label 代わりに使わない (focus 時に消えて context が失われる)',
+        <>
+          autocomplete 属性を適切に (<code>email</code> / <code>current-password</code> 等)
+        </>,
+        'error は色だけで示さない (色覚多様性配慮、 aria-invalid + icon 併用)',
+      ]}
+    >
+      <DocSection title="Code">
+        <pre class="docs-code">
+          <code>{CODE}</code>
         </pre>
         <p class="docs-page-helper">
           詳細 spec:{' '}
@@ -155,19 +134,11 @@ export default function Input() {
             docs/components/input.md ↗
           </a>
         </p>
-      </section>
-    </>
+      </DocSection>
+    </ComponentDoc>
   )
 }
 
-type InputVariant = 'bordered' | 'filled'
-type InputSize = 's' | 'm' | 'l'
-
-/**
- * Live preview の playground。editor-host の bind() で variant / size / placeholder / value /
- * disabled を inspector panel に生やし、stage の input 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function InputLivePreview() {
   const [variant, setVariant] = createSignal<InputVariant>('bordered')
   const [size, setSize] = createSignal<InputSize>('m')
@@ -206,22 +177,18 @@ function InputLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'input-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <input
-          ref={selectable}
-          class="creo-input"
-          type="text"
-          data-variant={variant() === 'bordered' ? undefined : variant()}
-          data-size={size()}
-          placeholder={placeholder()}
-          value={value()}
-          disabled={disabled()}
-          onInput={(e) => setValue(e.currentTarget.value)}
-        />
-      </div>
-      <EditorModeToggle />
-    </>
+    <EditorPlayground>
+      <input
+        ref={selectable}
+        class="creo-input"
+        type="text"
+        data-variant={variant() === 'bordered' ? undefined : variant()}
+        data-size={size()}
+        placeholder={placeholder()}
+        value={value()}
+        disabled={disabled()}
+        onInput={(e) => setValue(e.currentTarget.value)}
+      />
+    </EditorPlayground>
   )
 }

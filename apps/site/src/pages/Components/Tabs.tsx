@@ -5,9 +5,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -46,31 +44,49 @@ const TOKENS = [
   { slot: 'transition', token: 'motion.duration.fast' },
 ] as const
 
+const CODE = `<div class="creo-tabs">
+  <div class="creo-tabs-list" role="tablist">
+    <button type="button" class="creo-tabs-tab" role="tab"
+            aria-selected="true" aria-controls="p1" id="t1">
+      Overview
+    </button>
+    <button type="button" class="creo-tabs-tab" role="tab"
+            aria-selected="false" aria-controls="p2" id="t2">
+      Settings
+    </button>
+  </div>
+  <div class="creo-tabs-panel" id="p1" role="tabpanel" aria-labelledby="t1">
+    ...
+  </div>
+</div>
+
+<!-- Pill variant -->
+<div class="creo-tabs" data-variant="pill" data-size="s">
+  <div class="creo-tabs-list" role="tablist">
+    ...
+  </div>
+</div>`
+
+type TabsVariant = 'default' | 'pill'
+type TabsSize = 's' | 'm' | 'l'
+type TabsSelected = 'tab1' | 'tab2' | 'tab3'
+
 export default function Tabs() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Tabs</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Tabs"
+      lead={
+        <>
           関連する複数 view を切り替える horizontal navigation。 WAI-ARIA tablist pattern に従い、{' '}
           <code>role="tablist"</code> + <code>role="tab"</code> + <code>aria-selected</code> +{' '}
           <code>aria-controls</code> + <code>role="tabpanel"</code> + <code>aria-labelledby</code>{' '}
           で screen reader 対応。 keyboard arrow navigation は別途 JS で実装 (本 CSS は visual
           のみ)。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground tabs の variant / size / selected tab
-          を即時編集できる。 「画面から選ぶ」を押してから playground tabs を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground tabs の variant / size / selected tab を即時編集できる。"
+      preview={
+        <>
           <TabsLivePreview />
           <div class="docs-preview-row-label">Default (underline)</div>
           <div class="creo-tabs">
@@ -192,70 +208,27 @@ export default function Tabs() {
               </button>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            list は <code>role="tablist"</code>、 各 tab は <code>role="tab"</code> +{' '}
-            <code>aria-selected="true"</code>/<code>"false"</code>
-          </li>
-          <li>
-            tab の <code>aria-controls</code> と panel の <code>id</code> を関連付け、 panel に{' '}
-            <code>role="tabpanel"</code> + <code>aria-labelledby</code>
-          </li>
-          <li>keyboard arrow navigation (Left/Right or Up/Down) は別途 JS で実装が必要</li>
-          <li>tab 数 ≤ 7 程度に抑える (それ以上は別 navigation pattern 検討)</li>
-          <li>panel の中身は tab 切替で完全置換、 部分更新は別 pattern</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<div class="creo-tabs">
-  <div class="creo-tabs-list" role="tablist">
-    <button type="button" class="creo-tabs-tab" role="tab"
-            aria-selected="true" aria-controls="p1" id="t1">
-      Overview
-    </button>
-    <button type="button" class="creo-tabs-tab" role="tab"
-            aria-selected="false" aria-controls="p2" id="t2">
-      Settings
-    </button>
-  </div>
-  <div class="creo-tabs-panel" id="p1" role="tabpanel" aria-labelledby="t1">
-    ...
-  </div>
-</div>
-
-<!-- Pill variant -->
-<div class="creo-tabs" data-variant="pill" data-size="s">
-  <div class="creo-tabs-list" role="tablist">
-    ...
-  </div>
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          list は <code>role="tablist"</code>、 各 tab は <code>role="tab"</code> +{' '}
+          <code>aria-selected="true"</code>/<code>"false"</code>
+        </>,
+        <>
+          tab の <code>aria-controls</code> と panel の <code>id</code> を関連付け、 panel に{' '}
+          <code>role="tabpanel"</code> + <code>aria-labelledby</code>
+        </>,
+        'keyboard arrow navigation (Left/Right or Up/Down) は別途 JS で実装が必要',
+        'tab 数 ≤ 7 程度に抑える (それ以上は別 navigation pattern 検討)',
+        'panel の中身は tab 切替で完全置換、 部分更新は別 pattern',
+      ]}
+      code={CODE}
+    />
   )
 }
-
-type TabsVariant = 'default' | 'pill'
-type TabsSize = 's' | 'm' | 'l'
-type TabsSelected = 'tab1' | 'tab2' | 'tab3'
 
 function TabsLivePreview() {
   const [variant, setVariant] = createSignal<TabsVariant>('default')
@@ -283,47 +256,43 @@ function TabsLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'tabs-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <div
-          ref={selectable}
-          class="creo-tabs"
-          data-variant={variant() === 'default' ? undefined : variant()}
-          data-size={size() === 'm' ? undefined : size()}
-        >
-          <div class="creo-tabs-list" role="tablist">
-            <button
-              type="button"
-              class="creo-tabs-tab"
-              role="tab"
-              aria-selected={selected() === 'tab1' ? 'true' : 'false'}
-              onClick={() => setSelected('tab1')}
-            >
-              Overview
-            </button>
-            <button
-              type="button"
-              class="creo-tabs-tab"
-              role="tab"
-              aria-selected={selected() === 'tab2' ? 'true' : 'false'}
-              onClick={() => setSelected('tab2')}
-            >
-              Foundations
-            </button>
-            <button
-              type="button"
-              class="creo-tabs-tab"
-              role="tab"
-              aria-selected={selected() === 'tab3' ? 'true' : 'false'}
-              onClick={() => setSelected('tab3')}
-            >
-              Components
-            </button>
-          </div>
+    <EditorPlayground>
+      <div
+        ref={selectable}
+        class="creo-tabs"
+        data-variant={variant() === 'default' ? undefined : variant()}
+        data-size={size() === 'm' ? undefined : size()}
+      >
+        <div class="creo-tabs-list" role="tablist">
+          <button
+            type="button"
+            class="creo-tabs-tab"
+            role="tab"
+            aria-selected={selected() === 'tab1' ? 'true' : 'false'}
+            onClick={() => setSelected('tab1')}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            class="creo-tabs-tab"
+            role="tab"
+            aria-selected={selected() === 'tab2' ? 'true' : 'false'}
+            onClick={() => setSelected('tab2')}
+          >
+            Foundations
+          </button>
+          <button
+            type="button"
+            class="creo-tabs-tab"
+            role="tab"
+            aria-selected={selected() === 'tab3' ? 'true' : 'false'}
+            onClick={() => setSelected('tab3')}
+          >
+            Components
+          </button>
         </div>
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

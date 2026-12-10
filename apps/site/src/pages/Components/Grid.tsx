@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -32,6 +30,50 @@ const TOKENS = [
   { slot: 'auto-xs/s/m/l/xl minmax', token: '120 / 160 / 220 / 280 / 320 px' },
 ] as const
 
+const CODE = `<!-- 3 column -->
+<div class="creo-grid" data-cols="3">
+  <div>1</div><div>2</div><div>3</div>
+  <div>4</div><div>5</div><div>6</div>
+</div>
+
+<!-- Auto-fit (responsive) -->
+<div class="creo-grid" data-cols="auto-m">
+  <article class="creo-card">a</article>
+  <article class="creo-card">b</article>
+  <article class="creo-card">c</article>
+</div>
+
+<!-- 12 column with span (CSS Grid 標準) -->
+<div class="creo-grid">
+  <div style="grid-column: span 4">sidebar</div>
+  <div style="grid-column: span 8">main</div>
+</div>
+
+<!-- Tight gap -->
+<div class="creo-grid" data-cols="6" data-gap="xs">
+  ...
+</div>`
+
+const GRID_COLS = [
+  '1',
+  '2',
+  '3',
+  '4',
+  '6',
+  '12',
+  'auto-xs',
+  'auto-s',
+  'auto-m',
+  'auto-l',
+  'auto-xl',
+] as const
+const GRID_GAPS = ['xs', 's', 'm', 'l', 'xl'] as const
+const GRID_COUNTS = ['3', '4', '6', '8', '12'] as const
+
+type GridCols = (typeof GRID_COLS)[number]
+type GridGap = (typeof GRID_GAPS)[number]
+type GridCount = (typeof GRID_COUNTS)[number]
+
 export default function Grid() {
   const Cell = (text: string) => (
     <div
@@ -44,28 +86,19 @@ export default function Grid() {
   )
 
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components — Layout</p>
-        <h1>Grid</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Grid"
+      lead={
+        <>
           2D layout primitive (CSS Grid)。 column 数を <code>data-cols</code> で指定
           (1/2/3/4/6/12)、 または <code>auto-xs/s/m/l/xl</code> で responsive auto-fit (5 tier、
           spacing convention 整合)。 gap は 5-step token。 dashboard / image gallery / card list
           等。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground grid の columns / gap / cell 数 / cell text
-          を即時編集できる。 「画面から選ぶ」を押してから playground を click するとその instance に
-          field が絞られる (selection)。 <A href="/concepts/editor-mode">Editor Mode protocol</A> の
-          dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground grid の columns / gap / cell 数 / cell text を即時編集できる。"
+      preview={
+        <>
           <GridLivePreview />
           <div class="docs-preview-row-label">3 columns</div>
           <div class="creo-grid" data-cols="3">
@@ -112,92 +145,31 @@ export default function Grid() {
               span 12 (full)
             </div>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Grid vs Stack</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Grid</strong> — 2D (行 × 列)、 column 数を制御、 cell が span を持つことも可
-          </li>
-          <li>
-            <strong>Stack</strong> — 1D (縦 or 横)、 flex base、 list / toolbar
-          </li>
-          <li>
-            <code>data-cols="auto-*"</code> は responsive (container 幅に応じて column 数自動、 5
-            tier)
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<!-- 3 column -->
-<div class="creo-grid" data-cols="3">
-  <div>1</div><div>2</div><div>3</div>
-  <div>4</div><div>5</div><div>6</div>
-</div>
-
-<!-- Auto-fit (responsive) -->
-<div class="creo-grid" data-cols="auto-m">
-  <article class="creo-card">a</article>
-  <article class="creo-card">b</article>
-  <article class="creo-card">c</article>
-</div>
-
-<!-- 12 column with span (CSS Grid 標準) -->
-<div class="creo-grid">
-  <div style="grid-column: span 4">sidebar</div>
-  <div style="grid-column: span 8">main</div>
-</div>
-
-<!-- Tight gap -->
-<div class="creo-grid" data-cols="6" data-gap="xs">
-  ...
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Grid vs Stack">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Grid</strong> — 2D (行 × 列)、 column 数を制御、 cell が span を持つことも可
+            </li>
+            <li>
+              <strong>Stack</strong> — 1D (縦 or 横)、 flex base、 list / toolbar
+            </li>
+            <li>
+              <code>data-cols="auto-*"</code> は responsive (container 幅に応じて column 数自動、 5
+              tier)
+            </li>
+          </ul>
+        </DocSection>
+      }
+      code={CODE}
+    />
   )
 }
 
-const GRID_COLS = [
-  '1',
-  '2',
-  '3',
-  '4',
-  '6',
-  '12',
-  'auto-xs',
-  'auto-s',
-  'auto-m',
-  'auto-l',
-  'auto-xl',
-] as const
-const GRID_GAPS = ['xs', 's', 'm', 'l', 'xl'] as const
-const GRID_COUNTS = ['3', '4', '6', '8', '12'] as const
-
-type GridCols = (typeof GRID_COLS)[number]
-type GridGap = (typeof GRID_GAPS)[number]
-type GridCount = (typeof GRID_COUNTS)[number]
-
-/**
- * Live preview の playground。editor-host の bind() で columns / gap / cell 数 / cell text を
- * inspector panel に生やし、stage の grid 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function GridLivePreview() {
   const [cols, setCols] = createSignal<GridCols>('3')
   const [gap, setGap] = createSignal<GridGap>('m')
@@ -230,28 +202,24 @@ function GridLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'grid-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <div
-          ref={selectable}
-          class="creo-grid"
-          data-cols={cols()}
-          data-gap={gap()}
-          style={{ width: '100%' }}
-        >
-          {Array.from({ length: Number(count()) }, (_, i) => (
-            <div
-              class="creo-card"
-              data-padding="s"
-              style={{ 'text-align': 'center', 'font-family': 'var(--typography-family-sans)' }}
-            >
-              {cellText()} {i + 1}
-            </div>
-          ))}
-        </div>
+    <EditorPlayground>
+      <div
+        ref={selectable}
+        class="creo-grid"
+        data-cols={cols()}
+        data-gap={gap()}
+        style={{ width: '100%' }}
+      >
+        {Array.from({ length: Number(count()) }, (_, i) => (
+          <div
+            class="creo-card"
+            data-padding="s"
+            style={{ 'text-align': 'center', 'font-family': 'var(--typography-family-sans)' }}
+          >
+            {cellText()} {i + 1}
+          </div>
+        ))}
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

@@ -1,16 +1,12 @@
-import { CUButton } from '@chronista-club/creo-ui/controls'
 import {
   bind,
   select,
   signalTarget,
   string,
-  useEditorHost,
-  useEditorMode,
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -34,88 +30,7 @@ const TOKENS = [
   { slot: 'margin', token: 'auto auto (horizontal centering)' },
 ] as const
 
-export default function Container() {
-  const sample = (label: string, size?: string) => (
-    <div
-      class="creo-container"
-      data-size={size}
-      style={{
-        'background-color': 'var(--color-surface-bg-subtle)',
-        'min-height': '60px',
-        display: 'flex',
-        'align-items': 'center',
-        'justify-content': 'center',
-        'border-radius': 'var(--radius-m)',
-        margin: 'var(--spacing-s) auto',
-      }}
-    >
-      {label}
-    </div>
-  )
-
-  return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components — Layout</p>
-        <h1>Container</h1>
-        <p class="docs-page-lead">
-          page-level content の max-width 制限 + horizontal centering + side padding。 5 size
-          (xs/s/m/l/xl) + full、 default m (768px = reading-friendly)、 命名は spacing convention
-          に揃え 5 tier 統一。 nested 可能 (small content を m container 内で s container
-          に絞る等)。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground container の size / padding / content
-          を即時編集できる。 「画面から選ぶ」を押してから playground container を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
-          <ContainerLivePreview />
-          <div class="docs-preview-row-label">
-            5 sizes + full (visual outline で max-width を示す)
-          </div>
-          {sample('xs — 480px (extra-narrow / minimal modal)', 'xs')}
-          {sample('s — 640px (form / narrow read)', 's')}
-          {sample('m — 768px (default、 reading-friendly)', 'm')}
-          {sample('l — 1024px (dashboard / table)', 'l')}
-          {sample('xl — 1280px (hero / multi-column)', 'xl')}
-          {sample('full — 100% (custom layout 内)', 'full')}
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">使い分けと層構造</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            page level — outer Container (xl) で全幅制限、 内部で細い Container (m / s) を nest
-          </li>
-          <li>article (long-read) — m container (768px、 行長 60-80 char)</li>
-          <li>form (narrow) — s container (640px、 input が長すぎず短すぎず)</li>
-          <li>xs (modal body / single-line CTA) は narrow Dialog 内側で更に絞る用途</li>
-          <li>full — Container を弾いて全幅にしたい hero / image grid 等</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<!-- Default m (reading-friendly) -->
+const CODE = `<!-- Default m (reading-friendly) -->
 <main class="creo-container">
   <h1>Article</h1>
   <p>...</p>
@@ -137,25 +52,70 @@ export default function Container() {
   <article class="creo-container" data-size="m">
     long-read article
   </article>
-</div>`}</code>
-        </pre>
-      </section>
-    </>
-  )
-}
+</div>`
 
 type ContainerSize = 'xs' | 's' | 'm' | 'l' | 'xl' | 'full'
 type ContainerPadding = 'none' | 's' | 'm' | 'l'
 
-/**
- * Live preview の playground。editor-host の bind() で size / padding / content を inspector
- * panel に生やし、stage の container 自体を selectable にする (Mode ON で click → その instance
- * に field が絞られる)。provider はページ root の 1 枚を共有。
- */
-function ContainerLivePreview() {
-  const host = useEditorHost()
-  const mode = useEditorMode()
+const sample = (label: string, size: ContainerSize) => (
+  <div
+    class="creo-container"
+    data-size={size}
+    style={{
+      'background-color': 'var(--color-surface-bg-subtle)',
+      'min-height': '60px',
+      display: 'flex',
+      'align-items': 'center',
+      'justify-content': 'center',
+      'border-radius': 'var(--radius-m)',
+      margin: 'var(--spacing-s) auto',
+    }}
+  >
+    {label}
+  </div>
+)
 
+export default function Container() {
+  return (
+    <ComponentDoc
+      title="Container"
+      lead="page-level content の max-width 制限 + horizontal centering + side padding。 5 size (xs/s/m/l/xl) + full、 default m (768px = reading-friendly)、 命名は spacing convention に揃え 5 tier 統一。 nested 可能 (small content を m container 内で s container に絞る等)。"
+      playgroundHint="playground container の size / padding / content を即時編集できる。"
+      preview={
+        <>
+          <ContainerLivePreview />
+          <div class="docs-preview-row-label">
+            5 sizes + full (visual outline で max-width を示す)
+          </div>
+          {sample('xs — 480px (extra-narrow / minimal modal)', 'xs')}
+          {sample('s — 640px (form / narrow read)', 's')}
+          {sample('m — 768px (default、 reading-friendly)', 'm')}
+          {sample('l — 1024px (dashboard / table)', 'l')}
+          {sample('xl — 1280px (hero / multi-column)', 'xl')}
+          {sample('full — 100% (custom layout 内)', 'full')}
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="使い分けと層構造">
+          <ul class="docs-bullet-list">
+            <li>
+              page level — outer Container (xl) で全幅制限、 内部で細い Container (m / s) を nest
+            </li>
+            <li>article (long-read) — m container (768px、 行長 60-80 char)</li>
+            <li>form (narrow) — s container (640px、 input が長すぎず短すぎず)</li>
+            <li>xs (modal body / single-line CTA) は narrow Dialog 内側で更に絞る用途</li>
+            <li>full — Container を弾いて全幅にしたい hero / image grid 等</li>
+          </ul>
+        </DocSection>
+      }
+      code={CODE}
+    />
+  )
+}
+
+function ContainerLivePreview() {
   const [size, setSize] = createSignal<ContainerSize>('m')
   const [padding, setPadding] = createSignal<ContainerPadding>('m')
   const [label, setLabel] = createSignal('content — max-width で制限、 左右 padding が gutter')
@@ -181,39 +141,30 @@ function ContainerLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'container-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        {/* subtle bg = container の実 extent (max-width)、 内側 dashed box が padding を可視化 */}
+    <EditorPlayground>
+      <div
+        ref={selectable}
+        class="creo-container"
+        data-size={size()}
+        data-padding={padding()}
+        style={{
+          'background-color': 'var(--color-surface-bg-subtle)',
+          'border-radius': 'var(--radius-m)',
+        }}
+      >
         <div
-          ref={selectable}
-          class="creo-container"
-          data-size={size()}
-          data-padding={padding()}
           style={{
-            'background-color': 'var(--color-surface-bg-subtle)',
-            'border-radius': 'var(--radius-m)',
+            'background-color': 'var(--color-surface-surface)',
+            border: '1px dashed var(--color-surface-border)',
+            'border-radius': 'var(--radius-s)',
+            padding: 'var(--spacing-s)',
+            margin: 'var(--spacing-s) 0',
+            'text-align': 'center',
           }}
         >
-          <div
-            style={{
-              'background-color': 'var(--color-surface-surface)',
-              border: '1px dashed var(--color-surface-border)',
-              'border-radius': 'var(--radius-s)',
-              padding: 'var(--spacing-s)',
-              margin: 'var(--spacing-s) 0',
-              'text-align': 'center',
-            }}
-          >
-            {label()}
-          </div>
+          {label()}
         </div>
       </div>
-      <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-        <CUButton variant="ghost" size="s" pressed={mode() === 'on'} onClick={() => host.toggle()}>
-          Editor Mode: {mode() === 'on' ? 'ON' : 'OFF'}
-        </CUButton>
-      </div>
-    </>
+    </EditorPlayground>
   )
 }

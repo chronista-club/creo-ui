@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -29,32 +27,43 @@ const TOKENS = [
   { slot: 'status dot', token: '25% of diameter, color.surface.surface 2px border' },
 ] as const
 
+const CODE = `<!-- Image -->
+<span class="creo-avatar">
+  <img class="creo-avatar-image" src="/mako.jpg" alt="Mako" />
+</span>
+
+<!-- Initials fallback -->
+<span class="creo-avatar">
+  <span class="creo-avatar-initials" role="img" aria-label="Mako">M</span>
+</span>
+
+<!-- With status dot (online) -->
+<span class="creo-avatar" data-size="l">
+  <img class="creo-avatar-image" src="..." alt="User">
+  <span class="creo-avatar-status" data-status="online" aria-hidden="true"></span>
+</span>`
+
+type AvatarSize = 's' | 'm' | 'l' | 'xl'
+type AvatarShape = 'circle' | 'square'
+
+const ROW_CLASS = 'cu-row cu-center cu-gap-m docs-preview-row docs-preview-row--baseline'
+
 export default function Avatar() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Avatar</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Avatar"
+      lead={
+        <>
           User / account / project 等の visual identity を{' '}
           <strong>小さな円形 (または rounded square)</strong> に 凝縮する token。 list / header /
           comment thread で頻出。 image or initials fallback。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground avatar の size / shape / initials
-          を即時編集できる。 「画面から選ぶ」を押してから playground avatar を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground avatar の size / shape / initials を即時編集できる。"
+      preview={
+        <>
           <AvatarLivePreview />
-          <div class="docs-preview-row-label">Sizes (initials fallback)</div>
-          <div class="cu-row cu-center cu-gap-m docs-preview-row docs-preview-row--baseline">
+          <PreviewGroup label="Sizes (initials fallback)" class={ROW_CLASS}>
             <span class="creo-avatar" data-size="s">
               <span class="creo-avatar-initials" role="img" aria-label="Mako">
                 M
@@ -75,9 +84,8 @@ export default function Avatar() {
                 Y
               </span>
             </span>
-          </div>
-          <div class="docs-preview-row-label">Shape × Size</div>
-          <div class="cu-row cu-center cu-gap-m docs-preview-row docs-preview-row--baseline">
+          </PreviewGroup>
+          <PreviewGroup label="Shape × Size" class={ROW_CLASS}>
             <span class="creo-avatar" data-shape="circle" data-size="l">
               <span class="creo-avatar-initials" role="img" aria-label="Circle">
                 ●
@@ -93,9 +101,8 @@ export default function Avatar() {
                 ■
               </span>
             </span>
-          </div>
-          <div class="docs-preview-row-label">With status dot</div>
-          <div class="cu-row cu-center cu-gap-m docs-preview-row docs-preview-row--baseline">
+          </PreviewGroup>
+          <PreviewGroup label="With status dot" class={ROW_CLASS}>
             <span class="creo-avatar" data-size="l">
               <span class="creo-avatar-initials" role="img" aria-label="Online">
                 O
@@ -114,53 +121,26 @@ export default function Avatar() {
               </span>
               <span class="creo-avatar-status" data-status="offline" aria-hidden="true" />
             </span>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <code>&lt;img&gt;</code> には必ず <code>alt</code> 属性
-          </li>
-          <li>
-            initials fallback は <code>aria-label</code> で name を明示 (M だけでは読み取れない)
-          </li>
-          <li>
-            status dot は装飾なので <code>aria-hidden="true"</code>、 状態は別途 text で伝える
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
+          </PreviewGroup>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          <code>&lt;img&gt;</code> には必ず <code>alt</code> 属性
+        </>,
+        <>
+          initials fallback は <code>aria-label</code> で name を明示 (M だけでは読み取れない)
+        </>,
+        <>
+          status dot は装飾なので <code>aria-hidden="true"</code>、 状態は別途 text で伝える
+        </>,
+      ]}
+    >
+      <DocSection title="Code">
         <pre class="docs-code">
-          <code>{`<!-- Image -->
-<span class="creo-avatar">
-  <img class="creo-avatar-image" src="/mako.jpg" alt="Mako" />
-</span>
-
-<!-- Initials fallback -->
-<span class="creo-avatar">
-  <span class="creo-avatar-initials" role="img" aria-label="Mako">M</span>
-</span>
-
-<!-- With status dot (online) -->
-<span class="creo-avatar" data-size="l">
-  <img class="creo-avatar-image" src="..." alt="User">
-  <span class="creo-avatar-status" data-status="online" aria-hidden="true"></span>
-</span>`}</code>
+          <code>{CODE}</code>
         </pre>
         <p class="docs-page-helper">
           詳細 spec:{' '}
@@ -172,19 +152,11 @@ export default function Avatar() {
             docs/components/avatar.md ↗
           </a>
         </p>
-      </section>
-    </>
+      </DocSection>
+    </ComponentDoc>
   )
 }
 
-type AvatarSize = 's' | 'm' | 'l' | 'xl'
-type AvatarShape = 'circle' | 'square'
-
-/**
- * Live preview の playground。editor-host の bind() で size / shape / initials を
- * inspector panel に生やし、stage の avatar 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function AvatarLivePreview() {
   const [size, setSize] = createSignal<AvatarSize>('l')
   const [shape, setShape] = createSignal<AvatarShape>('circle')
@@ -211,27 +183,21 @@ function AvatarLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'avatar-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
+    <EditorPlayground>
+      <span
+        ref={selectable}
+        class="creo-avatar"
+        data-size={size()}
+        data-shape={shape() === 'circle' ? undefined : shape()}
+      >
         <span
-          ref={selectable}
-          class="creo-avatar"
-          data-size={size()}
-          data-shape={shape() === 'circle' ? undefined : shape()}
+          class="creo-avatar-initials"
+          role="img"
+          aria-label={`Avatar with initials ${initials()}`}
         >
-          {/* 読み上げ名は role を持つ initials 側に置く — 素の <span> (.creo-avatar) に
-              aria-label を付けても暗黙 role が無く screen reader に無視されるため */}
-          <span
-            class="creo-avatar-initials"
-            role="img"
-            aria-label={`Avatar with initials ${initials()}`}
-          >
-            {initials()}
-          </span>
+          {initials()}
         </span>
-      </div>
-      <EditorModeToggle />
-    </>
+      </span>
+    </EditorPlayground>
   )
 }

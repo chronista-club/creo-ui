@@ -17,10 +17,10 @@ export default defineConfig({
     target: 'es2022',
     lib: {
       entry: {
-        index: resolve(__dirname, 'src/index.ts'),
-        'frame/index': resolve(__dirname, 'src/frame/index.ts'),
-        'motion/index': resolve(__dirname, 'src/motion/index.ts'),
-        'timeline/index': resolve(__dirname, 'src/timeline/index.ts'),
+        index: resolve(import.meta.dirname, 'src/index.ts'),
+        'frame/index': resolve(import.meta.dirname, 'src/frame/index.ts'),
+        'motion/index': resolve(import.meta.dirname, 'src/motion/index.ts'),
+        'timeline/index': resolve(import.meta.dirname, 'src/timeline/index.ts'),
       },
       formats: ['es'],
     },
@@ -31,7 +31,7 @@ export default defineConfig({
         entryFileNames: '[name].js',
       },
     },
-    sourcemap: true,
+    sourcemap: false,
     emptyOutDir: true,
   },
 })
