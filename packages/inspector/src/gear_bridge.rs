@@ -1,4 +1,4 @@
-//! LNX (`lnx-client` + `lnx-gear`) + `midir` virtual-port bridge for ROTO & Luau controllers.
+//! LNX (`lnx-client` + `lnx-gear`) + `midir` virtual-port bridge for ROTO (MIDI mode `SETUP 10`) & Luau controllers.
 // Action: mem_1ChsNosTLfPnoePjUn4KnC
 
 use std::collections::HashMap;
@@ -6,22 +6,25 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use lnx_client::{
-    Client, Event, GearView, Hello, Quiesced, SetEnabled, Snapshot,
+    ApplyGearSetup, Client, ControlMode, Event, GearView, Hello, KnobConfig, KnobHaptics, Quiesced,
+    SetEnabled, SetGearSetups, SetupContent, Snapshot, SwitchAction, SwitchConfig,
     protocol::{PROTOCOL_VERSION, Phase},
 };
-use lnx_gear::{
-    gear_input::{ControlEvent, GearInput, roto::RotoInput},
-    gear_profile::{
-        GearProfile, ParamSpec,
-        roto::{self, RotoProfile},
-    },
-};
+use lnx_gear::roto_palette::closest_index;
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use tokio::sync::{mpsc, watch};
 
-use crate::luau::{LedReconciler, LuauScriptHost, MidiMsg, ScriptAction, ScriptEditorState};
+use crate::{
+    bank::{
+        ROTO_DEFAULT_SETUP, ROTO_MIDI_CHANNEL, ROTO_SEAT_COUNT, ROTO_SWITCH_CC_BASE, RotoMidiSync,
+        RotoSeatHaptics, RotoSeatSpec,
+    },
+    luau::{LedReconciler, LuauScriptHost, MidiMsg, ScriptAction, ScriptEditorState},
+};
 
 pub const INSPECTOR_CLIENT_ID: &str = "creo-inspector";
+const ROTO_APPLY_DEBOUNCE: Duration = Duration::from_millis(350);
+const ROTO_ERROR_BACKOFF: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GearPillStatus {
@@ -50,8 +53,8 @@ pub enum GearUiCommand {
     },
     SyncEditorState {
         editor: ScriptEditorState,
-        roto_bank: Vec<Option<ParamSpec>>,
-        roto_touched: [bool; 8],
+        roto_seats: Vec<RotoSeatSpec>,
+        roto_targets: Box<[Option<f64>; ROTO_SEAT_COUNT]>,
     },
     Shutdown,
 }
@@ -59,9 +62,6 @@ pub enum GearUiCommand {
 #[derive(Debug, Clone)]
 pub enum GearHardwareEvent {
     Script(ScriptAction),
-    RotoKnob { slot: u8, value: f64 },
-    RotoTouch { slot: u8, pressed: bool },
-    RotoBankStep(i32),
 }
 
 #[derive(Clone)]
@@ -108,25 +108,138 @@ impl GearBridgeHandle {
     }
 }
 
+struct RotoHardwareState {
+    setup_slot: u8,
+    motor_sync: RotoMidiSync,
+    applied_content: Option<SetupContent>,
+    in_flight_content: Option<SetupContent>,
+    pending_content: Option<(SetupContent, Instant)>,
+    was_configuring: bool,
+    last_current_setup: Option<u8>,
+    backoff_until: Option<Instant>,
+}
+
+impl RotoHardwareState {
+    fn new(setup_slot: u8, current_setup: Option<u8>, configuring: bool) -> Self {
+        Self {
+            setup_slot,
+            motor_sync: RotoMidiSync::default(),
+            applied_content: None,
+            in_flight_content: None,
+            pending_content: None,
+            was_configuring: configuring,
+            last_current_setup: current_setup,
+            backoff_until: None,
+        }
+    }
+}
+
 struct ActiveGearIo {
     lease_token: String,
     _inputs: Vec<MidiInputConnection<()>>,
     outputs: Arc<Mutex<Vec<MidiOutputConnection>>>,
-    kind: ActiveGearKind,
+    host: LuauScriptHost,
+    reconciler: LedReconciler,
+    roto: Option<RotoHardwareState>,
 }
 
-type RotoParamSig = (String, u8, Vec<String>, bool);
+fn is_roto_gear(g: &GearView) -> bool {
+    g.state.profile_id == "roto" || g.state.gear_id == "roto"
+}
 
-enum ActiveGearKind {
-    Roto {
-        profile: RotoProfile,
-        last_specs: Vec<Option<RotoParamSig>>,
-        last_ping: Instant,
-    },
-    Luau {
-        host: LuauScriptHost,
-        reconciler: LedReconciler,
-    },
+fn choose_roto_setup_slot(g: &GearView) -> u8 {
+    if let Some(owned) = g
+        .setup_owners
+        .get(INSPECTOR_CLIENT_ID)
+        .and_then(|s| s.first().copied())
+    {
+        return owned;
+    }
+    let taken_by_other = |slot: u8| {
+        g.setup_owners
+            .iter()
+            .any(|(owner, slots)| owner != INSPECTOR_CLIENT_ID && slots.contains(&slot))
+    };
+    if !taken_by_other(ROTO_DEFAULT_SETUP) {
+        return ROTO_DEFAULT_SETUP;
+    }
+    (9..64u8).find(|&s| !taken_by_other(s)).unwrap_or(63)
+}
+
+#[must_use]
+pub fn build_roto_setup_content(seats: &[RotoSeatSpec]) -> SetupContent {
+    let knobs: Vec<KnobConfig> = seats
+        .iter()
+        .filter(|s| (s.seat as usize) < ROTO_SEAT_COUNT)
+        .map(|s| KnobConfig {
+            control: s.seat,
+            mode: ControlMode::Cc7,
+            channel: ROTO_MIDI_CHANNEL,
+            param: s.seat,
+            nrpn_address: 0,
+            min: 0,
+            max: 127,
+            name: s.name.clone(),
+            color: s.color,
+            haptics: match &s.haptics {
+                RotoSeatHaptics::Smooth => KnobHaptics::Smooth {
+                    indents: Vec::new(),
+                },
+                RotoSeatHaptics::CentreIndent => KnobHaptics::CentreIndent,
+                RotoSeatHaptics::Steps(names) => KnobHaptics::Steps {
+                    names: names.clone(),
+                },
+            },
+        })
+        .collect();
+
+    let mint = closest_index(68, 194, 181);
+    let dim_mint = closest_index(18, 52, 48);
+    let cyan = closest_index(90, 178, 255);
+    let dim_cyan = closest_index(22, 46, 68);
+    let amber = closest_index(245, 176, 65);
+    let dim_amber = closest_index(60, 42, 16);
+    let slate = closest_index(140, 152, 165);
+    let dim_slate = closest_index(36, 40, 46);
+    let white = closest_index(255, 255, 255);
+
+    let button_defs: [(&str, u8, u8, u8); 8] = [
+        ("< BANK", slate, mint, dim_slate),
+        ("BANK >", slate, mint, dim_slate),
+        ("TAB", cyan, cyan, dim_cyan),
+        ("PICK", cyan, white, dim_cyan),
+        ("EDITOR", mint, mint, dim_mint),
+        ("SURFACE", slate, white, dim_slate),
+        ("RESET", amber, amber, dim_amber),
+        ("SEND WIRE", mint, white, dim_mint),
+    ];
+
+    let mut switches = Vec::with_capacity(32);
+    for page in 0..4u8 {
+        for (sw, &(name, color, led_on, led_off)) in button_defs.iter().enumerate() {
+            switches.push(SwitchConfig {
+                control: page * 8 + (sw as u8),
+                mode: ControlMode::Cc7,
+                channel: ROTO_MIDI_CHANNEL,
+                param: ROTO_SWITCH_CC_BASE + (sw as u8),
+                nrpn_address: 0,
+                min: 0,
+                max: 127,
+                name: name.into(),
+                color,
+                led_on,
+                led_off,
+                action: SwitchAction::Push,
+                step_names: Vec::new(),
+            });
+        }
+    }
+
+    SetupContent {
+        name: "CREO".into(),
+        knobs,
+        switches,
+    }
 }
 
 fn send_midi_batch(outputs: &Arc<Mutex<Vec<MidiOutputConnection>>>, batch: &[Vec<u8>]) {
@@ -158,79 +271,6 @@ fn open_virtual_outputs(port_names: &[String]) -> Vec<MidiOutputConnection> {
         }
     }
     out
-}
-
-fn open_roto_inputs(
-    port_names: &[String],
-    outputs: Arc<Mutex<Vec<MidiOutputConnection>>>,
-    ev_tx: mpsc::UnboundedSender<GearHardwareEvent>,
-) -> Vec<MidiInputConnection<()>> {
-    let mut conns = Vec::new();
-    for target_name in port_names {
-        let Ok(mut midi_in) = MidiInput::new("creo-inspector-roto-in") else {
-            continue;
-        };
-        midi_in.ignore(Ignore::None);
-        let ports = midi_in.ports();
-        let Some(port) = ports
-            .into_iter()
-            .find(|p| midi_in.port_name(p).ok().as_deref() == Some(target_name.as_str()))
-        else {
-            continue;
-        };
-        let mut parser = RotoInput::default();
-        let out_clone = Arc::clone(&outputs);
-        let tx = ev_tx.clone();
-        if let Ok(conn) = midi_in.connect(
-            &port,
-            "creo-inspector-roto-in",
-            move |_ts, bytes, ()| {
-                // ROTO DAW heartbeat `F0 00 22 03 02 0A 02 ... F7` -> reply immediately with `roto::ping()`
-                if bytes.len() >= 7
-                    && bytes[..5] == [0xF0, 0x00, 0x22, 0x03, 0x02]
-                    && bytes[5] == 0x0A
-                    && bytes[6] == 0x02
-                {
-                    send_midi_batch(&out_clone, &[roto::ping()]);
-                    return;
-                }
-                if let Some(ev) = parser.parse(bytes) {
-                    match ev {
-                        ControlEvent::Knob { index, value } if index < 8 => {
-                            let _ = tx.send(GearHardwareEvent::RotoKnob {
-                                slot: index,
-                                value: f64::from(value),
-                            });
-                        }
-                        ControlEvent::KnobTouch { index, pressed } if index < 8 => {
-                            let _ = tx.send(GearHardwareEvent::RotoTouch {
-                                slot: index,
-                                pressed,
-                            });
-                        }
-                        // Transport `◄` (index 16 = CC 36) / `►` (index 17 = CC 37) step 8-knob banks
-                        ControlEvent::Button {
-                            index: 16,
-                            pressed: true,
-                        } => {
-                            let _ = tx.send(GearHardwareEvent::RotoBankStep(-1));
-                        }
-                        ControlEvent::Button {
-                            index: 17,
-                            pressed: true,
-                        } => {
-                            let _ = tx.send(GearHardwareEvent::RotoBankStep(1));
-                        }
-                        _ => {}
-                    }
-                }
-            },
-            (),
-        ) {
-            conns.push(conn);
-        }
-    }
-    conns
 }
 
 fn open_raw_midi_inputs(
@@ -279,33 +319,37 @@ fn is_assigned_to_inspector(g: &GearView) -> bool {
     g.state.assignment.client_id.as_deref() == Some(INSPECTOR_CLIENT_ID)
 }
 
+fn is_held_by_session(g: &GearView, session_id: &str) -> bool {
+    g.state.phase == Phase::Active
+        && g.state
+            .lease
+            .as_ref()
+            .is_some_and(|l| l.session_id == session_id)
+}
+
 fn build_bridge_snapshot(
     snap: &Snapshot,
     active_ios: &HashMap<String, ActiveGearIo>,
 ) -> GearBridgeSnapshot {
     let mut gears = Vec::new();
     for g in snap.gears.iter().filter(|g| is_relevant_gear(g)) {
-        let held_by_us = g.state.phase == Phase::Active
-            && g.state
-                .lease
-                .as_ref()
-                .is_some_and(|l| l.session_id == snap.session_id);
+        let held_by_us = is_held_by_session(g, &snap.session_id);
         let assigned_to_us = is_assigned_to_inspector(g);
-        let is_roto_native = if let Some(io) = active_ios.get(&g.state.gear_id) {
-            matches!(io.kind, ActiveGearKind::Roto { .. })
-        } else {
-            (g.state.profile_id == "roto" || g.state.gear_id == "roto")
-                && !LuauScriptHost::has_custom_script(&g.state.gear_id, None)
-                && !LuauScriptHost::has_custom_script(&g.state.profile_id, None)
-        };
+        let is_roto_native = is_roto_gear(g);
         let luau_error = active_ios
             .get(&g.state.gear_id)
-            .and_then(|io| match &io.kind {
-                ActiveGearKind::Luau { host, .. } => host.last_error().map(str::to_owned),
-                ActiveGearKind::Roto { .. } => None,
+            .and_then(|io| io.host.last_error().map(str::to_owned))
+            .or_else(|| {
+                if held_by_us {
+                    g.config_error.clone()
+                } else {
+                    None
+                }
             });
         let phase_label = if !g.state.present {
             "未接続".into()
+        } else if held_by_us && g.configuring {
+            "書込中…".into()
         } else if held_by_us {
             "使用中".into()
         } else {
@@ -338,10 +382,37 @@ fn build_bridge_snapshot(
     }
 }
 
+async fn ensure_roto_setups_registered(client: &Client, snapshot: &mut Snapshot) {
+    let targets: Vec<(String, u8)> = snapshot
+        .gears
+        .iter()
+        .filter(|g| is_roto_gear(g))
+        .filter_map(|g| {
+            let slot = choose_roto_setup_slot(g);
+            let already = g
+                .setup_owners
+                .get(INSPECTOR_CLIENT_ID)
+                .is_some_and(|s| s.contains(&slot));
+            (!already).then(|| (g.state.gear_id.clone(), slot))
+        })
+        .collect();
+
+    for (gear_id, slot) in targets {
+        if let Ok(next_snap) = client
+            .set_gear_setups(&SetGearSetups {
+                gear_id,
+                setups: vec![slot],
+            })
+            .await
+        {
+            *snapshot = next_snap;
+        }
+    }
+}
+
 fn reconcile_active_gears(
     snap: &Snapshot,
     active: &mut HashMap<String, ActiveGearIo>,
-    ev_tx: &mpsc::UnboundedSender<GearHardwareEvent>,
     raw_tx: &mpsc::UnboundedSender<(String, Vec<u8>)>,
 ) {
     let mut keep = HashMap::new();
@@ -360,117 +431,183 @@ fn reconcile_active_gears(
     });
 
     for (gear_id, (lease_token, g)) in keep {
-        if active.contains_key(&gear_id) {
+        if let Some(existing) = active.get_mut(&gear_id) {
+            if let Some(roto) = &mut existing.roto {
+                if roto.was_configuring && !g.configuring {
+                    if g.config_error.is_none() {
+                        if let Some(done) = roto.in_flight_content.take() {
+                            roto.applied_content = Some(done);
+                        }
+                        roto.motor_sync.forget_sent();
+                        existing.reconciler.reset();
+                    } else {
+                        roto.in_flight_content = None;
+                        roto.backoff_until = Some(Instant::now() + ROTO_ERROR_BACKOFF);
+                    }
+                }
+                if g.current_setup != roto.last_current_setup {
+                    roto.last_current_setup = g.current_setup;
+                    roto.motor_sync.forget_sent();
+                    existing.reconciler.reset();
+                }
+                roto.was_configuring = g.configuring;
+            }
             continue;
         }
-        let outputs = Arc::new(Mutex::new(open_virtual_outputs(&g.native_ports.outputs)));
-        let custom_luau = LuauScriptHost::load_for_gear(&gear_id, None)
-            .ok()
-            .or_else(|| {
-                if matches!(g.state.profile_id.as_str(), "nanokontrol" | "nanokontrol2") {
-                    None
-                } else {
-                    LuauScriptHost::load_for_gear(&g.state.profile_id, None).ok()
-                }
-            });
-        let has_roto_override = LuauScriptHost::has_custom_script(&gear_id, None)
-            || LuauScriptHost::has_custom_script(&g.state.profile_id, None);
-        let is_roto_native =
-            (g.state.profile_id == "roto" || gear_id == "roto") && !has_roto_override;
 
-        if is_roto_native {
-            let profile = RotoProfile::default();
-            let hs = profile.handshake();
-            send_midi_batch(&outputs, &hs);
-            let inputs =
-                open_roto_inputs(&g.native_ports.inputs, Arc::clone(&outputs), ev_tx.clone());
-            active.insert(
-                gear_id,
-                ActiveGearIo {
-                    lease_token,
-                    _inputs: inputs,
-                    outputs,
-                    kind: ActiveGearKind::Roto {
-                        profile,
-                        last_specs: vec![None; 8],
-                        last_ping: Instant::now(),
-                    },
-                },
-            );
-        } else if let Some(host) =
-            custom_luau.or_else(|| LuauScriptHost::load_for_gear(&g.state.profile_id, None).ok())
-        {
-            let inputs =
-                open_raw_midi_inputs(gear_id.clone(), &g.native_ports.inputs, raw_tx.clone());
-            active.insert(
-                gear_id,
-                ActiveGearIo {
-                    lease_token,
-                    _inputs: inputs,
-                    outputs,
-                    kind: ActiveGearKind::Luau {
-                        host,
-                        reconciler: LedReconciler::default(),
-                    },
-                },
-            );
-        }
+        let Some(host) = LuauScriptHost::load_for_gear(&gear_id, None)
+            .ok()
+            .or_else(|| LuauScriptHost::load_for_gear(&g.state.profile_id, None).ok())
+        else {
+            continue;
+        };
+        let outputs = Arc::new(Mutex::new(open_virtual_outputs(&g.native_ports.outputs)));
+        let inputs = open_raw_midi_inputs(gear_id.clone(), &g.native_ports.inputs, raw_tx.clone());
+        let roto = is_roto_gear(g).then(|| {
+            RotoHardwareState::new(choose_roto_setup_slot(g), g.current_setup, g.configuring)
+        });
+
+        active.insert(
+            gear_id,
+            ActiveGearIo {
+                lease_token,
+                _inputs: inputs,
+                outputs,
+                host,
+                reconciler: LedReconciler::default(),
+                roto,
+            },
+        );
     }
 }
 
-fn project_to_active_gears(
+async fn sync_roto_setup_and_project(
+    client: &Client,
+    snapshot: &mut Snapshot,
     active: &mut HashMap<String, ActiveGearIo>,
     editor: &ScriptEditorState,
-    roto_bank: &[Option<ParamSpec>],
-    roto_touched: &[bool; 8],
+    roto_seats: &[RotoSeatSpec],
+    roto_targets: &[Option<f64>; ROTO_SEAT_COUNT],
 ) {
-    for io in active.values_mut() {
-        match &mut io.kind {
-            ActiveGearKind::Luau { host, reconciler } => {
-                if host.reload_if_changed() {
-                    reconciler.reset();
+    ensure_roto_setups_registered(client, snapshot).await;
+
+    let desired_setup = build_roto_setup_content(roto_seats);
+    let now = Instant::now();
+
+    let gear_ids: Vec<String> = active.keys().cloned().collect();
+    for gear_id in gear_ids {
+        let g_opt = snapshot
+            .gears
+            .iter()
+            .find(|g| g.state.gear_id == gear_id)
+            .cloned();
+        let configuring = g_opt.as_ref().is_some_and(|g| g.configuring);
+        let setup_registered = g_opt.as_ref().is_some_and(|g| {
+            g.setup_owners
+                .get(INSPECTOR_CLIENT_ID)
+                .is_some_and(|s| !s.is_empty())
+        });
+
+        let mut apply_req: Option<ApplyGearSetup> = None;
+        if let Some(io) = active.get_mut(&gear_id)
+            && let Some(roto) = &mut io.roto
+        {
+            let already_matches = roto.applied_content.as_ref() == Some(&desired_setup)
+                || roto.in_flight_content.as_ref() == Some(&desired_setup);
+            if already_matches {
+                roto.pending_content = None;
+            } else {
+                match &roto.pending_content {
+                    Some((prev, _)) if prev == &desired_setup => {}
+                    _ => {
+                        roto.pending_content = Some((desired_setup.clone(), now));
+                    }
                 }
-                if let Ok(leds) = host.render_leds(editor, reconciler) {
-                    send_midi_batch(&io.outputs, &leds);
-                }
-            }
-            ActiveGearKind::Roto {
-                profile,
-                last_specs,
-                last_ping,
-            } => {
-                if last_ping.elapsed() >= Duration::from_secs(1) {
-                    send_midi_batch(&io.outputs, &[roto::ping()]);
-                    *last_ping = Instant::now();
-                }
-                let mut batch = Vec::new();
-                for (slot, &touched) in roto_touched.iter().enumerate().take(8usize) {
-                    let next_spec = roto_bank.get(slot).and_then(Clone::clone);
-                    let sig = next_spec.as_ref().map(|s| {
-                        (
-                            s.id.clone().unwrap_or_else(|| s.name.clone()),
-                            s.steps,
-                            s.step_names.clone(),
-                            s.center_detent,
-                        )
+                let debounce_ready = roto.applied_content.is_none()
+                    || roto.pending_content.as_ref().is_some_and(|(_, since)| {
+                        now.duration_since(*since) >= ROTO_APPLY_DEBOUNCE
                     });
-                    if last_specs.get(slot).and_then(Clone::clone) != sig {
-                        if let Some(spec) = &next_spec {
-                            batch.extend(profile.learn_parameter(slot as u8, spec));
+                let backoff_clear = roto.backoff_until.is_none_or(|until| now >= until);
+
+                if !configuring
+                    && setup_registered
+                    && roto.in_flight_content.is_none()
+                    && debounce_ready
+                    && backoff_clear
+                {
+                    apply_req = Some(ApplyGearSetup {
+                        gear_id: gear_id.clone(),
+                        lease_token: io.lease_token.clone(),
+                        setup: roto.setup_slot,
+                        content: desired_setup.clone(),
+                    });
+                }
+            }
+        }
+
+        if let Some(req) = apply_req {
+            match client.apply_gear_setup(&req).await {
+                Ok(next_snap) => {
+                    *snapshot = next_snap;
+                    let still_configuring = snapshot
+                        .gears
+                        .iter()
+                        .find(|g| g.state.gear_id == gear_id)
+                        .is_some_and(|g| g.configuring);
+                    let has_err = snapshot
+                        .gears
+                        .iter()
+                        .find(|g| g.state.gear_id == gear_id)
+                        .is_some_and(|g| g.config_error.is_some());
+                    if let Some(io) = active.get_mut(&gear_id)
+                        && let Some(roto) = &mut io.roto
+                    {
+                        roto.pending_content = None;
+                        roto.was_configuring = still_configuring;
+                        if still_configuring {
+                            roto.in_flight_content = Some(req.content);
+                        } else if !has_err {
+                            roto.applied_content = Some(req.content);
+                            roto.motor_sync.forget_sent();
+                            io.reconciler.reset();
                         } else {
-                            let blank = ParamSpec::continuous("", 0.0);
-                            batch.extend(profile.learn_parameter(slot as u8, &blank));
+                            roto.backoff_until = Some(Instant::now() + ROTO_ERROR_BACKOFF);
                         }
-                        if let Some(entry) = last_specs.get_mut(slot) {
-                            *entry = sig;
-                        }
-                    }
-                    if !touched && let Some(spec) = &next_spec {
-                        batch.extend(roto::knob_position(slot as u8, spec.value));
                     }
                 }
-                send_midi_batch(&io.outputs, &batch);
+                Err(_) => {
+                    if let Some(io) = active.get_mut(&gear_id)
+                        && let Some(roto) = &mut io.roto
+                    {
+                        roto.backoff_until = Some(Instant::now() + ROTO_ERROR_BACKOFF);
+                    }
+                }
             }
+        }
+
+        let now_configuring = snapshot
+            .gears
+            .iter()
+            .find(|g| g.state.gear_id == gear_id)
+            .is_some_and(|g| g.configuring);
+        if now_configuring {
+            continue;
+        }
+
+        if let Some(io) = active.get_mut(&gear_id) {
+            if io.host.reload_if_changed() {
+                io.reconciler.reset();
+            }
+            let mut batch: Vec<Vec<u8>> = Vec::new();
+            if let Some(roto) = &mut io.roto {
+                for cc_msg in roto.motor_sync.pending_sends(roto_targets, Instant::now()) {
+                    batch.push(cc_msg.to_vec());
+                }
+            }
+            if let Ok(leds) = io.host.render_leds(editor, &mut io.reconciler) {
+                batch.extend(leds);
+            }
+            send_midi_batch(&io.outputs, &batch);
         }
     }
 }
@@ -496,8 +633,8 @@ pub fn spawn_gear_bridge() -> GearBridgeHandle {
         };
         rt.block_on(async move {
             let mut latest_editor = ScriptEditorState::default();
-            let mut latest_roto_bank: Vec<Option<ParamSpec>> = vec![None; 8];
-            let mut latest_roto_touched = [false; 8];
+            let mut latest_roto_seats: Vec<RotoSeatSpec> = Vec::new();
+            let mut latest_roto_targets = [None; ROTO_SEAT_COUNT];
 
             loop {
                 let hello = Hello {
@@ -513,32 +650,67 @@ pub fn spawn_gear_bridge() -> GearBridgeHandle {
                     Ok((client, mut snapshot)) => {
                         let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<(String, Vec<u8>)>();
                         let mut active_ios: HashMap<String, ActiveGearIo> = HashMap::new();
-                        reconcile_active_gears(&snapshot, &mut active_ios, &ev_tx, &raw_tx);
+                        ensure_roto_setups_registered(&client, &mut snapshot).await;
+                        reconcile_active_gears(&snapshot, &mut active_ios, &raw_tx);
+                        sync_roto_setup_and_project(
+                            &client,
+                            &mut snapshot,
+                            &mut active_ios,
+                            &latest_editor,
+                            &latest_roto_seats,
+                            &latest_roto_targets,
+                        )
+                        .await;
                         let _ = state_tx.send(build_bridge_snapshot(&snapshot, &active_ios));
 
-                        let mut tick = tokio::time::interval(Duration::from_millis(750));
+                        let mut tick = tokio::time::interval(Duration::from_millis(400));
                         let mut shutdown = false;
 
                         loop {
                             tokio::select! {
                                 _ = tick.tick() => {
-                                    project_to_active_gears(
+                                    reconcile_active_gears(&snapshot, &mut active_ios, &raw_tx);
+                                    sync_roto_setup_and_project(
+                                        &client,
+                                        &mut snapshot,
                                         &mut active_ios,
                                         &latest_editor,
-                                        &latest_roto_bank,
-                                        &latest_roto_touched,
-                                    );
+                                        &latest_roto_seats,
+                                        &latest_roto_targets,
+                                    )
+                                    .await;
                                     let _ = state_tx.send(build_bridge_snapshot(&snapshot, &active_ios));
                                 }
                                 Some((gear_id, raw_bytes)) = raw_rx.recv() => {
-                                    if let Some(msg) = MidiMsg::from_raw(&raw_bytes)
+                                    let is_configuring = snapshot
+                                        .gears
+                                        .iter()
+                                        .find(|g| g.state.gear_id == gear_id)
+                                        .is_some_and(|g| g.configuring);
+                                    if !is_configuring
+                                        && let Some(msg) = MidiMsg::from_raw(&raw_bytes)
                                         && let Some(io) = active_ios.get_mut(&gear_id)
-                                        && let ActiveGearKind::Luau { host, reconciler } = &mut io.kind
                                     {
-                                        if host.reload_if_changed() {
-                                            reconciler.reset();
+                                        if let (
+                                            Some(roto),
+                                            MidiMsg::Cc {
+                                                channel,
+                                                cc,
+                                                value,
+                                            },
+                                        ) = (&mut io.roto, &msg)
+                                        {
+                                            roto.motor_sync.note_received(
+                                                *channel,
+                                                *cc,
+                                                *value,
+                                                Instant::now(),
+                                            );
                                         }
-                                        if let Ok(acts) = host.on_midi(&msg, &latest_editor) {
+                                        if io.host.reload_if_changed() {
+                                            io.reconciler.reset();
+                                        }
+                                        if let Ok(acts) = io.host.on_midi(&msg, &latest_editor) {
                                             for act in acts {
                                                 let _ = ev_tx.send(GearHardwareEvent::Script(act));
                                             }
@@ -548,13 +720,16 @@ pub fn spawn_gear_bridge() -> GearBridgeHandle {
                                 lnx_ev = client.recv_event() => match lnx_ev {
                                     Ok(Event::State { snapshot: next_snap }) => {
                                         snapshot = next_snap;
-                                        reconcile_active_gears(&snapshot, &mut active_ios, &ev_tx, &raw_tx);
-                                        project_to_active_gears(
+                                        reconcile_active_gears(&snapshot, &mut active_ios, &raw_tx);
+                                        sync_roto_setup_and_project(
+                                            &client,
+                                            &mut snapshot,
                                             &mut active_ios,
                                             &latest_editor,
-                                            &latest_roto_bank,
-                                            &latest_roto_touched,
-                                        );
+                                            &latest_roto_seats,
+                                            &latest_roto_targets,
+                                        )
+                                        .await;
                                         let _ = state_tx.send(build_bridge_snapshot(&snapshot, &active_ios));
                                     }
                                     Ok(Event::Quiesce { gear_id, lease_token, .. }) => {
@@ -581,27 +756,33 @@ pub fn spawn_gear_bridge() -> GearBridgeHandle {
                                             }
                                             if let Ok(next_snap) = client.set_enabled(&req).await {
                                                 snapshot = next_snap;
-                                                reconcile_active_gears(&snapshot, &mut active_ios, &ev_tx, &raw_tx);
-                                                project_to_active_gears(
+                                                reconcile_active_gears(&snapshot, &mut active_ios, &raw_tx);
+                                                sync_roto_setup_and_project(
+                                                    &client,
+                                                    &mut snapshot,
                                                     &mut active_ios,
                                                     &latest_editor,
-                                                    &latest_roto_bank,
-                                                    &latest_roto_touched,
-                                                );
+                                                    &latest_roto_seats,
+                                                    &latest_roto_targets,
+                                                )
+                                                .await;
                                                 let _ = state_tx.send(build_bridge_snapshot(&snapshot, &active_ios));
                                             }
                                         }
                                     }
-                                    Some(GearUiCommand::SyncEditorState { editor, roto_bank, roto_touched }) => {
+                                    Some(GearUiCommand::SyncEditorState { editor, roto_seats, roto_targets }) => {
                                         latest_editor = editor;
-                                        latest_roto_bank = roto_bank;
-                                        latest_roto_touched = roto_touched;
-                                        project_to_active_gears(
+                                        latest_roto_seats = roto_seats;
+                                        latest_roto_targets = *roto_targets;
+                                        sync_roto_setup_and_project(
+                                            &client,
+                                            &mut snapshot,
                                             &mut active_ios,
                                             &latest_editor,
-                                            &latest_roto_bank,
-                                            &latest_roto_touched,
-                                        );
+                                            &latest_roto_seats,
+                                            &latest_roto_targets,
+                                        )
+                                        .await;
                                     }
                                     Some(GearUiCommand::Shutdown) | None => {
                                         shutdown = true;
@@ -648,10 +829,10 @@ pub fn spawn_gear_bridge() -> GearBridgeHandle {
                     tokio::select! {
                         () = &mut sleep => break,
                         cmd = cmd_rx.recv() => match cmd {
-                            Some(GearUiCommand::SyncEditorState { editor, roto_bank, roto_touched }) => {
+                            Some(GearUiCommand::SyncEditorState { editor, roto_seats, roto_targets }) => {
                                 latest_editor = editor;
-                                latest_roto_bank = roto_bank;
-                                latest_roto_touched = roto_touched;
+                                latest_roto_seats = roto_seats;
+                                latest_roto_targets = *roto_targets;
                             }
                             Some(GearUiCommand::SetGearEnabled { .. }) => {}
                             Some(GearUiCommand::Shutdown) | None => return,
@@ -705,5 +886,40 @@ mod tests {
         let handle = GearShutdownHandle { cmd_tx, done };
         handle.shutdown_blocking(Duration::from_millis(1500));
         assert!(cleanup_finished.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn build_roto_setup_content_satisfies_lnx_ascii_and_32_seat_invariants() {
+        let seats = vec![
+            RotoSeatSpec {
+                seat: 0,
+                name: "text.body".into(),
+                color: 12,
+                haptics: RotoSeatHaptics::Smooth,
+            },
+            RotoSeatSpec {
+                seat: 1,
+                name: "Elevation".into(),
+                color: 14,
+                haptics: RotoSeatHaptics::Steps(vec!["flat".into(), "raised".into()]),
+            },
+        ];
+        let content = build_roto_setup_content(&seats);
+        assert_eq!(content.name, "CREO");
+        assert_eq!(content.knobs.len(), 2);
+        assert_eq!(content.switches.len(), 32);
+        for k in &content.knobs {
+            assert!(k.control < 32);
+            assert_eq!(k.channel, ROTO_MIDI_CHANNEL);
+            assert!(k.name.len() <= 12 && k.name.is_ascii());
+            assert!(k.color <= 0x52);
+        }
+        for s in &content.switches {
+            assert!(s.control < 32);
+            assert_eq!(s.channel, ROTO_MIDI_CHANNEL);
+            assert!((64..72).contains(&s.param));
+            assert!(s.name.len() <= 12 && s.name.is_ascii());
+            assert!(s.color <= 0x52 && s.led_on <= 0x52 && s.led_off <= 0x52);
+        }
     }
 }

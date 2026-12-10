@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use creo_ui::{CreoTheme, tokens};
 use gpui::{
-    App, CursorStyle, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    App, CursorStyle, Div, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 
 use crate::theme::{CreoAppThemeExt, logical_px, on_solid_fill, readable_brand_text, to_rgba};
@@ -388,9 +388,17 @@ impl RenderOnce for CreoSlider {
                     .rounded(logical_px(2.0))
                     .bg(fill);
                 if !disabled && let Some(cb) = on_change.clone() {
-                    tick = tick.cursor_pointer().on_click(move |_ev, window, cx| {
-                        cb(&target_val, window, cx);
-                    });
+                    let cb_drag = cb.clone();
+                    tick = tick
+                        .cursor_pointer()
+                        .on_mouse_down(MouseButton::Left, move |_ev, window, cx| {
+                            cb(&target_val, window, cx);
+                        })
+                        .on_mouse_move(move |ev, window, cx| {
+                            if ev.dragging() {
+                                cb_drag(&target_val, window, cx);
+                            }
+                        });
                 }
                 tick
             }));

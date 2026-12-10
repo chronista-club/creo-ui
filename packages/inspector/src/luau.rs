@@ -12,6 +12,7 @@ use std::time::SystemTime;
 use mlua::{Function, Lua, RegistryKey, Table, UserData, UserDataMethods, Value, VmState};
 
 pub const BUILTIN_NANOKONTROL2_LUAU: &str = include_str!("../builtin/nanokontrol2.luau");
+pub const BUILTIN_ROTO_LUAU: &str = include_str!("../builtin/roto.luau");
 const DEFAULT_MEMORY_LIMIT: usize = 4 * 1024 * 1024;
 const INSTRUCTION_LIMIT: usize = 100_000;
 
@@ -95,6 +96,7 @@ pub enum ScriptAction {
     StepEditorTab(i32),
     StepEditorBank(i32),
     SetEditorKnob { slot: u8, value: f64 },
+    SetRotoKnob { seat: u8, value: f64 },
     SendEditorReview,
     ResetAll,
     StepSurface(i32),
@@ -174,6 +176,21 @@ impl UserData for ActionSink {
                 .unwrap()
                 .push(ScriptAction::SetEditorKnob {
                     slot: slot as u8,
+                    value: value.clamp(0.0, 1.0),
+                });
+            Ok(())
+        });
+        methods.add_method("set_roto_knob", |_, this, (seat, value): (i64, f64)| {
+            if !(1..=32).contains(&seat) || !value.is_finite() {
+                return Err(mlua::Error::RuntimeError(
+                    "set_roto_knob: seat must be 1..=32 and value finite".into(),
+                ));
+            }
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::SetRotoKnob {
+                    seat: seat as u8,
                     value: value.clamp(0.0, 1.0),
                 });
             Ok(())
@@ -530,7 +547,11 @@ fn candidate_script_paths(gear_id: &str, custom_dir: Option<&Path>) -> Vec<PathB
         dirs.push(d.to_path_buf());
     } else if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
         dirs.push(home.join(".config/creo/midi"));
-        dirs.push(home.join(".config/vp/midi"));
+        // ROTO uses app-specific setup slots (`SETUP 09` = VP Ch16 vs `SETUP 10` = Creo Ch15),
+        // so never fall back to `~/.config/vp/midi/roto.luau`.
+        if clean != "roto" {
+            dirs.push(home.join(".config/vp/midi"));
+        }
     }
     let names = if clean == "nanokontrol" || clean == "nanokontrol2" {
         vec![
@@ -547,6 +568,16 @@ fn candidate_script_paths(gear_id: &str, custom_dir: Option<&Path>) -> Vec<PathB
         }
     }
     out
+}
+
+fn builtin_script_for(gear_id: &str) -> Option<(&'static str, &'static str)> {
+    match gear_id {
+        "nanokontrol" | "nanokontrol2" => {
+            Some(("builtin/nanokontrol2.luau", BUILTIN_NANOKONTROL2_LUAU))
+        }
+        "roto" => Some(("builtin/roto.luau", BUILTIN_ROTO_LUAU)),
+        _ => None,
+    }
 }
 
 pub struct LuauScriptHost {
@@ -578,8 +609,8 @@ impl LuauScriptHost {
     }
 
     pub fn has_script_for_gear(gear_id: &str, profile_id: &str, custom_dir: Option<&Path>) -> bool {
-        matches!(gear_id, "nanokontrol" | "nanokontrol2")
-            || matches!(profile_id, "nanokontrol" | "nanokontrol2")
+        builtin_script_for(gear_id).is_some()
+            || builtin_script_for(profile_id).is_some()
             || Self::has_custom_script(gear_id, custom_dir)
             || (!profile_id.is_empty() && Self::has_custom_script(profile_id, custom_dir))
     }
@@ -609,8 +640,8 @@ impl LuauScriptHost {
                 });
             }
         }
-        if matches!(gear_id, "nanokontrol" | "nanokontrol2") {
-            let vm = CompiledVm::compile("builtin/nanokontrol2.luau", BUILTIN_NANOKONTROL2_LUAU)?;
+        if let Some((builtin_name, builtin_src)) = builtin_script_for(gear_id) {
+            let vm = CompiledVm::compile(builtin_name, builtin_src)?;
             return Ok(Self {
                 gear_id: gear_id.to_string(),
                 custom_dir: custom_dir.map(Path::to_path_buf),
@@ -672,9 +703,9 @@ impl LuauScriptHost {
                     }
                 }
             }
-            (Some(_), None) if matches!(self.gear_id.as_str(), "nanokontrol" | "nanokontrol2") => {
-                if let Ok(new_vm) =
-                    CompiledVm::compile("builtin/nanokontrol2.luau", BUILTIN_NANOKONTROL2_LUAU)
+            (Some(_), None) => {
+                if let Some((builtin_name, builtin_src)) = builtin_script_for(&self.gear_id)
+                    && let Ok(new_vm) = CompiledVm::compile(builtin_name, builtin_src)
                 {
                     self.vm = new_vm;
                     self.watch_path = None;
@@ -685,7 +716,6 @@ impl LuauScriptHost {
                     false
                 }
             }
-            _ => false,
         }
     }
 
@@ -905,6 +935,111 @@ mod tests {
         )
         .unwrap();
         assert!(LuauScriptHost::has_custom_script("roto", Some(&tmp)));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn builtin_roto_maps_32_knobs_8_switches_and_recovers_on_override_delete() {
+        let tmp = std::env::temp_dir().join(format!("creo-roto-luau-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut host =
+            LuauScriptHost::load_for_gear("roto", Some(&tmp)).expect("compile builtin roto");
+        assert!(host.watch_path().is_none());
+        let state = ScriptEditorState {
+            open: true,
+            picking: true,
+            has_prev_bank: false,
+            has_next_bank: true,
+            change_count: 3,
+            ..ScriptEditorState::default()
+        };
+
+        // Page 2 Knob 1 (seat 9 = CC 8 on Ch 15)
+        let knob_act = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 15,
+                    cc: 8,
+                    value: 127,
+                },
+                &state,
+            )
+            .unwrap();
+        assert_eq!(
+            knob_act,
+            vec![ScriptAction::SetRotoKnob {
+                seat: 9,
+                value: 1.0
+            }]
+        );
+
+        // Switch 8 (CC 71 on Ch 15 = SEND) triggers on rising edge only
+        let send1 = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 15,
+                    cc: 71,
+                    value: 127,
+                },
+                &state,
+            )
+            .unwrap();
+        let send2 = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 15,
+                    cc: 71,
+                    value: 127,
+                },
+                &state,
+            )
+            .unwrap();
+        assert_eq!(send1, vec![ScriptAction::SendEditorReview]);
+        assert!(send2.is_empty());
+
+        let mut rec = LedReconciler::default();
+        let leds = host.render_leds(&state, &mut rec).expect("roto leds");
+        assert!(!leds.is_empty());
+        assert!(host.render_leds(&state, &mut rec).unwrap().is_empty());
+
+        // Hot-reload custom `roto.luau` override, then delete and verify fallback to builtin!
+        let override_path = tmp.join("roto.luau");
+        std::fs::write(
+            &override_path,
+            "function on_midi(msg, _s, act) if msg.kind == 'cc' and msg.cc == 71 and msg.value >= 64 then act:reset_all() end end",
+        )
+        .unwrap();
+        assert!(host.reload_if_changed());
+        assert_eq!(host.watch_path(), Some(override_path.as_path()));
+        let overridden = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 15,
+                    cc: 71,
+                    value: 127,
+                },
+                &state,
+            )
+            .unwrap();
+        assert_eq!(overridden, vec![ScriptAction::ResetAll]);
+
+        std::fs::remove_file(&override_path).unwrap();
+        assert!(host.reload_if_changed());
+        assert!(host.watch_path().is_none());
+        let restored = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 15,
+                    cc: 71,
+                    value: 127,
+                },
+                &state,
+            )
+            .unwrap();
+        assert_eq!(restored, vec![ScriptAction::SendEditorReview]);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

@@ -30,7 +30,7 @@ use crate::{
 
 #[cfg(feature = "midi-io")]
 use crate::{
-    bank::{BANK_SIZE, to_roto_param_spec},
+    bank::{ROTO_SEAT_COUNT, build_roto_seat_specs, build_roto_target_norms},
     gear_bridge::{GearBridgeHandle, GearBridgeSnapshot, GearHardwareEvent, GearUiCommand},
     luau::{ScriptAction, ScriptEditorState},
 };
@@ -250,6 +250,23 @@ impl InspectorView {
                         }
                     }
                 }
+                ScriptAction::SetRotoKnob { seat, value } => {
+                    let seat_idx = (seat.saturating_sub(1)) as usize;
+                    if let Some(surf) = self.current_surface().cloned() {
+                        let kf = self.bank.knob_fields(&surf, true);
+                        if let Some((fid, next_val)) =
+                            self.bank.apply_roto_seat(seat_idx, value, &kf)
+                        {
+                            self.send_surface_cmd(
+                                &surf.surface,
+                                SurfaceInbound::Set {
+                                    id: fid,
+                                    value: next_val,
+                                },
+                            );
+                        }
+                    }
+                }
                 ScriptAction::SendEditorReview => {
                     self.dispatch_review_headless(cx);
                 }
@@ -277,33 +294,6 @@ impl InspectorView {
                 }
                 _ => {}
             },
-            GearHardwareEvent::RotoTouch { slot, pressed } => {
-                self.bank.set_roto_touch(slot as usize, pressed);
-            }
-            GearHardwareEvent::RotoBankStep(delta) => {
-                let len = self
-                    .current_surface()
-                    .map_or(0, |s| self.bank.knob_fields(s, true).len());
-                self.bank.step_bank(delta, len);
-            }
-            GearHardwareEvent::RotoKnob { slot, value } => {
-                let idx = slot as usize;
-                if let Some(surf) = self.current_surface().cloned() {
-                    let kf = self.bank.knob_fields(&surf, true);
-                    let slice = self.bank.active_bank_slice(&kf);
-                    if let Some(field) = slice.get(idx)
-                        && let Some(next_val) = self.bank.apply_roto_knob(idx, value, field)
-                    {
-                        self.send_surface_cmd(
-                            &surf.surface,
-                            SurfaceInbound::Set {
-                                id: field.id.clone(),
-                                value: next_val,
-                            },
-                        );
-                    }
-                }
-            }
         }
     }
 
@@ -311,7 +301,7 @@ impl InspectorView {
     fn push_hardware_projection(&mut self) {
         let roto_held = self.roto_is_held();
         let surface_opt = self.current_surface().cloned();
-        let (editor_state, roto_bank) = if let Some(surf) = &surface_opt {
+        let (editor_state, roto_seats, roto_targets) = if let Some(surf) = &surface_opt {
             let kf = self.bank.knob_fields(surf, roto_held);
             let slice = self.bank.active_bank_slice(&kf);
             self.bank.sync_bank_slots(&slice, surf);
@@ -322,13 +312,9 @@ impl InspectorView {
             for (i, slot) in self.bank.pickup.iter().enumerate() {
                 armed_slots[i] = roto_held || slot.armed;
             }
-            let mut specs = Vec::with_capacity(BANK_SIZE);
-            for i in 0..BANK_SIZE {
-                let spec = slice
-                    .get(i)
-                    .and_then(|f| to_roto_param_spec(f, surf.values.get(&f.id)));
-                specs.push(spec);
-            }
+            let roto_kf = self.bank.knob_fields(surf, true);
+            let seats = build_roto_seat_specs(&roto_kf);
+            let targets = build_roto_target_norms(&roto_kf, surf);
             (
                 ScriptEditorState {
                     open: surf.mode == EditorMode::On,
@@ -341,16 +327,21 @@ impl InspectorView {
                     change_count: changes.len(),
                     armed_slots,
                 },
-                specs,
+                seats,
+                Box::new(targets),
             )
         } else {
-            (ScriptEditorState::default(), vec![None; 8])
+            (
+                ScriptEditorState::default(),
+                Vec::new(),
+                Box::new([None; ROTO_SEAT_COUNT]),
+            )
         };
 
         let _ = self.gear.cmd_tx.send(GearUiCommand::SyncEditorState {
             editor: editor_state,
-            roto_bank,
-            roto_touched: self.bank.roto_touched,
+            roto_seats,
+            roto_targets,
         });
     }
 
