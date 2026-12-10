@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import type { ComponentTreeNode } from './component-tree'
 import { createEditorHost } from './host'
 import {
   DEFAULT_LINK_URL,
@@ -10,6 +11,7 @@ import {
   parseInbound,
   toLinkField,
   toLinkSelection,
+  toLinkTree,
 } from './link'
 import type { EditorField, SelectionInfo } from './types'
 
@@ -135,10 +137,18 @@ describe('toLinkSelection', () => {
 })
 
 describe('parseInbound', () => {
-  test('accepts the three inbound messages', () => {
+  test('accepts set, mode, get, pick, reset, and select_node messages', () => {
     expect(parseInbound('{"t":"set","id":"a","value":5}')).toEqual({ t: 'set', id: 'a', value: 5 })
     expect(parseInbound('{"t":"mode","mode":"on"}')).toEqual({ t: 'mode', mode: 'on' })
     expect(parseInbound('{"t":"get"}')).toEqual({ t: 'get' })
+    expect(parseInbound('{"t":"pick","active":true}')).toEqual({ t: 'pick', active: true })
+    expect(parseInbound('{"t":"pick","active":false}')).toEqual({ t: 'pick', active: false })
+    expect(parseInbound('{"t":"reset"}')).toEqual({ t: 'reset' })
+    expect(parseInbound('{"t":"reset","id":"a"}')).toEqual({ t: 'reset', id: 'a' })
+    expect(parseInbound('{"t":"select_node","id":"card/btn"}')).toEqual({
+      t: 'select_node',
+      id: 'card/btn',
+    })
   })
 
   test('rejects garbage, unknown kinds and malformed payloads', () => {
@@ -147,6 +157,58 @@ describe('parseInbound', () => {
     expect(parseInbound('{"t":"select","targetId":"x"}')).toBeNull()
     expect(parseInbound('{"t":"set","id":7}')).toBeNull()
     expect(parseInbound('{"t":"mode","mode":"maybe"}')).toBeNull()
+    expect(parseInbound('{"t":"pick","active":"yes"}')).toBeNull()
+    expect(parseInbound('{"t":"reset","id":""}')).toBeNull()
+    expect(parseInbound('{"t":"reset","id":99}')).toBeNull()
+    expect(parseInbound('{"t":"select_node","id":""}')).toBeNull()
+  })
+})
+
+describe('toLinkTree', () => {
+  test('serializes ComponentTreeNode recursively without DOM elements', () => {
+    const fakeEl = {} as Element
+    const tree: ComponentTreeNode[] = [
+      {
+        key: 'card',
+        componentId: 'card',
+        label: 'Card',
+        element: fakeEl,
+        count: 1,
+        knobCount: 2,
+        children: [
+          {
+            key: 'card/btn',
+            componentId: 'btn',
+            label: 'Button',
+            element: fakeEl,
+            count: 3,
+            knobCount: 4,
+            children: [],
+          },
+        ],
+      },
+    ]
+    const out = toLinkTree(tree)
+    expect(out).toEqual([
+      {
+        id: 'card',
+        componentId: 'card',
+        label: 'Card',
+        count: 1,
+        knobCount: 2,
+        children: [
+          {
+            id: 'card/btn',
+            componentId: 'btn',
+            label: 'Button',
+            count: 3,
+            knobCount: 4,
+            children: [],
+          },
+        ],
+      },
+    ])
+    expect(JSON.parse(JSON.stringify(out))).toEqual(out)
   })
 })
 
@@ -292,6 +354,115 @@ describe('installLink / inbound', () => {
     fake.receive({ t: 'set', id: 42, value: 1 })
     expect(fake.sent).toHaveLength(0)
     expect(host.mode()).toBe('off')
+  })
+
+  test('remote pick toggles picking hook, auto-enables mode, and mirrors picking changes', () => {
+    const host = createEditorHost()
+    let pickingState = false
+    const pickingListeners = new Set<(active: boolean) => void>()
+    const setPicking = (next: boolean) => {
+      if (pickingState === next) return
+      pickingState = next
+      for (const cb of pickingListeners) cb(next)
+    }
+    const fake = fakeTransport({ open: true })
+    installLink(host, {
+      transport: fake.transport,
+      app: 'x',
+      picking: {
+        active: () => pickingState,
+        set: setPicking,
+        subscribe: (cb) => {
+          pickingListeners.add(cb)
+          return () => pickingListeners.delete(cb)
+        },
+      },
+    })
+    expect(kinds(fake.sent)).toEqual(['hello', 'mode', 'picking', 'fields', 'selection', 'values'])
+    fake.sent.length = 0
+
+    fake.receive({ t: 'pick', active: true })
+    expect(host.mode()).toBe('on')
+    expect(pickingState).toBe(true)
+    expect(fake.sent).toEqual([
+      { t: 'mode', mode: 'on' },
+      { t: 'picking', active: true },
+    ])
+
+    fake.sent.length = 0
+    setPicking(false)
+    expect(fake.sent).toEqual([{ t: 'picking', active: false }])
+  })
+
+  test('remote reset restores single field or all fields while skipping readonly-text', () => {
+    const host = createEditorHost({ initialMode: 'on' })
+    host.register([
+      numberField({ id: 'a', initial: 10 }),
+      numberField({ id: 'b', initial: 20 }),
+      {
+        id: 'ro',
+        label: 'Readonly',
+        type: 'readonly-text',
+        semantic: 'tool',
+        initial: 'v1',
+      },
+    ])
+    host.setValue('a', 55)
+    host.setValue('b', 77)
+    host.setValue('ro', 'v2')
+    const fake = fakeTransport({ open: true })
+    installLink(host, { transport: fake.transport, app: 'x' })
+    fake.sent.length = 0
+
+    fake.receive({ t: 'reset', id: 'ro' })
+    expect(host.getValue('ro')).toBe('v2')
+    expect(fake.sent).toHaveLength(0)
+
+    fake.receive({ t: 'reset', id: 'a' })
+    expect(host.getValue('a')).toBe(10)
+    expect(host.getValue('b')).toBe(77)
+    expect(fake.sent).toEqual([{ t: 'set', id: 'a', value: 10 }])
+
+    fake.sent.length = 0
+    fake.receive({ t: 'reset' })
+    expect(host.getValue('b')).toBe(20)
+    expect(host.getValue('ro')).toBe('v2')
+    expect(fake.sent).toEqual([{ t: 'set', id: 'b', value: 20 }])
+  })
+
+  test('tree snapshot and remote select_node bridge DOM discovery without leaking DOM nodes', () => {
+    const host = createEditorHost()
+    const selectedIds: string[] = []
+    const fake = fakeTransport({ open: true })
+    installLink(host, {
+      transport: fake.transport,
+      app: 'x',
+      tree: {
+        snapshot: () => [
+          { id: 'card', componentId: 'card', label: 'Card', count: 1, knobCount: 2, children: [] },
+        ],
+        select: (id) => {
+          selectedIds.push(id)
+          host.select({ targetId: 'Card', componentId: 'card', fieldIds: [], rect: makeRect() })
+        },
+      },
+    })
+    expect(kinds(fake.sent)).toEqual(['hello', 'mode', 'fields', 'selection', 'values', 'tree'])
+    fake.sent.length = 0
+
+    fake.receive({ t: 'select_node', id: 'card' })
+    expect(host.mode()).toBe('on')
+    expect(selectedIds).toEqual(['card'])
+    expect(fake.sent).toEqual([
+      { t: 'mode', mode: 'on' },
+      { t: 'selection', selection: { targetId: 'Card', componentId: 'card', fieldIds: [] } },
+      {
+        t: 'tree',
+        nodes: [
+          { id: 'card', componentId: 'card', label: 'Card', count: 1, knobCount: 2, children: [] },
+        ],
+      },
+    ])
   })
 })
 

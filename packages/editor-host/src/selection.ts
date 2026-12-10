@@ -132,9 +132,15 @@ export function installSelectionHandlers(opts: SelectionHandlersOptions): () => 
 
   function reRect(): void {
     const sel = host.selection()
-    if (!sel || !observedElement) return
-    host.select({ ...sel, rect: observedElement.getBoundingClientRect() })
+    const el = sel?.element ?? observedElement
+    if (!sel || !el) return
+    host.select({ ...sel, rect: el.getBoundingClientRect() })
   }
+
+  const unsubSelection = host.onSelectionChange((sel) => {
+    updateObserved(sel?.element ?? null)
+  })
+  updateObserved(host.selection()?.element ?? null)
 
   const onMouseOver = (e: MouseEvent): void => {
     if (host.mode() !== 'on' || opts.enabled?.() === false) return
@@ -190,6 +196,7 @@ export function installSelectionHandlers(opts: SelectionHandlersOptions): () => 
   window.addEventListener('resize', onRerect)
 
   return () => {
+    unsubSelection()
     document.removeEventListener('mouseover', onMouseOver)
     document.removeEventListener('click', onClick, true)
     window.removeEventListener('scroll', onRerect, true)

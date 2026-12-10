@@ -1,3 +1,4 @@
+// Action: mem_1ChsNosTLfPnoePjUn4KnC
 import { type JSX, render } from '@solidjs/web'
 import { flush, onCleanup } from 'solid-js'
 import { afterEach, expect, test } from 'vitest'
@@ -5,19 +6,55 @@ import {
   type EditorHost,
   EditorHostProvider,
   EditorLayer,
+  type EditorLayerProps,
+  type LinkInbound,
+  type LinkOutbound,
+  type LinkTransport,
   LocaleProvider,
   useEditorHost,
+  useEditorPicking,
 } from '../../packages/editor-host/src'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
   for (const dispose of cleanups.splice(0).reverse()) dispose()
 })
-function mount(layerProps = {}) {
+
+function createMemoryLink() {
+  const sent: LinkOutbound[] = []
+  const onOpen = new Set<() => void>()
+  const onMsg = new Set<(text: string) => void>()
+  const transport: LinkTransport = {
+    send: (text) => sent.push(JSON.parse(text) as LinkOutbound),
+    onOpen: (cb) => {
+      onOpen.add(cb)
+      return () => onOpen.delete(cb)
+    },
+    onMessage: (cb) => {
+      onMsg.add(cb)
+      return () => onMsg.delete(cb)
+    },
+    isOpen: () => true,
+    close: () => {},
+  }
+  return {
+    transport,
+    sent,
+    receive(msg: LinkInbound) {
+      for (const cb of onMsg) cb(JSON.stringify(msg))
+    },
+  }
+}
+
+function mount(layerProps: EditorLayerProps = {}, discoverComponents = false) {
   let host!: EditorHost
+  let picking!: ReturnType<typeof useEditorPicking>
   let clicks = 0
+  const link = createMemoryLink()
+
   const Fixture = (): JSX.Element => {
     host = useEditorHost()
+    picking = useEditorPicking()
     onCleanup(
       host.register([
         {
@@ -35,16 +72,21 @@ function mount(layerProps = {}) {
       <>
         <button
           type="button"
+          class="creo-btn"
           data-editor-fields="sidebar.size"
           data-editor-selectable-id="Sidebar"
           onClick={() => clicks++}
         >
           通常操作
         </button>
+        <div class="creo-card" data-testid="target-card">
+          カード
+        </div>
         <EditorLayer {...layerProps} />
       </>
     )
   }
+
   const container = document.createElement('div')
   document.body.append(container)
   const style = document.documentElement.style.cssText
@@ -52,7 +94,12 @@ function mount(layerProps = {}) {
     () => (
       <LocaleProvider initial="ja">
         <EditorHostProvider
-          config={{ initialMode: 'on', exposeConsole: false, discoverComponents: false }}
+          config={{
+            initialMode: 'on',
+            exposeConsole: false,
+            discoverComponents,
+            link: { app: 'VP', surface: 'vp-test', transport: link.transport },
+          }}
         >
           <Fixture />
         </EditorHostProvider>
@@ -66,115 +113,93 @@ function mount(layerProps = {}) {
     container.remove()
     document.documentElement.style.cssText = style
   })
-  return { host, clicks: () => clicks, content: container.querySelector('button')! }
-}
-function button(text: string): HTMLButtonElement {
-  const found = [
-    ...document.querySelectorAll<HTMLButtonElement>('[data-editor-panel] button'),
-  ].find((el) => el.textContent?.includes(text))
-  expect(found, `button: ${text}`).toBeTruthy()
-  return found!
-}
-function panel() {
-  return document.querySelector<HTMLElement>('[data-editor-panel]')!
+  return {
+    host,
+    picking,
+    link,
+    clicks: () => clicks,
+    content: container.querySelector('button')!,
+  }
 }
 
-test('application identity and registered non-global sections are discoverable', () => {
-  mount({ appName: 'Vantage Point' })
-  expect(panel().textContent).toContain('Vantage Point')
-  expect(panel().textContent).toContain('アプリ全体')
-  expect(panel().textContent).not.toContain('このページの component')
-  button('画面の各部').click()
-  flush()
-  button('Sidebar').click()
-  flush()
-  expect(panel().textContent).toContain('Sidebar の文字')
-  expect(panel().textContent).toContain('反映範囲')
+test('EditorLayer renders headless selection overlay with zero inline Web panel DOM', () => {
+  const { host } = mount({ appName: 'Vantage Point' })
+  expect(host.mode()).toBe('on')
+  expect(document.querySelector('[data-editor-layer]')).not.toBeNull()
+  expect(document.querySelector('[data-editor-panel]')).toBeNull()
 })
 
-test('consumer can name a section and describe its actual impact', () => {
-  mount({
-    appName: 'VP',
-    sections: [
-      {
-        id: 'sidebar',
-        label: 'サイドバー',
-        fieldIds: ['sidebar.size'],
-        scopeLabel: 'すべての repo 名',
-      },
-    ],
-  })
-  button('画面の各部').click()
-  flush()
-  button('サイドバー').click()
-  flush()
-  expect(panel().textContent).toContain('すべての repo 名')
-  expect(panel().textContent).toContain('Sidebar の文字')
-})
-
-test('opening the Editor preserves app clicks; picking captures only the requested selection', () => {
+test('remote pick over Editor Link captures one selection, draws active outline, and restores app clicks', () => {
   const fixture = mount()
   fixture.content.click()
   flush()
   expect(fixture.clicks()).toBe(1)
-  button('画面から選ぶ').click()
+
+  fixture.link.receive({ t: 'pick', active: true })
   flush()
+  expect(fixture.picking.active()).toBe(true)
+
   fixture.content.click()
   flush()
   expect(fixture.clicks()).toBe(1)
+  expect(fixture.picking.active()).toBe(false)
   expect(fixture.host.selection()?.targetId).toBe('Sidebar')
-  expect(panel().textContent).toContain('Sidebar の文字')
+  expect(document.querySelector('[data-editor-outline="active"]')).not.toBeNull()
+  expect(document.querySelector('[data-editor-layer]')?.textContent).toContain('Sidebar')
+
   fixture.content.click()
   flush()
   expect(fixture.clicks()).toBe(2)
 })
 
-test('Escape cancels picking before closing the editor', () => {
-  const { host } = mount()
-  button('画面から選ぶ').click()
+test('Escape cancels picking first, then clears selection, then exits Editor Mode', () => {
+  const { host, picking } = mount()
+  picking.toggle()
   flush()
+  expect(picking.active()).toBe(true)
+
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   flush()
+  expect(picking.active()).toBe(false)
   expect(host.mode()).toBe('on')
-  expect(button('画面から選ぶ').getAttribute('aria-pressed')).toBe('false')
-  button('閉じる').click()
+
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   flush()
   expect(host.mode()).toBe('off')
-  expect(document.querySelector('[data-editor-panel]')).toBeNull()
 })
 
-test('changes show current and default values and reset through the host', () => {
-  const { host } = mount()
-  host.setValue('sidebar.size', 18)
+test('remote reset and select_node operate end-to-end and keep rect tracking synced across pick -> select_node', () => {
+  const fixture = mount({}, true)
+  const { host, link, content } = fixture
+  const card = document.querySelector<HTMLElement>('[data-testid="target-card"]')!
+  content.getBoundingClientRect = () => new DOMRect(10, 20, 100, 30)
+  card.getBoundingClientRect = () => new DOMRect(50, 220, 240, 80)
+
+  host.setValue('sidebar.size', 20)
   flush()
-  button('変更した項目').click()
-  flush()
-  expect(panel().textContent).toContain('Sidebar の文字')
-  expect(panel().textContent).toContain('18')
-  button('既定値に戻す').click()
+  expect(host.getValue('sidebar.size')).toBe(20)
+
+  link.receive({ t: 'reset', id: 'sidebar.size' })
   flush()
   expect(host.getValue('sidebar.size')).toBe(14)
-  expect(panel().textContent).toContain('変更はありません')
-})
 
-test('explicit field selection reports the consumer scope even on a CSS component', () => {
-  const { host } = mount({
-    sections: [
-      {
-        id: 'sidebar',
-        label: 'Sidebar',
-        fieldIds: ['sidebar.size'],
-        scopeLabel: 'Sidebar の repo 名',
-      },
-    ],
-  })
-  host.select({
-    targetId: 'Sidebar',
-    componentId: 'btn',
-    fieldIds: ['sidebar.size'],
-    rect: new DOMRect(),
-  })
+  // First select button via click-picking (sets observedElement = content in selection.ts)
+  link.receive({ t: 'pick', active: true })
   flush()
-  expect(panel().textContent).toContain('Sidebar の repo 名')
-  expect(panel().textContent).not.toContain('このアプリ内の同じ種類の部品すべて')
+  content.click()
+  flush()
+  expect(host.selection()?.rect.top).toBe(20)
+
+  // Then switch selection remotely via select_node to card, and trigger window resize
+  link.receive({ t: 'select_node', id: 'card' })
+  flush()
+  expect(host.selection()?.componentId).toBe('card')
+  expect(host.selection()?.rect.top).toBe(220)
+
+  card.getBoundingClientRect = () => new DOMRect(50, 260, 240, 96)
+  window.dispatchEvent(new Event('resize'))
+  flush()
+  expect(host.selection()?.componentId).toBe('card')
+  expect(host.selection()?.rect.top).toBe(260)
+  expect(document.querySelector('[data-editor-outline="active"]')).not.toBeNull()
 })
