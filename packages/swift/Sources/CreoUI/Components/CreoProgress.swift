@@ -1,15 +1,3 @@
-// CreoUI — Progress bar + Spinner (SwiftUI)
-//
-// Web `.creo-progress` / `.creo-spinner` の SwiftUI 版。VP fetch / compute 中の
-// busy / progress 表示。
-//
-// Usage:
-//   CreoProgress(value: 0.6)                           // determinate 60%
-//   CreoProgress(variant: .success, value: 1.0)
-//   CreoProgress()                                      // indeterminate
-//   CreoSpinner()                                       // default m brand
-//   CreoSpinner(size: .l, variant: .neutral)
-
 import SwiftUI
 
 public enum CreoProgressVariant: String, CaseIterable, Sendable {
@@ -26,7 +14,7 @@ public enum CreoProgressSize: String, CaseIterable, Sendable {
 }
 
 public struct CreoProgress: View {
-    let value: Double?  // nil → indeterminate
+    let value: Double?
     let variant: CreoProgressVariant
     let size: CreoProgressSize
     @Environment(\.creoTheme) private var theme
@@ -44,18 +32,15 @@ public struct CreoProgress: View {
     public var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                // Track
                 RoundedRectangle(cornerRadius: CreoUITokens.radiusFull)
                     .fill(theme.surfaceBgSubtle)
 
-                // Fill
                 if let value {
                     RoundedRectangle(cornerRadius: CreoUITokens.radiusFull)
                         .fill(fillColor)
                         .frame(width: geo.size.width * value)
                         .animation(.easeInOut(duration: 0.24), value: value)
                 } else {
-                    // Indeterminate: SwiftUI の ProgressView に委ねる (native animation)
                     ProgressView()
                         .progressViewStyle(.linear)
                         .tint(fillColor)
@@ -82,8 +67,6 @@ public struct CreoProgress: View {
         }
     }
 }
-
-// MARK: - Spinner
 
 public enum CreoSpinnerVariant: String, CaseIterable, Sendable {
     case brand

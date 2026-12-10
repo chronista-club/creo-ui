@@ -1,7 +1,4 @@
 //! Segmented control primitive matching Web `.creo-segmented` (`segmented.css`).
-//!
-//! Designed for 2–4 exclusive state choices such as Chronista Hub Lobby's door selector
-//! (`消灯 / 自分のみ / 指定公開 / 全体公開`).
 
 use std::rc::Rc;
 
@@ -49,7 +46,6 @@ impl<S: Into<SharedString>> From<S> for CreoSegmentOption {
     }
 }
 
-/// Pure calculation: next enabled segment index (wraps around, skips disabled options).
 #[must_use]
 pub(crate) fn next_enabled_segment(
     options: &[CreoSegmentOption],
@@ -71,7 +67,6 @@ pub(crate) fn next_enabled_segment(
     None
 }
 
-/// Pure calculation: `(min_height_px, pad_x_px, pad_y_px, font_size_px)` matching `segmented.css`.
 #[must_use]
 pub(crate) const fn segmented_metrics(size: CreoSegmentedSize) -> (f32, f32, f32, f32) {
     match size {

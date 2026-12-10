@@ -1,13 +1,3 @@
-// CreoUI — Input / TextField component (SwiftUI)
-//
-// CSS `.creo-input` の SwiftUI 版。native TextField をラップして variant
-// (bordered/filled) と size (s/m/l) と state (default/error) を creo-ui
-// token で統一。
-//
-// Usage:
-//   CreoTextField("Email", text: $email)
-//   CreoTextField("Password", text: $pw, variant: .filled, state: .error)
-
 import SwiftUI
 
 public enum CreoTextFieldVariant: String, CaseIterable, Sendable {
@@ -65,8 +55,6 @@ public struct CreoTextField: View {
             .focused($focused)
             .textFieldStyle(.plain)
     }
-
-    // MARK: - Style resolvers
 
     private var fontSize: CGFloat {
         switch size {

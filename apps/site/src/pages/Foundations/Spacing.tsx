@@ -2,15 +2,6 @@ import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 import { DimensionScale, type DimensionToken } from '../../ui/TokenList'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Spacing 系は token category (spacing / margin / layout.gap / layout.target)
-// が 4 つ並走する設計。 各 category を「距離 (Distance) × 役割 (Role) ×
-// 心理的距離 (Psychological gap) × 適用 surface」 の 4 axis で articulate。
-// 5 tier convention (xs/s/m/l/xl) は全 category 共通の骨格、 中央 m=18px で
-// 結節し端で発散 (原則 1-2 dogfood)。
-
 type AxisRow = {
   readonly category: string
   readonly distance: string
@@ -49,10 +40,6 @@ const OPERATIONAL: readonly AxisRow[] = [
     surface: 'button height / link inline tap area / icon button / form control',
   },
 ] as const
-
-// ============================================================
-// Rubric — operational から派生する spacing 選定基準
-// ============================================================
 
 type RubricItem = {
   readonly category: string
@@ -98,10 +85,6 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
 ] as const
-
-// ============================================================
-// Existing token data (5 tier x 4 category)
-// ============================================================
 
 const SPACING: readonly DimensionToken[] = [
   { name: 'spacing.xs', cssVar: '--spacing-xs', value: '4px' },

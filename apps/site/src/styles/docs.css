@@ -1,36 +1,23 @@
-/*
- * creo-ui documentation site — layout & docs-specific styles.
- *
- * Token (--color-* / --spacing-* / --typography-* / --radius-* / --shadow-*) は
- * creo-ui/tokens.css 経由で provided。 docs.css は **layout 構造** の責任のみ。
- */
-
 :root {
   --docs-sidebar-width: 248px;
   --docs-header-height: 56px;
-  --docs-content-width: 84%; /* 表示領域の 84% (左右 8% ずつ gutter、 border-box) */
+  --docs-content-width: 84%;
   --docs-content-padding-x: clamp(20px, 4vw, 56px);
-  /* Editor Mode の右端ドックが固定 header に被らないよう top offset を渡す */
+  /* editor-host dock が sticky header と重ならないよう top offset を供給 */
   --editor-mode-dock-top: var(--docs-header-height);
   color-scheme: light dark;
 
-  /* ----------------------------------------------------------
-     Deep Luminance — site-face 派生プリミティブ
-     すべて theme 変数から color-mix(in oklch) で導出。 hardcode 色ゼロ、
-     8 theme で自動追従する「面の明度・光る縁・抑制された glow」の語彙。
-     ---------------------------------------------------------- */
-  /* 上端ハイライト — 面が上から光を受ける bevel 表現 */
   --face-edge-light: color-mix(in oklch, var(--color-text-primary) 9%, transparent);
-  /* 光る border — brand tint を混ぜた縁 (hover 時の到達色) */
+
   --face-border-lum: color-mix(
     in oklch,
     var(--color-brand-primary) 40%,
     var(--color-surface-border)
   );
-  /* 抑制された brand glow — 外側に漏れる soft light */
+
   --face-glow-brand: color-mix(in oklch, var(--color-brand-primary) 26%, transparent);
   --face-glow-brand-soft: color-mix(in oklch, var(--color-brand-primary) 12%, transparent);
-  /* showcase canvas の dot grid tint */
+
   --face-dot: color-mix(in oklch, var(--color-text-primary) 7%, transparent);
 }
 
@@ -51,9 +38,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* font 一本化: code / pre / kbd / samp は UA stylesheet が font-family: monospace を
-   強制するため、 root stack を明示して打ち消す (class 無しの inline code も含め全て
-   単一 stack に統一。 UDEV Gothic 35NF が等幅を供給)。 */
+/* UA stylesheet の font-family: monospace を打ち消し単一 font stack に統一 */
 code,
 pre,
 kbd,
@@ -82,10 +67,6 @@ a:hover {
   border: 0;
 }
 
-/* ============================================================
-   Shell
-   ============================================================ */
-
 .docs-shell {
   min-height: 100vh;
 }
@@ -95,25 +76,9 @@ a:hover {
   min-height: 0;
 }
 
-/* ============================================================
-   Header (sticky)
-   ============================================================ */
-
-/* Header — `.creo-header` (dogfood) の上に載る site 固有 chrome。
-   sticky / blur / nav の hover・press・active / logo / actions の見た目は
-   component (header.css) に全委譲。 site 側は高さの固定だけを持つ —
-   sidebar / editor dock の offset が --docs-header-height を参照するため。 */
 .docs-header {
   height: var(--docs-header-height);
 }
-
-/* logo mark (◎) は 2026-08-14 に撤去 — brand はテキスト "Creo UI" のみ。 */
-
-/* theme switcher — .creo-select component (dogfood) に全委譲、 site 側 CSS なし。 */
-
-/* ============================================================
-   Sidebar
-   ============================================================ */
 
 .docs-sidebar {
   position: sticky;
@@ -126,13 +91,6 @@ a:hover {
   padding: var(--spacing-l) var(--spacing-m);
   border-inline-end: 1px solid var(--color-surface-border);
 }
-
-/* group / title / list / link / tag は .creo-sidenav component 化 (sidenav.css) — 2026-08-14。
-   site 側は layout (.docs-sidebar) と kinetic 演出の上掛けのみ。 */
-
-/* ============================================================
-   Main + article
-   ============================================================ */
 
 .docs-main {
   flex: 1;
@@ -170,10 +128,6 @@ a:hover {
   margin: 0;
   color: var(--color-text-primary);
 }
-
-/* ============================================================
-   Home — Hero
-   ============================================================ */
 
 .docs-hero {
   position: relative;
@@ -228,10 +182,6 @@ a:hover {
   flex-wrap: wrap;
 }
 
-/* ============================================================
-   Home — Features
-   ============================================================ */
-
 .docs-features-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -277,10 +227,6 @@ a:hover {
   color: var(--color-text-secondary);
 }
 
-/* ============================================================
-   Stub page
-   ============================================================ */
-
 .docs-stub {
   padding: var(--spacing-xl) 0;
 }
@@ -315,10 +261,6 @@ a:hover {
   border-radius: var(--radius-s);
 }
 
-/* ============================================================
-   Footer
-   ============================================================ */
-
 .docs-footer {
   border-top: 1px solid var(--color-surface-border);
   padding: var(--spacing-l) var(--docs-content-padding-x);
@@ -333,10 +275,6 @@ a:hover {
 .docs-footer-links a {
   color: var(--color-text-secondary);
 }
-
-/* ============================================================
-   Page header (shared across Foundations / Components)
-   ============================================================ */
 
 .docs-page-header {
   margin-bottom: var(--spacing-xl);
@@ -374,10 +312,6 @@ a:hover {
   color: var(--color-text-secondary);
   line-height: 1.55;
 }
-
-/* ============================================================
-   Foundations / Color
-   ============================================================ */
 
 .docs-color-group + .docs-color-group {
   margin-top: var(--spacing-xl);
@@ -445,10 +379,6 @@ a:hover {
   color: var(--color-text-secondary);
 }
 
-/* ============================================================
-   Foundations / Dimension scale (Spacing / Radius)
-   ============================================================ */
-
 .docs-dim-scale {
   display: flex;
   flex-direction: column;
@@ -498,10 +428,6 @@ a:hover {
   font-size: var(--typography-size-xs);
   color: var(--color-text-tertiary);
 }
-
-/* ============================================================
-   Foundations / Typography
-   ============================================================ */
 
 .docs-typo-row {
   display: grid;
@@ -553,8 +479,6 @@ a:hover {
   gap: var(--spacing-m);
 }
 
-/* size-row は creo-card 化済み — padding / surface は card の管轄。
-   未 card 化の weight / semantic 行は従来の縦 padding を維持する */
 .docs-typo-weight-row,
 .docs-typo-semantic-row {
   padding: var(--spacing-xs) 0;
@@ -580,10 +504,6 @@ a:hover {
 .docs-typo-semantic-sample {
   color: var(--color-text-primary);
 }
-
-/* ============================================================
-   Foundations / Shadow
-   ============================================================ */
 
 .docs-shadow-grid {
   display: grid;
@@ -619,10 +539,6 @@ a:hover {
   color: var(--color-text-secondary);
   line-height: 1.5;
 }
-
-/* ============================================================
-   Foundations / Theming
-   ============================================================ */
 
 .docs-theme-grid {
   display: grid;
@@ -707,10 +623,6 @@ a:hover {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
-
-/* ============================================================
-   Foundations / Principles
-   ============================================================ */
 
 .docs-principle {
   padding: var(--spacing-xl) var(--spacing-l);
@@ -810,22 +722,10 @@ a:hover {
   margin: 0 0 var(--spacing-s) 0;
 }
 
-/* ============================================================
-   Table scroll — .creo-table 用の横 scroll container
-   (table 自身は scroll できないため、 wide content 用の layout 器だけ site 側に残す。
-    見た目の styling は .creo-table (dogfood) に全委譲 — 旧 .docs-operational-table
-    の独自 styling はここから削除した)
-   ============================================================ */
-
 .docs-table-scroll {
   margin: var(--spacing-m) 0 var(--spacing-l) 0;
   overflow-x: auto;
 }
-
-/* ============================================================
-   Rubric — definition list with bulleted criteria
-   (派生要件 / 選定 rubric を articulate する primitive)
-   ============================================================ */
 
 .docs-rubric {
   margin: var(--spacing-m) 0 var(--spacing-l) 0;
@@ -867,10 +767,6 @@ a:hover {
   margin-top: var(--layout-gap-tight);
 }
 
-/* ============================================================
-   Concepts — shared bullet list
-   ============================================================ */
-
 .docs-bullet-list {
   margin: var(--spacing-xs) 0 var(--spacing-m) 0;
   padding-inline-start: var(--spacing-l);
@@ -891,10 +787,6 @@ a:hover {
   border-radius: var(--radius-xs);
   color: var(--color-text-primary);
 }
-
-/* ============================================================
-   Concepts / Layers — layer hierarchy stack
-   ============================================================ */
 
 .docs-layers-stack {
   margin: var(--spacing-m) 0;
@@ -935,10 +827,6 @@ a:hover {
   color: var(--color-text-secondary);
   font-family: var(--typography-family-sans);
 }
-
-/* ============================================================
-   Concepts / Layers — region diagram (4-direction)
-   ============================================================ */
 
 .docs-region-diagram {
   border: 1px solid var(--color-surface-border);
@@ -1010,10 +898,6 @@ a:hover {
   margin-top: 4px;
 }
 
-/* ============================================================
-   Concepts / Layers — 2 axes
-   ============================================================ */
-
 .docs-axes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -1041,10 +925,6 @@ a:hover {
   line-height: 1.6;
   color: var(--color-text-secondary);
 }
-
-/* ============================================================
-   Concepts / MultiPlatform — pipeline
-   ============================================================ */
 
 .docs-pipeline-diagram {
   margin: var(--spacing-m) 0;
@@ -1106,20 +986,12 @@ a:hover {
   max-width: none;
 }
 
-/* ============================================================
-   Concepts / MultiPlatform — platform section title
-   ============================================================ */
-
 .docs-platform-title {
   font-size: var(--typography-title-card);
   font-weight: var(--typography-weight-bold);
   line-height: var(--typography-line-height-tight);
   margin: var(--spacing-m) 0 var(--spacing-xs) 0;
 }
-
-/* ============================================================
-   Components — gallery (index)
-   ============================================================ */
 
 .docs-components-grid {
   display: grid;
@@ -1172,10 +1044,6 @@ a:hover {
   font-weight: var(--typography-weight-medium);
 }
 
-/* ============================================================
-   Components — preview area
-   ============================================================ */
-
 .docs-component-preview {
   background: var(--color-surface-bg-subtle);
   border: 1px solid var(--color-surface-border);
@@ -1206,8 +1074,6 @@ a:hover {
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 }
 
-/* 並び (flex / center / gap) は utility (.cu-row .cu-center .cu-gap-m) に委譲。
-   ここに残すのは utility が持たないと決めた指定だけ (utility 層の trial、 2026-08-30)。 */
 .docs-preview-row {
   flex-wrap: wrap;
 }
@@ -1215,10 +1081,6 @@ a:hover {
 .docs-preview-row--baseline {
   align-items: flex-end;
 }
-
-/* ============================================================
-   Components — Do / Don't
-   ============================================================ */
 
 .docs-do-dont {
   display: grid;
@@ -1264,10 +1126,6 @@ a:hover {
 .docs-dont .docs-bullet-list {
   margin: 0;
 }
-
-/* ============================================================
-   Lab / Playground
-   ============================================================ */
 
 .docs-playground-frame {
   position: relative;
@@ -1350,10 +1208,6 @@ kbd {
   color: var(--color-text-primary);
 }
 
-/* ============================================================
-   Lab / Frame demo (Playground)
-   ============================================================ */
-
 .docs-frame-controls {
   margin-bottom: var(--spacing-m);
   flex-wrap: wrap;
@@ -1379,8 +1233,6 @@ kbd {
   overflow: hidden;
 }
 
-/* Override slot wrapper to enable flex-center of slot content
-   inset: 0 + flex を活かして slot 内部 card は中央配置、 transform で位置 shift */
 .docs-frame-stage .creo-frame-slot {
   display: flex;
   align-items: center;
@@ -1428,14 +1280,6 @@ kbd {
   color: var(--color-text-primary);
 }
 
-/* ============================================================
-   Concept / Horizon demo (視線 = perspective-origin)
-   注視点をドラッグ → perspective-origin と horizon line が移動、
-   floor grid がその視線に向かって収束する (F-4)。
-   ============================================================ */
-
-/* 外枠 = FrameProvider root (creo-frame-root)。perspective / perspective-origin は
-   runtime (gaze / setGaze) が inline で駆動するので、ここでは箱だけ定義する。 */
 .docs-horizon {
   height: 380px;
   border: 1px solid var(--color-surface-border);
@@ -1446,15 +1290,13 @@ kbd {
   user-select: none;
 }
 
-/* pointer surface + 2D 背景。--gx/--gy は gaze() 由来で inline set され、
-   horizon line / floor / reticle / bg gradient を駆動する。 */
 .docs-horizon-inner {
   --gx: 50;
   --gy: 50;
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
-  /* 上 = sky (奥/空)、下 = ground。horizon で境界。 */
+
   background: linear-gradient(
     to bottom,
     var(--color-surface-bg-base) 0%,
@@ -1463,7 +1305,6 @@ kbd {
   );
 }
 
-/* 3D projection を受ける world (floor / cards がここに住む) */
 .docs-horizon-world {
   position: absolute;
   inset: 0;
@@ -1471,8 +1312,6 @@ kbd {
   pointer-events: none;
 }
 
-/* 床グリッド — horizon line を上端に、手前へ倒して敷く。
-   perspective-origin が動くと収束点が追従する。 */
 .docs-horizon-floor {
   position: absolute;
   left: -50%;
@@ -1492,13 +1331,12 @@ kbd {
       color-mix(in oklab, var(--color-brand-primary) 60%, transparent) 0 1.5px,
       transparent 1.5px 46px
     );
-  /* 手前ほど濃く、horizon (奥) ほど薄く fade */
+
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 12%, black 100%);
   mask-image: linear-gradient(to bottom, transparent 0%, black 12%, black 100%);
   transition: transform var(--motion-duration-fast, 140ms) var(--motion-easing-standard, ease);
 }
 
-/* 深度カード — translateZ 違いで視差 (注視点移動で最も効果が見える) */
 .docs-horizon-card {
   position: absolute;
   width: 128px;
@@ -1530,7 +1368,6 @@ kbd {
   opacity: 0.82;
 }
 
-/* horizon line — 2D overlay (z=0 なので projection 非対象) */
 .docs-horizon-line {
   position: absolute;
   left: 0;
@@ -1552,7 +1389,6 @@ kbd {
   color: color-mix(in oklab, var(--color-brand-primary) 80%, var(--color-text-tertiary));
 }
 
-/* 注視点 reticle */
 .docs-horizon-reticle {
   position: absolute;
   left: calc(var(--gx) * 1%);
@@ -1608,10 +1444,6 @@ kbd {
     transition: none;
   }
 }
-
-/* ============================================================
-   Lab / Vision-Frame demo (gesture-driven morph)
-   ============================================================ */
 
 .docs-vision-frame-stage {
   position: relative;
@@ -1677,7 +1509,6 @@ kbd {
   }
 }
 
-/* P-5 spatial pinch zones — visual hint for left/right hemisphere pinch trigger */
 .docs-pinch-zone {
   position: absolute;
   top: 0;
@@ -1737,7 +1568,6 @@ kbd {
   }
 }
 
-/* Camera probe — diagnostic UI for VP / browser camera observation */
 .docs-camera-probe {
   display: flex;
   flex-direction: column;
@@ -1806,14 +1636,11 @@ kbd {
   overflow-x: auto;
 }
 
-/* Phase B-spatial-web — `<model>` element in FrameSlot (visionOS 26 + fallback) */
 .docs-model-frame-stage {
-  /* default frame stage の高さを 3D model 表示用に拡張 */
   min-height: 280px;
 }
 
 .docs-model-slot-card {
-  /* hero slot に 3D model 専用の容量を持たせる */
   width: 220px;
   min-height: 200px;
 }
@@ -1824,21 +1651,15 @@ kbd {
   height: 160px;
   background: color-mix(in oklab, var(--color-surface-sunken) 60%, transparent);
   border-radius: var(--radius-s);
-  /* visionOS Safari 26+ で <model> として render、 他 browser では fallback <img> が表示 */
 }
 
 .docs-model-fallback {
-  /* fallback <img> の表示制御 — model element 内で全体に展開 */
   width: 100%;
   height: 100%;
   object-fit: contain;
   background: var(--color-surface-sunken);
   border-radius: var(--radius-s);
 }
-
-/* ============================================================
-   Resources / Icons gallery
-   ============================================================ */
 
 .docs-icons-category + .docs-icons-category {
   margin-top: var(--spacing-xl);
@@ -1903,10 +1724,6 @@ kbd {
   line-height: 1.3;
 }
 
-/* ============================================================
-   Lab / Real MediaPipe demo — opt-in webcam UI
-   ============================================================ */
-
 .docs-mediapipe-frame {
   position: relative;
   background: var(--color-surface-bg-subtle);
@@ -1970,7 +1787,6 @@ kbd {
   margin-top: 0.2em;
 }
 
-/* Real demo の status bar に Stop button を inline で配置 */
 .docs-mediapipe-frame .docs-vision-status {
   display: flex;
   align-items: center;
@@ -1982,11 +1798,6 @@ kbd {
   flex: 1 1 auto;
   min-width: 0;
 }
-
-/* ============================================================
-   3D Frame system — light visual depth
-   (Track A — perspective root + card translateZ + sidebar depth)
-   ============================================================ */
 
 .docs-main {
   flex: 1;
@@ -2004,13 +1815,11 @@ kbd {
   transform-style: preserve-3d;
 }
 
-/* Hero — subtle forward */
 .docs-hero {
   transform: translateZ(var(--depth-elevated));
   transition: transform 280ms var(--motion-easing-spring);
 }
 
-/* Feature cards — stronger lift on hover */
 .docs-feature-card {
   transition:
     border-color 280ms,
@@ -2025,7 +1834,6 @@ kbd {
     0 4px 8px -4px color-mix(in oklab, var(--color-text-primary) 12%, transparent);
 }
 
-/* Component gallery cards */
 .docs-component-card {
   transition:
     border-color 280ms,
@@ -2038,7 +1846,6 @@ kbd {
   box-shadow: 0 12px 24px -8px color-mix(in oklab, var(--color-text-primary) 18%, transparent);
 }
 
-/* Color swatches subtle pop */
 .docs-color-swatch {
   transition: transform var(--motion-duration-normal) ease-out;
 }
@@ -2047,7 +1854,6 @@ kbd {
   transform: translateZ(6px);
 }
 
-/* Theme preview cards */
 .docs-theme-card {
   transition:
     transform 280ms var(--motion-easing-spring),
@@ -2059,7 +1865,6 @@ kbd {
   box-shadow: 0 10px 20px -6px color-mix(in oklab, var(--color-text-primary) 18%, transparent);
 }
 
-/* Sidebar — subtle z-depth (active forward, inactive back) */
 .creo-sidenav-link {
   transition:
     color var(--motion-duration-fast),
@@ -2079,7 +1884,6 @@ kbd {
   transform: translateZ(2px);
 }
 
-/* Principle / Decision cards subtle depth */
 .docs-principle {
   transition: transform 280ms var(--motion-easing-spring);
 }
@@ -2088,12 +1892,10 @@ kbd {
   transform: translateZ(var(--depth-raised));
 }
 
-/* Region diagram subtle 3D feel */
 .docs-region-diagram {
   transform: translateZ(2px);
 }
 
-/* Layer hierarchy stack — emphasize z-axis separation */
 .docs-layer-editor {
   transform: translateZ(20px);
   box-shadow: 0 12px 24px -8px color-mix(in oklab, var(--color-brand-primary) 30%, transparent);
@@ -2103,12 +1905,10 @@ kbd {
   transform: translateZ(0);
 }
 
-/* Pipeline diagram — engine slightly forward */
 .docs-pipeline-engine {
   transform: translateZ(var(--depth-raised));
 }
 
-/* Reduced motion — flat fallback (a11y contract) */
 @media (prefers-reduced-motion: reduce) {
   .docs-main {
     perspective: none;
@@ -2137,14 +1937,6 @@ kbd {
   }
 }
 
-/* ============================================================
-   SITE FACE — Deep Luminance
-   Linear / Vercel 級の dark 洗練 (面の明度・光る border・抑制された glow)。
-   色は theme 変数から派生 (:root の --face-* 参照)、 hardcode 色を足さない。
-   ============================================================ */
-
-/* ---- Home hero — copy + live surface (2-col、 gradient-hero canvas) ---- */
-
 .docs-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.78fr);
@@ -2153,7 +1945,6 @@ kbd {
   padding: var(--margin-xl) 0 var(--spacing-xl);
 }
 
-/* 旧 radial glow は surface 側 glow に一本化 */
 .docs-hero::before {
   display: none;
 }
@@ -2182,7 +1973,6 @@ kbd {
     0 30px 60px -34px var(--face-glow-brand);
 }
 
-/* 抑制された brand glow — surface 上部から差す光 */
 .docs-hero-surface-glow {
   position: absolute;
   inset: -30% -10% auto -10%;
@@ -2239,8 +2029,6 @@ kbd {
   transform: translateX(10px);
 }
 
-/* ---- Components — Featured gallery (live specimen cards) ---- */
-
 .docs-gallery-head {
   margin-bottom: var(--spacing-m);
 }
@@ -2279,7 +2067,6 @@ kbd {
     0 0 0 1px var(--face-glow-brand-soft);
 }
 
-/* showcase canvas — 実 component を「標本」として展示する背景 */
 .docs-gallery-preview {
   position: relative;
   min-height: 138px;
@@ -2294,7 +2081,6 @@ kbd {
   overflow: hidden;
 }
 
-/* dot grid overlay — design canvas の気配 */
 .docs-gallery-preview::before {
   content: "";
   position: absolute;
@@ -2305,7 +2091,6 @@ kbd {
   pointer-events: none;
 }
 
-/* specimen は inert (card 全体が link) */
 .docs-gallery-specimen {
   position: relative;
   z-index: 1;
@@ -2363,7 +2148,6 @@ kbd {
   line-height: 1.5;
 }
 
-/* specimen 個別の見栄え調整 (標本を preview canvas に収める) */
 .docs-gallery-timeline {
   align-self: center;
 }
@@ -2408,16 +2192,13 @@ kbd {
   flex: 1;
 }
 
-/* ---- Component detail — Live preview 器 (showcase らしい canvas) ---- */
-
 .docs-component-preview {
   position: relative;
   background:
     radial-gradient(100% 80% at 50% 0%, var(--face-glow-brand-soft), transparent 60%),
     var(--color-surface-bg-subtle);
   box-shadow: inset 0 1px 0 var(--face-edge-light);
-  /* overflow は付けない — Tooltip / Popover / Menu の hover-pop を clip しないため。
-     dot grid の角丸は ::before の border-radius: inherit で揃える。 */
+  /* overflow: hidden は Tooltip / Popover / Menu の浮遊層を clip するため付けない */
 }
 
 .docs-component-preview::before {
@@ -2436,11 +2217,6 @@ kbd {
   z-index: 1;
 }
 
-/* ---- Sidebar — component (.creo-sidenav) への site 上掛け ----
-   rail / indicator の構造は sidenav.css へ移動。ここは glow (--face-glow-brand は
-   site ローカル変数) と hover ring の質感だけを重ねる。 */
-
-/* 現在地 indicator を光らせる */
 .creo-sidenav-link[aria-current="page"]::before {
   box-shadow: 0 0 8px -1px var(--face-glow-brand);
 }
@@ -2452,14 +2228,6 @@ kbd {
 .creo-sidenav-tag {
   transition: transform var(--motion-duration-fast);
 }
-
-/* ---- Header — nav / brand / theme switcher polish ---- */
-
-/* theme switcher の wrapper / arrow は .creo-select component 化に伴い削除。 */
-
-/* ============================================================
-   Responsive
-   ============================================================ */
 
 @media (max-width: 920px) {
   .docs-hero {
@@ -2492,7 +2260,6 @@ kbd {
   }
 }
 
-/* Reduced motion — hero float / gallery lift を静止 */
 @media (prefers-reduced-motion: reduce) {
   .docs-gallery-card,
   .docs-gallery-card:hover,
@@ -2502,11 +2269,6 @@ kbd {
     transition: none !important;
   }
 }
-
-/* ============================================================
-   Lab — Frame in Frame — t (spike)
-   画面の Frame の中に project の Frame。1 本の t で親子を動かす試作。
-   ============================================================ */
 
 .docs-ft-scrub {
   display: flex;
@@ -2535,7 +2297,7 @@ kbd {
   color: var(--color-text-tertiary);
 }
 
-/* 3D の箱は全部 preserve-3d でつなぐ (どこかで切れると、その先が平らになる) */
+/* 中間要素で preserve-3d が途切れると子孫の 3D 空間が平坦化される */
 .docs-ft-orbit,
 .docs-ft-scene,
 .docs-ft-place,
@@ -2585,7 +2347,6 @@ kbd {
   background: color-mix(in oklab, var(--color-brand-primary) 55%, transparent);
 }
 
-/* 親 (画面) が動かすのはこの箱の位置と向きだけ */
 .docs-ft-place {
   position: absolute;
   left: -100px;
@@ -2593,7 +2354,6 @@ kbd {
   width: 200px;
 }
 
-/* 子 (project) の中身。各 part は子の t で動く */
 .docs-ft-card {
   position: relative;
   height: 60px;

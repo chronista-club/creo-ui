@@ -37,7 +37,6 @@ impl CreoListGap {
     }
 }
 
-/// Pure calculation: determines whether `CreoScrollList` renders its empty state placeholder.
 #[must_use]
 pub(crate) const fn should_show_empty_state(item_count: usize, has_empty_placeholder: bool) -> bool {
     item_count == 0 && has_empty_placeholder

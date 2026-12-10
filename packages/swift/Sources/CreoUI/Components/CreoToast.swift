@@ -1,16 +1,3 @@
-// CreoUI — Toast (SwiftUI)
-//
-// Web `.creo-toast` の SwiftUI 版。一時的な status / notification。VP ccwire
-// msg 受信通知、action 完了 feedback 等で使用。
-//
-// Usage:
-//   CreoToast(title: "保存しました", description: "変更が永続化されました", variant: .success)
-//   CreoToast(title: "失敗", variant: .error)
-//
-// 通常 consumer は Toast をリスト化して `CreoToastRegion` (optional view builder で
-// VStack 配置) に流す or SwiftUI の `.alert`/`.confirmationDialog` 相当の管理は
-// consumer が担当。
-
 import SwiftUI
 
 public enum CreoToastVariant: String, CaseIterable, Sendable {
@@ -82,8 +69,6 @@ public struct CreoToast: View {
         .clipShape(RoundedRectangle(cornerRadius: CreoUITokens.radiusM))
         .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
     }
-
-    // MARK: - Style resolvers
 
     private var iconSymbol: String? {
         switch variant {

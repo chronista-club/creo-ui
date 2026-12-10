@@ -1,4 +1,3 @@
-// R01: mem_1Cf1aYeoBAH5i4surBDEsT
 import { type JSX, render } from '@solidjs/web'
 import { createSignal, flush, onCleanup } from 'solid-js'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -22,7 +21,6 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup()
-  // Editor の global style 復元契約は R07。テスト同士の状態はここで隔離する。
   document.documentElement.style.cssText = originalStyle
 })
 

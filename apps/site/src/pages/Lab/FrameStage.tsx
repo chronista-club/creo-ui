@@ -1,9 +1,6 @@
 import { FrameSlot, useFrame } from '@chronista-club/creo-ui-frame'
 
-/**
- * dashboard / reading の 2 frame を切替える共有 stage (FrameLab / VisionLab 共用)。
- * hero / sidebar / main の 3 slot に card を bind し、setFrame で morph する。
- */
+/** Shared 2-frame (`dashboard` / `reading`) stage used across Frame and Vision labs. */
 export function FrameStage() {
   const { setFrame, currentFrameId } = useFrame()
 

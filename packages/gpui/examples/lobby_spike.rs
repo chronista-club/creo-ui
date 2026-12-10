@@ -1,11 +1,4 @@
-//! Phase 1 showcase window for Chronista Hub Lobby primitives + 8-theme live switcher.
-//!
-//! Exercises all 8 Phase 1 primitives:
-//! `CreoSurface`, `CreoButton`, `CreoInput` (Japanese IME), `CreoPill`, `PresenceDot`,
-//! `CreoSegmented`, `CreoScrollList`, and `CreoAvatar`.
-//!
-//! Run locally with:
-//! `cargo run --manifest-path packages/gpui/Cargo.toml --example lobby_spike`
+//! Showcase window for `creo-ui-gpui` primitives + 8-theme live switcher (`cargo run --example lobby_spike`).
 
 use creo_ui_gpui::{
     CreoAppThemeExt, CreoAvatar, CreoAvatarSize, CreoButton, CreoButtonSize, CreoButtonVariant,
@@ -82,7 +75,6 @@ impl Render for LobbySpikeView {
                     .gap(logical_px(tokens::SPACING_M))
             })
             .child(
-                // Header + Door Segmented + 8-Theme Switcher
                 CreoSurface::new()
                     .elevation(SurfaceElevation::Card)
                     .padding(SurfacePadding::M)
@@ -156,7 +148,6 @@ impl Render for LobbySpikeView {
                     ),
             )
             .child(
-                // Presence Roster with CreoAvatar + PresenceState ring
                 CreoSurface::new()
                     .elevation(SurfaceElevation::Subtle)
                     .padding(SurfacePadding::M)
@@ -214,7 +205,6 @@ impl Render for LobbySpikeView {
                     ),
             )
             .child(
-                // Room mailbox timeline (CreoScrollList) + IME Input
                 CreoSurface::new()
                     .elevation(SurfaceElevation::Card)
                     .padding(SurfacePadding::M)

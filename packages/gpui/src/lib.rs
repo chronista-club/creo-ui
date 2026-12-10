@@ -1,7 +1,4 @@
-//! creo-ui-gpui — GPUI (Apache-2.0) native component layer for Creo Design System.
-//!
-//! Connects DTCG SSOT tokens (`creo-ui` crate: 8 themes + logical px dimensions)
-//! directly to GPUI without handwritten color constants or GPL/AGPL dependencies.
+//! GPUI (Apache-2.0) native component layer backed by `creo-ui` DTCG tokens and 8 themes.
 
 #![forbid(unsafe_code)]
 

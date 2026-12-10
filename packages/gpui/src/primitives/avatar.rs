@@ -1,7 +1,4 @@
-//! Avatar primitive matching Web `.creo-avatar` (`avatar.css`) & Swift `CreoAvatar`.
-//!
-//! Displays compact initials derived from a handle / display name plus an optional
-//! `PresenceState` status ring dot (`Online / Grace / Reconnecting / Offline`).
+//! Avatar primitive matching Web `.creo-avatar` & Swift `CreoAvatar`.
 
 use creo_ui::tokens;
 use gpui::{
@@ -31,11 +28,7 @@ pub enum CreoAvatarShape {
     Square,
 }
 
-/// Pure calculation: derive compact badge initials from a display name or handle.
-///
-/// - Multi-word ASCII/Latin (`"Mako Tanaka"`, `"@chronista-hub"`): first 2 word initials (`"MT"`, `"CH"`)
-/// - Single ASCII word (`"mako"`): first 2 letters uppercased (`"MA"`)
-/// - CJK / non-ASCII (`"まこ"`, `"クロニスタ"`): first 1 grapheme (`"ま"`, `"ク"`) so badge never overflows
+// Non-ASCII / CJK names return 1 grapheme so the avatar badge never overflows.
 #[must_use]
 pub(crate) fn derive_avatar_initials(name: &str) -> String {
     let trimmed = name.trim().trim_start_matches('@').trim();
@@ -72,7 +65,6 @@ pub(crate) fn derive_avatar_initials(name: &str) -> String {
         .collect()
 }
 
-/// Pure calculation: `(diameter_px, font_size_px, status_dot_px)` matching Swift `CreoAvatar`.
 #[must_use]
 pub(crate) fn avatar_metrics(size: CreoAvatarSize) -> (f32, f32, f32) {
     let (diameter, font_px) = match size {

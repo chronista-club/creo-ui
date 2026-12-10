@@ -4,19 +4,12 @@ import type { JSX } from '@solidjs/web'
 import { lazy, onSettled } from 'solid-js'
 import Layout from './layout/Layout'
 
-// Editor Mode は site 全体で 1 host (一本化 2026-08-13)。どのページでも
-// Ctrl+Shift+E で ON になり、Discovery がそのページの component を映す。
-// Portal (EditorLayer) は body 直下に mount されるので Layout の外に置く。
 function Root(props: { children?: JSX.Element }) {
   return (
     <EditorHostProvider
       config={{
         localStorageNamespace: 'creo-ui-site',
-        // selectionRoot は指定しない (= body 全体)。site chrome (Header / Sidebar /
-        // ThemeSwitcher) も creo component なので Editor の編集対象に含める
-        // 通常の nav click はそのまま操作できる。「画面から選ぶ」の間だけ選択になる
-        // D-16: dev では VP daemon の hub に Link で顔を出す (URL 固定。居なければ再接続を
-        // 待つだけだが、ブラウザの接続エラーは console に出る)。公開 site は loopback に繋がない
+        // 公開 site から loopback (VP daemon) へ接続試行しないよう DEV 限定
         link: import.meta.env.DEV ? { app: 'creo-ui' } : undefined,
       }}
     >
@@ -29,7 +22,6 @@ function Root(props: { children?: JSX.Element }) {
 const Home = lazy(() => import('./pages/Home'))
 const Stub = lazy(() => import('./pages/Stub'))
 
-// Foundations
 const Principles = lazy(() => import('./pages/Foundations/Principles'))
 const Color = lazy(() => import('./pages/Foundations/Color'))
 const Typography = lazy(() => import('./pages/Foundations/Typography'))
@@ -44,13 +36,11 @@ const Density = lazy(() => import('./pages/Foundations/Density'))
 const Iconography = lazy(() => import('./pages/Foundations/Iconography'))
 const KineticTypography = lazy(() => import('./pages/Foundations/KineticTypography'))
 
-// Concepts
 const FrameSystem = lazy(() => import('./pages/Concepts/FrameSystem'))
 const EditorMode = lazy(() => import('./pages/Concepts/EditorMode'))
 const Layers = lazy(() => import('./pages/Concepts/Layers'))
 const MultiPlatform = lazy(() => import('./pages/Concepts/MultiPlatform'))
 
-// Components
 const ComponentsIndex = lazy(() => import('./pages/Components/index'))
 const Button = lazy(() => import('./pages/Components/Button'))
 const Input = lazy(() => import('./pages/Components/Input'))
@@ -88,10 +78,8 @@ const Grid = lazy(() => import('./pages/Components/Grid'))
 const Container = lazy(() => import('./pages/Components/Container'))
 const Divider = lazy(() => import('./pages/Components/Divider'))
 
-// Resources
 const Icons = lazy(() => import('./pages/Resources/Icons'))
 
-// Lab + Overview
 const EditorLab = lazy(() => import('./pages/Lab/EditorLab'))
 const FrameLab = lazy(() => import('./pages/Lab/FrameLab'))
 const VisionLab = lazy(() => import('./pages/Lab/VisionLab'))
@@ -105,7 +93,7 @@ function RedirectToEditorLab() {
   return null
 }
 
-// base: doc.anycreative.tech の hub 配下 /creo-ui/ で配信 (vite.config.ts の base と対)
+// vite.config.ts の base ('/creo-ui/') と対
 const Router = createRouter({
   base: '/creo-ui',
   routes: [
@@ -173,7 +161,6 @@ const Router = createRouter({
     { path: '/lab/frame-nest', component: FrameNestLab },
     { path: '/lab/vision', component: VisionLab },
     { path: '/lab/layout', component: LayoutLab },
-    // 旧 /playground は Editor lab へ redirect (既存リンク保護)
     { path: '/playground', component: RedirectToEditorLab },
     { path: '*404', component: Stub },
   ],

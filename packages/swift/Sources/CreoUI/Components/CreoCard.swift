@@ -1,14 +1,3 @@
-// CreoUI — Card component (SwiftUI)
-//
-// CSS `.creo-card` の SwiftUI 版。variant (default/elevated/outlined) と
-// padding (s/m/l) を type-safe に表現。
-//
-// Usage:
-//   CreoCard {
-//       VStack { Text("Title"); Text("Body") }
-//   }
-//   CreoCard(variant: .elevated, padding: .l) { ... }
-
 import SwiftUI
 
 public enum CreoCardVariant: String, CaseIterable, Sendable {
@@ -51,8 +40,6 @@ public struct CreoCard<Content: View>: View {
             .shadow(color: shadowColor, radius: shadowRadius, x: 0, y: shadowY)
     }
 
-    // MARK: - Style resolvers
-
     private var paddingValue: CGFloat {
         switch padding {
         case .s: return CreoUITokens.spacingS
@@ -83,7 +70,6 @@ public struct CreoCard<Content: View>: View {
         }
     }
 
-    // SwiftUI の shadow は素朴に近似 (iOS/macOS の blur 値)
     private var shadowColor: Color {
         switch variant {
         case .default: return .black.opacity(0.06)

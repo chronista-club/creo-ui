@@ -14,10 +14,8 @@ export interface ComponentDocProps {
   preview: JSX.Element
   props: readonly PropsRow[]
   tokens: readonly TokensRow[]
-  /** Token reference と Accessibility の間に差し込む比較・構造セクション */
   beforeAccessibility?: JSX.Element
   accessibility?: readonly JSX.Element[]
-  /** Accessibility の直後に差し込む追加セクション */
   afterAccessibility?: JSX.Element
   doList?: readonly JSX.Element[]
   dontList?: readonly JSX.Element[]
