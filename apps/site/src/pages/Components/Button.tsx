@@ -8,7 +8,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
+import { ComponentDoc, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 import { A } from '../../ui/RouterLink'
 
 const PROPS = [
@@ -235,23 +235,8 @@ export default function Button() {
         </>,
         'hardcode の px / 色を書かない',
       ]}
-    >
-      <DocSection title="Code">
-        <pre class="docs-code">
-          <code>{CODE}</code>
-        </pre>
-        <p class="docs-page-helper">
-          詳細 spec:{' '}
-          <a
-            href="https://github.com/chronista-club/creo-ui/blob/main/docs/components/button.md"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            docs/components/button.md ↗
-          </a>
-        </p>
-      </DocSection>
-    </ComponentDoc>
+      code={CODE}
+    />
   )
 }
 

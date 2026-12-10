@@ -7,7 +7,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
+import { ComponentDoc, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -126,23 +126,8 @@ export default function Card() {
           card 自体を <code>role="button"</code> にしない (内部 nested interactive を)
         </>,
       ]}
-    >
-      <DocSection title="Code">
-        <pre class="docs-code">
-          <code>{CODE}</code>
-        </pre>
-        <p class="docs-page-helper">
-          詳細 spec:{' '}
-          <a
-            href="https://github.com/chronista-club/creo-ui/blob/main/docs/components/card.md"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            docs/components/card.md ↗
-          </a>
-        </p>
-      </DocSection>
-    </ComponentDoc>
+      code={CODE}
+    />
   )
 }
 

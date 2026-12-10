@@ -41,7 +41,7 @@ import type {
 + <EditorHostProvider config={{ exposeConsole: false }} />     // dev でも expose しない (CI 等)
 ```
 
-CLAUDE.md EH-6 規定 (`Console REPL を production で無条件に expose しない`) への準拠です。 Vite consumer は `vite/client` を tsconfig に含めると `import.meta.env.DEV` の completion が効きます。
+AGENTS.md の規定 (`Console REPL を production で無条件に expose しない`) への準拠です。 Vite consumer は `vite/client` を tsconfig に含めると `import.meta.env.DEV` の completion が効きます。
 
 ## インストール
 
@@ -49,7 +49,7 @@ CLAUDE.md EH-6 規定 (`Console REPL を production で無条件に expose し�
 bun add @chronista-club/creo-ui-editor-host @chronista-club/creo-ui solid-js
 ```
 
-Peer: `solid-js ^1.9.0`。`@chronista-club/creo-ui/tokens.css` を app で import しておくと、Editor Layer が `--editor-mode-*` / `--color-*` token を consume する。
+Peer: `solid-js ^2.0.0`。`@chronista-club/creo-ui/tokens.css` を app で import しておくと、Editor Layer が `--editor-mode-*` / `--color-*` token を consume する。
 
 ## Quick start
 
@@ -280,7 +280,7 @@ bind({ target: T, control: C, placement: P })
 | Region | Semantic | 用途 |
 |--------|----------|------|
 | **TOP** | `global` | 全体設定 / 視線の起点 (theme select / shortcut hint) |
-| **LEFT** | `source` | 時系列過去 / 参照 (ThemeEditor) |
+| **LEFT** | `source` | 時系列過去 / 参照 |
 | **RIGHT** | `tool` | 時系列未来 / ツール (field slider / picker panel) |
 | **BOTTOM** | `utility` | ローカル utility (batch / AI chat — Phase 2 で充実) |
 
@@ -414,9 +414,9 @@ src/
 ├── control.test.ts       5 cases
 ├── binder.ts             ⭐ bind() conductor
 ├── fields.tsx            internal: FieldEditor (Control kind で分岐)
-├── theme-editor.tsx      ThemeEditor (LEFT region 実装)
+├── app-panel.tsx         internal: アプリ全体 / 画面の各部 / 変更一覧パネル
 ├── theme-info.ts         8 theme meta + SWATCH_ROWS
-└── layer.tsx             <EditorLayer> 4 region overlay root
+└── layer.tsx             <EditorLayer> floating overlay root
 ```
 
 ## Roadmap

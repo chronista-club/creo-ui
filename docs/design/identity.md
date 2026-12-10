@@ -9,7 +9,7 @@
 
 ## 1. Overview (Why)
 
-creo-ui の 3 本柱は **(1) 視覚的定数の SSOT (DTCG tokens) / (2) Editor Mode protocol schema / (3) Web reference runtime (`@chronista-club/creo-ui-editor-host`)** (CLAUDE.md)。**identity / auth は本柱に含まれない** — auth は各 consumer app (creo-web / fleetstage hq / backstage / GFP / Object Records 等) が自前で `@auth0/auth0-spa-js` 等を直接配線する責務。
+creo-ui の 3 本柱は **(1) 視覚的定数の SSOT (DTCG tokens) / (2) Editor Mode protocol schema / (3) Web reference runtime (`@chronista-club/creo-ui-editor-host`)** ([AGENTS.md](../../AGENTS.md))。**identity / auth は本柱に含まれない** — auth は各 consumer app (creo-web / fleetstage hq / backstage / GFP / Object Records 等) が自前で `@auth0/auth0-spa-js` 等を直接配線する責務。
 
 本 doc は **creo-ui に auth code が無い事実を declarative 宣言** し、認識ズレを構造的に防ぐ。declarative boundary doc は principal-layout.md PL-1 (`creo-ui-frame` と別 primitive) や editor-mode.md EH-1〜EH-5 (Web reference runtime に限定) と同じパターン — **何を作らないかを SSOT 化** する規律。
 

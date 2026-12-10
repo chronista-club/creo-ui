@@ -50,7 +50,7 @@ flowchart TB
 | **T-7** | **system preference 逆転** | `:root` default が dark なので、`prefers-color-scheme: light` で `[data-theme]` 未指定時は mint-light に逆転 |
 | **T-8** | **flat 定数は Mint Dark、Swift / Rust の multi-theme は `CreoTheme` 注入** | Swift は 2026-07-30 に 8 theme 対応 (`Generated/Themes.swift` の `CreoTheme` struct を `@Environment(\.creoTheme)` で注入)。Rust も 2026-12-10 に `generated/themes.rs` (`CreoTheme` / `CreoThemeId` / `CreoThemeFamily`) で 8 theme 全対応し、`creo-ui-gpui` の `CreoThemeGlobal` 等から利用可能。flat 定数 (`Color.colorBrandPrimary` / `tokens::COLOR_BRAND_PRIMARY`) は mint-dark 焼き込みの後方互換 API |
 | **T-9** | **editor-mode は theme 追従** | `tokens/editor-mode/*` の color は `var(--color-*)` literal で宣言、active theme に自動追従 |
-| **T-10** | **新 theme 追加は DTCG JSON のみで完結** | 新 family を足したいときは `tokens/color/themes/{id}.json` を 1 ファイル追加するだけ。scripts/generate-themes.mjs で creo-memories preset からも再生成可能 |
+| **T-10** | **新 theme 追加は DTCG JSON のみで完結** | 新 family を足したいときは `tokens/color/themes/{id}.json` を 1 ファイル追加し `bun run build` を回すだけ |
 
 ---
 
@@ -263,25 +263,8 @@ mixOklch(a, b, t)                  // OKLCH 空間で 2 色を補間 (hue は sh
 
 ## 9. 新 theme の追加手順
 
-### Option 1: creo-memories preset に追加 → generate-themes で取り込み
-
-最も推奨。
-
-1. `creo-memories/packages/creoui/src/palette/presets/{new-id}.ts` に TS preset を追加
-2. `creo-memories/packages/creoui/src/palette/presets/index.ts` で export 追加
-3. creo-ui 側 `scripts/generate-themes.mjs` の `themes` 配列にエントリー追加
-4. `bun run gen:themes` → `tokens/color/themes/{new-id}.json` 生成
-5. `bun run build` で全 platform 反映
-6. web custom format は自動で `[data-theme="{new-id}"]` block を emit
-
-### Option 2: creo-ui 側で独自 theme を追加
-
-creo-memories 側を触らず、creo-ui 側だけで追加したい場合:
-
-1. `tokens/color/themes/{new-id}.json` を手書き (path は `color.themes.{new-id}.brand.primary` 等、flat 構造で 0.0.x 互換)
-2. `bun run build` で反映
-
-既存 theme JSON の構造をコピーして OKLCH 値を変えるのが最速。
+1. `tokens/color/themes/{new-id}.json` を追加する（既存 theme JSON の構造をコピーして OKLCH 値を編集するのが最速。path は `color.themes.{new-id}.brand.primary` 等）。
+2. `bun run build` で Web / Swift / Rust 全 platform の生成物に反映する。
 
 ---
 
@@ -290,7 +273,7 @@ creo-memories 側を触らず、creo-ui 側だけで追加したい場合:
 | Phase | 内容 | Status |
 |-------|------|--------|
 | 1 | 8 theme matrix + OKLCH source + Mint Dark default | ✅ **0.1.0 (2026-04-22) 完了** |
-| 2a | `creo-ui` (SolidJS) に `EditorHost` runtime 実装 + ThemeEditor 正式版 | 未着手 |
+| 2a | `creo-ui` (SolidJS) に `EditorHost` runtime 実装 (`@chronista-club/creo-ui-editor-host`) | ✅ **完了** |
 | 2b | Swift (`CreoUI`) で multi-theme — `CreoTheme` struct + `@Environment(\.creoTheme)` 注入 (`dynamicProvider` 案は 2 値制約のため不採用) | ✅ **2026-07-30 完了** |
 | 2c | Rust (`creo-ui` crate) で multi-theme — `generated/themes.rs` (`CreoTheme` 8 preset + `CreoThemeId` + `CreoThemeFamily`) & `creo-ui-gpui` 統合 | ✅ **2026-12-10 完了** |
 | 3 | Figma sync (tokens.studio 連携) — GUI で OKLCH を編集してリポジトリに反映 | Planned |
@@ -300,8 +283,8 @@ creo-memories 側を触らず、creo-ui 側だけで追加したい場合:
 
 ## 11. 関連資料
 
-- **Protocol spec**: [`editor-mode.md`](./editor-mode.md) (Editor Mode protocol D-1〜D-12)
-- **Token spec**: [`tokens-spec.md`](../tokens-spec.md) (DTCG 適用ルール)
+- **Protocol spec**: [`03-app-editor.md`](./03-app-editor.md) / [`editor-mode.md`](./editor-mode.md)
+- **Contributing & 5-tier spec**: [`../contributing.md`](../contributing.md)
 - **Live showcase**: [`../../apps/site/`](../../apps/site/) (creo-ui 公式 site = Vite + SolidJS、8 theme 切替 + Lab/Playground)
 - **creo-memories 最終像**: `mem_1CaHQrgWuQWSUSbZfV5uXm` (2026-04-22 決定、設計経緯含む)
 - **Fleetstage Issue**: [chronista-club/creo-ui#1](https://github.com/chronista-club/creo-ui/issues/1) (0.1.0 で closed、移行手順 comment 付き)

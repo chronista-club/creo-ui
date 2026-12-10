@@ -1,7 +1,7 @@
 # Support Tiers — platform 対応の段階設計
 
 **Status**: Active (2026-07-31 owner 裁定で導入)
-**Scope**: 配布 platform / framework の対応方針 (packages/**、release-tag.yml、CLAUDE.md 規約)
+**Scope**: 配布 platform / framework の対応方針 (packages/**、release-tag.yml、AGENTS.md 規約)
 **Related**: [release-flow.md](./release-flow.md)、`packages/core/README.md` の「安定性 (public API)」節、creo-memories `mem_1CdaFhpv7H7r3bfkXP5eD2` (裁定)
 
 ---
@@ -34,7 +34,7 @@ fleetstage の Podman Desktop 拡張 (Phase 2 webview = Svelte) を契機に、�
 | breaking 時の migration doc + CHANGELOG 太字 | 必須 | 必須 |
 | release 経路 | release-tag.yml (bump = 出荷) | 同左 (package 成立後) |
 | CI gate | merge gate (build / rust / swift job) | package 成立後に build job を CI へ追加 |
-| **依存してよい層** | 全層 | **CSS 層 public API + tokens.js のみ** (下記 ST-3) |
+| **依存してよい層** | 全層 | **CSS 層 public API (`tokens.css` / `components.css`) のみ** (下記 ST-3) |
 
 ## 3. 設計原則 (ST-1 〜 ST-6)
 
@@ -42,7 +42,7 @@ fleetstage の Podman Desktop 拡張 (Phase 2 webview = Svelte) を契機に、�
 |---|---|---|
 | **ST-1** | **Tier は約束の強さであり、品質の格ではない** | Tier 2 が「二流」なのではない。出荷物の品質基準 (lint / test / semver) は全 tier 同一。違うのは「新機能がいつ届くか」の約束だけ |
 | **ST-2** | **新 platform は Tier 2 から入る** | Tier 1 直行はしない。入口条件 = **実消費者 1 つの実需 + owner 裁定**。仮需要 (「あると便利そう」) では入れない — icons-web (VP の file: 依存 → npm 化) / ladyland AV semantic (consumer 発明 → 逆輸入) と同じ消費者駆動の経路 |
-| **ST-3** | **Tier 2 の土台は CSS 層 public API** | `components.css` の class 名 / data 属性 / CSS variable 名 + `tokens.js` 定数 (保証の定義は web README「安定性」節)。SolidJS runtime 層 (shells / controls / editor-host / md-view / icons-web の component) には依存しない。wrapper は **props → class / data 属性変換の薄層に限る** — これが Tier 2 の追従コストを下げ、約束を守れる形にする |
+| **ST-3** | **Tier 2 の土台は CSS 層 public API** | `components.css` の class 名 / data 属性 / CSS variable 名 (`tokens.css`、保証の定義は core README「安定性」節)。SolidJS runtime 層 (shells / controls / editor-host / icons-web の component) には依存しない。wrapper は **props → class / data 属性変換の薄層に限る** — これが Tier 2 の追従コストを下げ、約束を守れる形にする |
 | **ST-4** | **昇格 (2→1) は owner 裁定、目安を明文化** | 目安: 実消費者 2+ / wrapper の component カバレッジが十分 / maintainer が新機能の同日出荷をコミットできること。自動昇格はしない |
 | **ST-5** | **消費者が消えた Tier 2 は棚上げを検討** | 実消費者ゼロが 2 release cycle 続いたら deprecate を検討。削除より先に告知 (roll-forward 原則と同じで、突然消さない) |
 | **ST-6** | **token の「5 tier」とは別概念** | size scale (xs/s/m/l/xl) の「5 tier convention」と語が衝突する。曖昧になる文脈では **Support Tier** と呼んで区別する |
@@ -61,9 +61,9 @@ fleetstage の Podman Desktop 拡張 (Phase 2 webview = Svelte) を契機に、�
 
 ## 5. 運用
 
-- **割当の変更 (新規参入 / 昇格 / 棚上げ) は owner 裁定** + 本文書の更新 + CLAUDE.md / README 要約の sync を**同一 PR** で行う
+- **割当の変更 (新規参入 / 昇格 / 棚上げ) は owner 裁定** + 本文書の更新 + AGENTS.md / README 要約の sync を**同一 PR** で行う
 - consumer 向けの一覧表示は README の「対応 Platform」表が SSOT (Tier 列)
-- CLAUDE.md の「やってはいけない」の runtime 規約は本文書の実装ルール — 矛盾したら本文書が勝ち、CLAUDE.md を直す
+- AGENTS.md の runtime 規約は本文書の実装ルール — 矛盾したら本文書が勝ち、AGENTS.md を直す
 
 ## 6. Open questions / Roadmap
 

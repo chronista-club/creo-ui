@@ -34,9 +34,6 @@
       },
       "style": {
         "noDescendingSpecificity": "off"
-      },
-      "a11y": {
-        "useFocusableInteractive": "off"
       }
     }
   },

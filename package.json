@@ -29,6 +29,7 @@
     "check:drift": "bun scripts/check-docs-drift.mjs",
     "check:mediapipe": "bun scripts/check-mediapipe-version.mjs",
     "check:tweak-vars": "bun scripts/check-tweak-vars.mjs",
+    "health": "bun scripts/check-health.mjs",
     "test:packages": "node scripts/check-package-install.mjs"
   },
   "devDependencies": {
