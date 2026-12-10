@@ -49,9 +49,10 @@ flowchart LR
 
 ### 主要な設計判断
 
-1. **ハイブリッド接続トポロジー（`hub.rs`）**:
-   - 起動時に `127.0.0.1:32000` の bind を試み、空いていれば `creo-inspector` 自身が内蔵 `EmbeddedHub` として待ち受ける（VP 不在でも単体完結）。
-   - `:32000` が使用中（`vp-daemon` 稼働中）の場合は `ws://127.0.0.1:32000/link` へ `{ t: "hello", v: 1, role: "controller" }` で接続し、VP `LinkHub` 上の全 Surface と稼働中 Lane 一覧（`lanes` / `activeLane`）を購読する。旧 `vp-daemon` 等で controller 接続が確立できない間は `:32010` でフォールバック待機しつつ 3 秒周期で再試行する。
+1. **ハイブリッド接続トポロジー（`hub.rs` — Peer-First Dual-Stack 探索）**:
+   - macOS（BSD ソケット）では `vp-daemon` が IPv6 `*:32000`（`[::]:32000`）を LISTEN 中でも別プロセスの IPv4 `127.0.0.1:32000` bind が `AddrInUse` にならず通ってしまうため、起動時は **先に `ws://[::1]:32000/link` → `ws://127.0.0.1:32000/link` へ `{ t: "hello", v: 1, role: "controller" }` での Peer 接続を試行**する。
+   - `vp-daemon`（`v0.104.0+`）が応答した場合は `VP Hub :32000` として合流し、VP `LinkHub` 上の全 Surface と稼働中 Lane 一覧（`lanes` / `activeLane`）を購読する。
+   - `:32000` に誰も LISTEN していない場合のみ、`creo-inspector` 自身が内蔵 `EmbeddedHub`（IPv4 `127.0.0.1:32000` + IPv6 `[::1]:32000` dual-stack）を bind して単体完結する。非対応プロセスが `:32000` を占有中の場合は `:32010` でフォールバック待機しつつ 3 秒周期で再試行する。
 2. **ROTO-CONTROL は DAW SysEx 経路（`RotoProfile`）を使用（`bank.rs`, `gear_bridge.rs`）**:
    - USB Serial の `ApplyGearSetup` は Flash 書き込み中に MIDI が停止するため動的選択追従には使わない。
    - `lnx_gear::gear_profile::roto::RotoProfile`（`DAW_START` + 1 秒 `ping()` + `learn_parameter` + `knob_position` Ch16 14bit CC）を用い、`number` は連続モーター追従（双極は `center_detent`）、`select`（2〜16 択）は物理 N 段ロータリースイッチ＋選択肢名液晶表示、`boolean` は 2 段（`OFF` / `ON`）へ即時投影する。静電容量 `KnobTouch` 押下中はモーター逆駆動を抑止する（「手が主」）。

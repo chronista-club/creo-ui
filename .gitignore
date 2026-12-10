@@ -8,6 +8,7 @@ dist/
 bun.lockb
 packages/*/dist/
 packages/swift/.build/
+.swiftpm/
 packages/rust/target/
 packages/rust/Cargo.lock
 packages/gpui/target/
