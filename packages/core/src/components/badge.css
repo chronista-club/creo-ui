@@ -1,17 +1,7 @@
-/**
- * creo-ui — Badge component (pill-shaped status / count / tag)
- *
- * Spec: docs/components/badge.md
- * Token: creo-ui/tokens.css (必須)
- */
-
-/* --_badge__* は Editor Mode / demo 用の private tweak var (public API ではない)。
-   fallback が SSOT 値。override は editor / playground が scope 内で行う。 */
 .creo-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* --_badge__pad-* は size variant が差し替える (元から B pattern)。 density calc はここ 1 箇所。 */
   padding: calc(var(--_badge__pad-y, 2px) * var(--density-padding-scale, 1))
     calc(var(--_badge__pad-x, var(--spacing-s)) * var(--density-padding-scale, 1));
   font-family: inherit;
@@ -20,17 +10,10 @@
   line-height: 1;
   border-radius: var(--_badge__radius, var(--radius-full));
   white-space: nowrap;
-
-  /* default: neutral variant */
   background-color: var(--surface-veil-2);
   color: var(--color-text-secondary);
 }
 
-/* ---------- Variants ---------- */
-
-/* brand variant text は readable brand。 brand-primary 直挿しは light theme で
-   brand-subtle 面に対し contrast が崩れる (badge は size-s/xs の小字なので 4.5:1
-   必須)。 text-brand-readable は全 8 theme で brand-subtle 上 min 4.56:1 (verified)。 */
 .creo-badge[data-variant="brand"] {
   background-color: var(--color-brand-primary-subtle);
   color: var(--text-brand-readable);
@@ -52,15 +35,11 @@
   color: var(--color-semantic-info);
 }
 
-/* ---------- Sizes ---------- */
-
 .creo-badge[data-size="s"] {
   font-size: var(--typography-size-xs);
   --_badge__pad-y: 1px;
   --_badge__pad-x: var(--spacing-xs);
 }
-
-/* ---------- Shapes ---------- */
 
 .creo-badge[data-shape="square"] {
   --_badge__radius: var(--radius-xs);

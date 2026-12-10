@@ -1,18 +1,4 @@
-/**
- * creo-ui — Segmented control
- *
- * 2-4 option の排他選択肢を横並びで表示。Tabs は view 切替、Segmented は state 値選択。
- *
- * Spec: docs/components/segmented.md
- * Token: creo-ui/tokens.css (必須)
- */
-
-/* container = 沈んだ track。 recessed well の inset shadow で、 active pill が
-   そこから浮き上がる depth 対比を作る。 */
 .creo-segmented {
-  /* option の size 別の素の値。 [data-size] variant はこの 3 変数だけを差し替え、
-     option 側の宣言 (density calc 込み) は 1 箇所に集約 (button.css と同 pattern)。 */
-
   display: inline-flex;
   align-items: stretch;
   gap: calc(var(--spacing-xs) * var(--density-gap-scale, 1));
@@ -30,8 +16,6 @@
 .creo-segmented[data-width="full"] .creo-segmented-option {
   flex: 1;
 }
-
-/* ---------- Option (base) ---------- */
 
 .creo-segmented-option {
   appearance: none;
@@ -70,8 +54,7 @@
   color: var(--color-text-primary);
 }
 
-/* press = veil-2 (_elevation.css の press 語彙)。 選択中 pill (solid 面 + elevation で
-   浮いている) は translucent veil で潰さない — raised control の press は別語彙のため除外。 */
+/* 選択中の浮いた pill は translucent veil で潰さないため除外 */
 .creo-segmented-option:active:not(:disabled):not([aria-pressed="true"]):not(
   :has(> input[type="radio"]:checked)
 ) {
@@ -80,26 +63,17 @@
   transition-duration: var(--motion-mapping-press-duration);
 }
 
-/* :focus-visible policy は _focus.css の component-agnostic articulate に委譲。 */
-
 .creo-segmented-option:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-/* ---------- Active state (aria-pressed + :has(radio:checked)) ---------- */
-
-/* active = track から浮く raised pill (elevation 1: border-light + drop)。
-   text は readable brand (--text-brand-readable) で全 theme WCAG 準拠
-   (旧 --color-brand-primary 直挿しは light theme で 1.5:1 まで低下していた)。 */
 .creo-segmented-option[aria-pressed="true"],
 .creo-segmented-option:has(> input[type="radio"]:checked) {
   background-color: var(--color-surface-surface);
   color: var(--text-brand-readable);
   box-shadow: var(--elevation-1);
 }
-
-/* ---------- Radio inside (hide native input) ---------- */
 
 .creo-segmented-option > input[type="radio"] {
   position: absolute;
@@ -112,9 +86,6 @@
   border: 0;
 }
 
-/* ---------- Sizes ---------- */
-
-/* size variant は --_segmented-option__* の差し替えのみ (option 側の density calc を剥がさない)。 */
 .creo-segmented[data-size="s"] {
   --_segmented-option__min-h: 24px;
   --_segmented-option__pad-y: 2px;
@@ -131,8 +102,6 @@
 .creo-segmented[data-size="l"] .creo-segmented-option {
   font-size: var(--typography-size-l);
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-segmented-option {

@@ -1,28 +1,16 @@
-/**
- * creo-ui — Drawer (side sheet、Dialog の placement 版)
- *
- * Spec: docs/components/drawer.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-drawer {
   padding: 0;
   margin: 0;
   border: 1px solid var(--color-surface-border);
   background-color: var(--color-surface-surface);
   color: var(--color-text-primary);
-  /* elevation 3 (overlay tier)。 side sheet も dialog と同じ最上位 depth。
-     border-light の上端 highlight + per-theme drop で page から剥がれて浮く。 */
   box-shadow: var(--elevation-3);
   overflow: hidden;
-
   display: flex;
   flex-direction: column;
-
   font-family: inherit;
   font-size: var(--typography-size-m);
   line-height: var(--typography-line-height-normal);
-
   animation: creoDrawerInRight var(--motion-mapping-modal-enter-duration)
     var(--motion-mapping-modal-enter-easing);
 }
@@ -33,9 +21,6 @@
   -webkit-backdrop-filter: blur(2px);
 }
 
-/* ---------- Placement ---------- */
-
-/* Right (default) */
 .creo-drawer[data-placement="right"],
 .creo-drawer:not([data-placement]) {
   position: fixed;
@@ -86,8 +71,6 @@
   animation-name: creoDrawerInBottom;
 }
 
-/* ---------- Sizes (horizontal = width / vertical = height) ---------- */
-
 .creo-drawer[data-placement="right"][data-size="s"],
 .creo-drawer[data-placement="left"][data-size="s"] {
   width: min(90vw, 280px);
@@ -113,8 +96,6 @@
 .creo-drawer[data-placement="bottom"][data-size="xl"] {
   height: 80vh;
 }
-
-/* ---------- Entrance animations (per placement) ---------- */
 
 @keyframes creoDrawerInRight {
   from {
@@ -162,8 +143,6 @@
     animation: none;
   }
 }
-
-/* ---------- Slots ---------- */
 
 .creo-drawer-header {
   display: flex;

@@ -1,10 +1,3 @@
-/**
- * creo-ui — Pagination
- *
- * Spec: docs/components/pagination.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-pagination {
   display: inline-flex;
   align-items: center;
@@ -32,12 +25,7 @@
   list-style: none;
 }
 
-/* ---------- Item (button) ---------- */
-
-/* item 側の宣言 (density calc 込み) は 1 箇所に集約 (button.css と同 pattern)。
-   既定値は使用箇所の fallback で与える — .creo-pagination 側で宣言すると要素の値が
-   確定し、Editor Mode の :root override が届かなくなる。[data-size] variant は
-   .creo-pagination に置いたままでよい (custom property 継承で item に届く)。 */
+/* 既定値は var() fallback で与え :root token override の要素スコープ遮蔽を防ぐ */
 .creo-pagination-item {
   appearance: none;
   background: transparent;
@@ -76,26 +64,17 @@
   color: var(--color-text-primary);
 }
 
-/* press = veil-2 (_elevation.css の press 語彙)。 current page は押しても遷移しないので除外。 */
 .creo-pagination-item:active:not(:disabled):not([aria-current="page"]) {
   background-color: var(--surface-veil-2);
   color: var(--color-text-primary);
   transition-duration: var(--motion-mapping-press-duration);
 }
 
-/* :focus-visible policy は _focus.css の component-agnostic articulate に委譲。 */
-
 .creo-pagination-item:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 
-/* ---------- Active (aria-current=page) ---------- */
-
-/* current page = focal な brand fill + auto on-color。 旧実装は文字色に
-   bg-base を固定していたため light theme で「明色文字 on 明るい brand」で
-   contrast が崩れていた。 --fill-brand + --on-fill-brand は全 8 theme で
-   min 4.82:1 (verified)、 primary button / pill tab と同じ focal 言語。 */
 .creo-pagination-item[aria-current="page"] {
   background-color: var(--fill-brand);
   color: var(--on-fill-brand);
@@ -103,9 +82,6 @@
   cursor: default;
 }
 
-/* ---------- Sizes ---------- */
-
-/* size variant は --_pagination-item__* の差し替えのみ (item 側の density calc を剥がさない)。 */
 .creo-pagination[data-size="s"] {
   --_pagination-item__min: 24px;
   --_pagination-item__pad-x: 6px;
@@ -124,8 +100,6 @@
   border-radius: var(--radius-m);
 }
 
-/* ---------- Ellipsis ---------- */
-
 .creo-pagination-ellipsis {
   display: inline-flex;
   align-items: center;
@@ -136,14 +110,10 @@
   font-weight: var(--typography-weight-medium);
 }
 
-/* ---------- Prev/Next button 装飾 (data-action) ---------- */
-
 .creo-pagination-item[data-action="prev"],
 .creo-pagination-item[data-action="next"] {
   color: var(--color-text-primary);
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-pagination-item {

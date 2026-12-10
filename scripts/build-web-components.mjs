@@ -1,9 +1,3 @@
-/**
- * Web components bundler.
- *
- * `packages/core/src/components/*.css` を結合し、CSS 文字列リテラルを保護しつつ
- * コメントを除去して `packages/core/dist/` に出力する。
- */
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
@@ -24,7 +18,7 @@ const COPY_FILES = [
   },
 ]
 
-/** 引用符内の文字列を壊さずに CSS ブロックコメントを除去し、余分な空行を圧縮する */
+// 引用符内の文字列リテラルを保護しつつ CSS ブロックコメントを除去
 function stripCssComments(css) {
   let out = ''
   let quote = ''

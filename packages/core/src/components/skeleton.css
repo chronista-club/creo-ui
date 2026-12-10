@@ -1,18 +1,5 @@
-/**
- * creo-ui — Skeleton loader
- *
- * Spec: docs/components/skeleton.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-skeleton {
   display: inline-block;
-  /* Shimmer は 4 family identity を articulate する peak tint を持つ:
-     - bg-subtle (start) → brand-primary-subtle mix (peak) → bg-subtle (end)
-     - mint なら mint tint shimmer、 sora なら cool blue、 contrast なら
-       paradox violet、 oldschool なら olive。
-     - color-mix で 60% brand-subtle + 40% bg-emphasis、 brand を主張しすぎず
-       loading 中の identity を articulate。 */
   background: linear-gradient(
     90deg,
     var(--surface-veil-1) 0%,
@@ -20,8 +7,6 @@
     var(--surface-veil-1) 100%
   );
   background-size: 200% 100%;
-  /* Note: shimmer cycle 1.4s は keyframes 専用 (mapping lazy 480ms より長い、
-     end-less perception)、 easing は mapping articulate 使用 */
   animation: creoSkeletonShimmer 1.4s var(--motion-mapping-skeleton-shimmer-easing) infinite;
   border-radius: var(--_skeleton__radius, var(--radius-s));
   width: 100%;
@@ -37,8 +22,6 @@
     background-position: -200% 0;
   }
 }
-
-/* ---------- Shapes ---------- */
 
 .creo-skeleton[data-shape="text"] {
   display: block;
@@ -59,8 +42,6 @@
   border-radius: var(--radius-s);
 }
 
-/* ---------- Sizes (text / circle only) ---------- */
-
 .creo-skeleton[data-shape="text"][data-size="s"] {
   height: 12px;
 }
@@ -76,8 +57,6 @@
   width: 64px;
   height: 64px;
 }
-
-/* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-skeleton {

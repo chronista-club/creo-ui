@@ -1,42 +1,13 @@
-/**
- * creo-ui — Error boundary state
- *
- * Spec: design system primitive (Phase 2-3 #3 で articulate)
- * Token: creo-ui/tokens.css (必須)
- *
- * Usage:
- *   <div class="creo-error-boundary" role="alert" aria-live="assertive">
- *     <span class="creo-error-boundary-icon" aria-hidden="true"></span>
- *     <h3 class="creo-error-boundary-title">Something went wrong</h3>
- *     <p class="creo-error-boundary-reason">Reason text...</p>
- *     <div class="creo-error-boundary-actions">
- *       <button class="creo-btn" data-variant="primary">Retry</button>
- *     </div>
- *   </div>
- *
- * Aesthetic:
- *   semantic error 色 (subtle bg + text) と brand identity の dual layer。
- *   「壊れたが、 まだ Creo」 を articulate (purely error-tinted は anonymity、
- *   brand layer を残すことで Creo ecosystem internal の error と認識される)。
- */
-
 .creo-error-boundary {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-
-  /* size 別の素の値。 [data-size] variant はこの 3 変数だけを差し替え、
-     gap / padding の宣言 (density calc 込み) はここ 1 箇所 (button.css と同 pattern)。 */
-
   gap: calc(var(--_error-boundary__gap, var(--spacing-s)) * var(--density-gap-scale, 1));
   padding: calc(var(--_error-boundary__pad-y, var(--spacing-xl)) * var(--density-padding-scale, 1))
     calc(var(--_error-boundary__pad-x, var(--spacing-xl)) * var(--density-padding-scale, 1));
   color: var(--color-text-primary);
-
-  /* Dual layer bg: semantic error subtle (主) + brand primary subtle (whisper)。
-     border は semantic error border (8% alpha) で identity 表現。 */
   background: linear-gradient(
     135deg,
     color-mix(in oklch, var(--color-semantic-error-subtle) 70%, var(--color-surface-surface)) 0%,
@@ -47,9 +18,6 @@
   border-radius: var(--radius-l);
 }
 
-/* ---------- Sizes ---------- */
-
-/* size variant は --_error-boundary__* の差し替えのみ (base 側の density calc を剥がさない)。 */
 .creo-error-boundary[data-size="s"] {
   --_error-boundary__pad-y: var(--spacing-m);
   --_error-boundary__pad-x: var(--spacing-m);
@@ -62,8 +30,6 @@
   --_error-boundary__pad-x: var(--spacing-xl);
   --_error-boundary__gap: var(--spacing-m);
 }
-
-/* ---------- Icon ---------- */
 
 .creo-error-boundary-icon {
   font-size: var(--typography-icon-l);
@@ -83,8 +49,6 @@
   margin-bottom: var(--spacing-s);
 }
 
-/* ---------- Title ---------- */
-
 .creo-error-boundary-title {
   margin: 0;
   font-size: var(--typography-title-subsection);
@@ -101,8 +65,6 @@
   font-size: var(--typography-title-section);
 }
 
-/* ---------- Reason ---------- */
-
 .creo-error-boundary-reason {
   margin: 0;
   font-size: var(--typography-body-default);
@@ -115,8 +77,6 @@
   font-size: var(--typography-body-helper);
   max-width: 320px;
 }
-
-/* ---------- Detail (collapsible technical info、 dev mode 用) ---------- */
 
 .creo-error-boundary-detail {
   margin-top: var(--spacing-s);
@@ -142,7 +102,6 @@
   color: var(--color-text-primary);
 }
 
-/* press = veil-2 (_elevation.css の press 語彙)。 */
 .creo-error-boundary-detail summary:active {
   background-color: var(--surface-veil-2);
   color: var(--color-text-primary);
@@ -152,8 +111,7 @@
 .creo-error-boundary-detail pre {
   margin: var(--spacing-xs) 0 0 0;
   padding: calc(var(--spacing-s) * var(--density-padding-scale, 1));
-  /* pre は UA の monospace 既定を打ち消すため font-family を明示 (font 一本化
-     directive で sans token へ)。 mono 専用 font は廃止。 */
+  /* Override UA monospace default per single-font policy. */
   font-family: var(--typography-family-sans);
   font-size: var(--typography-body-caption);
   background-color: var(--surface-veil-2);
@@ -163,8 +121,6 @@
   color: var(--color-text-primary);
 }
 
-/* ---------- Actions (CTA group) ---------- */
-
 .creo-error-boundary-actions {
   display: flex;
   gap: var(--spacing-s);
@@ -172,8 +128,6 @@
   flex-wrap: wrap;
   justify-content: center;
 }
-
-/* ---------- Reduced motion (a11y baseline) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-error-boundary-detail summary {

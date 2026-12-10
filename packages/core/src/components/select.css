@@ -1,42 +1,15 @@
-/**
- * creo-ui — Select component (native <select> の styled wrapper)
- *
- * `.creo-select` (wrapper) + `.creo-select-input` (native <select>)。
- * data-variant (bordered / filled) + data-size (s/m/l) + data-width (fit / full) +
- * data-state (default / error)。
- *
- * <select> は replaced element で ::before / ::after を持てないため、 checkbox /
- * radio と同じ wrapper + input の 2 要素構成にし、 arrow は wrapper の ::after で
- * 描く (site header の theme switcher で先行していた形の component 化)。
- * dropdown の中身 (option list) は browser native — keyboard / a11y / mobile picker
- * は OS に任せる。 custom listbox が必要なら Menu (popover) の領分。
- *
- * Spec: docs/components/select.md
- * Token: creo-ui/tokens.css (必須)
- *
- * Usage:
- *   <span class="creo-select">
- *     <select class="creo-select-input">…</select>
- *   </span>
- *   <span class="creo-select" data-size="s">…</span>
- *   <span class="creo-select" data-width="full" data-state="error">…</span>
- */
+/* <select> は replaced element で ::after を持てないため wrapper (.creo-select::after) で chevron を描画 */
 
 .creo-select {
   position: relative;
   display: inline-flex;
   align-items: center;
 
-  /* size 別の素の値 (input.css と同 pattern)。 [data-size] variant はこの 3 変数
-     だけを差し替え、 density calc は .creo-select-input 側の宣言 1 箇所に集約。
-     wrapper に置くのは variant selector が .creo-select[data-size] のため
-     (custom property 継承で input に届く)。 */
   --_select__size-min-h: var(--layout-target-tap);
   --_select__size-pad-y: var(--spacing-s);
   --_select__size-pad-x: var(--spacing-m);
 }
 
-/* fit (default) = 内容幅。 full = form field 的な全幅 (segmented と同じ data-width 語彙)。 */
 .creo-select[data-width="full"] {
   display: flex;
 }
@@ -45,11 +18,10 @@
 }
 
 .creo-select-input {
-  appearance: none; /* native arrow を消し、 wrapper の ::after に統一 */
+  appearance: none;
   min-height: calc(var(--_select__size-min-h) * var(--density-min-height-scale, 1));
   padding: calc(var(--_select__size-pad-y) * var(--density-padding-scale, 1))
     calc(var(--_select__size-pad-x) * var(--density-padding-scale, 1));
-  /* arrow (6px chevron + 余白) の逃げ */
   padding-inline-end: calc(var(--_select__size-pad-x) * var(--density-padding-scale, 1) + 14px);
   box-sizing: border-box;
 
@@ -71,11 +43,6 @@
     box-shadow var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing);
 }
 
-/* ---------- Arrow (wrapper ::after) ---------- */
-
-/* border 2 辺の 45° 回転で描く chevron。 currentColor 系 token をそのまま使えるので
-   theme 追従が data URI SVG より素直。 flex 中央 (static position) から V の
-   光学中心へ translateY で微調整。 */
 .creo-select::after {
   content: "";
   position: absolute;
@@ -93,10 +60,6 @@
   border-color: var(--color-text-secondary);
 }
 
-/* ---------- Variants ---------- */
-
-/* filled = borderless の recessed well (input.css の filled と同語彙)。 focus 時は
-   _focus.css の :focus-visible box-shadow halo に明け渡すため :not(:focus-visible) guard。 */
 .creo-select[data-variant="filled"] .creo-select-input {
   background-color: var(--surface-veil-1);
   border-color: transparent;
@@ -108,11 +71,6 @@
   background-color: var(--surface-veil-2);
 }
 
-/* bordered (default) は base を使う */
-
-/* ---------- Sizes ---------- */
-
-/* size variant は --_select__* の差し替えのみ (input 側の density calc を剥がさない)。 */
 .creo-select[data-size="s"] {
   --_select__size-min-h: var(--layout-target-focus);
   --_select__size-pad-y: var(--spacing-xs);
@@ -134,15 +92,9 @@
   --_select-input__font: var(--typography-size-l);
 }
 
-/* ---------- State: focus ---------- */
-/* :focus は mouse + keyboard 両方の "field active" feedback (input.css と同方針)。
-   outline + halo は _focus.css の :focus-visible policy が担う。 */
-
 .creo-select-input:focus {
   border-color: var(--color-focus-ring-color);
 }
-
-/* ---------- State: error ---------- */
 
 .creo-select[data-state="error"] .creo-select-input,
 .creo-select .creo-select-input[aria-invalid="true"] {
@@ -153,8 +105,6 @@
 .creo-select .creo-select-input[aria-invalid="true"]:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-semantic-error) 25%, transparent);
 }
-
-/* ---------- State: disabled ---------- */
 
 .creo-select-input:disabled {
   cursor: not-allowed;

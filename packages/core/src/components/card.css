@@ -1,28 +1,9 @@
-/**
- * creo-ui — Card component
- *
- * `.creo-card` base + data-variant (default / elevated / outlined) + data-padding (s/m/lg)。
- *
- * Spec: docs/components/card.md
- * Token: creo-ui/tokens.css (必須)
- *
- * Usage:
- *   <article class="creo-card">...</article>
- *   <article class="creo-card" data-variant="elevated" data-padding="l">...</article>
- *   <article class="creo-card" data-variant="outlined" data-interactive="true">...</article>
- */
-
 .creo-card {
-  /* density scale 適用 (default 1)、 ancestor [data-density] で切替 */
   display: block;
   background-color: var(--color-surface-surface);
   border: 1px solid var(--color-surface-border);
   border-radius: var(--_card__radius, var(--radius-m));
-  /* [data-padding] variant は --_card__pad の差し替えのみ。 padding の宣言 (= density calc)
-     はここ 1 箇所 (button.css と同 pattern)。
-     既定値は **使用箇所の fallback** で与える — base rule 側で `--_card__pad: ...` と
-     宣言してしまうと要素自身の値が確定し、Editor Mode の :root override が
-     効かなくなる (custom property は要素側の宣言が継承より強い)。 */
+  /* [data-padding] sets --_card__pad only so base density calc() is preserved. */
   padding: calc(var(--_card__pad, var(--spacing-m)) * var(--density-padding-scale, 1));
   color: var(--color-text-primary);
   transition:
@@ -32,10 +13,6 @@
     transform var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing);
 }
 
-/* ---------- Variants ---------- */
-
-/* default = elevation 1 (resting)。 dark では border-light が上端に灯り、 面が
-   page bg より明るいことで持ち上がる。 light では drop shadow が主役。 */
 .creo-card[data-variant="default"],
 .creo-card:not([data-variant]) {
   background-color: var(--color-surface-surface);
@@ -43,7 +20,6 @@
   box-shadow: var(--elevation-1);
 }
 
-/* elevated = elevation 2 (raised)。 border を溶かして影で浮かせる。 */
 .creo-card[data-variant="elevated"] {
   background-color: var(--color-surface-surface);
   border-color: transparent;
@@ -57,9 +33,6 @@
   box-shadow: none;
 }
 
-/* ---------- Padding sizes ---------- */
-
-/* padding variant は --_card__pad の差し替えのみ (base 側の density calc を剥がさない)。 */
 .creo-card[data-padding="s"] {
   --_card__pad: var(--spacing-s);
 }
@@ -71,13 +44,9 @@
   --_card__pad: var(--spacing-l);
 }
 
-/* ---------- Interactive state ---------- */
-
 .creo-card[data-interactive="true"] {
   cursor: pointer;
 }
-/* hover = elevation を 1 段上げて lift (1→2) + border が brand に灯る + 微 translateY。
-   depth の変化そのものが interactive feedback になる。 */
 .creo-card[data-interactive="true"]:hover {
   border-color: var(--color-brand-primary);
   box-shadow: var(--elevation-2);
@@ -90,8 +59,6 @@
   box-shadow: var(--elevation-1);
   transform: translateY(0);
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-card {

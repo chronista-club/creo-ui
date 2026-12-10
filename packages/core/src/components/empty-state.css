@@ -1,26 +1,13 @@
-/**
- * creo-ui — Empty state
- *
- * Spec: docs/components/empty-state.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-
-  /* size 別の素の値。 [data-size] variant はこの 3 変数だけを差し替え、
-     gap / padding の宣言 (density calc 込み) はここ 1 箇所 (button.css と同 pattern)。 */
-
   gap: calc(var(--_empty-state__gap, var(--spacing-s)) * var(--density-gap-scale, 1));
   padding: calc(var(--_empty-state__pad-y, var(--spacing-xl)) * var(--density-padding-scale, 1))
     calc(var(--_empty-state__pad-x, var(--spacing-xl)) * var(--density-padding-scale, 1));
   color: var(--color-text-primary);
-  /* Subtle radial gradient bg で 「empty な空間に意図がある」 articulate。
-     brand-primary-subtle を 8% mix で whisper、 over-articulate しない。 */
   background: radial-gradient(
     circle at 50% 30%,
     color-mix(in oklch, var(--color-brand-primary-subtle) 30%, transparent) 0%,
@@ -29,9 +16,6 @@
   border-radius: var(--radius-l);
 }
 
-/* ---------- Sizes ---------- */
-
-/* size variant は --_empty-state__* の差し替えのみ (base 側の density calc を剥がさない)。 */
 .creo-empty-state[data-size="s"] {
   --_empty-state__pad-y: var(--spacing-m);
   --_empty-state__pad-x: var(--spacing-m);
@@ -44,13 +28,9 @@
   --_empty-state__gap: var(--spacing-m);
 }
 
-/* ---------- Icon (typography.icon の 5 tier xs/s/m/l/xl から l/m/xl を参照) ---------- */
-
 .creo-empty-state-icon {
   font-size: var(--typography-icon-l);
   line-height: 1;
-  /* Brand secondary で family identity を articulate (mint=violet、
-     sora=cyan、 contrast=magenta、 oldschool=amber)、 opacity で whisper */
   color: var(--color-brand-secondary);
   opacity: 0.55;
   margin-bottom: var(--spacing-xs);
@@ -66,8 +46,6 @@
   font-size: var(--typography-icon-xl);
   margin-bottom: var(--spacing-s);
 }
-
-/* ---------- Title ---------- */
 
 .creo-empty-state-title {
   margin: 0;
@@ -85,8 +63,6 @@
   font-size: var(--typography-title-section);
 }
 
-/* ---------- Description ---------- */
-
 .creo-empty-state-description {
   margin: 0;
   font-size: var(--typography-size-m);
@@ -99,8 +75,6 @@
   font-size: var(--typography-size-s);
   max-width: 320px;
 }
-
-/* ---------- Actions ---------- */
 
 .creo-empty-state-actions {
   display: flex;

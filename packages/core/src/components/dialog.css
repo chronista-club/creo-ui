@@ -1,37 +1,16 @@
-/**
- * creo-ui — Dialog component (native <dialog> based)
- *
- * native `<dialog>` + `showModal()` で focus trap / Esc close / ARIA を browser に任せる。
- * consumer は JS で showModal() / close() を呼ぶだけ。
- *
- * Spec: docs/components/dialog.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-dialog {
-  /* Reset native defaults */
   padding: 0;
   border: 1px solid var(--color-surface-border);
-
-  /* Shape。 elevation 3 (overlay tier) — border-light が上端に灯り、 per-theme
-     drop shadow (--color-shadow-strong tint) が画面から浮かせる。 static な旧
-     --shadow-l と違い 8 theme の shadow tint に追従する。 */
   background-color: var(--color-surface-surface);
   color: var(--color-text-primary);
   border-radius: var(--_dialog__radius, var(--radius-l));
   box-shadow: var(--elevation-3);
-
-  /* Width */
   width: min(90vw, 480px);
   max-height: 85vh;
   overflow: hidden;
-
-  /* Typography */
   font-family: inherit;
   font-size: var(--typography-size-m);
   line-height: var(--typography-line-height-normal);
-
-  /* Entrance (開いた時の軽い lift) */
   animation: creoDialogIn var(--motion-mapping-modal-enter-duration)
     var(--motion-mapping-modal-enter-easing);
 }
@@ -53,8 +32,6 @@
   }
 }
 
-/* ---------- Sizes ---------- */
-
 .creo-dialog[data-size="s"] {
   width: min(90vw, 320px);
 }
@@ -65,8 +42,6 @@
 .creo-dialog[data-size="l"] {
   width: min(92vw, 720px);
 }
-
-/* ---------- Slots ---------- */
 
 .creo-dialog-header {
   display: flex;
@@ -110,8 +85,6 @@
   border-top: 1px solid var(--color-surface-border);
 }
 
-/* ---------- Closing (opt-in、consumer が .is-closing を付けて trigger) ---------- */
-
 .creo-dialog.is-closing {
   animation: creoDialogOut var(--motion-mapping-modal-exit-duration)
     var(--motion-mapping-modal-exit-easing);
@@ -127,8 +100,6 @@
     transform: translateY(4px) scale(0.98);
   }
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-dialog,

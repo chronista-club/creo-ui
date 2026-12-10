@@ -1,9 +1,4 @@
-/**
- * creo-ui — token-shim.css
- *
- * 既存 consumer がフラット変数名 (`--color-primary` 等) や旧 5-tier 名 (`sm/md/lg`) から
- * creo-ui の DTCG token (`xs/s/m/l/xl`) を参照するための互換 alias 層。
- */
+/* 旧フラット変数名・sm/md/lg から DTCG token (xs/s/m/l/xl) への互換 alias 層 */
 
 :root {
   --color-primary: var(--color-brand-primary);
