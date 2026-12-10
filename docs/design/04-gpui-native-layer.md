@@ -1,7 +1,7 @@
 # 04. GPUI ネイティブ GUI コンポーネント層 (`creo-ui-gpui`)
 
 > **Status**: Active（Status log 参照）
-> **Related**: [Theme System](theme-system.md)、[Support Tiers](support-tiers.md)
+> **Related**: [Theme System](theme-system.md)、[Support Tiers](support-tiers.md)、[Editor Link](editor-link.md)
 > **対象**: `transforms/config.rust.js`, `packages/rust/src/{lib.rs,generated/themes.rs}`, `packages/gpui/**`
 
 ## 目的
@@ -76,6 +76,13 @@ flowchart TD
 | `CreoSelectableText` | `.creo-text` (selectable) | 読み取り専用複数行折り返しテキスト・ドラッグ範囲選択・ダブルクリック単語選択・ストリーミング追記時選択維持・`Cmd+C` コピー |
 | `CreoTextarea` | `.creo-textarea` | 複数行折り返し入力・日本語 IME・確定単位 Undo/Redo（上限 100 件）・`EnterSubmits` / `NewlineOnEnter` 切替・縦自動スクロール |
 
+### 5. GPUI Editor Link Surface クライアント (`CreoEditorHost` / `editor_host.rs`)
+
+- **責務分離**: ウィンドウ非依存の純粋状態機械 `EditorHostCore`（フィールド登録・数値クランプ／`step` スナップ・型検証・`readonly-text` 保護・`reset`・`select_node`・`oklch()`/`#hex` 色解決）と、GPUI `Entity` 接着層 `CreoEditorHost`（+ `CreoEditorHostGlobal` / `CreoAppEditorExt`）および 2px 選択枠ヘルパー `apply_editor_outline` に分離する。
+- **ゼロ Tokio・TLS 依存の軽量 WS ワーカー**: `std::thread` + `std::net::TcpStream` + `tungstenite`（`default-features = false, features = ["handshake"]`）で実装し、`cargo deny check licenses`（Mac/Win 8 ライセンス境界）を維持する。
+- **ループバック限定 & macOS Dual-Stack 接続**: `ws://127.0.0.1` / `ws://localhost` / `ws://[::1]` のみ許可し、非ループバックホストを拒否する。`localhost` / `127.0.0.1` は `[::1]:<port>` → `127.0.0.1:<port>` の順（400ms タイムアウト）で試行し、IPv6 / IPv4 どちらで待ち受ける `vp-daemon` / `creo-inspector` にも確実に接続する。
+- **ゼロ遅延イベント駆動**: `async-channel` 経由で WS 受信イベントを `CreoEditorHost` の `cx.spawn(async move |this_weak, cx| { while let Ok(ev) = rx.recv().await { ... } })` へ直接配送し、ポーリングタイマー無しで `on_change` 発火と `cx.notify()` / `cx.refresh_windows()` を行う。`Drop` 時は `WsControl::Shutdown` により再接続待機中も即座にスレッドを終了する。
+
 ## ライセンス境界と機械検査 (`packages/gpui/deny.toml`)
 
 - `zed-industries/zed` モノレポ内の GPL-3.0 / AGPL-3.0 クレートは一切参照せず、crates.io の `gpui 0.3.0`（Apache-2.0）のみを使用する。
@@ -95,3 +102,4 @@ flowchart TD
 - 2026-12-10: `chronista-hub` ロビー（Unison QUIC `LobbyEngine` / `LobbySnapshot`）を初回消費者として Phase 1 GO。`transforms/config.rust.js` による Rust 8 テーマ生成（`themes.rs`）と `packages/gpui`（`creo-ui-gpui` 0.1.0、8 プリミティブ・日本語 IME・OS 視差効果同期・Mac/Win `cargo-deny` 検査）を実装。
 - 2026-12-10: 単体ネイティブ Inspector `creo-inspector`（`mem_1ChsNosTLfPnoePjUn4KnC` PR 2）向けに、`CreoSlider`（`SliderSpec` + `CreoKnobBadge` `1..=8` 物理ノブ番号バッジ）・`CreoSwitch`・`CreoSelect`・`CreoColorSwatch`（`oklch()` 純 Rust プレビュー変換対応）の 4 プリミティブを追加（計 12 種）。
 - 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 1/2）として、汎用テキスト・アイコンプリミティブ `CreoIcon`（`CreoIconName` 30 種 + `CreoIconSize`）・`CreoSelectableText`（`SelectableBuffer`）・`CreoTextarea`（`TextareaBuffer` + `TextareaSubmitMode`）の 3 プリミティブを追加（計 15 種）。
+- 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 2/2）として、GPUI ネイティブアプリ向け Editor Link `role: "surface"` クライアント `CreoEditorHost`（`EditorHostCore` + dual-stack `tungstenite` WS + `async-channel` ゼロ遅延イベント駆動 + `apply_editor_outline`）を追加。

@@ -2,10 +2,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod editor_host;
 pub mod primitives;
 pub mod theme;
 
 pub use creo_ui::{CreoTheme, CreoThemeFamily, CreoThemeId, tokens};
+pub use editor_host::{
+    CreoAppEditorExt, CreoEditorHost, CreoEditorHostGlobal, DEFAULT_EDITOR_LINK_PORT,
+    DEFAULT_EDITOR_LINK_URL, EDITOR_LINK_VERSION, EditorFieldConstraints, EditorFieldSpec,
+    EditorHostCore, EditorLinkClient, EditorLinkConfig, EditorLinkEvent, EditorMode,
+    EditorSelection, EditorTreeNode, InboundOutcome, LoopbackWsTarget, SurfaceInbound,
+    SurfaceOutbound, apply_editor_outline, parse_loopback_ws_url,
+};
 pub use primitives::{
     avatar::{CreoAvatar, CreoAvatarShape, CreoAvatarSize},
     button::{CreoButton, CreoButtonSize, CreoButtonVariant},
