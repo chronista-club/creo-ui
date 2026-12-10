@@ -9,11 +9,6 @@ interface ComponentEntry {
   detail?: boolean
 }
 
-/**
- * Featured — 実 component の mini render (標本 / specimen) を見せる card 群。
- * specimen は `.creo-*` class を素で使う (このサイトは reference consumer)。
- * pointer-events は CSS 側で無効化され、 card 全体が詳細 page への link になる。
- */
 interface FeaturedEntry {
   name: string
   slug: string
@@ -328,7 +323,6 @@ const FEATURED: readonly FeaturedEntry[] = [
 ]
 
 const COMPONENTS: readonly ComponentEntry[] = [
-  // Detail pages (11)
   { name: 'Button', slug: 'button', desc: 'Action trigger — 3 variants × 3 sizes', detail: true },
   {
     name: 'Input',
@@ -510,7 +504,6 @@ const COMPONENTS: readonly ComponentEntry[] = [
     desc: '3-slot ViewBuilder (logo / nav / actions) — default/marketing × sticky/elevation',
     detail: true,
   },
-  // Layout primitives (4 件、 NEW CSS in PR #22)
   {
     name: 'Stack',
     slug: 'stack',

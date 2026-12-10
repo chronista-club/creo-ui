@@ -1,4 +1,3 @@
-// mem_1CfhYLwFUNkDpFgDaxw1z4 — app-wide Editor contract
 import { type JSX, render } from '@solidjs/web'
 import { flush, onCleanup } from 'solid-js'
 import { afterEach, expect, test } from 'vitest'

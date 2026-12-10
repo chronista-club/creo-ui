@@ -1,13 +1,3 @@
-// CreoUI — Avatar component (SwiftUI)
-//
-// CSS `.creo-avatar` の SwiftUI 版。user / account / item の視覚 identity。
-// image + initials fallback + optional status dot。VP member 表示や
-// Rail / Sidebar の identity で使用。
-//
-// Usage:
-//   CreoAvatar(image: Image("mako"))
-//   CreoAvatar(initials: "M", size: .l, status: .online)
-
 import SwiftUI
 
 public enum CreoAvatarSize: String, CaseIterable, Sendable {
@@ -91,8 +81,6 @@ public struct CreoAvatar: View {
         case .square: return AnyShape(RoundedRectangle(cornerRadius: CreoUITokens.radiusS))
         }
     }
-
-    // MARK: - Style resolvers
 
     private var diameter: CGFloat {
         switch size {

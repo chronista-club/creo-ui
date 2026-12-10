@@ -8,12 +8,6 @@ type ScaleEntry = {
   readonly def?: boolean
 }
 
-// ============================================================
-// Family — 唯一の root stack (2026-07 font 一本化 directive)
-// ============================================================
-// mode 別 family (app / read / editor / terminal) や mono / display / icon の
-// variant token は全廃。 --typography-family-sans 1 本のみが root font stack。
-
 const SIZES: readonly ScaleEntry[] = [
   {
     name: 'typography.size.xs',
@@ -244,9 +238,6 @@ export default function Typography() {
         <div class="docs-typo-sizes">
           <For each={SIZES}>
             {(s) => (
-              /* creo-card 化 + Editor bind: Mode ON でこの行をクリックすると
-                 当該 size token のノブが開く (data-editor-fields は provider が
-                 register する framework field id と対) */
               <article
                 class="creo-card docs-typo-size-row"
                 data-padding="s"

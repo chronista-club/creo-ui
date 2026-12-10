@@ -1,13 +1,6 @@
 import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Iconography は font-based glyph (Nerd Font) と SVG-based (Iconify) の
-// 2 system が並走。 同一 icon でも use-case で system を選ぶ judgement
-// を SSOT 化。 size scale × color variant × system × use-case の 4 axis。
-
 type AxisRow = {
   readonly system: string
   readonly source: string
@@ -31,10 +24,6 @@ const OPERATIONAL: readonly AxisRow[] = [
     useCase: 'hero / illustration / brand-specific icon / status / onboarding — visual anchor',
   },
 ] as const
-
-// ============================================================
-// Size scale — 5 tier (xs/s/m/l/xl) typography.icon scale
-// ============================================================
 
 type SizeRow = {
   readonly token: string
@@ -76,10 +65,6 @@ const SIZES: readonly SizeRow[] = [
       'empty-state large variant / hero illustration / onboarding — page-level visual anchor',
   },
 ] as const
-
-// ============================================================
-// Rubric
-// ============================================================
 
 type RubricItem = {
   readonly category: string

@@ -1,8 +1,4 @@
-//! PresenceDot primitive for Chronista Hub Lobby (`Liveness` / `ConnectionStatus`).
-//!
-//! Uses GPUI's `AnimationExt::with_animation`, which automatically respects
-//! `App::reduce_motion`: when enabled, repeating animations freeze to a static frame
-//! and zero extra render frames are scheduled.
+//! PresenceDot status indicator; `AnimationExt::with_animation` freezes automatically when `App::reduce_motion` is true.
 
 use std::time::Duration;
 

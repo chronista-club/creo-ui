@@ -1,13 +1,3 @@
-// dev 専用の agent bridge。Vite HMR ws で届いた op を window.creoEditor に流す。
-//
-// 手元の Claude が `curl -X POST /_creo/agent/cmd -d '{"op":"...","args":[...]}'` で送信し、
-// vite-plugins/creo-agent-bridge.ts が 'creo:agent' event として ws.send する。
-// creoEditor は EditorHostProvider マウント時に生えるので、Playground / Component ページで有効。
-//
-// transport 抽象化ポイント: 今は import.meta.hot ('creo:agent') 直結だが、
-// creo wire に載せ替える場合は下記 subscribe を creo-memories app-server の
-// subscribe に差し替えるだけで、applyOp から先は不変。
-
 interface AgentOp {
   op: string
   args?: unknown[]
@@ -41,7 +31,6 @@ interface AgentSet {
   persisted?: { file: string } | null
 }
 
-// CSS var を :root に直書きして live 反映する (creoEditor 不要 = 全ページで効く)。
 function applySet(msg: AgentSet) {
   document.documentElement.style.setProperty(msg.var, msg.value)
   const tail = msg.persisted ? ` → 永続化 ${msg.persisted.file}` : ' (live のみ)'

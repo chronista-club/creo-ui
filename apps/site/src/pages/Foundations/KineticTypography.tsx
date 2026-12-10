@@ -1,14 +1,6 @@
 import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Kinetic typography は 2026 dynamic typography trend を creo-ui に articulate
-// する第 6 axis (size / family / line-height / weight / icon scale に続く)。
-// ただし **display 限定** で、 read / editor mode は侵食禁止 (Purple Haze
-// report avoid path)。 utility class として consumer が opt-in で使う。
-
 type AxisRow = {
   readonly utility: string
   readonly trigger: string
@@ -36,10 +28,6 @@ const OPERATIONAL: readonly AxisRow[] = [
     useCase: 'Page hero on landing / onboarding / staggered reveal — choreographed entry',
   },
 ] as const
-
-// ============================================================
-// Rubric
-// ============================================================
 
 type RubricItem = {
   readonly category: string

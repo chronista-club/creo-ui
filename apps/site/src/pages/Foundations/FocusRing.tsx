@@ -1,14 +1,6 @@
 import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Focus ring は単なる「accent 色の outline」 ではなく、 Aesthetic (見た目) /
-// Visibility (見える条件) / Behavior (反応) / Theme integration (theme 追従)
-// の 4 axis で articulate する。 a11y baseline (WCAG 2.4.7 / 2.4.11) を満たす
-// design DNA として定着させる。
-
 type AxisRow = {
   readonly token: string
   readonly aesthetic: string
@@ -54,10 +46,6 @@ const OPERATIONAL: readonly AxisRow[] = [
     themeIntegration: 'theme 別、 alpha は family identity で articulate',
   },
 ] as const
-
-// ============================================================
-// Rubric — operational から派生する focus ring 設計基準
-// ============================================================
 
 type RubricItem = {
   readonly category: string
@@ -111,10 +99,6 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
 ] as const
-
-// ============================================================
-// Live preview tokens (viewer 装置)
-// ============================================================
 
 type FocusToken = {
   readonly name: string

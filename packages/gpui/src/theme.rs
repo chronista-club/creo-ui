@@ -1,12 +1,5 @@
-//! DTCG SSOT (`creo_ui`) → GPUI color / dimension / Global theme & OS a11y bridge.
-//!
-//! - `creo_ui::tokens::Rgb` (u8 straight alpha) → `gpui::Rgba` / `gpui::Hsla`
-//! - `creo_ui::tokens::*` (`f32` logical px) → `gpui::Pixels` (`gpui::px` is also logical px;
-//!   GPUI scales by `window.scale_factor()` internally, so no double scaling is needed)
-//! - `CreoThemeGlobal`: GPUI `Global` holding the active `CreoTheme` (8 presets, default `mint-dark`)
-//! - `system_prefers_reduced_motion`: `#![forbid(unsafe_code)]`-safe macOS (`NSWorkspace`) &
-//!   Windows (`UISettings::AnimationsEnabled` / `SPI_GETCLIENTAREAANIMATION`) query synced into
-//!   `gpui::App::set_reduce_motion`.
+//! DTCG (`creo_ui`) → GPUI color, dimension, `CreoThemeGlobal`, and OS reduced-motion bridge.
+//! `gpui::px` is logical px (GPUI multiplies `window.scale_factor()` internally — do not double-scale).
 
 use creo_ui::{CreoTheme, CreoThemeFamily, CreoThemeId, tokens::Rgb};
 use gpui::{App, Global, Hsla, Pixels, Rgba, Window, WindowAppearance, px};
@@ -39,7 +32,6 @@ pub const fn logical_px(value: f32) -> Pixels {
     px(value)
 }
 
-/// Pure calculation: resolve explicit app override vs OS reduced-motion preference.
 #[inline]
 #[must_use]
 pub(crate) const fn resolve_reduced_motion(override_pref: Option<bool>, system_pref: bool) -> bool {
@@ -49,10 +41,7 @@ pub(crate) const fn resolve_reduced_motion(override_pref: Option<bool>, system_p
     }
 }
 
-/// Query the host OS reduced-motion accessibility setting (`#![forbid(unsafe_code)]`-safe).
-///
-/// - **macOS**: `NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion`
-/// - **Windows**: `!UISettings::new().AnimationsEnabled()` (reflects Win32 `SPI_GETCLIENTAREAANIMATION`)
+/// Query host OS reduced-motion setting (`NSWorkspace` on macOS, `!UISettings::AnimationsEnabled` on Windows).
 #[must_use]
 pub fn system_prefers_reduced_motion() -> bool {
     #[cfg(target_os = "macos")]
@@ -92,11 +81,9 @@ impl Default for CreoThemeGlobal {
 
 impl Global for CreoThemeGlobal {}
 
-/// Extension methods on `gpui::App` for initializing Creo UI, switching 8 themes,
-/// and syncing OS reduced-motion preferences.
+/// Extension methods on `gpui::App` for Creo theme switching and OS reduced-motion sync.
 pub trait CreoAppThemeExt {
-    /// One-shot startup bootstrap: initializes `CreoThemeGlobal`, syncs OS reduced-motion
-    /// into `App::set_reduce_motion`, and registers `CreoInput` keyboard shortcuts.
+    /// Bootstrap `CreoThemeGlobal`, sync OS reduced-motion, and bind `CreoInput` keys.
     fn init_creo_ui(&mut self);
     /// Initialize `CreoThemeGlobal` (`mint-dark`) and sync OS reduced-motion if not yet set.
     fn init_creo_theme(&mut self);
@@ -190,11 +177,7 @@ impl CreoAppThemeExt for App {
     }
 }
 
-/// Derive WCAG AA high-contrast foreground (`Rgba`) on top of a solid semantic/brand fill (`Rgb`).
-///
-/// Mirrors Web `_elevation.css` `--on-fill-*`: compares WCAG 2.1 contrast ratio against pure dark
-/// and pure white ink, mathematically guaranteeing `>= 4.58:1` across all 8 themes (including
-/// high-luminance `mint-light` and `sora-light` fills).
+/// Derive WCAG AA foreground (`>= 4.58:1` across all 8 themes) on a solid semantic/brand `fill`.
 #[must_use]
 pub fn on_solid_fill(fill: Rgb) -> Rgba {
     let bg = to_rgba(fill);
@@ -217,11 +200,7 @@ pub fn on_solid_fill(fill: Rgb) -> Rgba {
     }
 }
 
-/// Derive WCAG AA readable brand text (`Rgba`) on top of `bg` (`surface_surface` / `brand_primary_subtle`).
-///
-/// Mirrors Web `_elevation.css` `--text-brand-readable` (50/50 blend of `brand_primary` and
-/// `text_primary`), stepping further toward `text_primary` if needed so contrast against `bg`
-/// is always `>= 4.5:1` across all 8 light & dark themes.
+/// Derive WCAG AA (`>= 4.5:1`) brand-tinted text on `bg` across all 8 light/dark themes.
 #[must_use]
 pub fn readable_brand_text(theme: &CreoTheme, bg: Rgb) -> Rgba {
     let brand = to_rgba(theme.brand_primary);
@@ -242,7 +221,6 @@ pub fn readable_brand_text(theme: &CreoTheme, bg: Rgb) -> Rgba {
     on_solid_fill(bg)
 }
 
-/// Compute WCAG 2.1 contrast ratio (`1.0..=21.0`) between two `Rgba` opaque colors.
 #[must_use]
 pub(crate) fn wcag_contrast_ratio(a: Rgba, b: Rgba) -> f32 {
     fn channel_lum(c: f32) -> f32 {
@@ -254,7 +232,9 @@ pub(crate) fn wcag_contrast_ratio(a: Rgba, b: Rgba) -> f32 {
         }
     }
     let lum = |color: Rgba| {
-        0.2126 * channel_lum(color.r) + 0.7152 * channel_lum(color.g) + 0.0722 * channel_lum(color.b)
+        0.2126 * channel_lum(color.r)
+            + 0.7152 * channel_lum(color.g)
+            + 0.0722 * channel_lum(color.b)
     };
     let la = lum(a);
     let lb = lum(b);
@@ -315,7 +295,6 @@ mod tests {
         assert!(!resolve_reduced_motion(None, false));
         assert!(resolve_reduced_motion(Some(true), false));
         assert!(!resolve_reduced_motion(Some(false), true));
-        // Smoke-check OS query does not panic on host platform
         let _ = system_prefers_reduced_motion();
     }
 

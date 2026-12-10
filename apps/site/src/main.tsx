@@ -6,7 +6,6 @@ import './styles/docs.css'
 import App from './App'
 
 if (import.meta.env.DEV) {
-  // dev 専用: 手元 Claude → editor パネルへ op を流す agent bridge を読み込む
   import('./dev/agent-bridge')
 }
 

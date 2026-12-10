@@ -1,14 +1,6 @@
 import { For } from 'solid-js'
 import { ColorGroup, type ColorSwatchSpec } from '../../ui/ColorSwatch'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Color group は「accent」 「neutral」 のような subjective 抽象ではなく、
-// 観察可能 / 計測可能な特性 (Purpose / Visual / Hierarchy / Response) で
-// articulate する。 これにより新 group 追加や theme family 増設の判断が
-// objective rubric に基づく path に shift する。
-
 type AxisRow = {
   readonly group: string
   readonly purpose: string
@@ -51,13 +43,6 @@ const OPERATIONAL: readonly AxisRow[] = [
     response: 'reading (long-form) / scanning (UI) / disabled 認識 — 疲労最小化',
   },
 ] as const
-
-// ============================================================
-// Rubric — operational から派生する色選定基準
-// ============================================================
-// 「この hue は Brand に適切か?」 「Surface 層を増やすべきか?」 のような判断を
-// subjective from objective に shift する rubric。 token 増設 / theme 増設の
-// PR review でこの基準と照合して一貫性を維持。
 
 type RubricItem = {
   readonly group: string
@@ -102,10 +87,6 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
 ] as const
-
-// ============================================================
-// Existing 4 group swatches (token reality 直結)
-// ============================================================
 
 const BRAND: readonly ColorSwatchSpec[] = [
   { name: 'color.brand.primary', cssVar: '--color-brand-primary', hint: 'Action / Link / Active' },

@@ -128,12 +128,10 @@ function Demo() {
 type PlaygroundElevation = 'flat' | 'raised' | 'floating'
 
 function PlaygroundDemo() {
-  // Solid signals for ephemeral state (visible in render)
   const [elevation, setElevation] = createSignal<PlaygroundElevation>('raised')
   const [showLabel, setShowLabel] = createSignal(true)
   const [title, setTitle] = createSignal('Hello, creo-ui')
 
-  // CSS variable bindings (live token effect)
   bind({
     target: cssVarNumberTarget('demo.cardRadius', '--demo-card-radius', 12, 'px'),
     control: number({ min: 0, max: 32, step: 1, unit: 'px', variant: 'slider' }),
@@ -146,14 +144,12 @@ function PlaygroundDemo() {
     placement: { semantic: 'tool', group: 'card', label: 'Card padding', order: 2 },
   })
 
-  // OKLCH literal を initial に持つ color field → OKLCH editor (L/C/H/A slider) が出る
   bind({
     target: cssVarTarget('demo.cardAccent', '--demo-card-accent', 'oklch(0.75 0.12 160)'),
     control: color({ variant: 'picker' }),
     placement: { semantic: 'tool', group: 'card', label: 'Accent', order: 3 },
   })
 
-  // Signal-backed bindings (component-local state)
   bind({
     target: signalTarget('demo.elevation', elevation, (v) =>
       setElevation(v as PlaygroundElevation),

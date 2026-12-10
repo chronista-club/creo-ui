@@ -1,11 +1,5 @@
-//! Single-line text input primitive with full Japanese IME (`EntityInputHandler`) support.
-//!
-//! Architecture (`chronista-style` Simplicity):
-//! - `InputBuffer` (pure calculations/data): UTF-8 ↔ UTF-16 offset conversion, grapheme cursor
-//!   boundaries, IME marked composition (`replace_and_mark`), commit (`replace_text`), and
-//!   `can_submit()` guard that blocks `Enter` submission while Japanese IME composition is active.
-//! - `CreoInput` (GPUI Entity / actions): wraps `InputBuffer`, implements `EntityInputHandler`,
-//!   `Focusable`, and custom `Element` painting with Creo theme tokens.
+//! Single-line text input primitive with Japanese IME (`EntityInputHandler`) support.
+//! Bridges GPUI's UTF-16 IME offsets to UTF-8/grapheme indices and blocks `Enter` submit during active composition.
 
 use std::ops::Range;
 
@@ -211,8 +205,7 @@ impl InputBuffer {
             .unwrap_or_else(|| self.selected_range.clone());
 
         let sanitized = new_text.replace(['\r', '\n'], " ");
-        let mut updated =
-            String::with_capacity(self.content.len() - range.len() + sanitized.len());
+        let mut updated = String::with_capacity(self.content.len() - range.len() + sanitized.len());
         updated.push_str(&self.content[..range.start]);
         updated.push_str(&sanitized);
         updated.push_str(&self.content[range.end..]);
@@ -242,7 +235,8 @@ impl InputBuffer {
         updated.push_str(&self.content[range.end..]);
         self.content = updated;
 
-        self.marked_range = (!new_text.is_empty()).then_some(range.start..range.start + new_text.len());
+        self.marked_range =
+            (!new_text.is_empty()).then_some(range.start..range.start + new_text.len());
 
         let insertion_start_utf16 = self.offset_to_utf16(range.start);
         let inserted_len_utf16 = new_text.encode_utf16().count();
@@ -811,6 +805,7 @@ impl Element for CreoInputTextElement {
         let line_opt = prepaint.line.take();
         let cursor_opt = prepaint.cursor.take();
 
+        // Clip scrolled text/caret quads to input viewport bounds.
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if let Some(selection) = selection {
                 window.paint_quad(selection);
@@ -893,8 +888,6 @@ impl Render for CreoInput {
     }
 }
 
-/// Pure calculation: update horizontal scroll offset (`scroll_x`) so `cursor_x` stays inside
-/// `[0.0, viewport_w - caret_w]` and excess scroll clamps back when `line_width` shrinks.
 #[must_use]
 pub(crate) fn compute_horizontal_scroll(
     scroll_x: f32,
@@ -923,40 +916,30 @@ mod tests {
 
     #[test]
     fn horizontal_scroll_tracks_caret_and_clamps_on_delete() {
-        // Fits inside viewport (200px viewport, 2px caret => 198px usable)
         assert_eq!(compute_horizontal_scroll(0.0, 120.0, 150.0, 200.0), 0.0);
-        // Caret moves past right edge (cursor at 250px => scroll to 250 - 198 = 52px)
         let scrolled = compute_horizontal_scroll(0.0, 250.0, 260.0, 200.0);
         assert_eq!(scrolled, 52.0);
-        // Caret moves left while still inside [52, 250] => scroll stays 52
         assert_eq!(compute_horizontal_scroll(scrolled, 100.0, 260.0, 200.0), 52.0);
-        // Caret moves left of 52 (to 20px) => scroll follows left to 20px
         assert_eq!(compute_horizontal_scroll(scrolled, 20.0, 260.0, 200.0), 20.0);
-        // Text deleted so total line_width shrinks to 100px => scroll clamps back to 0
         assert_eq!(compute_horizontal_scroll(52.0, 100.0, 100.0, 200.0), 0.0);
     }
 
     #[test]
     fn japanese_ime_composition_and_commit_preserve_utf16_offsets() {
         let mut buf = InputBuffer::new("Hello 🌍 ");
-        // Emoji 🌍 is 4 UTF-8 bytes, 2 UTF-16 code units.
-        // "Hello 🌍 " = 6 + 4 + 1 = 11 UTF-8 bytes, 6 + 2 + 1 = 9 UTF-16 units.
         assert_eq!(buf.offset_to_utf16(buf.content.len()), 9);
 
-        // Start Japanese IME preedit: "にほんご" (4 chars = 12 UTF-8 bytes, 4 UTF-16 units)
         buf.replace_and_mark_utf16(None, "にほんご", Some(4..4));
         assert!(buf.is_composing());
         assert!(!buf.can_submit(), "Enter must NOT submit during active IME composition");
         assert_eq!(buf.content, "Hello 🌍 にほんご");
         assert_eq!(buf.marked_range, Some(11..23));
 
-        // Update preedit conversion candidate: "日本語"
         buf.replace_and_mark_utf16(None, "日本語", Some(3..3));
         assert!(buf.is_composing());
         assert_eq!(buf.content, "Hello 🌍 日本語");
         assert_eq!(buf.marked_range, Some(11..20));
 
-        // Commit candidate from IME
         buf.replace_text_utf16(None, "日本語");
         assert!(!buf.is_composing());
         assert!(buf.can_submit(), "Enter may submit after IME commit finishes");

@@ -1,14 +1,3 @@
-// CreoUI — Button component (SwiftUI)
-//
-// CSS `.creo-btn` の Swift/SwiftUI 版。variant (primary/secondary/ghost) と
-// size (s/m/l) を type-safe に表現。Apple HIG 44pt tap target を m/l で
-// 自動満たす。
-//
-// Usage:
-//   CreoButton("保存", variant: .primary) { save() }
-//   CreoButton("Small", variant: .secondary, size: .s) { ... }
-//   CreoButton.icon("✕", variant: .ghost, size: .s) { dismiss() }
-
 import SwiftUI
 
 public enum CreoButtonVariant: String, CaseIterable, Sendable {
@@ -62,8 +51,6 @@ public struct CreoButton<Label: View>: View {
         .buttonStyle(.plain)
         .disabled(!isEnabled)
     }
-
-    // MARK: - Style resolvers (token-driven)
 
     private var fontSize: CGFloat {
         switch size {
@@ -132,8 +119,6 @@ public struct CreoButton<Label: View>: View {
         variant == .ghost ? 0 : 1
     }
 }
-
-// MARK: - Text convenience init
 
 public extension CreoButton where Label == Text {
     init(
