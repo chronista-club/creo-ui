@@ -2436,11 +2436,6 @@ kbd {
   z-index: 1;
 }
 
-/* md preview は dot grid を出さない (可読性優先) */
-.docs-component-preview--md::before {
-  display: none;
-}
-
 /* ---- Sidebar — component (.creo-sidenav) への site 上掛け ----
    rail / indicator の構造は sidenav.css へ移動。ここは glow (--face-glow-brand は
    site ローカル変数) と hover ring の質感だけを重ねる。 */

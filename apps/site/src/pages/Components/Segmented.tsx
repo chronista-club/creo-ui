@@ -7,9 +7,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -42,30 +40,44 @@ const TOKENS = [
   { slot: 'transition', token: 'motion.duration.fast' },
 ] as const
 
+const CODE = `<div class="creo-segmented" role="radiogroup" aria-label="View mode">
+  <label class="creo-segmented-option">
+    <input type="radio" name="view" value="day" checked />
+    <span>Day</span>
+  </label>
+  <label class="creo-segmented-option">
+    <input type="radio" name="view" value="week" />
+    <span>Week</span>
+  </label>
+  <label class="creo-segmented-option">
+    <input type="radio" name="view" value="month" />
+    <span>Month</span>
+  </label>
+</div>
+
+<!-- Full width -->
+<div class="creo-segmented" data-width="full" role="radiogroup" aria-label="Theme">
+  ...
+</div>`
+
+type SegmentedSize = 's' | 'm' | 'l'
+type SegmentedValue = 'day' | 'week' | 'month' | 'year'
+
 export default function Segmented() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Segmented</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Segmented"
+      lead={
+        <>
           Mutually exclusive options bar (SwiftUI Picker / iOS UISegmentedControl 系)。 radio group
           の semantic + 視覚的に「同 group の選択肢」 を一目で示す pill / capsule design。 同 name
           の <code>&lt;input type="radio"&gt;</code> + visually-hidden で a11y を 確保しつつ custom
           visual を描く。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground segmented の selected / size / width / option
-          label を即時編集できる。 「画面から選ぶ」を押してから playground segmented を click
-          するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground segmented の selected / size / width / option label を即時編集できる。"
+      preview={
+        <>
           <SegmentedLivePreview />
           <div class="docs-preview-row-label">Default</div>
           <div class="creo-segmented" role="radiogroup" aria-label="View mode">
@@ -124,86 +136,41 @@ export default function Segmented() {
               <span>Auto</span>
             </label>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Segmented vs Tabs vs Radio</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Segmented</strong> — 2-5 個の compact toggle、 同位の view mode 切替 (Day/
-            Week)、 即時反映
-          </li>
-          <li>
-            <strong>Tabs</strong> — 関連 view 群の navigation、 panel 切替が伴う、 multi-section
-            content
-          </li>
-          <li>
-            <strong>Radio</strong> — form の中の 排他選択、 submit で反映、 文字 list 形式
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            wrapper に <code>role="radiogroup"</code> + <code>aria-label</code>、 各 option は
-            native radio input
-          </li>
-          <li>radio input は visually-hidden、 visual は label の wrapper で描画</li>
-          <li>keyboard arrow navigation は native radio の挙動 (browser 自動)</li>
-          <li>option 数 ≤ 5 が理想、 6+ なら別 navigation pattern (select / tabs) 検討</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<div class="creo-segmented" role="radiogroup" aria-label="View mode">
-  <label class="creo-segmented-option">
-    <input type="radio" name="view" value="day" checked />
-    <span>Day</span>
-  </label>
-  <label class="creo-segmented-option">
-    <input type="radio" name="view" value="week" />
-    <span>Week</span>
-  </label>
-  <label class="creo-segmented-option">
-    <input type="radio" name="view" value="month" />
-    <span>Month</span>
-  </label>
-</div>
-
-<!-- Full width -->
-<div class="creo-segmented" data-width="full" role="radiogroup" aria-label="Theme">
-  ...
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Segmented vs Tabs vs Radio">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Segmented</strong> — 2-5 個の compact toggle、 同位の view mode 切替 (Day/
+              Week)、 即時反映
+            </li>
+            <li>
+              <strong>Tabs</strong> — 関連 view 群の navigation、 panel 切替が伴う、 multi-section
+              content
+            </li>
+            <li>
+              <strong>Radio</strong> — form の中の 排他選択、 submit で反映、 文字 list 形式
+            </li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          wrapper に <code>role="radiogroup"</code> + <code>aria-label</code>、 各 option は native
+          radio input
+        </>,
+        'radio input は visually-hidden、 visual は label の wrapper で描画',
+        'keyboard arrow navigation は native radio の挙動 (browser 自動)',
+        'option 数 ≤ 5 が理想、 6+ なら別 navigation pattern (select / tabs) 検討',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type SegmentedSize = 's' | 'm' | 'l'
-type SegmentedValue = 'day' | 'week' | 'month' | 'year'
-
-/**
- * Live preview の playground。editor-host の bind() で selected / size / width / option
- * label を inspector panel に生やし、stage の segmented 自体を selectable にする (Mode ON で
- * click → その instance に field が絞られる)。stage の radio click → panel の select が
- * 追従する双方向 sync も見どころ。provider はページ root の 1 枚を共有。
- */
 function SegmentedLivePreview() {
   const [value, setValue] = createSignal<SegmentedValue>('day')
   const [size, setSize] = createSignal<SegmentedSize>('m')
@@ -243,32 +210,28 @@ function SegmentedLivePreview() {
   ]
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <div
-          class="creo-segmented"
-          data-size={size()}
-          data-width={fullWidth() ? 'full' : undefined}
-          role="radiogroup"
-          aria-label="Playground view mode"
-          ref={selectable}
-        >
-          {options.map((o) => (
-            <label class="creo-segmented-option">
-              <input
-                type="radio"
-                name="seg-playground"
-                value={o.value}
-                checked={value() === o.value}
-                onChange={() => setValue(o.value)}
-              />
-              <span>{o.label()}</span>
-            </label>
-          ))}
-        </div>
+    <EditorPlayground>
+      <div
+        class="creo-segmented"
+        data-size={size()}
+        data-width={fullWidth() ? 'full' : undefined}
+        role="radiogroup"
+        aria-label="Playground view mode"
+        ref={selectable}
+      >
+        {options.map((o) => (
+          <label class="creo-segmented-option">
+            <input
+              type="radio"
+              name="seg-playground"
+              value={o.value}
+              checked={value() === o.value}
+              onChange={() => setValue(o.value)}
+            />
+            <span>{o.label()}</span>
+          </label>
+        ))}
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

@@ -7,9 +7,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal, Show } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -44,29 +42,47 @@ const TOKENS = [
   { slot: 'max-width', token: '420px (適切な readability)' },
 ] as const
 
+const CODE = `<!-- Region (1 placement = 1 region、 通常 portal で body 直下) -->
+<div class="creo-toast-region" data-placement="top-right">
+
+  <!-- Toast (success) -->
+  <div class="creo-toast" data-variant="success" role="status">
+    <span class="creo-toast-icon" aria-hidden="true">✓</span>
+    <div class="creo-toast-content">
+      <strong>Saved:</strong> 設定が保存されました
+    </div>
+    <button type="button" class="creo-toast-close" aria-label="閉じる">✕</button>
+  </div>
+
+  <!-- Toast (error、 即時通知) -->
+  <div class="creo-toast" data-variant="error" role="alert">
+    <span class="creo-toast-icon" aria-hidden="true">✕</span>
+    <div class="creo-toast-content">
+      <strong>Error:</strong> 接続失敗
+    </div>
+    <button type="button" class="creo-toast-close" aria-label="閉じる">✕</button>
+  </div>
+
+</div>`
+
+type ToastVariant = 'neutral' | 'info' | 'success' | 'warning' | 'error'
+
+const TOAST_ICONS: Record<ToastVariant, string> = {
+  neutral: '•',
+  info: 'ℹ',
+  success: '✓',
+  warning: '⚠',
+  error: '✕',
+}
+
 export default function Toast() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Toast</h1>
-        <p class="docs-page-lead">
-          時間で消える transient notification (3-5 秒)、 successful action の feedback / non-
-          blocking error 等。 portal で画面端に出現、 6 placement 選択可。 Alert (永続) と異なり
-          "見逃しても良い" 軽い情報、 重要決定は Dialog を使う。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground toast の variant / icon / close button / title /
-          message を即時編集できる。 「画面から選ぶ」を押してから playground toast を click
-          するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+    <ComponentDoc
+      title="Toast"
+      lead='時間で消える transient notification (3-5 秒)、 successful action の feedback / non- blocking error 等。 portal で画面端に出現、 6 placement 選択可。 Alert (永続) と異なり "見逃しても良い" 軽い情報、 重要決定は Dialog を使う。'
+      playgroundHint="playground toast の variant / icon / close button / title / message を即時編集できる。"
+      preview={
+        <>
           <ToastLivePreview />
           <div class="docs-preview-row-label">5 variants (inline showcase、 真の portal は別)</div>
           <div
@@ -118,99 +134,44 @@ export default function Toast() {
               </button>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Toast vs Alert vs Dialog</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Toast</strong> — 時間で消える、 軽い feedback、 user 対応不要 (見逃しても OK)
-          </li>
-          <li>
-            <strong>Alert</strong> — 永続、 page 内 banner、 user dismiss するまで残る
-          </li>
-          <li>
-            <strong>Dialog</strong> — modal、 user 注意 hijack、 重要決定 (削除確認等)
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            severity に応じた role: <code>status</code> (info/success、 polite) / <code>alert</code>{' '}
-            (warning/error、 即時)
-          </li>
-          <li>
-            icon は <code>aria-hidden</code>、 text と必ず併記 (色 only NG)
-          </li>
-          <li>
-            close button は <code>aria-label="閉じる"</code> 必須 (icon-only)
-          </li>
-          <li>auto-dismiss 時間は user dismiss を妨げない (hover で pause、 focus 中は extend)</li>
-          <li>多 stack 時 (3+) は old toast 上に新規 stack、 古いものを fade-out</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<!-- Region (1 placement = 1 region、 通常 portal で body 直下) -->
-<div class="creo-toast-region" data-placement="top-right">
-
-  <!-- Toast (success) -->
-  <div class="creo-toast" data-variant="success" role="status">
-    <span class="creo-toast-icon" aria-hidden="true">✓</span>
-    <div class="creo-toast-content">
-      <strong>Saved:</strong> 設定が保存されました
-    </div>
-    <button type="button" class="creo-toast-close" aria-label="閉じる">✕</button>
-  </div>
-
-  <!-- Toast (error、 即時通知) -->
-  <div class="creo-toast" data-variant="error" role="alert">
-    <span class="creo-toast-icon" aria-hidden="true">✕</span>
-    <div class="creo-toast-content">
-      <strong>Error:</strong> 接続失敗
-    </div>
-    <button type="button" class="creo-toast-close" aria-label="閉じる">✕</button>
-  </div>
-
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Toast vs Alert vs Dialog">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Toast</strong> — 時間で消える、 軽い feedback、 user 対応不要 (見逃しても OK)
+            </li>
+            <li>
+              <strong>Alert</strong> — 永続、 page 内 banner、 user dismiss するまで残る
+            </li>
+            <li>
+              <strong>Dialog</strong> — modal、 user 注意 hijack、 重要決定 (削除確認等)
+            </li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          severity に応じた role: <code>status</code> (info/success、 polite) / <code>alert</code>{' '}
+          (warning/error、 即時)
+        </>,
+        <>
+          icon は <code>aria-hidden</code>、 text と必ず併記 (色 only NG)
+        </>,
+        <>
+          close button は <code>aria-label="閉じる"</code> 必須 (icon-only)
+        </>,
+        'auto-dismiss 時間は user dismiss を妨げない (hover で pause、 focus 中は extend)',
+        '多 stack 時 (3+) は old toast 上に新規 stack、 古いものを fade-out',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type ToastVariant = 'neutral' | 'info' | 'success' | 'warning' | 'error'
-
-const TOAST_ICONS: Record<ToastVariant, string> = {
-  neutral: '•',
-  info: 'ℹ',
-  success: '✓',
-  warning: '⚠',
-  error: '✕',
-}
-
-/**
- * Live preview の playground。editor-host の bind() で variant / icon / close button /
- * title / message を inspector panel に生やし、stage の toast 自体を selectable にする
- * (Mode ON で click → その instance に field が絞られる)。portal は使わず inline 表示
- * (既存 showcase と同形)。provider はページ root の 1 枚を共有。
- */
 function ToastLivePreview() {
   const [variant, setVariant] = createSignal<ToastVariant>('success')
   const [showIcon, setShowIcon] = createSignal(true)
@@ -249,32 +210,28 @@ function ToastLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'toast-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <div
-          class="creo-toast"
-          data-variant={variant()}
-          role={variant() === 'warning' || variant() === 'error' ? 'alert' : 'status'}
-          style={{ width: '100%', 'max-width': '420px' }}
-          ref={selectable}
-        >
-          <Show when={showIcon()}>
-            <span class="creo-toast-icon" aria-hidden="true">
-              {TOAST_ICONS[variant()]}
-            </span>
-          </Show>
-          <div class="creo-toast-content">
-            <strong>{title()}</strong> {message()}
-          </div>
-          <Show when={showClose()}>
-            <button type="button" class="creo-toast-close" aria-label="閉じる">
-              ✕
-            </button>
-          </Show>
+    <EditorPlayground>
+      <div
+        class="creo-toast"
+        data-variant={variant()}
+        role={variant() === 'warning' || variant() === 'error' ? 'alert' : 'status'}
+        style={{ width: '100%', 'max-width': '420px' }}
+        ref={selectable}
+      >
+        <Show when={showIcon()}>
+          <span class="creo-toast-icon" aria-hidden="true">
+            {TOAST_ICONS[variant()]}
+          </span>
+        </Show>
+        <div class="creo-toast-content">
+          <strong>{title()}</strong> {message()}
         </div>
+        <Show when={showClose()}>
+          <button type="button" class="creo-toast-close" aria-label="閉じる">
+            ✕
+          </button>
+        </Show>
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

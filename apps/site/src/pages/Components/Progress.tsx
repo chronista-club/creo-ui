@@ -7,9 +7,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -48,30 +46,48 @@ const TOKENS = [
   { slot: 'spinner color', token: 'color.brand.primary (current variant)' },
 ] as const
 
+const CODE = `<!-- Determinate (60%) -->
+<div class="creo-progress"
+     role="progressbar"
+     aria-valuenow="60"
+     aria-valuemin="0"
+     aria-valuemax="100">
+  <div class="creo-progress-fill" style="width: 60%"></div>
+</div>
+
+<!-- Indeterminate -->
+<div class="creo-progress" data-indeterminate="true"
+     role="progressbar" aria-label="Loading">
+  <div class="creo-progress-fill"></div>
+</div>
+
+<!-- Inline spinner -->
+<span class="creo-spinner" role="progressbar" aria-label="Loading"></span>
+
+<!-- Semantic variant + size -->
+<div class="creo-progress" data-variant="success" data-size="l"
+     role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+  <div class="creo-progress-fill" style="width: 100%"></div>
+</div>`
+
+type ProgressVariant = 'default' | 'success' | 'warning' | 'error'
+type ProgressSize = 's' | 'm' | 'l'
+
 export default function Progress() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Progress</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Progress"
+      lead={
+        <>
           作業の進捗を visual 表示する indicator。 determinate (% 既知 — bar fill) と indeterminate
           (進捗未知 — animated stripe / spinner) の 2 mode。 WAI-ARIA <code>progressbar</code> role
           + <code>aria-valuenow</code>/<code>aria-valuemin</code>/<code>aria-valuemax</code> で
           screen reader 対応。 spinner は inline 用 small size。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground progress の variant / size / value (slider) /
-          indeterminate を即時編集できる。 「画面から選ぶ」を押してから playground progress を click
-          するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground progress の variant / size / value (slider) / indeterminate を即時編集できる。"
+      preview={
+        <>
           <ProgressLivePreview />
           <div class="docs-preview-row-label">Determinate (sizes)</div>
           <div
@@ -146,86 +162,34 @@ export default function Progress() {
             <div class="creo-progress-fill" />
           </div>
 
-          <div class="docs-preview-row-label">Spinner (inline)</div>
-          <div
-            class="cu-row cu-gap-s cu-center docs-preview-grid"
-            style={{ 'align-items': 'center' }}
-          >
+          <PreviewGroup label="Spinner (inline)">
             <span class="creo-spinner" role="progressbar" aria-label="Loading" />
             <span>Loading…</span>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <code>role="progressbar"</code> 必須、 determinate なら <code>aria-valuenow</code> /{' '}
-            <code>aria-valuemin</code> / <code>aria-valuemax</code>
-          </li>
-          <li>
-            indeterminate なら <code>aria-label</code> で task 説明 (例:{' '}
-            <code>aria-label="Loading file"</code>)
-          </li>
-          <li>
-            <code>prefers-reduced-motion: reduce</code> で indeterminate animation を停止
-          </li>
-          <li>長期 task (5 秒+) は cancel ボタン併設 (user agency 確保)</li>
-          <li>spinner は inline で text と並べる、 単独で flow を blocking しない</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<!-- Determinate (60%) -->
-<div class="creo-progress"
-     role="progressbar"
-     aria-valuenow="60"
-     aria-valuemin="0"
-     aria-valuemax="100">
-  <div class="creo-progress-fill" style="width: 60%"></div>
-</div>
-
-<!-- Indeterminate -->
-<div class="creo-progress" data-indeterminate="true"
-     role="progressbar" aria-label="Loading">
-  <div class="creo-progress-fill"></div>
-</div>
-
-<!-- Inline spinner -->
-<span class="creo-spinner" role="progressbar" aria-label="Loading"></span>
-
-<!-- Semantic variant + size -->
-<div class="creo-progress" data-variant="success" data-size="l"
-     role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
-  <div class="creo-progress-fill" style="width: 100%"></div>
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+          </PreviewGroup>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          <code>role="progressbar"</code> 必須、 determinate なら <code>aria-valuenow</code> /{' '}
+          <code>aria-valuemin</code> / <code>aria-valuemax</code>
+        </>,
+        <>
+          indeterminate なら <code>aria-label</code> で task 説明 (例:{' '}
+          <code>aria-label="Loading file"</code>)
+        </>,
+        <>
+          <code>prefers-reduced-motion: reduce</code> で indeterminate animation を停止
+        </>,
+        '長期 task (5 秒+) は cancel ボタン併設 (user agency 確保)',
+        'spinner は inline で text と並べる、 単独で flow を blocking しない',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type ProgressVariant = 'default' | 'success' | 'warning' | 'error'
-type ProgressSize = 's' | 'm' | 'l'
-
-/**
- * Live preview の playground。editor-host の bind() で variant / size / value / indeterminate を
- * inspector panel に生やし、stage の progress 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function ProgressLivePreview() {
   const [variant, setVariant] = createSignal<ProgressVariant>('default')
   const [size, setSize] = createSignal<ProgressSize>('m')
@@ -258,28 +222,24 @@ function ProgressLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'progress-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
+    <EditorPlayground>
+      <div
+        ref={selectable}
+        class="creo-progress"
+        data-variant={variant() === 'default' ? undefined : variant()}
+        data-size={size() === 'm' ? undefined : size()}
+        data-indeterminate={indeterminate() ? 'true' : undefined}
+        role="progressbar"
+        aria-label={indeterminate() ? 'Loading' : `${value()}%`}
+        aria-valuenow={indeterminate() ? undefined : value()}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
         <div
-          ref={selectable}
-          class="creo-progress"
-          data-variant={variant() === 'default' ? undefined : variant()}
-          data-size={size() === 'm' ? undefined : size()}
-          data-indeterminate={indeterminate() ? 'true' : undefined}
-          role="progressbar"
-          aria-label={indeterminate() ? 'Loading' : `${value()}%`}
-          aria-valuenow={indeterminate() ? undefined : value()}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div
-            class="creo-progress-fill"
-            style={indeterminate() ? undefined : { width: `${value()}%` }}
-          />
-        </div>
+          class="creo-progress-fill"
+          style={indeterminate() ? undefined : { width: `${value()}%` }}
+        />
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

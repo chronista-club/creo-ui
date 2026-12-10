@@ -1,15 +1,11 @@
-import { CUButton } from '@chronista-club/creo-ui/controls'
 import {
   bind,
   select,
   signalTarget,
-  useEditorHost,
-  useEditorMode,
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -45,29 +41,41 @@ const TOKENS = [
   { slot: 'margin (xs/s/m/l/xl)', token: 'spacing.{xs/s/m/l/xl}' },
 ] as const
 
+const CODE = `<!-- Horizontal (default) -->
+<hr class="creo-divider" />
+
+<!-- Thick + larger spacing -->
+<hr class="creo-divider" data-thickness="thick" data-spacing="l" />
+
+<!-- Subtle (low-emphasis) -->
+<hr class="creo-divider" data-variant="subtle" data-spacing="s" />
+
+<!-- Vertical (inline) -->
+<div style="display: flex; align-items: center; gap: 8px">
+  <span>Home</span>
+  <hr class="creo-divider" data-orientation="vertical" data-spacing="xs" />
+  <span>Docs</span>
+</div>`
+
+type DividerOrientation = 'horizontal' | 'vertical'
+type DividerThickness = 'thin' | 'thick'
+type DividerSpacing = 'xs' | 's' | 'm' | 'l' | 'xl'
+type DividerVariant = 'default' | 'subtle'
+
 export default function Divider() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components — Layout</p>
-        <h1>Divider</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Divider"
+      lead={
+        <>
           区切り線 — section 間の視覚的境界。 native <code>&lt;hr&gt;</code> + class で a11y 自動
           (separator role)。 horizontal (default) / vertical、 thin / thick、 spacing 5-step、
           default / subtle variant。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground divider の orientation / thickness / spacing /
-          variant を即時編集できる。 「画面から選ぶ」を押してから playground divider を click
-          するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground divider の orientation / thickness / spacing / variant を即時編集できる。"
+      preview={
+        <>
           <DividerLivePreview />
           <div class="docs-preview-row-label">Horizontal (default)</div>
           <div>
@@ -107,74 +115,29 @@ export default function Divider() {
             <hr class="creo-divider" data-orientation="vertical" data-spacing="xs" />
             <span>Lab</span>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            native <code>&lt;hr&gt;</code> = <code>role="separator"</code> 自動、 screen reader が
-            "separator" を読む
-          </li>
-          <li>
-            vertical orientation でも <code>&lt;hr&gt;</code> 推奨 (semantic 維持)
-          </li>
-          <li>過度に divider を使わない (3-5 sections 以上は別 layout 検討)</li>
-          <li>
-            装飾目的のみなら <code>aria-hidden="true"</code> を付与
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<!-- Horizontal (default) -->
-<hr class="creo-divider" />
-
-<!-- Thick + larger spacing -->
-<hr class="creo-divider" data-thickness="thick" data-spacing="l" />
-
-<!-- Subtle (low-emphasis) -->
-<hr class="creo-divider" data-variant="subtle" data-spacing="s" />
-
-<!-- Vertical (inline) -->
-<div style="display: flex; align-items: center; gap: 8px">
-  <span>Home</span>
-  <hr class="creo-divider" data-orientation="vertical" data-spacing="xs" />
-  <span>Docs</span>
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          native <code>&lt;hr&gt;</code> = <code>role="separator"</code> 自動、 screen reader が
+          "separator" を読む
+        </>,
+        <>
+          vertical orientation でも <code>&lt;hr&gt;</code> 推奨 (semantic 維持)
+        </>,
+        '過度に divider を使わない (3-5 sections 以上は別 layout 検討)',
+        <>
+          装飾目的のみなら <code>aria-hidden="true"</code> を付与
+        </>,
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type DividerOrientation = 'horizontal' | 'vertical'
-type DividerThickness = 'thin' | 'thick'
-type DividerSpacing = 'xs' | 's' | 'm' | 'l' | 'xl'
-type DividerVariant = 'default' | 'subtle'
-
-/**
- * Live preview の playground。editor-host の bind() で orientation / thickness / spacing /
- * variant を inspector panel に生やし、stage の hr 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function DividerLivePreview() {
-  const host = useEditorHost()
-  const mode = useEditorMode()
-
   const [orientation, setOrientation] = createSignal<DividerOrientation>('horizontal')
   const [thickness, setThickness] = createSignal<DividerThickness>('thin')
   const [spacing, setSpacing] = createSignal<DividerSpacing>('m')
@@ -210,38 +173,29 @@ function DividerLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'divider-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        {/* orientation で flex 方向を切替 — hr element は作り直さず attribute のみ変える */}
-        <div
-          style={{
-            display: 'flex',
-            'flex-direction': orientation() === 'vertical' ? 'row' : 'column',
-            'align-items': 'center',
-            'justify-content': 'center',
-            width: '100%',
-            'max-width': '360px',
-            'min-height': '64px',
-          }}
-        >
-          <span>Section A</span>
-          <hr
-            ref={selectable}
-            class="creo-divider"
-            data-orientation={orientation()}
-            data-thickness={thickness()}
-            data-spacing={spacing()}
-            data-variant={variant() === 'subtle' ? 'subtle' : undefined}
-          />
-          <span>Section B</span>
-        </div>
+    <EditorPlayground>
+      <div
+        style={{
+          display: 'flex',
+          'flex-direction': orientation() === 'vertical' ? 'row' : 'column',
+          'align-items': 'center',
+          'justify-content': 'center',
+          width: '100%',
+          'max-width': '360px',
+          'min-height': '64px',
+        }}
+      >
+        <span>Section A</span>
+        <hr
+          ref={selectable}
+          class="creo-divider"
+          data-orientation={orientation()}
+          data-thickness={thickness()}
+          data-spacing={spacing()}
+          data-variant={variant() === 'subtle' ? 'subtle' : undefined}
+        />
+        <span>Section B</span>
       </div>
-      <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-        <CUButton variant="ghost" size="s" pressed={mode() === 'on'} onClick={() => host.toggle()}>
-          Editor Mode: {mode() === 'on' ? 'ON' : 'OFF'}
-        </CUButton>
-      </div>
-    </>
+    </EditorPlayground>
   )
 }

@@ -17,8 +17,8 @@ export default defineConfig({
     target: 'es2022',
     lib: {
       entry: {
-        index: resolve(__dirname, 'src/index.ts'),
-        'solid/index': resolve(__dirname, 'src/solid/index.ts'),
+        index: resolve(import.meta.dirname, 'src/index.ts'),
+        'solid/index': resolve(import.meta.dirname, 'src/solid/index.ts'),
       },
       formats: ['es'],
     },
@@ -29,7 +29,7 @@ export default defineConfig({
         entryFileNames: '[name].js',
       },
     },
-    sourcemap: true,
+    sourcemap: false,
     emptyOutDir: true,
   },
 })

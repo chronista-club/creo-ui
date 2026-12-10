@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -36,31 +34,32 @@ const TOKENS = [
   { slot: 'font-size', token: 'typography.size.m' },
 ] as const
 
+const CODE = `<!-- Info -->
+<div class="creo-alert" data-variant="info" role="status">
+  <span class="creo-alert-icon" aria-hidden="true">ℹ</span>
+  <div class="creo-alert-content">
+    <strong>Tip:</strong> Ctrl+S で保存できます。
+  </div>
+</div>
+
+<!-- Error (即時通知) -->
+<div class="creo-alert" data-variant="error" role="alert">
+  <span class="creo-alert-icon" aria-hidden="true">✕</span>
+  <div class="creo-alert-content">
+    <strong>Error:</strong> 入力に誤りがあります。
+  </div>
+</div>`
+
+type AlertVariant = 'info' | 'success' | 'warning' | 'error'
+
 export default function Alert() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Alert</h1>
-        <p class="docs-page-lead">
-          inline persistent status — 永続的に画面に残る通知 (toast と違い時間で消えない)。 form
-          validation summary / page header / banner-like 用途に。 4 variant (info / success /
-          warning / error)、 各々 15% tint bg + 30% border の透過レイヤー、 dark/light theme
-          自動追従。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground alert の variant / strong / body
-          を即時編集できる。 role は variant に応じて自動 (warning/error → "alert"、 info/success →
-          "status")。 「画面から選ぶ」を押してから playground alert を click するとその instance に
-          field が絞られる (selection)。 <A href="/concepts/editor-mode">Editor Mode protocol</A> の
-          dogfood。
-        </p>
-        <div class="docs-component-preview">
+    <ComponentDoc
+      title="Alert"
+      lead="inline persistent status — 永続的に画面に残る通知 (toast と違い時間で消えない)。 form validation summary / page header / banner-like 用途に。 4 variant (info / success / warning / error)、 各々 15% tint bg + 30% border の透過レイヤー、 dark/light theme 自動追従。"
+      playgroundHint='playground alert の variant / strong / body を即時編集できる。role は variant に応じて自動 (warning/error → "alert"、 info/success → "status")。'
+      preview={
+        <>
           <AlertLivePreview />
           <div class="docs-preview-row-label">Variants</div>
           <div
@@ -100,86 +99,45 @@ export default function Alert() {
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Alert vs Toast</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Alert</strong> — page 内に permanent / persistent、 user が dismiss するまで
-            残る。 form summary / page banner
-          </li>
-          <li>
-            <strong>Toast</strong> — 時間で消える transient notification (3-5 秒)、 successful
-            action の feedback。 page 上に portal で出現
-          </li>
-          <li>「画面に残ってないと困る」 なら alert、 「行動の補足だけ」 なら toast</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <code>role="alert"</code> — 緊急 (warning / error) 即時通知、 screen reader 即読
-          </li>
-          <li>
-            <code>role="status"</code> — 緩やか (info / success) 通知、 polite read
-          </li>
-          <li>
-            icon は <code>aria-hidden="true"</code> + <strong>必ず文字も併記</strong> (色 only NG)
-          </li>
-          <li>
-            dismiss button があるなら <code>aria-label="閉じる"</code>
-          </li>
-          <li>
-            error variant は form invalid summary としても使える (focus を最初の error field に)
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<!-- Info -->
-<div class="creo-alert" data-variant="info" role="status">
-  <span class="creo-alert-icon" aria-hidden="true">ℹ</span>
-  <div class="creo-alert-content">
-    <strong>Tip:</strong> Ctrl+S で保存できます。
-  </div>
-</div>
-
-<!-- Error (即時通知) -->
-<div class="creo-alert" data-variant="error" role="alert">
-  <span class="creo-alert-icon" aria-hidden="true">✕</span>
-  <div class="creo-alert-content">
-    <strong>Error:</strong> 入力に誤りがあります。
-  </div>
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Alert vs Toast">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Alert</strong> — page 内に permanent / persistent、 user が dismiss するまで
+              残る。 form summary / page banner
+            </li>
+            <li>
+              <strong>Toast</strong> — 時間で消える transient notification (3-5 秒)、 successful
+              action の feedback。 page 上に portal で出現
+            </li>
+            <li>「画面に残ってないと困る」 なら alert、 「行動の補足だけ」 なら toast</li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          <code>role="alert"</code> — 緊急 (warning / error) 即時通知、 screen reader 即読
+        </>,
+        <>
+          <code>role="status"</code> — 緩やか (info / success) 通知、 polite read
+        </>,
+        <>
+          icon は <code>aria-hidden="true"</code> + <strong>必ず文字も併記</strong> (色 only NG)
+        </>,
+        <>
+          dismiss button があるなら <code>aria-label="閉じる"</code>
+        </>,
+        'error variant は form invalid summary としても使える (focus を最初の error field に)',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type AlertVariant = 'info' | 'success' | 'warning' | 'error'
-
-/**
- * Live preview の playground。editor-host の bind() で variant / strong / body を
- * inspector panel に生やし、stage の alert 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function AlertLivePreview() {
   const [variant, setVariant] = createSignal<AlertVariant>('info')
   const [strongText, setStrongText] = createSignal('Tip:')
@@ -204,8 +162,6 @@ function AlertLivePreview() {
   ]
 
   const selectable = useEditorSelectable({ binders, id: 'alert-live-preview' })
-
-  // role mapping: warning/error → alert (即時)、 info/success → status (polite)
   const role = (): 'alert' | 'status' =>
     variant() === 'warning' || variant() === 'error' ? 'alert' : 'status'
   const icon = (): string => {
@@ -216,19 +172,15 @@ function AlertLivePreview() {
   }
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <div ref={selectable} class="creo-alert" data-variant={variant()} role={role()}>
-          <span class="creo-alert-icon" aria-hidden="true">
-            {icon()}
-          </span>
-          <div class="creo-alert-content">
-            <strong>{strongText()}</strong> {bodyText()}
-          </div>
+    <EditorPlayground>
+      <div ref={selectable} class="creo-alert" data-variant={variant()} role={role()}>
+        <span class="creo-alert-icon" aria-hidden="true">
+          {icon()}
+        </span>
+        <div class="creo-alert-content">
+          <strong>{strongText()}</strong> {bodyText()}
         </div>
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

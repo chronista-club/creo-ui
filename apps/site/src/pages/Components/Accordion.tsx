@@ -1,17 +1,13 @@
-import { CUButton } from '@chronista-club/creo-ui/controls'
 import {
   bind,
   boolean,
   select,
   signalTarget,
   string,
-  useEditorHost,
-  useEditorMode,
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -43,34 +39,54 @@ const TOKENS = [
   { slot: 'background (open)', token: 'color.surface.surface' },
 ] as const
 
+const CODE = `<!-- .creo-accordion は details 1 つ = 1 disclosure に付ける。
+     複数並べるときは container で包まず、そのまま並べる
+     (margin-bottom が間隔を作る)。 -->
+<details class="creo-accordion" open>
+  <summary class="creo-accordion-summary">
+    <span class="creo-accordion-title">Frame system</span>
+  </summary>
+  <div class="creo-accordion-content">
+    <p>3D Frame system protocol — ...</p>
+  </div>
+</details>
+<details class="creo-accordion">
+  <summary class="creo-accordion-summary">
+    <span class="creo-accordion-title">Editor Mode</span>
+  </summary>
+  <div class="creo-accordion-content">
+    ...
+  </div>
+</details>
+
+<!-- subtle variant は各 details に付ける -->
+<details class="creo-accordion" data-variant="subtle">...</details>
+
+<!-- Exclusive (Chrome 120+: name attribute) -->
+<details class="creo-accordion" name="faq" open><summary>...</summary>...</details>
+<details class="creo-accordion" name="faq"><summary>...</summary>...</details>
+<details class="creo-accordion" name="faq"><summary>...</summary>...</details>`
+
+type AccordionVariant = 'bordered' | 'subtle'
+
 export default function Accordion() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Accordion</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Accordion"
+      lead={
+        <>
           collapsible content panels。 native <code>&lt;details&gt;</code> +{' '}
           <code>&lt;summary&gt;</code> で a11y / keyboard / animation を browser に任せる JS-zero
           実装。 <code>name</code> 属性 (Chrome 120+) で exclusive accordion (1 つだけ open) も
           native 対応。 chevron rotation は CSS-only。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground accordion の variant / exclusive / open state /
-          title を即時編集できる。 「画面から選ぶ」を押してから playground accordion を click
-          するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground accordion の variant / exclusive / open state / title を即時編集できる。"
+      preview={
+        <>
           <AccordionLivePreview />
           <div class="docs-preview-row-label">Default (bordered)</div>
-          {/* .creo-accordion は details 1 つ = 1 disclosure に付ける (container ではない)。
-              margin-bottom で間隔、border/radius/elevation で 1 件の外枠が付く。 */}
+          {/* .creo-accordion は details 1 つ = 1 disclosure に付ける (container ではない) */}
           <details class="creo-accordion" open>
             <summary class="creo-accordion-summary">
               <span class="creo-accordion-title">Frame system</span>
@@ -122,83 +138,29 @@ export default function Accordion() {
               <p>長い content が下に展開、 click で toggle。</p>
             </div>
           </details>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            native <code>&lt;details&gt;</code> + <code>&lt;summary&gt;</code> で keyboard / screen
-            reader / open-close は all-browser 自動
-          </li>
-          <li>summary に icon 単独でなく必ず文字 title (識別性)</li>
-          <li>
-            exclusive (1 つだけ open) は <code>name</code> 属性 (Chrome 120+ / Safari TP)、 未対応
-            browser は普通の accordion (graceful fallback)
-          </li>
-          <li>長 content (画面 80%+) は accordion でなく別 page / dialog 検討</li>
-          <li>focus は summary、 content はその下、 Tab 順自然</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<!-- .creo-accordion は details 1 つ = 1 disclosure に付ける。
-     複数並べるときは container で包まず、そのまま並べる
-     (margin-bottom が間隔を作る)。 -->
-<details class="creo-accordion" open>
-  <summary class="creo-accordion-summary">
-    <span class="creo-accordion-title">Frame system</span>
-  </summary>
-  <div class="creo-accordion-content">
-    <p>3D Frame system protocol — ...</p>
-  </div>
-</details>
-<details class="creo-accordion">
-  <summary class="creo-accordion-summary">
-    <span class="creo-accordion-title">Editor Mode</span>
-  </summary>
-  <div class="creo-accordion-content">
-    ...
-  </div>
-</details>
-
-<!-- subtle variant は各 details に付ける -->
-<details class="creo-accordion" data-variant="subtle">...</details>
-
-<!-- Exclusive (Chrome 120+: name attribute) -->
-<details class="creo-accordion" name="faq" open><summary>...</summary>...</details>
-<details class="creo-accordion" name="faq"><summary>...</summary>...</details>
-<details class="creo-accordion" name="faq"><summary>...</summary>...</details>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          native <code>&lt;details&gt;</code> + <code>&lt;summary&gt;</code> で keyboard / screen
+          reader / open-close は all-browser 自動
+        </>,
+        'summary に icon 単独でなく必ず文字 title (識別性)',
+        <>
+          exclusive (1 つだけ open) は <code>name</code> 属性 (Chrome 120+ / Safari TP)、 未対応
+          browser は普通の accordion (graceful fallback)
+        </>,
+        '長 content (画面 80%+) は accordion でなく別 page / dialog 検討',
+        'focus は summary、 content はその下、 Tab 順自然',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type AccordionVariant = 'bordered' | 'subtle'
-
-/**
- * Live preview の playground。editor-host の bind() で variant / exclusive / open state / title
- * を inspector panel に生やし、stage の accordion 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function AccordionLivePreview() {
-  const host = useEditorHost()
-  const mode = useEditorMode()
-
   const [variant, setVariant] = createSignal<AccordionVariant>('bordered')
   const [exclusive, setExclusive] = createSignal(false)
   const [firstOpen, setFirstOpen] = createSignal(true)
@@ -228,58 +190,44 @@ function AccordionLivePreview() {
   ]
 
   const selectable = useEditorSelectable({ binders, id: 'accordion-live-preview' })
-
-  // exclusive ON → 同 name の details 群で「1 つだけ open」 (Chrome 120+ native)
   const groupName = () => (exclusive() ? 'accordion-playground' : undefined)
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        {/* container は selection の ref と幅制約だけを持つ。 .creo-accordion は
-            各 details 側 (= 1 disclosure) に付ける。 */}
-        <div ref={selectable} style={{ width: '100%', 'max-width': '480px' }}>
-          <details
-            class="creo-accordion"
-            data-variant={variant()}
-            name={groupName()}
-            open={firstOpen()}
-          >
-            <summary class="creo-accordion-summary">
-              <span class="creo-accordion-title">{title()}</span>
-            </summary>
-            <div class="creo-accordion-content">
-              <p>
-                3D Frame system protocol — 名前付き spatial container + slot binding。 setFrame() で
-                morph trigger。
-              </p>
-            </div>
-          </details>
-          <details class="creo-accordion" data-variant={variant()} name={groupName()}>
-            <summary class="creo-accordion-summary">
-              <span class="creo-accordion-title">Editor Mode</span>
-            </summary>
-            <div class="creo-accordion-content">
-              <p>
-                universal Editor Mode protocol — field 宣言 / 4 方向 layout / Content 非侵襲性。
-              </p>
-            </div>
-          </details>
-          <details class="creo-accordion" data-variant={variant()} name={groupName()}>
-            <summary class="creo-accordion-summary">
-              <span class="creo-accordion-title">Vision input</span>
-            </summary>
-            <div class="creo-accordion-content">
-              <p>Webcam motion capture + on-device only — gesture は fluent input layer。</p>
-            </div>
-          </details>
-        </div>
+    <EditorPlayground>
+      <div ref={selectable} style={{ width: '100%', 'max-width': '480px' }}>
+        <details
+          class="creo-accordion"
+          data-variant={variant()}
+          name={groupName()}
+          open={firstOpen()}
+        >
+          <summary class="creo-accordion-summary">
+            <span class="creo-accordion-title">{title()}</span>
+          </summary>
+          <div class="creo-accordion-content">
+            <p>
+              3D Frame system protocol — 名前付き spatial container + slot binding。 setFrame() で
+              morph trigger。
+            </p>
+          </div>
+        </details>
+        <details class="creo-accordion" data-variant={variant()} name={groupName()}>
+          <summary class="creo-accordion-summary">
+            <span class="creo-accordion-title">Editor Mode</span>
+          </summary>
+          <div class="creo-accordion-content">
+            <p>universal Editor Mode protocol — field 宣言 / 4 方向 layout / Content 非侵襲性。</p>
+          </div>
+        </details>
+        <details class="creo-accordion" data-variant={variant()} name={groupName()}>
+          <summary class="creo-accordion-summary">
+            <span class="creo-accordion-title">Vision input</span>
+          </summary>
+          <div class="creo-accordion-content">
+            <p>Webcam motion capture + on-device only — gesture は fluent input layer。</p>
+          </div>
+        </details>
       </div>
-      <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-        <CUButton variant="ghost" size="s" pressed={mode() === 'on'} onClick={() => host.toggle()}>
-          Editor Mode: {mode() === 'on' ? 'ON' : 'OFF'}
-        </CUButton>
-      </div>
-    </>
+    </EditorPlayground>
   )
 }

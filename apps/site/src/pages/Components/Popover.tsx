@@ -7,9 +7,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal, Show } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -42,128 +40,7 @@ const TOKENS = [
   { slot: 'max-width (s/m/l)', token: '240 / 320 / 480 px' },
 ] as const
 
-export default function Popover() {
-  return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Popover</h1>
-        <p class="docs-page-lead">
-          inline interactive content panel — config / preview / form 等の "click で開く小さな UI"。
-          native HTML Popover API (Chrome 114+ / Safari 17+ / Firefox 125+) base、 focus trap / Esc
-          / outside-click は browser 自動。 Tooltip と異なり <strong>interactive</strong>
-          (内部 button / link / form OK)、 Dialog と異なり <strong>非 modal</strong>
-          (background interaction blocked しない)。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground popover の size / header / footer / title / body
-          を即時編集できる。 「画面から選ぶ」を押してから playground popover を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
-          <PopoverLivePreview />
-          <div class="docs-preview-row-label">Basic popover</div>
-          <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-            <button type="button" class="creo-btn" data-variant="primary" popovertarget="pop-basic">
-              Open popover
-            </button>
-            <div class="creo-popover" id="pop-basic" popover>
-              <div class="creo-popover-header">
-                <h3 class="creo-popover-title">Notification</h3>
-              </div>
-              <div class="creo-popover-body">
-                <p>新しい version (v0.14.0) があります。 Update しますか？</p>
-              </div>
-              <div class="creo-popover-footer">
-                <button type="button" class="creo-btn" data-variant="secondary" data-size="s">
-                  Later
-                </button>
-                <button type="button" class="creo-btn" data-variant="primary" data-size="s">
-                  Update
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="docs-preview-row-label">Sizes (s / m / l)</div>
-          <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-            <button type="button" class="creo-btn" data-variant="ghost" popovertarget="pop-s">
-              s
-            </button>
-            <div class="creo-popover" id="pop-s" popover data-size="s">
-              <div class="creo-popover-body">
-                <p>Compact tip 表示。</p>
-              </div>
-            </div>
-            <button type="button" class="creo-btn" data-variant="ghost" popovertarget="pop-l">
-              l
-            </button>
-            <div class="creo-popover" id="pop-l" popover data-size="l">
-              <div class="creo-popover-header">
-                <h3 class="creo-popover-title">Large popover</h3>
-              </div>
-              <div class="creo-popover-body">
-                <p>大きい content や form を含む popover。 max-width 480px。</p>
-                <p>段落 2 行目。</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Popover vs Tooltip vs Dialog</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Popover</strong> — interactive (form / button)、 non-modal、 多行 OK
-          </li>
-          <li>
-            <strong>Tooltip</strong> — 非 interactive、 hover/focus で出る短い text 補足
-          </li>
-          <li>
-            <strong>Dialog</strong> — modal で background block、 重要決定 (削除確認等)
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            native <code>popover</code> attribute → focus 移動 / Esc close / outside-click close が
-            browser 自動
-          </li>
-          <li>
-            trigger に <code>popovertarget</code>、 popover 側に <code>id</code> + 属性
-          </li>
-          <li>
-            title は <code>&lt;h3&gt;</code> 等の semantic heading で hierarchy 維持
-          </li>
-          <li>focus は trigger → popover 内へ自動移動、 close 時は trigger に戻る</li>
-          <li>長 content (画面 60%+) なら drawer / dialog を検討</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<button type="button" class="creo-btn" popovertarget="my-popover">
+const CODE = `<button type="button" class="creo-btn" popovertarget="my-popover">
   Open
 </button>
 
@@ -187,20 +64,109 @@ export default function Popover() {
 <!-- Compact -->
 <div class="creo-popover" id="tip" popover data-size="s">
   ...
-</div>`}</code>
-        </pre>
-      </section>
-    </>
-  )
-}
+</div>`
 
 type PopoverSize = 's' | 'm' | 'l'
 
-/**
- * Live preview の playground。editor-host の bind() で size / header / footer / title /
- * body を inspector panel に生やし、stage の popover 自体を selectable にする (Mode ON で
- * click → その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
+export default function Popover() {
+  return (
+    <ComponentDoc
+      title="Popover"
+      lead={
+        <>
+          inline interactive content panel — config / preview / form 等の "click で開く小さな UI"。
+          native HTML Popover API (Chrome 114+ / Safari 17+ / Firefox 125+) base、 focus trap / Esc
+          / outside-click は browser 自動。 Tooltip と異なり <strong>interactive</strong>
+          (内部 button / link / form OK)、 Dialog と異なり <strong>非 modal</strong>
+          (background interaction blocked しない)。
+        </>
+      }
+      playgroundHint="playground popover の size / header / footer / title / body を即時編集できる。"
+      preview={
+        <>
+          <PopoverLivePreview />
+          <PreviewGroup label="Basic popover">
+            <button type="button" class="creo-btn" data-variant="primary" popovertarget="pop-basic">
+              Open popover
+            </button>
+            <div class="creo-popover" id="pop-basic" popover>
+              <div class="creo-popover-header">
+                <h3 class="creo-popover-title">Notification</h3>
+              </div>
+              <div class="creo-popover-body">
+                <p>新しい version (v0.14.0) があります。 Update しますか？</p>
+              </div>
+              <div class="creo-popover-footer">
+                <button type="button" class="creo-btn" data-variant="secondary" data-size="s">
+                  Later
+                </button>
+                <button type="button" class="creo-btn" data-variant="primary" data-size="s">
+                  Update
+                </button>
+              </div>
+            </div>
+          </PreviewGroup>
+
+          <PreviewGroup label="Sizes (s / m / l)">
+            <button type="button" class="creo-btn" data-variant="ghost" popovertarget="pop-s">
+              s
+            </button>
+            <div class="creo-popover" id="pop-s" popover data-size="s">
+              <div class="creo-popover-body">
+                <p>Compact tip 表示。</p>
+              </div>
+            </div>
+            <button type="button" class="creo-btn" data-variant="ghost" popovertarget="pop-l">
+              l
+            </button>
+            <div class="creo-popover" id="pop-l" popover data-size="l">
+              <div class="creo-popover-header">
+                <h3 class="creo-popover-title">Large popover</h3>
+              </div>
+              <div class="creo-popover-body">
+                <p>大きい content や form を含む popover。 max-width 480px。</p>
+                <p>段落 2 行目。</p>
+              </div>
+            </div>
+          </PreviewGroup>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Popover vs Tooltip vs Dialog">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Popover</strong> — interactive (form / button)、 non-modal、 多行 OK
+            </li>
+            <li>
+              <strong>Tooltip</strong> — 非 interactive、 hover/focus で出る短い text 補足
+            </li>
+            <li>
+              <strong>Dialog</strong> — modal で background block、 重要決定 (削除確認等)
+            </li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          native <code>popover</code> attribute → focus 移動 / Esc close / outside-click close が
+          browser 自動
+        </>,
+        <>
+          trigger に <code>popovertarget</code>、 popover 側に <code>id</code> + 属性
+        </>,
+        <>
+          title は <code>&lt;h3&gt;</code> 等の semantic heading で hierarchy 維持
+        </>,
+        'focus は trigger → popover 内へ自動移動、 close 時は trigger に戻る',
+        '長 content (画面 60%+) なら drawer / dialog を検討',
+      ]}
+      code={CODE}
+    />
+  )
+}
+
 function PopoverLivePreview() {
   const [size, setSize] = createSignal<PopoverSize>('m')
   const [header, setHeader] = createSignal(true)
@@ -239,37 +205,27 @@ function PopoverLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'popover-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        {/* popover 属性を使わない inline 表示 (position fallback を打ち消して flow 配置) */}
-        <div
-          class="creo-popover"
-          data-size={size()}
-          style={{ position: 'static' }}
-          ref={selectable}
-        >
-          <Show when={header()}>
-            <div class="creo-popover-header">
-              <h3 class="creo-popover-title">{title()}</h3>
-            </div>
-          </Show>
-          <div class="creo-popover-body">
-            <p>{body()}</p>
+    <EditorPlayground>
+      <div class="creo-popover" data-size={size()} style={{ position: 'static' }} ref={selectable}>
+        <Show when={header()}>
+          <div class="creo-popover-header">
+            <h3 class="creo-popover-title">{title()}</h3>
           </div>
-          <Show when={footer()}>
-            <div class="creo-popover-footer">
-              <button type="button" class="creo-btn" data-variant="secondary" data-size="s">
-                Later
-              </button>
-              <button type="button" class="creo-btn" data-variant="primary" data-size="s">
-                Update
-              </button>
-            </div>
-          </Show>
+        </Show>
+        <div class="creo-popover-body">
+          <p>{body()}</p>
         </div>
+        <Show when={footer()}>
+          <div class="creo-popover-footer">
+            <button type="button" class="creo-btn" data-variant="secondary" data-size="s">
+              Later
+            </button>
+            <button type="button" class="creo-btn" data-variant="primary" data-size="s">
+              Update
+            </button>
+          </div>
+        </Show>
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }
