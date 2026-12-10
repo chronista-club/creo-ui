@@ -1,0 +1,747 @@
+//! Hybrid Editor Link Hub: standalone `:32000/link` server OR `role: "controller"` client to VP.
+// Action: mem_1ChsNosTLfPnoePjUn4KnC
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::Value;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{mpsc, watch};
+use tokio_tungstenite::tungstenite::{
+    Message,
+    handshake::server::{ErrorResponse, Request, Response},
+    http::StatusCode,
+};
+
+use crate::protocol::{
+    ControllerInbound, ControllerOutbound, DEFAULT_LINK_PORT, EditorMode, FALLBACK_LINK_PORT,
+    LINK_VERSION, SurfaceInbound, SurfaceOutbound, SurfaceSnapshot, admit_loopback_origin,
+    coerce_and_clamp_field_value,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HubConnectionMode {
+    Connecting,
+    StandaloneServer { port: u16 },
+    VpControllerPeer { port: u16 },
+    Disconnected { reason: String },
+}
+
+#[derive(Debug, Clone)]
+pub struct HubStateSnapshot {
+    pub mode: HubConnectionMode,
+    pub hub_name: String,
+    pub active_surface: Option<String>,
+    pub surfaces: Vec<SurfaceSnapshot>,
+    pub lanes: Vec<String>,
+    pub active_lane: Option<String>,
+    pub last_review_status: Option<String>,
+}
+
+impl Default for HubStateSnapshot {
+    fn default() -> Self {
+        Self {
+            mode: HubConnectionMode::Connecting,
+            hub_name: "creo-inspector".into(),
+            active_surface: None,
+            surfaces: Vec::new(),
+            lanes: Vec::new(),
+            active_lane: None,
+            last_review_status: None,
+        }
+    }
+}
+
+pub struct HubHandle {
+    pub cmd_tx: mpsc::UnboundedSender<ControllerInbound>,
+    pub state_rx: watch::Receiver<HubStateSnapshot>,
+}
+
+struct SurfaceRecord {
+    conn_id: u64,
+    order: u64,
+    snapshot: SurfaceSnapshot,
+    tx: mpsc::UnboundedSender<SurfaceInbound>,
+}
+
+#[derive(Default)]
+struct EmbeddedHub {
+    next_id: AtomicU64,
+    inner: Mutex<EmbeddedInner>,
+}
+
+#[derive(Default)]
+struct EmbeddedInner {
+    surfaces: HashMap<String, SurfaceRecord>,
+    focused_surface: Option<String>,
+    controllers: HashMap<u64, mpsc::UnboundedSender<ControllerOutbound>>,
+}
+
+impl EmbeddedHub {
+    fn choose_active(inner: &EmbeddedInner) -> Option<String> {
+        if let Some(focused) = &inner.focused_surface
+            && inner.surfaces.contains_key(focused)
+        {
+            return Some(focused.clone());
+        }
+        inner
+            .surfaces
+            .values()
+            .max_by_key(|r| (r.snapshot.mode == EditorMode::On, r.order))
+            .map(|r| r.snapshot.surface.clone())
+    }
+
+    fn build_hub_state_locked(inner: &EmbeddedInner) -> ControllerOutbound {
+        let active_surface = Self::choose_active(inner);
+        let mut surfaces: Vec<(u64, SurfaceSnapshot)> = inner
+            .surfaces
+            .values()
+            .map(|r| (r.order, r.snapshot.clone()))
+            .collect();
+        surfaces.sort_by_key(|(ord, _)| *ord);
+        ControllerOutbound::HubState {
+            hub: "creo-inspector".into(),
+            active_surface,
+            surfaces: surfaces.into_iter().map(|(_, s)| s).collect(),
+            lanes: Vec::new(),
+            active_lane: None,
+        }
+    }
+
+    fn broadcast_hub_state(inner: &EmbeddedInner) {
+        let msg = Self::build_hub_state_locked(inner);
+        for tx in inner.controllers.values() {
+            let _ = tx.send(msg.clone());
+        }
+    }
+
+    fn broadcast_surface_event(inner: &EmbeddedInner, surface: &str, event: &SurfaceOutbound) {
+        let msg = ControllerOutbound::SurfaceEvent {
+            surface: surface.to_string(),
+            event: event.clone(),
+        };
+        for tx in inner.controllers.values() {
+            let _ = tx.send(msg.clone());
+        }
+    }
+
+    fn register_surface(
+        &self,
+        app: String,
+        surface: String,
+        tx: mpsc::UnboundedSender<SurfaceInbound>,
+    ) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut inner = self.inner.lock().unwrap();
+        inner.surfaces.insert(
+            surface.clone(),
+            SurfaceRecord {
+                conn_id: id,
+                order: id,
+                snapshot: SurfaceSnapshot::new(surface, app),
+                tx,
+            },
+        );
+        Self::broadcast_hub_state(&inner);
+        id
+    }
+
+    fn remove_surface(&self, surface: &str, conn_id: u64) {
+        let mut inner = self.inner.lock().unwrap();
+        if inner
+            .surfaces
+            .get(surface)
+            .is_some_and(|r| r.conn_id == conn_id)
+        {
+            inner.surfaces.remove(surface);
+            if inner.focused_surface.as_deref() == Some(surface) {
+                inner.focused_surface = None;
+            }
+            Self::broadcast_hub_state(&inner);
+        }
+    }
+
+    fn apply_surface_event(&self, surface: &str, conn_id: u64, event: SurfaceOutbound) {
+        let mut inner = self.inner.lock().unwrap();
+        let mode_changed = matches!(event, SurfaceOutbound::Mode { .. });
+        let Some(rec) = inner.surfaces.get_mut(surface) else {
+            return;
+        };
+        if rec.conn_id != conn_id {
+            return;
+        }
+        rec.snapshot.apply_event(event.clone());
+        Self::broadcast_surface_event(&inner, surface, &event);
+        if mode_changed {
+            Self::broadcast_hub_state(&inner);
+        }
+    }
+
+    fn register_controller(&self, tx: mpsc::UnboundedSender<ControllerOutbound>) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut inner = self.inner.lock().unwrap();
+        let initial = Self::build_hub_state_locked(&inner);
+        let _ = tx.send(initial);
+        inner.controllers.insert(id, tx);
+        id
+    }
+
+    fn remove_controller(&self, id: u64) {
+        self.inner.lock().unwrap().controllers.remove(&id);
+    }
+
+    fn handle_controller_cmd(&self, ctrl_id: Option<u64>, cmd: ControllerInbound) {
+        let mut inner = self.inner.lock().unwrap();
+        match cmd {
+            ControllerInbound::Hello { .. } => {}
+            ControllerInbound::Get => {
+                let state = Self::build_hub_state_locked(&inner);
+                if let Some(id) = ctrl_id {
+                    if let Some(tx) = inner.controllers.get(&id) {
+                        let _ = tx.send(state);
+                    }
+                } else {
+                    Self::broadcast_hub_state(&inner);
+                }
+            }
+            ControllerInbound::Focus { surface } => {
+                if inner.surfaces.contains_key(&surface) {
+                    inner.focused_surface = Some(surface);
+                    Self::broadcast_hub_state(&inner);
+                }
+            }
+            ControllerInbound::SurfaceCmd { surface, cmd } => {
+                let Some(rec) = inner.surfaces.get_mut(&surface) else {
+                    return;
+                };
+                match cmd {
+                    SurfaceInbound::Set { id, value } => {
+                        let Some(field) = rec.snapshot.fields.iter().find(|f| f.id == id).cloned()
+                        else {
+                            return;
+                        };
+                        let Ok(clamped) = coerce_and_clamp_field_value(&field, value) else {
+                            return;
+                        };
+                        rec.snapshot.values.insert(id.clone(), clamped.clone());
+                        let _ = rec.tx.send(SurfaceInbound::Set {
+                            id: id.clone(),
+                            value: clamped.clone(),
+                        });
+                        Self::broadcast_surface_event(
+                            &inner,
+                            &surface,
+                            &SurfaceOutbound::Set { id, value: clamped },
+                        );
+                    }
+                    SurfaceInbound::Mode { mode } => {
+                        rec.snapshot.mode = mode;
+                        let _ = rec.tx.send(SurfaceInbound::Mode { mode });
+                        Self::broadcast_surface_event(
+                            &inner,
+                            &surface,
+                            &SurfaceOutbound::Mode { mode },
+                        );
+                        Self::broadcast_hub_state(&inner);
+                    }
+                    other => {
+                        let _ = rec.tx.send(other);
+                    }
+                }
+            }
+            ControllerInbound::Review { .. } => {
+                let ack = ControllerOutbound::ReviewAck {
+                    ok: false,
+                    delivered_to: None,
+                    message_id: None,
+                    error: Some(
+                        "単体モード（vp-daemon 未接続）のため wire 配送はできません。「Markdown コピー」を使用してください".into(),
+                    ),
+                };
+                if let Some(id) = ctrl_id
+                    && let Some(tx) = inner.controllers.get(&id)
+                {
+                    let _ = tx.send(ack);
+                }
+            }
+        }
+    }
+}
+
+enum PeerKind {
+    Surface { app: String, surface: String },
+    Controller,
+}
+
+fn parse_first_hello(text: &str) -> Option<PeerKind> {
+    let raw: Value = serde_json::from_str(text).ok()?;
+    if raw.get("t")?.as_str()? != "hello" {
+        return None;
+    }
+    if raw.get("v")?.as_u64()? != LINK_VERSION {
+        return None;
+    }
+    if raw.get("role").and_then(Value::as_str) == Some("controller") {
+        return Some(PeerKind::Controller);
+    }
+    let app = raw.get("app")?.as_str()?.to_string();
+    let surface = raw.get("surface")?.as_str()?.to_string();
+    Some(PeerKind::Surface { app, surface })
+}
+
+async fn handle_ws_connection(hub: Arc<EmbeddedHub>, stream: TcpStream, peer: SocketAddr) {
+    let ws = match tokio_tungstenite::accept_hdr_async(
+        stream,
+        move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
+            let path = req.uri().path();
+            if path != "/link" && path != "/" {
+                let mut err = ErrorResponse::new(Some("Not Found".into()));
+                *err.status_mut() = StatusCode::NOT_FOUND;
+                return Err(err);
+            }
+            let origin = req.headers().get("Origin").and_then(|v| v.to_str().ok());
+            if let Err(rej) = admit_loopback_origin(peer, origin) {
+                let mut err = ErrorResponse::new(Some(format!("{rej:?}")));
+                *err.status_mut() = StatusCode::FORBIDDEN;
+                return Err(err);
+            }
+            Ok(resp)
+        },
+    )
+    .await
+    {
+        Ok(ws) => ws,
+        Err(_) => return,
+    };
+
+    let (mut sink, mut source) = ws.split();
+    let first_msg = match tokio::time::timeout(Duration::from_secs(10), source.next()).await {
+        Ok(Some(Ok(Message::Text(text)))) => text.to_string(),
+        _ => return,
+    };
+    let Some(kind) = parse_first_hello(&first_msg) else {
+        let _ = sink.close().await;
+        return;
+    };
+
+    match kind {
+        PeerKind::Surface { app, surface } => {
+            let (tx, mut rx) = mpsc::unbounded_channel::<SurfaceInbound>();
+            let conn_id = hub.register_surface(app, surface.clone(), tx);
+            loop {
+                tokio::select! {
+                    inbound = source.next() => match inbound {
+                        Some(Ok(Message::Text(text))) => {
+                            if let Ok(ev) = serde_json::from_str::<SurfaceOutbound>(&text) {
+                                hub.apply_surface_event(&surface, conn_id, ev);
+                            }
+                        }
+                        Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                        _ => {}
+                    },
+                    outbound = rx.recv() => match outbound {
+                        Some(cmd) => {
+                            if let Ok(json) = serde_json::to_string(&cmd)
+                                && sink.send(Message::Text(json.into())).await.is_err()
+                            {
+                                break;
+                            }
+                        }
+                        None => break,
+                    }
+                }
+            }
+            hub.remove_surface(&surface, conn_id);
+        }
+        PeerKind::Controller => {
+            let (tx, mut rx) = mpsc::unbounded_channel::<ControllerOutbound>();
+            let ctrl_id = hub.register_controller(tx);
+            loop {
+                tokio::select! {
+                    inbound = source.next() => match inbound {
+                        Some(Ok(Message::Text(text))) => {
+                            if let Ok(cmd) = serde_json::from_str::<ControllerInbound>(&text) {
+                                hub.handle_controller_cmd(Some(ctrl_id), cmd);
+                            }
+                        }
+                        Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                        _ => {}
+                    },
+                    outbound = rx.recv() => match outbound {
+                        Some(ev) => {
+                            if let Ok(json) = serde_json::to_string(&ev)
+                                && sink.send(Message::Text(json.into())).await.is_err()
+                            {
+                                break;
+                            }
+                        }
+                        None => break,
+                    }
+                }
+            }
+            hub.remove_controller(ctrl_id);
+        }
+    }
+}
+
+pub async fn spawn_standalone_server_on(
+    addr: SocketAddr,
+) -> anyhow::Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
+    let hub = Arc::new(EmbeddedHub::default());
+    spawn_standalone_with_hub(addr, hub).await
+}
+
+async fn spawn_standalone_with_hub(
+    addr: SocketAddr,
+    hub: Arc<EmbeddedHub>,
+) -> anyhow::Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
+    let listener = TcpListener::bind(addr).await?;
+    let local_addr = listener.local_addr()?;
+    let task = tokio::spawn(async move {
+        while let Ok((stream, peer)) = listener.accept().await {
+            let h = Arc::clone(&hub);
+            tokio::spawn(handle_ws_connection(h, stream, peer));
+        }
+    });
+    Ok((local_addr, task))
+}
+
+fn apply_controller_outbound(view: &mut HubStateSnapshot, msg: ControllerOutbound) {
+    match msg {
+        ControllerOutbound::HubState {
+            hub,
+            active_surface,
+            surfaces,
+            lanes,
+            active_lane,
+        } => {
+            view.hub_name = hub;
+            view.active_surface = active_surface;
+            view.surfaces = surfaces;
+            view.lanes = lanes;
+            view.active_lane = active_lane;
+        }
+        ControllerOutbound::SurfaceEvent { surface, event } => {
+            if let Some(s) = view.surfaces.iter_mut().find(|s| s.surface == surface) {
+                s.apply_event(event);
+            }
+        }
+        ControllerOutbound::ReviewAck {
+            ok,
+            delivered_to,
+            error,
+            ..
+        } => {
+            view.last_review_status = Some(if ok {
+                format!(
+                    "✓ wire 送信完了 ({})",
+                    delivered_to.unwrap_or_else(|| "lane".into())
+                )
+            } else {
+                format!("✗ 送信失敗: {}", error.unwrap_or_else(|| "unknown".into()))
+            });
+        }
+    }
+}
+
+pub fn spawn_hybrid_hub(preferred_port: u16) -> HubHandle {
+    let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<ControllerInbound>();
+    let (state_tx, state_rx) = watch::channel(HubStateSnapshot::default());
+
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+        else {
+            return;
+        };
+        rt.block_on(async move {
+            // 1. Try binding preferred_port (default 32000) directly as standalone server
+            let bind_addr = SocketAddr::from(([127, 0, 0, 1], preferred_port));
+            if let Ok((bound, (server_task, hub))) = {
+                let hub = Arc::new(EmbeddedHub::default());
+                spawn_standalone_with_hub(bind_addr, Arc::clone(&hub))
+                    .await
+                    .map(|(a, t)| (a, (t, hub)))
+            }
+            {
+                let (local_tx, mut local_rx) = mpsc::unbounded_channel();
+                let _ctrl_id = hub.register_controller(local_tx);
+                let mut snap = HubStateSnapshot {
+                    mode: HubConnectionMode::StandaloneServer { port: bound.port() },
+                    ..HubStateSnapshot::default()
+                };
+                let _ = state_tx.send(snap.clone());
+                loop {
+                    tokio::select! {
+                        Some(out) = local_rx.recv() => {
+                            apply_controller_outbound(&mut snap, out);
+                            let _ = state_tx.send(snap.clone());
+                        }
+                        cmd = cmd_rx.recv() => match cmd {
+                            Some(c) => hub.handle_controller_cmd(Some(_ctrl_id), c),
+                            None => break,
+                        }
+                    }
+                }
+                server_task.abort();
+                return;
+            }
+
+            // 2. Port is in use (e.g. vp-daemon on :32000) -> connect as Controller Peer,
+            // with fallback embedded server on :32010 if older vp-daemon closes controller hello!
+            let fallback_hub = Arc::new(EmbeddedHub::default());
+            let mut fallback_port: Option<u16> = None;
+            let mut fallback_rx: Option<mpsc::UnboundedReceiver<ControllerOutbound>> = None;
+            let mut fallback_ctrl_id: Option<u64> = None;
+
+            loop {
+                let url = format!("ws://127.0.0.1:{preferred_port}/link");
+                if let Ok((ws, _)) = tokio_tungstenite::connect_async(&url).await {
+                    let (mut sink, mut source) = ws.split();
+                    let hello = ControllerInbound::Hello {
+                        v: LINK_VERSION,
+                        role: "controller".into(),
+                        app: "Creo Inspector".into(),
+                        controller: format!("creo-inspector#{}", std::process::id()),
+                    };
+                    if sink
+                        .send(Message::Text(serde_json::to_string(&hello).unwrap().into()))
+                        .await
+                        .is_ok()
+                        && let Ok(Some(Ok(Message::Text(first_txt)))) =
+                            tokio::time::timeout(Duration::from_millis(800), source.next()).await
+                        && let Ok(first_out) =
+                            serde_json::from_str::<ControllerOutbound>(&first_txt)
+                    {
+                        let mut snap = HubStateSnapshot {
+                            mode: HubConnectionMode::VpControllerPeer {
+                                port: preferred_port,
+                            },
+                            ..HubStateSnapshot::default()
+                        };
+                        apply_controller_outbound(&mut snap, first_out);
+                        let _ = state_tx.send(snap.clone());
+
+                        loop {
+                            tokio::select! {
+                                inbound = source.next() => match inbound {
+                                    Some(Ok(Message::Text(txt))) => {
+                                        if let Ok(out) = serde_json::from_str::<ControllerOutbound>(&txt) {
+                                            apply_controller_outbound(&mut snap, out);
+                                            let _ = state_tx.send(snap.clone());
+                                        }
+                                    }
+                                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                                    _ => {}
+                                },
+                                cmd = cmd_rx.recv() => match cmd {
+                                    Some(c) => {
+                                        if let Ok(json) = serde_json::to_string(&c)
+                                            && sink.send(Message::Text(json.into())).await.is_err()
+                                        {
+                                            break;
+                                        }
+                                    }
+                                    None => return,
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Fallback standalone server on :32010 while waiting for VP LinkHub controller support
+                if fallback_port.is_none() {
+                    let fb_addr = SocketAddr::from((
+                        [127, 0, 0, 1],
+                        if preferred_port == DEFAULT_LINK_PORT {
+                            FALLBACK_LINK_PORT
+                        } else {
+                            0
+                        },
+                    ));
+                    if let Ok((bound, _task)) =
+                        spawn_standalone_with_hub(fb_addr, Arc::clone(&fallback_hub)).await
+                    {
+                        let (ltx, lrx) = mpsc::unbounded_channel();
+                        fallback_ctrl_id = Some(fallback_hub.register_controller(ltx));
+                        fallback_rx = Some(lrx);
+                        fallback_port = Some(bound.port());
+                    }
+                }
+
+                let mut snap = state_tx.borrow().clone();
+                snap.mode = if let Some(fp) = fallback_port {
+                    HubConnectionMode::StandaloneServer { port: fp }
+                } else {
+                    HubConnectionMode::Disconnected {
+                        reason: format!("127.0.0.1:{preferred_port} 接続待機中"),
+                    }
+                };
+                let _ = state_tx.send(snap.clone());
+
+                let retry_sleep = tokio::time::sleep(Duration::from_secs(3));
+                tokio::pin!(retry_sleep);
+                loop {
+                    tokio::select! {
+                        () = &mut retry_sleep => break,
+                        Some(out) = async {
+                            match fallback_rx.as_mut() {
+                                Some(rx) => rx.recv().await,
+                                None => std::future::pending().await,
+                            }
+                        } => {
+                            apply_controller_outbound(&mut snap, out);
+                            let _ = state_tx.send(snap.clone());
+                        }
+                        cmd = cmd_rx.recv() => match cmd {
+                            Some(c) => {
+                                if fallback_ctrl_id.is_some() {
+                                    fallback_hub.handle_controller_cmd(fallback_ctrl_id, c);
+                                }
+                            }
+                            None => return,
+                        }
+                    }
+                }
+            }
+        });
+    });
+
+    HubHandle { cmd_tx, state_rx }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::{
+        EditorMode, LinkField, LinkFieldConstraints, SurfaceInbound, SurfaceOutbound,
+    };
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::json;
+    use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
+
+    #[tokio::test]
+    async fn standalone_hub_accepts_surface_and_controller_clamps_set_and_rejects_bad_origin() {
+        let (addr, server_task) = spawn_standalone_server_on("127.0.0.1:0".parse().unwrap())
+            .await
+            .expect("bind");
+        let url = format!("ws://{addr}/link");
+
+        let mut evil_req = url.as_str().into_client_request().unwrap();
+        evil_req
+            .headers_mut()
+            .insert("Origin", "https://evil.example".parse().unwrap());
+        assert!(tokio_tungstenite::connect_async(evil_req).await.is_err());
+
+        let mut surf_req = url.as_str().into_client_request().unwrap();
+        surf_req
+            .headers_mut()
+            .insert("Origin", "https://localhost:13600".parse().unwrap());
+        let (mut surf_ws, _) = tokio_tungstenite::connect_async(surf_req)
+            .await
+            .expect("surface ws");
+        for msg in [
+            SurfaceOutbound::Hello {
+                v: 1,
+                app: "creo-ui".into(),
+                surface: "site#1".into(),
+            },
+            SurfaceOutbound::Mode {
+                mode: EditorMode::On,
+            },
+            SurfaceOutbound::Fields {
+                fields: vec![LinkField {
+                    id: "pad".into(),
+                    label: "Pad".into(),
+                    field_type: "number".into(),
+                    semantic: "tool".into(),
+                    scope: None,
+                    group: None,
+                    order: None,
+                    role: None,
+                    persistence: None,
+                    constraints: Some(LinkFieldConstraints {
+                        min: Some(0.0),
+                        max: Some(20.0),
+                        step: Some(1.0),
+                        unit: None,
+                        options: None,
+                    }),
+                    initial: json!(8.0),
+                    css_var: Some("--_card__pad".into()),
+                }],
+            },
+            SurfaceOutbound::Values {
+                values: serde_json::from_value(json!({ "pad": 8.0 })).unwrap(),
+            },
+        ] {
+            surf_ws
+                .send(Message::Text(serde_json::to_string(&msg).unwrap().into()))
+                .await
+                .unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+
+        let (mut ctrl_ws, _) = tokio_tungstenite::connect_async(&url)
+            .await
+            .expect("ctrl ws");
+        ctrl_ws
+            .send(Message::Text(
+                serde_json::to_string(&ControllerInbound::Hello {
+                    v: 1,
+                    role: "controller".into(),
+                    app: "Creo Inspector".into(),
+                    controller: "test#1".into(),
+                })
+                .unwrap()
+                .into(),
+            ))
+            .await
+            .unwrap();
+
+        let first = ctrl_ws.next().await.unwrap().unwrap().into_text().unwrap();
+        let state: ControllerOutbound = serde_json::from_str(&first).unwrap();
+        match state {
+            ControllerOutbound::HubState { surfaces, .. } => {
+                assert_eq!(surfaces.len(), 1);
+                assert_eq!(surfaces[0].surface, "site#1");
+            }
+            other => panic!("expected HubState, got {other:?}"),
+        }
+
+        ctrl_ws
+            .send(Message::Text(
+                serde_json::to_string(&ControllerInbound::SurfaceCmd {
+                    surface: "site#1".into(),
+                    cmd: SurfaceInbound::Set {
+                        id: "pad".into(),
+                        value: json!(99.0),
+                    },
+                })
+                .unwrap()
+                .into(),
+            ))
+            .await
+            .unwrap();
+
+        let surf_in = surf_ws.next().await.unwrap().unwrap().into_text().unwrap();
+        let cmd: SurfaceInbound = serde_json::from_str(&surf_in).unwrap();
+        assert_eq!(
+            cmd,
+            SurfaceInbound::Set {
+                id: "pad".into(),
+                value: json!(20.0),
+            }
+        );
+
+        server_task.abort();
+    }
+}

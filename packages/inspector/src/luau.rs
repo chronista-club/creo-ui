@@ -1,0 +1,911 @@
+//! Sandboxed `mlua` (Luau) MIDI script host, hot-reloader, and differential `LedReconciler`.
+// Action: mem_1ChsNosTLfPnoePjUn4KnC
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
+use std::time::SystemTime;
+
+use mlua::{Function, Lua, RegistryKey, Table, UserData, UserDataMethods, Value, VmState};
+
+pub const BUILTIN_NANOKONTROL2_LUAU: &str = include_str!("../builtin/nanokontrol2.luau");
+const DEFAULT_MEMORY_LIMIT: usize = 4 * 1024 * 1024;
+const INSTRUCTION_LIMIT: usize = 100_000;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum MidiMsg {
+    Cc { channel: u8, cc: u8, value: u8 },
+    NoteOn { channel: u8, note: u8, velocity: u8 },
+    NoteOff { channel: u8, note: u8, velocity: u8 },
+    PitchBend { channel: u8, bend: i16 },
+    SysEx { bytes: Vec<u8> },
+}
+
+impl MidiMsg {
+    #[must_use]
+    pub fn from_raw(bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() {
+            return None;
+        }
+        if bytes[0] == 0xF0 && bytes.last() == Some(&0xF7) {
+            return Some(Self::SysEx {
+                bytes: bytes.to_vec(),
+            });
+        }
+        if bytes.len() < 3 {
+            return None;
+        }
+        let status = bytes[0] & 0xF0;
+        let channel = (bytes[0] & 0x0F) + 1;
+        let d1 = bytes[1] & 0x7F;
+        let d2 = bytes[2] & 0x7F;
+        match status {
+            0x80 => Some(Self::NoteOff {
+                channel,
+                note: d1,
+                velocity: d2,
+            }),
+            0x90 if d2 == 0 => Some(Self::NoteOff {
+                channel,
+                note: d1,
+                velocity: 0,
+            }),
+            0x90 => Some(Self::NoteOn {
+                channel,
+                note: d1,
+                velocity: d2,
+            }),
+            0xB0 => Some(Self::Cc {
+                channel,
+                cc: d1,
+                value: d2,
+            }),
+            0xE0 => {
+                let raw = (i16::from(d2) << 7) | i16::from(d1);
+                Some(Self::PitchBend {
+                    channel,
+                    bend: raw - 8192,
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ScriptEditorState {
+    pub open: bool,
+    pub picking: bool,
+    pub section: Option<String>,
+    pub bank_index: usize,
+    pub bank_count: usize,
+    pub has_prev_bank: bool,
+    pub has_next_bank: bool,
+    pub change_count: usize,
+    pub armed_slots: [bool; 8],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScriptAction {
+    ToggleEditor,
+    TogglePick,
+    StepEditorTab(i32),
+    StepEditorBank(i32),
+    SetEditorKnob { slot: u8, value: f64 },
+    SendEditorReview,
+    ResetAll,
+    StepSurface(i32),
+    SelectPin(u8),
+    StepLane(i32),
+    SelectLane(String),
+    SetPaneShare { pane_index: u8, share: f64 },
+}
+
+#[derive(Clone, Default)]
+struct ActionSink {
+    actions: Arc<Mutex<Vec<ScriptAction>>>,
+}
+
+impl UserData for ActionSink {
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method("toggle_editor", |_, this, ()| {
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::ToggleEditor);
+            Ok(())
+        });
+        methods.add_method("toggle_pick", |_, this, ()| {
+            this.actions.lock().unwrap().push(ScriptAction::TogglePick);
+            Ok(())
+        });
+        methods.add_method("send_editor_review", |_, this, ()| {
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::SendEditorReview);
+            Ok(())
+        });
+        methods.add_method("reset_all", |_, this, ()| {
+            this.actions.lock().unwrap().push(ScriptAction::ResetAll);
+            Ok(())
+        });
+        methods.add_method("step_editor_tab", |_, this, delta: i64| {
+            let d = i32::try_from(delta).map_err(|_| {
+                mlua::Error::RuntimeError("step_editor_tab: delta out of range".into())
+            })?;
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::StepEditorTab(d));
+            Ok(())
+        });
+        methods.add_method("step_editor_bank", |_, this, delta: i64| {
+            let d = i32::try_from(delta).map_err(|_| {
+                mlua::Error::RuntimeError("step_editor_bank: delta out of range".into())
+            })?;
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::StepEditorBank(d));
+            Ok(())
+        });
+        methods.add_method("step_surface", |_, this, delta: i64| {
+            let d = i32::try_from(delta).map_err(|_| {
+                mlua::Error::RuntimeError("step_surface: delta out of range".into())
+            })?;
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::StepSurface(d));
+            Ok(())
+        });
+        methods.add_method("set_editor_knob", |_, this, (slot, value): (i64, f64)| {
+            if !(1..=8).contains(&slot) || !value.is_finite() {
+                return Err(mlua::Error::RuntimeError(
+                    "set_editor_knob: slot must be 1..=8 and value finite".into(),
+                ));
+            }
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::SetEditorKnob {
+                    slot: slot as u8,
+                    value: value.clamp(0.0, 1.0),
+                });
+            Ok(())
+        });
+        // Compatibility stubs so user-ejected `~/.config/vp/midi/nanokontrol2.luau` scripts run unmodified
+        methods.add_method("select_pin", |_, this, slot: i64| {
+            if !(1..=8).contains(&slot) {
+                return Err(mlua::Error::RuntimeError("select_pin: slot 1..=8".into()));
+            }
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::SelectPin(slot as u8));
+            Ok(())
+        });
+        methods.add_method("step_lane", |_, this, delta: i64| {
+            let d = i32::try_from(delta)
+                .map_err(|_| mlua::Error::RuntimeError("step_lane: delta out of range".into()))?;
+            this.actions.lock().unwrap().push(ScriptAction::StepLane(d));
+            Ok(())
+        });
+        methods.add_method("select_lane", |_, this, address: String| {
+            if address.is_empty() {
+                return Err(mlua::Error::RuntimeError(
+                    "select_lane: empty address".into(),
+                ));
+            }
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::SelectLane(address));
+            Ok(())
+        });
+        methods.add_method("set_pane_share", |_, this, (idx, share): (i64, f64)| {
+            if !(1..=8).contains(&idx) || !share.is_finite() {
+                return Err(mlua::Error::RuntimeError(
+                    "set_pane_share: invalid args".into(),
+                ));
+            }
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::SetPaneShare {
+                    pane_index: (idx - 1) as u8,
+                    share: share.clamp(0.0, 1.0),
+                });
+            Ok(())
+        });
+    }
+}
+
+pub type LedMap = BTreeMap<(u8, u8), [u8; 3]>;
+
+#[derive(Clone, Default)]
+struct MidiOutSink {
+    leds: Arc<Mutex<LedMap>>,
+    sysex: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+fn check_ch_u7(ch: i64, a: i64, b: i64) -> mlua::Result<(u8, u8, u8)> {
+    if !(1..=16).contains(&ch) || !(0..=127).contains(&a) || !(0..=127).contains(&b) {
+        return Err(mlua::Error::RuntimeError(
+            "MidiOut: channel must be 1..=16 and data bytes 0..=127".into(),
+        ));
+    }
+    Ok(((ch - 1) as u8, a as u8, b as u8))
+}
+
+impl UserData for MidiOutSink {
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method("cc", |_, this, (ch, cc, val): (i64, i64, i64)| {
+            let (c, k, v) = check_ch_u7(ch, cc, val)?;
+            let status = 0xB0 | c;
+            this.leds
+                .lock()
+                .unwrap()
+                .insert((status, k), [status, k, v]);
+            Ok(())
+        });
+        methods.add_method("note", |_, this, (ch, note, vel): (i64, i64, i64)| {
+            let (c, n, v) = check_ch_u7(ch, note, vel)?;
+            let status = 0x90 | c;
+            this.leds
+                .lock()
+                .unwrap()
+                .insert((status, n), [status, n, v]);
+            Ok(())
+        });
+        methods.add_method("note_on", |_, this, (ch, note, vel): (i64, i64, i64)| {
+            let (c, n, v) = check_ch_u7(ch, note, vel)?;
+            let status = 0x90 | c;
+            this.leds
+                .lock()
+                .unwrap()
+                .insert((status, n), [status, n, v]);
+            Ok(())
+        });
+        methods.add_method(
+            "note_off",
+            |_, this, (ch, note, vel): (i64, i64, Option<i64>)| {
+                let (c, n, v) = check_ch_u7(ch, note, vel.unwrap_or(0))?;
+                let status = 0x80 | c;
+                this.leds
+                    .lock()
+                    .unwrap()
+                    .insert((status, n), [status, n, v]);
+                Ok(())
+            },
+        );
+        methods.add_method("sysex", |_, this, bytes: Vec<i64>| {
+            if bytes.len() < 2 || bytes.first() != Some(&0xF0) || bytes.last() != Some(&0xF7) {
+                return Err(mlua::Error::RuntimeError(
+                    "MidiOut: sysex must start with 0xF0 and end with 0xF7".into(),
+                ));
+            }
+            let mut out = Vec::with_capacity(bytes.len());
+            for (i, &b) in bytes.iter().enumerate() {
+                if i > 0 && i + 1 < bytes.len() && !(0..=0x7F).contains(&b) {
+                    return Err(mlua::Error::RuntimeError(
+                        "MidiOut: sysex body bytes must be 7-bit".into(),
+                    ));
+                }
+                out.push(b as u8);
+            }
+            this.sysex.lock().unwrap().push(out);
+            Ok(())
+        });
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct LedReconciler {
+    projected: Option<BTreeMap<(u8, u8), [u8; 3]>>,
+    projected_sysex: Option<Vec<Vec<u8>>>,
+}
+
+impl LedReconciler {
+    pub fn reset(&mut self) {
+        self.projected = None;
+        self.projected_sysex = None;
+    }
+
+    pub fn reconcile(
+        &mut self,
+        declared: BTreeMap<(u8, u8), [u8; 3]>,
+        sysex: Vec<Vec<u8>>,
+    ) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        match &self.projected {
+            None => {
+                for bytes in declared.values() {
+                    out.push(bytes.to_vec());
+                }
+            }
+            Some(prev) => {
+                for (key, bytes) in &declared {
+                    if prev.get(key) != Some(bytes) {
+                        out.push(bytes.to_vec());
+                    }
+                }
+            }
+        }
+        if self.projected_sysex.as_ref() != Some(&sysex) {
+            out.extend(sysex.iter().cloned());
+        }
+        self.projected = Some(declared);
+        self.projected_sysex = Some(sysex);
+        out
+    }
+}
+
+struct CompiledVm {
+    lua: Lua,
+    counter: Arc<AtomicUsize>,
+    on_midi: Option<RegistryKey>,
+    render_leds: Option<RegistryKey>,
+}
+
+impl CompiledVm {
+    fn compile(name: &str, source: &str) -> Result<Self, String> {
+        let lua = Lua::new();
+        lua.set_memory_limit(DEFAULT_MEMORY_LIMIT)
+            .map_err(|e| e.to_string())?;
+        lua.sandbox(true).map_err(|e| e.to_string())?;
+
+        let counter = Arc::new(AtomicUsize::new(0));
+        let counter_hook = Arc::clone(&counter);
+        lua.set_interrupt(move |_| {
+            let steps = counter_hook.fetch_add(1, Ordering::Relaxed) + 1;
+            if steps > INSTRUCTION_LIMIT {
+                Err(mlua::Error::RuntimeError(format!(
+                    "Luau instruction limit ({INSTRUCTION_LIMIT}) exceeded"
+                )))
+            } else {
+                Ok(VmState::Continue)
+            }
+        });
+
+        let ret: Value = lua
+            .load(source)
+            .set_name(name)
+            .eval()
+            .map_err(|e| e.to_string())?;
+        let ret_table = match ret {
+            Value::Table(t) => Some(t),
+            _ => None,
+        };
+        let globals = lua.globals();
+        let on_midi = extract_fn(&lua, &globals, ret_table.as_ref(), "on_midi")?;
+        let render_leds = extract_fn(&lua, &globals, ret_table.as_ref(), "render_leds")?;
+
+        Ok(Self {
+            lua,
+            counter,
+            on_midi,
+            render_leds,
+        })
+    }
+}
+
+fn extract_fn(
+    lua: &Lua,
+    globals: &Table,
+    ret_table: Option<&Table>,
+    name: &str,
+) -> Result<Option<RegistryKey>, String> {
+    let val = if let Some(t) = ret_table {
+        let v: Value = t.get(name).map_err(|e| e.to_string())?;
+        if matches!(v, Value::Nil) {
+            globals.get(name).map_err(|e| e.to_string())?
+        } else {
+            v
+        }
+    } else {
+        globals.get(name).map_err(|e| e.to_string())?
+    };
+
+    match val {
+        Value::Nil => Ok(None),
+        Value::Function(f) => lua
+            .create_registry_value(f)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        _ => Err(format!("'{name}' must be a function")),
+    }
+}
+
+fn midi_to_lua(lua: &Lua, msg: &MidiMsg) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    match msg {
+        MidiMsg::Cc { channel, cc, value } => {
+            t.set("kind", "cc")?;
+            t.set("channel", *channel)?;
+            t.set("cc", *cc)?;
+            t.set("value", *value)?;
+        }
+        MidiMsg::NoteOn {
+            channel,
+            note,
+            velocity,
+        } => {
+            t.set("kind", "note_on")?;
+            t.set("channel", *channel)?;
+            t.set("note", *note)?;
+            t.set("velocity", *velocity)?;
+        }
+        MidiMsg::NoteOff {
+            channel,
+            note,
+            velocity,
+        } => {
+            t.set("kind", "note_off")?;
+            t.set("channel", *channel)?;
+            t.set("note", *note)?;
+            t.set("velocity", *velocity)?;
+        }
+        MidiMsg::PitchBend { channel, bend } => {
+            t.set("kind", "pitch_bend")?;
+            t.set("channel", *channel)?;
+            t.set("bend", *bend)?;
+        }
+        MidiMsg::SysEx { bytes } => {
+            t.set("kind", "sysex")?;
+            let arr = lua.create_table()?;
+            for (i, &b) in bytes.iter().enumerate() {
+                arr.set(i + 1, b)?;
+            }
+            arr.set_readonly(true);
+            t.set("bytes", arr)?;
+        }
+    }
+    t.set_readonly(true);
+    Ok(t)
+}
+
+fn state_to_lua(lua: &Lua, editor: &ScriptEditorState) -> mlua::Result<Table> {
+    let root = lua.create_table()?;
+    let pins = lua.create_table()?;
+    pins.set_readonly(true);
+    let lanes = lua.create_table()?;
+    lanes.set_readonly(true);
+
+    let ed = lua.create_table()?;
+    ed.set("open", editor.open)?;
+    ed.set("picking", editor.picking)?;
+    if let Some(sec) = &editor.section {
+        ed.set("section", sec.as_str())?;
+    }
+    ed.set("bank_index", editor.bank_index)?;
+    ed.set("bank_count", editor.bank_count)?;
+    ed.set("has_prev_bank", editor.has_prev_bank)?;
+    ed.set("has_next_bank", editor.has_next_bank)?;
+    ed.set("change_count", editor.change_count)?;
+    let armed = lua.create_table()?;
+    for (i, &is_armed) in editor.armed_slots.iter().enumerate() {
+        armed.set(i + 1, is_armed)?;
+    }
+    armed.set_readonly(true);
+    ed.set("armed_slots", armed)?;
+    ed.set_readonly(true);
+
+    root.set("pins", pins)?;
+    root.set("lanes", lanes)?;
+    root.set("editor", ed)?;
+    root.set_readonly(true);
+    Ok(root)
+}
+
+fn sanitize_gear_filename(gear_id: &str) -> Option<String> {
+    if gear_id.is_empty()
+        || gear_id.contains("..")
+        || gear_id.contains('\0')
+        || gear_id.starts_with('.')
+    {
+        return None;
+    }
+    Some(
+        gear_id
+            .chars()
+            .map(|c| match c {
+                ':' | ' ' | '/' | '\\' => '_',
+                other => other,
+            })
+            .collect(),
+    )
+}
+
+fn candidate_script_paths(gear_id: &str, custom_dir: Option<&Path>) -> Vec<PathBuf> {
+    let Some(clean) = sanitize_gear_filename(gear_id) else {
+        return Vec::new();
+    };
+    let mut dirs = Vec::new();
+    if let Some(d) = custom_dir {
+        dirs.push(d.to_path_buf());
+    } else if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        dirs.push(home.join(".config/creo/midi"));
+        dirs.push(home.join(".config/vp/midi"));
+    }
+    let names = if clean == "nanokontrol" || clean == "nanokontrol2" {
+        vec![
+            "nanokontrol2.luau".to_string(),
+            "nanokontrol.luau".to_string(),
+        ]
+    } else {
+        vec![format!("{clean}.luau")]
+    };
+    let mut out = Vec::new();
+    for dir in dirs {
+        for name in &names {
+            out.push(dir.join(name));
+        }
+    }
+    out
+}
+
+pub struct LuauScriptHost {
+    gear_id: String,
+    custom_dir: Option<PathBuf>,
+    vm: CompiledVm,
+    watch_path: Option<PathBuf>,
+    stamp: Option<(SystemTime, u64)>,
+    last_error: Option<String>,
+}
+
+impl LuauScriptHost {
+    pub fn from_source(name: &str, source: &str) -> Result<Self, String> {
+        let vm = CompiledVm::compile(name, source)?;
+        Ok(Self {
+            gear_id: name.to_string(),
+            custom_dir: None,
+            vm,
+            watch_path: None,
+            stamp: None,
+            last_error: None,
+        })
+    }
+
+    pub fn has_custom_script(gear_id: &str, custom_dir: Option<&Path>) -> bool {
+        candidate_script_paths(gear_id, custom_dir)
+            .into_iter()
+            .any(|p| std::fs::metadata(&p).is_ok_and(|m| m.is_file()))
+    }
+
+    pub fn has_script_for_gear(gear_id: &str, profile_id: &str, custom_dir: Option<&Path>) -> bool {
+        matches!(gear_id, "nanokontrol" | "nanokontrol2")
+            || matches!(profile_id, "nanokontrol" | "nanokontrol2")
+            || Self::has_custom_script(gear_id, custom_dir)
+            || (!profile_id.is_empty() && Self::has_custom_script(profile_id, custom_dir))
+    }
+
+    pub fn load_for_gear(gear_id: &str, custom_dir: Option<&Path>) -> Result<Self, String> {
+        for path in candidate_script_paths(gear_id, custom_dir) {
+            if let Ok(meta) = std::fs::metadata(&path)
+                && meta.is_file()
+            {
+                let src = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                let name = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("script.luau");
+                let vm = CompiledVm::compile(name, &src)?;
+                let stamp = Some((
+                    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    meta.len(),
+                ));
+                return Ok(Self {
+                    gear_id: gear_id.to_string(),
+                    custom_dir: custom_dir.map(Path::to_path_buf),
+                    vm,
+                    watch_path: Some(path),
+                    stamp,
+                    last_error: None,
+                });
+            }
+        }
+        if matches!(gear_id, "nanokontrol" | "nanokontrol2") {
+            let vm = CompiledVm::compile("builtin/nanokontrol2.luau", BUILTIN_NANOKONTROL2_LUAU)?;
+            return Ok(Self {
+                gear_id: gear_id.to_string(),
+                custom_dir: custom_dir.map(Path::to_path_buf),
+                vm,
+                watch_path: None,
+                stamp: None,
+                last_error: None,
+            });
+        }
+        Err(format!("no Luau script found for gear '{gear_id}'"))
+    }
+
+    /// Hot-reloads if disk file appeared, disappeared, or changed `(mtime, len)`.
+    /// Keeps the previous working VM alive on compile error and records `last_error`.
+    pub fn reload_if_changed(&mut self) -> bool {
+        let active_disk = candidate_script_paths(&self.gear_id, self.custom_dir.as_deref())
+            .into_iter()
+            .find_map(|p| {
+                let meta = std::fs::metadata(&p).ok()?;
+                if !meta.is_file() {
+                    return None;
+                }
+                let stamp = (
+                    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    meta.len(),
+                );
+                Some((p, stamp))
+            });
+
+        match (&self.watch_path, active_disk) {
+            (Some(cur_path), Some((next_path, next_stamp)))
+                if cur_path == &next_path && self.stamp == Some(next_stamp) =>
+            {
+                false
+            }
+            (None, None) => false,
+            (_, Some((next_path, next_stamp))) => {
+                match std::fs::read_to_string(&next_path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|src| {
+                        let name = next_path
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("script.luau");
+                        CompiledVm::compile(name, &src)
+                    }) {
+                    Ok(new_vm) => {
+                        self.vm = new_vm;
+                        self.watch_path = Some(next_path);
+                        self.stamp = Some(next_stamp);
+                        self.last_error = None;
+                        true
+                    }
+                    Err(err) => {
+                        self.watch_path = Some(next_path);
+                        self.stamp = Some(next_stamp);
+                        self.last_error = Some(err);
+                        false
+                    }
+                }
+            }
+            (Some(_), None) if matches!(self.gear_id.as_str(), "nanokontrol" | "nanokontrol2") => {
+                if let Ok(new_vm) =
+                    CompiledVm::compile("builtin/nanokontrol2.luau", BUILTIN_NANOKONTROL2_LUAU)
+                {
+                    self.vm = new_vm;
+                    self.watch_path = None;
+                    self.stamp = None;
+                    self.last_error = None;
+                    true
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        }
+    }
+
+    #[must_use]
+    pub fn last_error(&self) -> Option<&str> {
+        self.last_error.as_deref()
+    }
+
+    #[must_use]
+    pub fn watch_path(&self) -> Option<&Path> {
+        self.watch_path.as_deref()
+    }
+
+    pub fn on_midi(
+        &mut self,
+        msg: &MidiMsg,
+        editor: &ScriptEditorState,
+    ) -> Result<Vec<ScriptAction>, String> {
+        let Some(key) = &self.vm.on_midi else {
+            return Ok(Vec::new());
+        };
+        self.vm.counter.store(0, Ordering::Relaxed);
+        let func: Function = self.vm.lua.registry_value(key).map_err(|e| e.to_string())?;
+        let lua_msg = midi_to_lua(&self.vm.lua, msg).map_err(|e| e.to_string())?;
+        let lua_state = state_to_lua(&self.vm.lua, editor).map_err(|e| e.to_string())?;
+        let sink = ActionSink::default();
+        if let Err(err) = func.call::<()>((lua_msg, lua_state, sink.clone())) {
+            let msg = err.to_string();
+            self.last_error = Some(msg.clone());
+            return Err(msg);
+        }
+        let actions = sink.actions.lock().unwrap().clone();
+        Ok(actions)
+    }
+
+    pub fn render_leds(
+        &mut self,
+        editor: &ScriptEditorState,
+        reconciler: &mut LedReconciler,
+    ) -> Result<Vec<Vec<u8>>, String> {
+        let Some(key) = &self.vm.render_leds else {
+            return Ok(Vec::new());
+        };
+        self.vm.counter.store(0, Ordering::Relaxed);
+        let func: Function = self.vm.lua.registry_value(key).map_err(|e| e.to_string())?;
+        let lua_state = state_to_lua(&self.vm.lua, editor).map_err(|e| e.to_string())?;
+        let sink = MidiOutSink::default();
+        if let Err(err) = func.call::<()>((lua_state, sink.clone())) {
+            let msg = err.to_string();
+            self.last_error = Some(msg.clone());
+            return Err(msg);
+        }
+        let declared = sink.leds.lock().unwrap().clone();
+        let sysex = sink.sysex.lock().unwrap().clone();
+        Ok(reconciler.reconcile(declared, sysex))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_nanokontrol2_maps_buttons_knobs_and_reconciles_leds_differentially() {
+        let mut host = LuauScriptHost::from_source("nanokontrol2.luau", BUILTIN_NANOKONTROL2_LUAU)
+            .expect("compile builtin");
+        let state = ScriptEditorState {
+            open: true,
+            picking: false,
+            section: Some("Component".into()),
+            bank_index: 1,
+            bank_count: 2,
+            has_prev_bank: false,
+            has_next_bank: true,
+            change_count: 3,
+            armed_slots: [true, false, false, false, false, false, false, false],
+        };
+
+        let acts = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 1,
+                    cc: 16,
+                    value: 127,
+                },
+                &state,
+            )
+            .expect("on_midi knob");
+        assert_eq!(
+            acts,
+            vec![ScriptAction::SetEditorKnob {
+                slot: 1,
+                value: 1.0
+            }]
+        );
+
+        let rec1 = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 1,
+                    cc: 45,
+                    value: 127,
+                },
+                &state,
+            )
+            .unwrap();
+        let rec2 = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 1,
+                    cc: 45,
+                    value: 127,
+                },
+                &state,
+            )
+            .unwrap();
+        assert_eq!(rec1, vec![ScriptAction::SendEditorReview]);
+        assert!(rec2.is_empty());
+
+        let mut rec = LedReconciler::default();
+        let first = host.render_leds(&state, &mut rec).expect("first leds");
+        assert!(!first.is_empty());
+        let second = host.render_leds(&state, &mut rec).expect("second leds");
+        assert!(second.is_empty());
+    }
+
+    #[test]
+    fn sandbox_interrupts_infinite_loops_without_hanging() {
+        let bad = "function on_midi(msg, state, act) while true do end end";
+        let mut host = LuauScriptHost::from_source("loop.luau", bad).expect("compile");
+        let err = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 1,
+                    cc: 16,
+                    value: 64,
+                },
+                &ScriptEditorState::default(),
+            )
+            .expect_err("must interrupt");
+        assert!(
+            err.contains("instruction") || err.contains("interrupt"),
+            "err={err}"
+        );
+    }
+
+    #[test]
+    fn hot_reload_preserves_working_vm_when_edited_script_has_syntax_error() {
+        let tmp = std::env::temp_dir().join(format!("creo-luau-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let script_path = tmp.join("nanokontrol2.luau");
+        std::fs::write(&script_path, BUILTIN_NANOKONTROL2_LUAU).unwrap();
+
+        let mut host = LuauScriptHost::load_for_gear("nanokontrol", Some(&tmp)).unwrap();
+        assert_eq!(host.watch_path(), Some(script_path.as_path()));
+
+        // Write broken syntax (different length so stamp changes immediately)
+        std::fs::write(&script_path, "function on_midi( broken syntax !!!").unwrap();
+        assert!(!host.reload_if_changed());
+        assert!(host.last_error().is_some());
+
+        // Previous VM still responds normally!
+        let acts = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 1,
+                    cc: 46,
+                    value: 127,
+                },
+                &ScriptEditorState::default(),
+            )
+            .expect("previous VM stays alive");
+        assert_eq!(acts, vec![ScriptAction::ToggleEditor]);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn generic_midi_and_roto_override_script_detection_tracks_disk_files() {
+        let tmp =
+            std::env::temp_dir().join(format!("creo-luau-detect-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        // Builtin nanoKONTROL is always supported even without disk override
+        assert!(LuauScriptHost::has_script_for_gear(
+            "nanokontrol",
+            "nanokontrol",
+            Some(&tmp)
+        ));
+        assert!(!LuauScriptHost::has_custom_script("roto", Some(&tmp)));
+
+        // Generic MIDI device (`generic:Arturia MiniLab`) appears as soon as user drops `.luau`
+        let generic_id = "generic:Arturia MiniLab";
+        assert!(!LuauScriptHost::has_script_for_gear(
+            generic_id,
+            "generic",
+            Some(&tmp)
+        ));
+        std::fs::write(
+            tmp.join("generic_Arturia_MiniLab.luau"),
+            "function on_midi(msg, state, act) end",
+        )
+        .unwrap();
+        assert!(LuauScriptHost::has_script_for_gear(
+            generic_id,
+            "generic",
+            Some(&tmp)
+        ));
+        assert!(LuauScriptHost::load_for_gear(generic_id, Some(&tmp)).is_ok());
+
+        // `roto.luau` custom override is detected explicitly
+        std::fs::write(
+            tmp.join("roto.luau"),
+            "function on_midi(msg, state, act) end",
+        )
+        .unwrap();
+        assert!(LuauScriptHost::has_custom_script("roto", Some(&tmp)));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}

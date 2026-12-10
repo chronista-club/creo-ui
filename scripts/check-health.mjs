@@ -106,6 +106,10 @@ const rustTargets = [
     read('packages/gpui/Cargo.toml').match(/^rust-version\s*=\s*"([^"]+)"/m)?.[1],
   ],
   [
+    'packages/inspector/Cargo.toml',
+    read('packages/inspector/Cargo.toml').match(/^rust-version\s*=\s*"([^"]+)"/m)?.[1],
+  ],
+  [
     '.github/workflows/ci.yml',
     read('.github/workflows/ci.yml').match(/toolchain:\s*"([^"]+)"/)?.[1],
   ],
@@ -119,7 +123,7 @@ for (const [label, ver] of rustTargets) {
     errors.push(`Rust version mismatch: ${label}=${ver ?? 'missing'} (expected ${miseRust})`)
   }
 }
-notes.push(`Rust toolchain: ${miseRust} (5箇所一致)`)
+notes.push(`Rust toolchain: ${miseRust} (${rustTargets.length}箇所一致)`)
 
 // 4. Token generated files & Rust include!() safety
 const tokenFiles = walk(path.join(ROOT, 'tokens')).filter((f) => f.endsWith('.json'))
