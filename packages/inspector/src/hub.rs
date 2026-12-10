@@ -2,7 +2,7 @@
 // Action: mem_1ChsNosTLfPnoePjUn4KnC
 
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
@@ -412,6 +412,97 @@ async fn spawn_standalone_with_hub(
     Ok((local_addr, task))
 }
 
+async fn spawn_dual_stack_standalone_with_hub(
+    port: u16,
+    hub: Arc<EmbeddedHub>,
+) -> anyhow::Result<(u16, Vec<tokio::task::JoinHandle<()>>)> {
+    let v4_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let (bound_v4, v4_task) = spawn_standalone_with_hub(v4_addr, Arc::clone(&hub)).await?;
+    let actual_port = bound_v4.port();
+    let mut tasks = vec![v4_task];
+    // Best-effort IPv6 loopback listener so `ws://localhost:<port>/link` (`::1`) also connects directly
+    let v6_addr = SocketAddr::from((Ipv6Addr::LOCALHOST, actual_port));
+    if let Ok((_, v6_task)) = spawn_standalone_with_hub(v6_addr, hub).await {
+        tasks.push(v6_task);
+    }
+    Ok((actual_port, tasks))
+}
+
+type WsClientStream =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
+
+enum PeerProbe {
+    Connected {
+        ws: Box<WsClientStream>,
+        first_out: ControllerOutbound,
+    },
+    PortOccupiedNonController,
+    PortFree,
+}
+
+async fn probe_controller_peer(port: u16) -> PeerProbe {
+    if port == 0 {
+        return PeerProbe::PortFree;
+    }
+    let candidates = [
+        (
+            SocketAddr::from((Ipv6Addr::LOCALHOST, port)),
+            format!("ws://[::1]:{port}/link"),
+        ),
+        (
+            SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+            format!("ws://127.0.0.1:{port}/link"),
+        ),
+    ];
+    let mut any_listening = false;
+
+    for (tcp_addr, url) in candidates {
+        // Quick TCP probe so we distinguish "nothing listening" from "occupied by non-controller"
+        let tcp_ok = tokio::time::timeout(Duration::from_millis(300), TcpStream::connect(tcp_addr))
+            .await
+            .is_ok_and(|res| res.is_ok());
+        if !tcp_ok {
+            continue;
+        }
+        any_listening = true;
+
+        let Ok(Ok((ws, _))) = tokio::time::timeout(
+            Duration::from_millis(800),
+            tokio_tungstenite::connect_async(&url),
+        )
+        .await
+        else {
+            continue;
+        };
+        let (mut sink, mut source) = ws.split();
+        let hello = ControllerInbound::Hello {
+            v: LINK_VERSION,
+            role: "controller".into(),
+            app: "Creo Inspector".into(),
+            controller: format!("creo-inspector#{}", std::process::id()),
+        };
+        if sink
+            .send(Message::Text(serde_json::to_string(&hello).unwrap().into()))
+            .await
+            .is_ok()
+            && let Ok(Some(Ok(Message::Text(first_txt)))) =
+                tokio::time::timeout(Duration::from_millis(800), source.next()).await
+            && let Ok(first_out) = serde_json::from_str::<ControllerOutbound>(&first_txt)
+            && let Ok(reunited) = sink.reunite(source)
+        {
+            return PeerProbe::Connected {
+                ws: Box::new(reunited),
+                first_out,
+            };
+        }
+    }
+
+    if any_listening {
+        PeerProbe::PortOccupiedNonController
+    } else {
+        PeerProbe::PortFree
+    }
+}
 fn apply_controller_outbound(view: &mut HubStateSnapshot, msg: ControllerOutbound) {
     match msg {
         ControllerOutbound::HubState {
@@ -463,64 +554,28 @@ pub fn spawn_hybrid_hub(preferred_port: u16) -> HubHandle {
             return;
         };
         rt.block_on(async move {
-            // 1. Try binding preferred_port (default 32000) directly as standalone server
-            let bind_addr = SocketAddr::from(([127, 0, 0, 1], preferred_port));
-            if let Ok((bound, (server_task, hub))) = {
-                let hub = Arc::new(EmbeddedHub::default());
-                spawn_standalone_with_hub(bind_addr, Arc::clone(&hub))
-                    .await
-                    .map(|(a, t)| (a, (t, hub)))
-            }
-            {
-                let (local_tx, mut local_rx) = mpsc::unbounded_channel();
-                let _ctrl_id = hub.register_controller(local_tx);
-                let mut snap = HubStateSnapshot {
-                    mode: HubConnectionMode::StandaloneServer { port: bound.port() },
-                    ..HubStateSnapshot::default()
-                };
-                let _ = state_tx.send(snap.clone());
-                loop {
-                    tokio::select! {
-                        Some(out) = local_rx.recv() => {
-                            apply_controller_outbound(&mut snap, out);
-                            let _ = state_tx.send(snap.clone());
-                        }
-                        cmd = cmd_rx.recv() => match cmd {
-                            Some(c) => hub.handle_controller_cmd(Some(_ctrl_id), c),
-                            None => break,
-                        }
-                    }
-                }
-                server_task.abort();
-                return;
-            }
-
-            // 2. Port is in use (e.g. vp-daemon on :32000) -> connect as Controller Peer,
-            // with fallback embedded server on :32010 if older vp-daemon closes controller hello!
             let fallback_hub = Arc::new(EmbeddedHub::default());
             let mut fallback_port: Option<u16> = None;
+            let mut fallback_tasks: Vec<tokio::task::JoinHandle<()>> = Vec::new();
             let mut fallback_rx: Option<mpsc::UnboundedReceiver<ControllerOutbound>> = None;
             let mut fallback_ctrl_id: Option<u64> = None;
 
             loop {
-                let url = format!("ws://127.0.0.1:{preferred_port}/link");
-                if let Ok((ws, _)) = tokio_tungstenite::connect_async(&url).await {
-                    let (mut sink, mut source) = ws.split();
-                    let hello = ControllerInbound::Hello {
-                        v: LINK_VERSION,
-                        role: "controller".into(),
-                        app: "Creo Inspector".into(),
-                        controller: format!("creo-inspector#{}", std::process::id()),
-                    };
-                    if sink
-                        .send(Message::Text(serde_json::to_string(&hello).unwrap().into()))
-                        .await
-                        .is_ok()
-                        && let Ok(Some(Ok(Message::Text(first_txt)))) =
-                            tokio::time::timeout(Duration::from_millis(800), source.next()).await
-                        && let Ok(first_out) =
-                            serde_json::from_str::<ControllerOutbound>(&first_txt)
-                    {
+                // 1. Always probe existing LinkHub (e.g. `vp daemon` on IPv6 `[::]:32000` or IPv4 `127.0.0.1:32000`) FIRST!
+                // On macOS, binding IPv4 `127.0.0.1:32000` succeeds even when `vp` already bound IPv6 `*:32000`,
+                // so peer-first probing avoids dual-stack shadowing.
+                match probe_controller_peer(preferred_port).await {
+                    PeerProbe::Connected { ws, first_out } => {
+                        for t in fallback_tasks.drain(..) {
+                            t.abort();
+                        }
+                        if let Some(cid) = fallback_ctrl_id.take() {
+                            fallback_hub.remove_controller(cid);
+                        }
+                        fallback_rx = None;
+                        fallback_port = None;
+
+                        let (mut sink, mut source) = (*ws).split();
                         let mut snap = HubStateSnapshot {
                             mode: HubConnectionMode::VpControllerPeer {
                                 port: preferred_port,
@@ -555,25 +610,62 @@ pub fn spawn_hybrid_hub(preferred_port: u16) -> HubHandle {
                             }
                         }
                     }
-                }
-
-                // Fallback standalone server on :32010 while waiting for VP LinkHub controller support
-                if fallback_port.is_none() {
-                    let fb_addr = SocketAddr::from((
-                        [127, 0, 0, 1],
-                        if preferred_port == DEFAULT_LINK_PORT {
-                            FALLBACK_LINK_PORT
-                        } else {
-                            0
-                        },
-                    ));
-                    if let Ok((bound, _task)) =
-                        spawn_standalone_with_hub(fb_addr, Arc::clone(&fallback_hub)).await
-                    {
-                        let (ltx, lrx) = mpsc::unbounded_channel();
-                        fallback_ctrl_id = Some(fallback_hub.register_controller(ltx));
-                        fallback_rx = Some(lrx);
-                        fallback_port = Some(bound.port());
+                    PeerProbe::PortFree => {
+                        // Nobody is listening on `preferred_port` -> bind standalone dual-stack server (`127.0.0.1` + `[::1]`)
+                        let hub = Arc::new(EmbeddedHub::default());
+                        if let Ok((bound_port, tasks)) =
+                            spawn_dual_stack_standalone_with_hub(preferred_port, Arc::clone(&hub))
+                                .await
+                        {
+                            for t in fallback_tasks.drain(..) {
+                                t.abort();
+                            }
+                            let (local_tx, mut local_rx) = mpsc::unbounded_channel();
+                            let ctrl_id = hub.register_controller(local_tx);
+                            let mut snap = HubStateSnapshot {
+                                mode: HubConnectionMode::StandaloneServer { port: bound_port },
+                                ..HubStateSnapshot::default()
+                            };
+                            let _ = state_tx.send(snap.clone());
+                            loop {
+                                tokio::select! {
+                                    Some(out) = local_rx.recv() => {
+                                        apply_controller_outbound(&mut snap, out);
+                                        let _ = state_tx.send(snap.clone());
+                                    }
+                                    cmd = cmd_rx.recv() => match cmd {
+                                        Some(c) => hub.handle_controller_cmd(Some(ctrl_id), c),
+                                        None => break,
+                                    }
+                                }
+                            }
+                            for t in tasks {
+                                t.abort();
+                            }
+                            return;
+                        }
+                    }
+                    PeerProbe::PortOccupiedNonController => {
+                        // `preferred_port` is occupied by a non-controller listener -> fall back to :32010 and retry every 3s
+                        if fallback_port.is_none() {
+                            let fb_target = if preferred_port == DEFAULT_LINK_PORT {
+                                FALLBACK_LINK_PORT
+                            } else {
+                                0
+                            };
+                            if let Ok((bound, tasks)) = spawn_dual_stack_standalone_with_hub(
+                                fb_target,
+                                Arc::clone(&fallback_hub),
+                            )
+                            .await
+                            {
+                                let (ltx, lrx) = mpsc::unbounded_channel();
+                                fallback_ctrl_id = Some(fallback_hub.register_controller(ltx));
+                                fallback_rx = Some(lrx);
+                                fallback_port = Some(bound);
+                                fallback_tasks = tasks;
+                            }
+                        }
                     }
                 }
 
@@ -582,7 +674,7 @@ pub fn spawn_hybrid_hub(preferred_port: u16) -> HubHandle {
                     HubConnectionMode::StandaloneServer { port: fp }
                 } else {
                     HubConnectionMode::Disconnected {
-                        reason: format!("127.0.0.1:{preferred_port} 接続待機中"),
+                        reason: format!("localhost:{preferred_port} 接続待機中"),
                     }
                 };
                 let _ = state_tx.send(snap.clone());
@@ -775,5 +867,38 @@ mod tests {
         })
         .await
         .expect("standalone hub E2E timed out");
+    }
+
+    #[tokio::test]
+    async fn hybrid_hub_prefers_ipv6_controller_peer_over_macos_ipv4_shadow_bind() {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            // Simulate `vp daemon` listening ONLY on IPv6 `[::1]:<port>` (where macOS would still allow IPv4 `127.0.0.1:<port>` bind!)
+            let Ok((v6_addr, v6_server)) =
+                spawn_standalone_server_on(SocketAddr::from((Ipv6Addr::LOCALHOST, 0))).await
+            else {
+                // Skip only if host kernel completely disabled IPv6 loopback
+                return;
+            };
+            let port = v6_addr.port();
+
+            let mut handle = spawn_hybrid_hub(port);
+            loop {
+                handle.state_rx.changed().await.expect("state update");
+                let snap = handle.state_rx.borrow().clone();
+                if snap.mode != HubConnectionMode::Connecting {
+                    assert_eq!(
+                        snap.mode,
+                        HubConnectionMode::VpControllerPeer { port },
+                        "must join existing IPv6 LinkHub as controller peer instead of shadow-binding IPv4"
+                    );
+                    break;
+                }
+            }
+
+            drop(handle);
+            v6_server.abort();
+        })
+        .await
+        .expect("hybrid hub IPv6 peer discovery timed out");
     }
 }
