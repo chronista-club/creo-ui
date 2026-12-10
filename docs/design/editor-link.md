@@ -1,8 +1,8 @@
 # Editor Link — editor-host を外の相手と繋ぐ（D-16）
 
 > **Status**: Active
-> **Related**: [Editor Mode](editor-mode.md) D-10 / D-16、[design 03](03-app-editor.md)、creo-memories thread `editor-link`（`mem_1CgX1jeiGkJJWUaxQHMRhz`）、外部ネイティブ Inspector 統合（`mem_1ChsNosTLfPnoePjUn4KnC`）
-> **対象**: `packages/editor-host/src/{link,ws-link,layer,provider}.ts`（`layer` / `provider` は `.tsx`）、`apps/site/{vite.config.ts,src/App.tsx}`
+> **Related**: [Editor Mode](editor-mode.md) D-10 / D-16、[design 03](03-app-editor.md)、[design 04](04-gpui-native-layer.md)、creo-memories thread `editor-link`（`mem_1CgX1jeiGkJJWUaxQHMRhz`）、外部ネイティブ Inspector 統合（`mem_1ChsNosTLfPnoePjUn4KnC`）
+> **対象**: `packages/editor-host/src/{link,ws-link,layer,provider}.ts`（`layer` / `provider` は `.tsx`）、`packages/gpui/src/editor_host.rs`、`apps/site/{vite.config.ts,src/App.tsx}`
 
 ## 目的
 
@@ -59,6 +59,7 @@ JSON の text message、1 message = 1 object、`t` で種別を表します。�
 
 - **echo 抑止**: 相手から届いた `set` / `mode` そのものは相手へ返しません。副作用の `selection: null` や、`pick` / `reset` / `select_node` で変化した状態だけを返します。
 - **Safari / `WKWebView` の HTTPS Mixed Content 回避**: Safari は `https://` ページから平文 `ws://127.0.0.1:32000` を弾くため、HTTPS Vite 開発サーバ（`apps/site` 等）では同一オリジン `/_creo/link` を `ws://127.0.0.1:32000/link` へ WS proxy して `wss://<host>/_creo/link` 経由で接続します。Wry アプリでは `window.ipc` を `LinkTransport` に差す経路も選べます。
+- **GPUI ネイティブ Surface 実装**: 純 Rust / GPUI 0.3 アプリ（`Vantage Point` GPUI 版等）は `creo_ui_gpui::CreoEditorHost`（`packages/gpui/src/editor_host.rs`）を利用します。ループバック限定 URL 検証、macOS dual-stack（`[::1]` → `127.0.0.1`）接続、および `async-channel` によるゼロ遅延 `cx.spawn` 更新を内蔵し、Web 版 `installLink` と同一の `LinkOutbound` / `LinkInbound` wire 契約を話します。`apply_editor_outline` により `<EditorLayer />` と同等の 2px 選択枠を描画できます。
 
 ## やってはいけない
 
@@ -72,3 +73,4 @@ JSON の text message、1 message = 1 object、`t` で種別を表します。�
 
 - 2026-10-30: 起草と実装（PR #178）。VP daemon を hub にする / URL 固定 / token 当面なし。
 - 2026-12-10: `creo-inspector` 外部ネイティブ窓への一本化（`mem_1ChsNosTLfPnoePjUn4KnC`）に伴い、Surface wire に `picking` / `pick` / `reset` / `tree` / `select_node` と Controller ⇄ Hub wire 契約を追加。`apps/site` の旧 `creo-agent-bridge` を撤去し Safari HTTPS 対応の Vite `/_creo/link` WS proxy に統合。
+- 2026-12-10: GPUI ネイティブ Surface 向け `creo_ui_gpui::CreoEditorHost`（`packages/gpui/src/editor_host.rs`）を追加。

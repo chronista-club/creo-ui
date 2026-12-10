@@ -63,7 +63,7 @@ impl CreoKnobBadge {
     }
 }
 
-fn decimals_of(step: f64) -> usize {
+pub(crate) fn decimals_of(step: f64) -> usize {
     let text = format!("{step}");
     if let Some((mantissa, exp)) = text.split_once("e-")
         && let Ok(e) = exp.parse::<usize>()
@@ -74,7 +74,7 @@ fn decimals_of(step: f64) -> usize {
     text.split_once('.').map_or(0, |(_, f)| f.len()).min(6)
 }
 
-fn round_to_decimals(value: f64, decimals: usize) -> f64 {
+pub(crate) fn round_to_decimals(value: f64, decimals: usize) -> f64 {
     if decimals == 0 {
         return value.round();
     }
