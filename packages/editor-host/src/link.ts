@@ -1,3 +1,4 @@
+import type { ComponentTreeNode } from './component-tree'
 import type {
   EditorField,
   EditorFieldConstraints,
@@ -41,20 +42,94 @@ export interface LinkSelection {
   componentId?: string
 }
 
-/** Outbound message from host to peer. */
+/** DOM-independent component tree node sent over the wire. */
+export interface LinkTreeNode {
+  id: string
+  componentId: string
+  label: string
+  count: number
+  knobCount: number
+  children: LinkTreeNode[]
+}
+
+/** Outbound message from surface host to peer/hub. */
 export type LinkOutbound =
   | { t: 'hello'; v: number; app: string; surface: string }
   | { t: 'mode'; mode: EditorMode }
+  | { t: 'picking'; active: boolean }
   | { t: 'fields'; fields: LinkField[] }
   | { t: 'selection'; selection: LinkSelection | null }
   | { t: 'values'; values: Record<string, unknown> }
   | { t: 'set'; id: string; value: unknown }
+  | { t: 'tree'; nodes: LinkTreeNode[] }
 
-/** Inbound command from peer to host. */
+/** Inbound command from peer/hub to surface host. */
 export type LinkInbound =
   | { t: 'set'; id: string; value: unknown }
   | { t: 'mode'; mode: EditorMode }
   | { t: 'get' }
+  | { t: 'pick'; active: boolean }
+  | { t: 'reset'; id?: string }
+  | { t: 'select_node'; id: string }
+
+/** Handshake sent by an external Inspector controller peer to a LinkHub. */
+export interface LinkControllerHello {
+  t: 'hello'
+  v: number
+  role: 'controller'
+  app: string
+  controller: string
+}
+
+/** Authoritative surface snapshot pushed from LinkHub to Controller peers. */
+export interface LinkSurfaceSnapshot {
+  surface: string
+  app: string
+  mode: EditorMode
+  picking: boolean
+  fields: LinkField[]
+  selection: LinkSelection | null
+  values: Record<string, unknown>
+  tree: LinkTreeNode[]
+}
+
+/** Single changed field entry inside a Review submission. */
+export interface LinkReviewChange {
+  id: string
+  label: string
+  cssVar?: string
+  initial: unknown
+  value: unknown
+}
+
+/** Commands sent from Controller peer (`creo-inspector`) to LinkHub. */
+export type LinkControllerInbound =
+  | LinkControllerHello
+  | { t: 'get' }
+  | { t: 'focus'; surface: string }
+  | { t: 'surface_cmd'; surface: string; cmd: LinkInbound }
+  | {
+      t: 'review'
+      surface: string
+      app: string
+      targetLane?: string
+      note: string
+      selection?: LinkSelection | null
+      changes: LinkReviewChange[]
+    }
+
+/** Events pushed from LinkHub to Controller peer (`creo-inspector`). */
+export type LinkControllerOutbound =
+  | {
+      t: 'hub_state'
+      hub: string
+      activeSurface: string | null
+      surfaces: LinkSurfaceSnapshot[]
+      lanes?: string[]
+      activeLane?: string | null
+    }
+  | { t: 'surface_event'; surface: string; event: LinkOutbound }
+  | { t: 'review_ack'; ok: boolean; deliveredTo?: string; messageId?: string; error?: string }
 
 /** String message transport abstraction for Editor Link. */
 export interface LinkTransport {
@@ -65,12 +140,27 @@ export interface LinkTransport {
   close(): void
 }
 
+/** Optional element-picking bridge for remote Inspector control. */
+export interface LinkPickingBridge {
+  active(): boolean
+  set(active: boolean): void
+  subscribe?(cb: (active: boolean) => void): () => void
+}
+
+/** Optional DOM component-tree bridge for remote Inspector discovery. */
+export interface LinkTreeBridge {
+  snapshot(): LinkTreeNode[]
+  select?(id: string): void
+}
+
 /** Options for {@link installLink}. */
 export interface LinkOptions {
   app?: string
   surface?: string
   transport?: LinkTransport
   url?: string
+  picking?: LinkPickingBridge
+  tree?: LinkTreeBridge
 }
 
 export function toLinkField(field: EditorField): LinkField {
@@ -98,6 +188,17 @@ export function toLinkSelection(info: SelectionInfo | null): LinkSelection | nul
   return out
 }
 
+export function toLinkTree(nodes: readonly ComponentTreeNode[]): LinkTreeNode[] {
+  return nodes.map((node) => ({
+    id: node.key,
+    componentId: node.componentId,
+    label: node.label,
+    count: node.count,
+    knobCount: node.knobCount,
+    children: toLinkTree(node.children),
+  }))
+}
+
 export function parseInbound(text: string): LinkInbound | null {
   let raw: unknown
   try {
@@ -109,13 +210,23 @@ export function parseInbound(text: string): LinkInbound | null {
   const msg = raw as Record<string, unknown>
   switch (msg.t) {
     case 'set':
-      if (typeof msg.id !== 'string' || !('value' in msg)) return null
+      if (typeof msg.id !== 'string' || !msg.id || !('value' in msg)) return null
       return { t: 'set', id: msg.id, value: msg.value }
     case 'mode':
       if (msg.mode !== 'on' && msg.mode !== 'off') return null
       return { t: 'mode', mode: msg.mode }
     case 'get':
       return { t: 'get' }
+    case 'pick':
+      if (typeof msg.active !== 'boolean') return null
+      return { t: 'pick', active: msg.active }
+    case 'reset':
+      if (msg.id === undefined) return { t: 'reset' }
+      if (typeof msg.id !== 'string' || !msg.id) return null
+      return { t: 'reset', id: msg.id }
+    case 'select_node':
+      if (typeof msg.id !== 'string' || !msg.id) return null
+      return { t: 'select_node', id: msg.id }
     default:
       return null
   }
@@ -141,6 +252,7 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
   const surface = opts.surface ?? generateSurfaceId()
 
   let applyingRemote = false
+  let suppressModeTree = false
 
   function send(msg: LinkOutbound): void {
     try {
@@ -152,9 +264,11 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
 
   function sendSnapshot(): void {
     send({ t: 'mode', mode: host.mode() })
+    if (opts.picking) send({ t: 'picking', active: opts.picking.active() })
     send({ t: 'fields', fields: host.fields().map(toLinkField) })
     send({ t: 'selection', selection: toLinkSelection(host.selection()) })
     send({ t: 'values', values: host.values() })
+    if (opts.tree) send({ t: 'tree', nodes: opts.tree.snapshot() })
   }
 
   function sendHello(): void {
@@ -162,21 +276,64 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
   }
 
   function applyInbound(msg: LinkInbound): void {
-    if (msg.t === 'get') {
-      sendSnapshot()
-      return
-    }
-    applyingRemote = true
-    try {
-      if (msg.t === 'set') {
-        if (host.getField(msg.id)) host.setValue(msg.id, msg.value)
-      } else if (msg.mode === 'on') {
-        host.enable()
-      } else {
-        host.disable()
+    switch (msg.t) {
+      case 'get':
+        sendSnapshot()
+        return
+      case 'pick':
+        if (msg.active && host.mode() === 'off') host.enable()
+        opts.picking?.set(msg.active)
+        return
+      case 'reset': {
+        if (msg.id !== undefined) {
+          const field = host.getField(msg.id)
+          if (
+            field &&
+            field.type !== 'readonly-text' &&
+            !Object.is(host.getValue(field.id), field.initial)
+          ) {
+            host.setValue(field.id, field.initial)
+          }
+          return
+        }
+        for (const field of host.fields()) {
+          if (
+            field.type !== 'readonly-text' &&
+            !Object.is(host.getValue(field.id), field.initial)
+          ) {
+            host.setValue(field.id, field.initial)
+          }
+        }
+        return
       }
-    } finally {
-      applyingRemote = false
+      case 'select_node':
+        if (host.mode() === 'off') {
+          suppressModeTree = true
+          try {
+            host.enable()
+          } finally {
+            suppressModeTree = false
+          }
+        }
+        opts.picking?.set(false)
+        opts.tree?.select?.(msg.id)
+        if (opts.tree) send({ t: 'tree', nodes: opts.tree.snapshot() })
+        return
+      case 'set':
+      case 'mode':
+        applyingRemote = true
+        try {
+          if (msg.t === 'set') {
+            if (host.getField(msg.id)) host.setValue(msg.id, msg.value)
+          } else if (msg.mode === 'on') {
+            host.enable()
+          } else {
+            host.disable()
+          }
+        } finally {
+          applyingRemote = false
+        }
+        return
     }
   }
 
@@ -186,6 +343,9 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
     }),
     host.onModeChange((mode) => {
       if (!applyingRemote) send({ t: 'mode', mode })
+      if (mode === 'on' && !suppressModeTree && opts.tree) {
+        send({ t: 'tree', nodes: opts.tree.snapshot() })
+      }
     }),
     host.onFieldsChange((fields) => {
       send({ t: 'fields', fields: fields.map(toLinkField) })
@@ -203,6 +363,14 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
       if (msg) applyInbound(msg)
     }),
   ]
+
+  if (opts.picking?.subscribe) {
+    uninstallers.push(
+      opts.picking.subscribe((active) => {
+        send({ t: 'picking', active })
+      }),
+    )
+  }
 
   if (transport.isOpen?.()) {
     sendHello()

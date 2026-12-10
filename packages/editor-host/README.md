@@ -243,7 +243,7 @@ creoEditor.share()   // 現 URL (更新済) を return
 <EditorHostProvider config={{ link: { app: 'Vantage Point' } }}>
 ```
 
-fields / selection / values / mode を JSON で流し、set / mode を受けます。URL は固定（`ws://127.0.0.1:32000/link`）なので面の側は設定なし、相手（VP daemon の hub）が居なければ静かに待つだけです。相手がそれを何に写すか — 机の MIDI 機材、AI、別アプリ — は editor-host では決めません。wire の詳細は [docs/design/editor-link.md](../../docs/design/editor-link.md)。
+fields / selection / values / mode / picking / tree を JSON で流し、set / mode / pick / reset / select_node を受けます。URL は固定（`ws://127.0.0.1:32000/link`）なので面の側は設定なし、相手（単体 `creo-inspector` または VP daemon の `LinkHub`）が居なければ静かに待つだけです。相手がそれを何に写すか — 外部 GPUI 調整卓、机の MIDI 機材、AI — は editor-host では決めません。wire の詳細は [docs/design/editor-link.md](../../docs/design/editor-link.md)。
 
 ## AI pair design with Claude (claude-in-chrome MCP)
 
@@ -413,10 +413,10 @@ src/
 ├── control.ts            ⭐ Control types + 6 factory
 ├── control.test.ts       5 cases
 ├── binder.ts             ⭐ bind() conductor
-├── fields.tsx            internal: FieldEditor (Control kind で分岐)
-├── app-panel.tsx         internal: アプリ全体 / 画面の各部 / 変更一覧パネル
+├── link.ts               ⭐ Editor Link wire (Surface ⇄ Hub / Controller ⇄ Hub)
+├── ws-link.ts            WebSocket auto-reconnect transport
 ├── theme-info.ts         8 theme meta + SWATCH_ROWS
-└── layer.tsx             <EditorLayer> floating overlay root
+└── layer.tsx             <EditorLayer> headless 2px selection/hover outline overlay
 ```
 
 ## Roadmap
@@ -432,29 +432,11 @@ src/
 
 Apache-2.0 — [LICENSE](https://github.com/chronista-club/creo-ui/blob/main/LICENSE)
 
-## アプリ共通 Editor（0.9.0）
+## Headless EditorLayer と外部 `creo-inspector` 連携
 
-アプリの root に Provider と Layer を一組配置します。各画面では `bind()` で調整項目を
-登録します。`<EditorLayer appName="My App" />` は「アプリ全体」「画面の各部」
-「変更した項目」を表示します。global 以外の登録項目も group ごとに見つけられます。
+アプリの root に `<EditorHostProvider>` と `<EditorLayer />` を一組配置し、各画面では `bind()` で調整項目を登録します。
+`<EditorLayer />` は Web 画面内に調整パネルを描画せず、選択・ホバー・同種部品（sibling）の **2px 青枠オーバーレイのみ** を非侵襲で描画します。調整 UI（グループ一覧・変更差分・リセット・Agent Review 送信）はすべて `Editor Link`（`ws://127.0.0.1:32000/link`）で繋がる外部ネイティブ窓 **`creo-inspector`** が担います。
 
-「画面から選ぶ」を押した間だけクリックを選択として扱い、選択後は通常操作へ戻ります。
-**0.8.x の「Editor を開くとクリックが常時選択になる」挙動から変更されています。**
-Escape は選択操作のキャンセル、選択解除、Editor 終了の順です。
+外部 Inspector（または `useEditorPicking()`）から「画面から選ぶ（`pick`）」を有効にした間だけクリックを選択として捕捉し、1 つ選ぶと通常操作へ戻ります。Escape は選択操作のキャンセル、選択解除、Editor 終了の順です。
 
-consumer 固有の名前と反映範囲を指定するには、実際の Target ID を `sections` に渡します。
-
-```tsx
-<EditorLayer
-  appName="My App"
-  sections={[
-    { id: 'sidebar', label: 'Sidebar', fieldIds: ['sidebar.fontSize'],
-      scopeLabel: 'Sidebar のすべての項目' },
-  ]}
-/>
-```
-
-`EditorLayerProps` / `EditorSection` 型を公開しています。未登録の ID は表示されません。
-変更一覧の「既定値に戻す」は field.initial への復帰で、Undo 履歴ではありません。
-CSS component の調整は同種すべてに作用します。`selectionRoot` は選べる範囲を制限し、
-CSS の書き込み範囲は変更しません。
+下流互換のため `EditorLayerProps`（`appName` / `sections`）および `EditorSection` 型を引き続き公開しています。遠隔 `{ t: 'reset', id? }` は `readonly-text` を除く対象 field を `field.initial` へ戻します（Undo 履歴ではありません）。`selectionRoot` は選べる DOM 範囲を制限し、CSS の書き込み範囲は変更しません。

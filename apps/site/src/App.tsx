@@ -4,13 +4,22 @@ import type { JSX } from '@solidjs/web'
 import { lazy, onSettled } from 'solid-js'
 import Layout from './layout/Layout'
 
+function devLinkOptions() {
+  if (!import.meta.env.DEV) return undefined
+  const url =
+    typeof location !== 'undefined' && location.protocol === 'https:'
+      ? `wss://${location.host}/_creo/link`
+      : undefined
+  return { app: 'creo-ui', ...(url ? { url } : {}) }
+}
+
 function Root(props: { children?: JSX.Element }) {
   return (
     <EditorHostProvider
       config={{
         localStorageNamespace: 'creo-ui-site',
-        // 公開 site から loopback (VP daemon) へ接続試行しないよう DEV 限定
-        link: import.meta.env.DEV ? { app: 'creo-ui' } : undefined,
+        // 公開 site から loopback へ接続試行しないよう DEV 限定（HTTPS 時は Vite /_creo/link WS proxy を利用）
+        link: devLinkOptions(),
       }}
     >
       <Layout>{props.children}</Layout>

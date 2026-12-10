@@ -11,13 +11,14 @@ import {
 } from 'solid-js'
 import { autoDiscover, autoDiscoverTweaks } from './auto-discover'
 import { BRAND_COLOR_VARS, createOklchColorControl, SURFACE_COLOR_VARS } from './brand-color'
-import { type ClassOverrides, createClassOverrides } from './class-overrides'
 import { type ComponentFieldResolver, createComponentFieldResolver } from './component-fields'
+import { componentDisplayName } from './component-id'
+import type { ComponentTreeNode } from './component-tree'
 import { buildConsoleApi, installConsoleApi } from './console'
 import { installCrossTabSync } from './cross-tab'
 import { exportSnapshot } from './export'
 import { createEditorHost } from './host'
-import { installLink } from './link'
+import { installLink, toLinkTree } from './link'
 import { installSelectionHandlers } from './selection'
 import { installShortcut } from './shortcut'
 import type { EditorField, EditorHost, EditorHostConfig } from './types'
@@ -30,6 +31,7 @@ const PickingContext = createContext<{
   toggle: () => void
   cancel: () => boolean
 } | null>(null)
+
 /**
  * Element-picking mode state and controls; captures page clicks only while `active()` is true
  * and auto-exits after one selection. Throws outside `<EditorHostProvider>`.
@@ -42,21 +44,23 @@ export function useEditorPicking() {
 
 const ComponentResolverContext = createContext<ComponentFieldResolver | null>(null)
 
-const ClassOverridesContext = createContext<ClassOverrides | null>(null)
-
-export function useClassOverrides(): ClassOverrides | undefined {
-  return useContext(ClassOverridesContext) ?? undefined
-}
-
 /** Returns the component field resolver (undefined when `discoverComponents: false` or outside provider). */
 export function useComponentResolver(): ComponentFieldResolver | undefined {
   return useContext(ComponentResolverContext) ?? undefined
 }
 
-// library build では import.meta.env.DEV が build 時に固定化されるため runtime hostname で dev を近似
 function isLocalhostDev(): boolean {
   if (typeof location === 'undefined') return false
   return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+}
+
+function findTreeNode(nodes: readonly ComponentTreeNode[], key: string): ComponentTreeNode | null {
+  for (const node of nodes) {
+    if (node.key === key) return node
+    const child = findTreeNode(node.children, key)
+    if (child) return child
+  }
+  return null
 }
 
 export interface EditorHostProviderProps {
@@ -70,23 +74,29 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
   const host = props.host ?? createEditorHost(props.config ?? {})
   let isPicking = false
   const [picking, setPicking] = createSignal(false)
+  const pickingListeners = new Set<(active: boolean) => void>()
+
+  const applyPicking = (next: boolean): void => {
+    if (isPicking === next) return
+    if (next) host.clearSelection()
+    host.setHover(null)
+    isPicking = next
+    setPicking(next)
+    for (const cb of pickingListeners) cb(next)
+  }
+
   const cancelPicking = (): boolean => {
     const wasPicking = isPicking
-    isPicking = false
-    setPicking(false)
-    host.setHover(null)
+    applyPicking(false)
     return wasPicking
   }
+
   const pickingContext = {
     active: picking,
     cancel: cancelPicking,
-    toggle: () => {
-      host.clearSelection()
-      host.setHover(null)
-      isPicking = !isPicking
-      setPicking(isPicking)
-    },
+    toggle: () => applyPicking(!isPicking),
   }
+
   createEffect(
     () => host.mode(),
     (m) => {
@@ -109,10 +119,6 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
       ? undefined
       : createComponentFieldResolver({ host, owner: ownerAtSetup, root: selectionRoot })
 
-  const classOverrides = createClassOverrides()
-  onCleanup(() => classOverrides.dispose())
-
-  // SSOT 既定値なら removeProperty で rem / theme 追従に戻し、変更値のみ inline で上書きする
   const varApplyUnlessDefault =
     (cssVar: string, format: (v: number) => string, ssotDefault: number) =>
     (v: number): void => {
@@ -121,7 +127,6 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
       if (v === ssotDefault) style.removeProperty(cssVar)
       else style.setProperty(cssVar, format(v))
     }
-  // 素の px だと --typography-scale 乗算を潰すため calc() 付きで書き込む
   const typographyPx = (v: number): string => `calc(${v}px * var(--typography-scale, 1))`
   const plainPx = (v: number): string => `${v}px`
   const brandColor = createOklchColorControl(BRAND_COLOR_VARS, '--color-brand-primary')
@@ -302,8 +307,40 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
     }
 
     if (props.config?.link) {
-      const linkOptions = props.config.link === true ? {} : props.config.link
-      uninstallers.push(installLink(host, linkOptions))
+      const baseOptions = props.config.link === true ? {} : props.config.link
+      uninstallers.push(
+        installLink(host, {
+          ...baseOptions,
+          picking: baseOptions.picking ?? {
+            active: picking,
+            set: applyPicking,
+            subscribe: (cb) => {
+              pickingListeners.add(cb)
+              return () => pickingListeners.delete(cb)
+            },
+          },
+          tree:
+            baseOptions.tree ??
+            (resolver
+              ? {
+                  snapshot: () => toLinkTree(resolver.tree()),
+                  select: (id) => {
+                    const node = findTreeNode(resolver.tree(), id)
+                    if (!node) return
+                    const fieldIds = resolver.register(resolver.match(node.element), node.element)
+                    host.select({
+                      targetId: componentDisplayName(node.componentId),
+                      componentId: node.componentId,
+                      fieldIds,
+                      element: node.element,
+                      rect: node.element.getBoundingClientRect(),
+                    })
+                    node.element.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+                  },
+                }
+              : undefined),
+        }),
+      )
     }
 
     const exposeConsole = props.config?.exposeConsole ?? isLocalhostDev()
@@ -331,15 +368,10 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
       return ComponentResolverContext({
         value: resolver ?? null,
         get children() {
-          return ClassOverridesContext({
-            value: classOverrides,
+          return PickingContext({
+            value: pickingContext,
             get children() {
-              return PickingContext({
-                value: pickingContext,
-                get children() {
-                  return props.children
-                },
-              })
+              return props.children
             },
           })
         },

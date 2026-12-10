@@ -1,4 +1,3 @@
-export type { EditorLayerProps, EditorSection } from './app-panel'
 export {
   type AutoDiscoverOptions,
   autoDiscover,
@@ -44,15 +43,28 @@ export { concentric, concentricTokens } from './helpers/concentric'
 export { useEditorHover, useEditorMode, useEditorSelectable, useEditorSelection } from './hooks'
 export type { Locale, LocaleProviderProps, LocalizedText, Messages } from './i18n'
 export { detectLocale, LocaleProvider, messages, translate, useLocale, useT } from './i18n'
-export { EditorLayer } from './layer'
+export { EditorLayer, type EditorLayerProps, type EditorSection } from './layer'
 export {
+  DEFAULT_LINK_URL,
   installLink,
+  LINK_VERSION,
+  type LinkControllerHello,
+  type LinkControllerInbound,
+  type LinkControllerOutbound,
   type LinkField,
   type LinkInbound,
   type LinkOptions,
   type LinkOutbound,
+  type LinkPickingBridge,
+  type LinkReviewChange,
   type LinkSelection,
+  type LinkSurfaceSnapshot,
   type LinkTransport,
+  type LinkTreeBridge,
+  type LinkTreeNode,
+  toLinkField,
+  toLinkSelection,
+  toLinkTree,
 } from './link'
 export {
   EditorHostProvider,
