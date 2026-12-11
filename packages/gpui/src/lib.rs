@@ -4,6 +4,7 @@
 
 pub mod editor_host;
 pub mod primitives;
+pub mod shells;
 pub mod theme;
 
 pub use creo_ui::{CreoTheme, CreoThemeFamily, CreoThemeId, tokens};
@@ -30,6 +31,14 @@ pub use primitives::{
     surface::{CreoSurface, SurfaceElevation, SurfacePadding},
     switch::{CreoSwitch, CreoSwitchSize},
     textarea::{CreoTextarea, TextareaBuffer, TextareaSubmitMode, bind_creo_textarea_keys},
+};
+pub use shells::{
+    CREO_MACOS_TRAFFIC_LIGHT_BUTTON_HEIGHT_PX, CREO_MACOS_TRAFFIC_LIGHT_INSET_PX,
+    CREO_MACOS_TRAFFIC_LIGHT_X_PX, CREO_TITLEBAR_BUTTON_RADIUS_PX, CREO_TITLEBAR_BUTTON_SIZE_PX,
+    CREO_TITLEBAR_DEFAULT_INSET_PX, CREO_TITLEBAR_HEIGHT_PX, CornerRegion, CreoEdgeShell,
+    CreoTitlebar, CreoTitlebarButton, EdgeRegion, Region, creo_titlebar_options,
+    creo_titlebar_options_for_os, creo_titlebar_options_with_height, macos_traffic_light_y_px,
+    titlebar_left_inset_px,
 };
 pub use theme::{
     CreoAppThemeExt, CreoThemeGlobal, logical_px, on_solid_fill, readable_brand_text,
