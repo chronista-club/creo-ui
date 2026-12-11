@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod editor_host;
+pub mod frame;
 pub mod primitives;
 pub mod shells;
 pub mod theme;
@@ -14,6 +15,13 @@ pub use editor_host::{
     EditorHostCore, EditorLinkClient, EditorLinkConfig, EditorLinkEvent, EditorMode,
     EditorSelection, EditorTreeNode, InboundOutcome, LoopbackWsTarget, SurfaceInbound,
     SurfaceOutbound, apply_editor_outline, parse_loopback_ws_url,
+};
+pub use frame::{
+    CreoMotionExt, CreoMotionTokens, CreoSpatialExt, CreoSpringConfig, CreoSpringState,
+    CubicBezier, DeckDirection, DeckSample, PeekAxis, PeekSample, SpringConfig, SpringState,
+    animate_deck_enter, animate_panel_extent, animate_panel_reveal, clamp_unit, deck_direction,
+    ease_in_out_cubic, ease_in_out_quad, ease_linear, ease_out_cubic, ease_out_expo, ease_out_quad,
+    ease_out_quart, lerp, lerp_clamped01, sample_deck_enter, sample_panel_reveal,
 };
 pub use primitives::{
     avatar::{CreoAvatar, CreoAvatarShape, CreoAvatarSize},

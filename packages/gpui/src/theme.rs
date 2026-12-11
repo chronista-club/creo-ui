@@ -92,6 +92,8 @@ pub trait CreoAppThemeExt {
     fn init_creo_theme(&mut self);
     /// Query the OS reduced-motion preference (respecting any explicit app override) and apply to `App`.
     fn sync_system_reduced_motion(&mut self) -> bool;
+    /// Return the effective reduced-motion preference (`reduced_motion_override` if set, otherwise `App::reduce_motion`).
+    fn creo_reduced_motion(&self) -> bool;
     /// Set or clear an explicit app-level reduced-motion override (`None` = follow OS).
     fn set_creo_reduced_motion_override(&mut self, override_pref: Option<bool>) -> bool;
     /// Return the active `CreoTheme` (defaults to `CreoTheme::MINT_DARK` even if uninitialized).
@@ -128,6 +130,12 @@ impl CreoAppThemeExt for App {
         let effective = resolve_reduced_motion(override_pref, system_prefers_reduced_motion());
         self.set_reduce_motion(effective);
         effective
+    }
+
+    fn creo_reduced_motion(&self) -> bool {
+        self.try_global::<CreoThemeGlobal>()
+            .and_then(|g| g.reduced_motion_override)
+            .unwrap_or_else(|| self.reduce_motion())
     }
 
     fn set_creo_reduced_motion_override(&mut self, override_pref: Option<bool>) -> bool {

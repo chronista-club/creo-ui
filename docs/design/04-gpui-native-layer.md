@@ -91,6 +91,12 @@ flowchart TD
   - **Windows / Linux**: `appears_transparent: false, traffic_light_position: None` で OS ネイティブの右上 `— □ ✕` キャプションバーを維持しつつ、下段に左右 `12px` インセットの統合トップバーを描画する。
   - **ドラッグ領域とボタンクリック分離**: バー全体に `WindowControlArea::Drag` を付与しつつ、`CreoTitlebarButton`（`26×26px`, 角丸 `6px`, `active: bool` ブランド強調）側で `.occlude()`（`HitboxBehavior::BlockMouse`）および左 `on_mouse_down` 伝播抑止を行い、ボタンクリックがウィンドウドラッグ判定に吸われない構造を保証する。
 
+### 7. 空間モーション & 物理スプリング (`frame`: `easing` / `spring` / `spatial`)
+
+- **Easing カーブ群 (`frame::easing`)**: `ease_linear`, `ease_out_quad`, `ease_in_out_quad`, `ease_out_cubic`, `ease_in_out_cubic`, `ease_out_quart`, `ease_out_expo` および safeguarded Newton-Raphson + 二分法フォールバック内蔵の `CubicBezier`（`CREO_SPATIAL` `(0.2, 0.8, 0.2, 1.0)` / `STANDARD` / `DECELERATE` / `ACCELERATE` / `IN_OUT`）。`NaN`・範囲外入力でもパニックせず `[0.0, 1.0]` 端点一致を保証する。
+- **物理スプリング (`frame::spring`)**: Hooke の法則に基づく `SpringConfig`（`SNAPPY` / `GENTLE` / `BOUNCY` / `CRITICALLY_DAMPED`）に、`gpui::Animation::with_easing` 直結の `settling_duration()`（`80ms..=1200ms`）・`eval_normalized(t)`・`to_animation()`・`lerp_clamped01` と、リアルタイム目標値変更に無条件安定な解析状態遷移行列 `exp(A * dt)` で追従する `SpringState::step` の両モードを備える（`gpui::SpringConfig` との `From` 相互変換にも対応）。
+- **2.5D Depth-Deck & Edge Peek (`frame::spatial`)**: 文字を滲ませない非リフロー `position: relative` オフセット + 不透明度補間（`DeckDirection` / `deck_direction` / `CreoSpatialExt` / `CreoMotionExt` / `CreoMotionTokens`）。`cx.creo_reduced_motion()` が `true` の場合は `with_animation` を完全にバイパスして最終状態の要素を即座に返す。
+
 ## ライセンス境界と機械検査 (`packages/gpui/deny.toml`)
 
 - `zed-industries/zed` モノレポ内の GPL-3.0 / AGPL-3.0 クレートは一切参照せず、crates.io の `gpui 0.3.0`（Apache-2.0）のみを使用する。
@@ -113,3 +119,4 @@ flowchart TD
 - 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 2/2）として、GPUI ネイティブアプリ向け Editor Link `role: "surface"` クライアント `CreoEditorHost`（`EditorHostCore` + dual-stack `tungstenite` WS + `async-channel` ゼロ遅延イベント駆動 + `apply_editor_outline`）を追加。
 - 2026-12-11: `mem_1Chu5zPknJXaEB33kyTURS` として、`CreoIcon` の全埋め込みパスを公式 Phosphor Icons（`@phosphor-icons/core` 256×256 `regular/`・`fill/`、MIT License、`fill="#000000"` 単色マスク正規化）へ刷新し、カタログを 30 種 → 69 種（Lrail 5 役・Sidebar・Actions・Devices `Faders`/`PlugsConnected`/`Devices`/`Usb`/`PianoKeys`・Rrail・Chat 汎用）へ拡充（`resvg` 0.49 実ラスタライズ検査付き）。
 - 2026-12-11: `mem_1ChuBBU2A6R2bTqVVDvaYZ` として、`packages/gpui/src/shells/` を新設し、Web 版 `CUEdgeShell` と対になる 5-region Edge Ring コンテナ `CreoEdgeShell`（`Region` / `EdgeRegion` / `CornerRegion`）および統合タイトルバー `CreoTitlebar`・`CreoTitlebarButton`・`creo_titlebar_options`・`titlebar_left_inset_px` を追加。
+- 2026-12-11: `mem_1ChuBaQK4WtBBNT1epetgL` として、`packages/gpui/src/frame/`（`easing.rs` / `spring.rs` / `spatial.rs`）を新設し、`CubicBezier`（`CREO_SPATIAL` 等）・解析物理スプリング `SpringConfig` / `SpringState`・2.5D Depth-Deck / Edge Peek トランジション `CreoSpatialExt`（`CreoMotionExt`）および `CreoAppThemeExt::creo_reduced_motion` を追加。
