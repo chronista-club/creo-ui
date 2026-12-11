@@ -72,7 +72,7 @@ flowchart TD
 | `CreoSwitch` | `.creo-switch` / `CreoSwitch` | `S / M` ピル型トグルスイッチ（`Role::Switch`、Space / Enter キー対応） |
 | `CreoSelect` | `.creo-select` | 任意個数の選択肢チップ（7 択以上は `◀ (i/N) ▶` コンパクトステッパーへ自動切替、ROTO ロータリー段数バッジ対応） |
 | `CreoColorSwatch` | color swatch | CSS `#hex`・`rgb()`・`oklch()` を純 Rust で sRGB プレビュー変換するカラースウォッチ |
-| `CreoIcon` | `@chronista-club/creo-ui-icons-web` / `Image(systemName:)` | 公式 Phosphor Icons (`@phosphor-icons/core`, MIT) 256×256 SVG 64 種 (`fill="#000000"`) + 任意バイト列 `Svg::data` ベクタ描画・`Xs..Xl`/`Custom`・`CreoTheme` 着色 |
+| `CreoIcon` | `@chronista-club/creo-ui-icons-web` / `Image(systemName:)` | 公式 Phosphor Icons (`@phosphor-icons/core`, MIT) 256×256 SVG 69 種 (`fill="#000000"`) + 任意バイト列 `Svg::data` ベクタ描画・`Xs..Xl`/`Custom`・`CreoTheme` 着色 |
 | `CreoSelectableText` | `.creo-text` (selectable) | 読み取り専用複数行折り返しテキスト・ドラッグ範囲選択・ダブルクリック単語選択・ストリーミング追記時選択維持・`Cmd+C` コピー |
 | `CreoTextarea` | `.creo-textarea` | 複数行折り返し入力・日本語 IME・確定単位 Undo/Redo（上限 100 件）・`EnterSubmits` / `NewlineOnEnter` 切替・縦自動スクロール |
 
@@ -103,4 +103,4 @@ flowchart TD
 - 2026-12-10: 単体ネイティブ Inspector `creo-inspector`（`mem_1ChsNosTLfPnoePjUn4KnC` PR 2）向けに、`CreoSlider`（`SliderSpec` + `CreoKnobBadge` `1..=8` 物理ノブ番号バッジ）・`CreoSwitch`・`CreoSelect`・`CreoColorSwatch`（`oklch()` 純 Rust プレビュー変換対応）の 4 プリミティブを追加（計 12 種）。
 - 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 1/2）として、汎用テキスト・アイコンプリミティブ `CreoIcon`（`CreoIconName` 30 種 + `CreoIconSize`）・`CreoSelectableText`（`SelectableBuffer`）・`CreoTextarea`（`TextareaBuffer` + `TextareaSubmitMode`）の 3 プリミティブを追加（計 15 種）。
 - 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 2/2）として、GPUI ネイティブアプリ向け Editor Link `role: "surface"` クライアント `CreoEditorHost`（`EditorHostCore` + dual-stack `tungstenite` WS + `async-channel` ゼロ遅延イベント駆動 + `apply_editor_outline`）を追加。
-- 2026-12-11: `mem_1Chu5zPknJXaEB33kyTURS` として、`CreoIcon` の全埋め込みパスを公式 Phosphor Icons（`@phosphor-icons/core` 256×256 `regular/`・`fill/`、MIT License、`fill="#000000"` 単色マスク正規化）へ刷新し、カタログを 30 種 → 64 種（Lrail 5 役・Sidebar・Actions・Devices・Rrail・Chat 汎用）へ拡充（`resvg` 0.49 実ラスタライズ検査付き）。
+- 2026-12-11: `mem_1Chu5zPknJXaEB33kyTURS` として、`CreoIcon` の全埋め込みパスを公式 Phosphor Icons（`@phosphor-icons/core` 256×256 `regular/`・`fill/`、MIT License、`fill="#000000"` 単色マスク正規化）へ刷新し、カタログを 30 種 → 69 種（Lrail 5 役・Sidebar・Actions・Devices `Faders`/`PlugsConnected`/`Devices`/`Usb`/`PianoKeys`・Rrail・Chat 汎用）へ拡充（`resvg` 0.49 実ラスタライズ検査付き）。
