@@ -3,7 +3,7 @@
 use creo_ui::tokens;
 use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
 
-use crate::theme::{CreoAppThemeExt, logical_px, readable_brand_text, to_rgba};
+use crate::theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, readable_brand_text, to_rgba};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CreoPillVariant {
@@ -69,7 +69,7 @@ impl CreoPill {
 }
 
 impl RenderOnce for CreoPill {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let (font_px, pad_x, pad_y) = match self.size {
             CreoPillSize::S => (tokens::TYPOGRAPHY_SIZE_XS, tokens::SPACING_XS, 2.0),
@@ -106,16 +106,20 @@ impl RenderOnce for CreoPill {
             ),
         };
 
-        div()
-            .flex()
-            .items_center()
-            .px(logical_px(pad_x))
-            .py(logical_px(pad_y))
-            .rounded(logical_px(radius))
-            .bg(bg)
-            .text_color(fg)
-            .text_size(logical_px(font_px))
-            .font_weight(gpui::FontWeight::MEDIUM)
-            .child(self.label)
+        apply_creo_ui_font(
+            div()
+                .flex()
+                .items_center()
+                .px(logical_px(pad_x))
+                .py(logical_px(pad_y))
+                .rounded(logical_px(radius))
+                .bg(bg)
+                .text_color(fg)
+                .text_size(logical_px(font_px))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .child(self.label),
+            window,
+            cx,
+        )
     }
 }

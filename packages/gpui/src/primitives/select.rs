@@ -11,7 +11,7 @@ use gpui::{
 
 use crate::{
     primitives::slider::CreoKnobBadge,
-    theme::{CreoAppThemeExt, logical_px, readable_brand_text, to_rgba},
+    theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, readable_brand_text, to_rgba},
 };
 
 #[must_use]
@@ -96,7 +96,7 @@ impl CreoSelect {
 }
 
 impl RenderOnce for CreoSelect {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let len = self.options.len();
         let active_idx = if len == 0 {
@@ -106,12 +106,16 @@ impl RenderOnce for CreoSelect {
         };
         let focus_ring = to_rgba(theme.focus_ring_color);
 
-        let mut root = div()
-            .id(self.id.clone())
-            .role(Role::RadioGroup)
-            .flex()
-            .flex_col()
-            .gap(logical_px(tokens::SPACING_XS));
+        let mut root = apply_creo_ui_font(
+            div()
+                .id(self.id.clone())
+                .role(Role::RadioGroup)
+                .flex()
+                .flex_col()
+                .gap(logical_px(tokens::SPACING_XS)),
+            window,
+            cx,
+        );
 
         if self.label.is_some() || self.knob_badge.is_some() {
             let mut header = div()

@@ -6,23 +6,19 @@ use std::ops::Range;
 use creo_ui::tokens;
 use gpui::{
     App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, Entity,
-    FocusHandle, Focusable, GlobalElementId, Hsla, InteractiveElement, IntoElement, KeyBinding,
-    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Point, Render, SharedString, Style, Styled, TextAlign, TextRun, Window, WrappedLine, actions,
-    div, font, point, px, relative, size,
+    FocusHandle, Focusable, Font, GlobalElementId, Hsla, InteractiveElement, IntoElement,
+    KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
+    Pixels, Point, Render, SharedString, Style, Styled, TextAlign, TextRun, TextStyle, Window,
+    WrappedLine, actions, div, point, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::theme::{CreoAppThemeExt, logical_px, to_hsla};
+use crate::theme::{
+    CreoAppThemeExt, FontPlatform, build_mono_font_for_platform, logical_px, normalize_font_family,
+    resolve_ui_font_with_style, to_hsla,
+};
 
 pub const CREO_SELECTABLE_TEXT_KEY_CONTEXT: &str = "CreoSelectableText";
-
-#[cfg(target_os = "macos")]
-const MONO_FONT_FAMILY: &str = "Menlo";
-#[cfg(target_os = "windows")]
-const MONO_FONT_FAMILY: &str = "Consolas";
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const MONO_FONT_FAMILY: &str = "monospace";
 
 actions!(creo_selectable_text, [Copy, SelectAll]);
 
@@ -260,6 +256,7 @@ pub struct CreoSelectableText {
     focus_handle: FocusHandle,
     buffer: SelectableBuffer,
     font_size: Option<Pixels>,
+    font_family: Option<SharedString>,
     monospace: bool,
     text_color: Option<Hsla>,
     last_paragraphs: Vec<ShapedParagraph>,
@@ -273,6 +270,7 @@ impl CreoSelectableText {
             focus_handle: cx.focus_handle(),
             buffer: SelectableBuffer::new(text),
             font_size: None,
+            font_family: None,
             monospace: false,
             text_color: None,
             last_paragraphs: Vec::new(),
@@ -304,10 +302,41 @@ impl CreoSelectableText {
         self
     }
 
+    /// Override the font family for this specific `CreoSelectableText` instance (blank strings normalize to `None`).
+    #[must_use]
+    pub fn with_font_family(mut self, family: impl Into<SharedString>) -> Self {
+        self.font_family = normalize_font_family(Some(family));
+        self
+    }
+
+    /// Set or clear an optional per-instance font family override.
+    #[must_use]
+    pub fn with_font_family_opt(mut self, family: Option<SharedString>) -> Self {
+        self.font_family = normalize_font_family(family);
+        self
+    }
+
+    /// Dynamically update the per-instance font family override and notify GPUI when changed.
+    pub fn set_font_family(&mut self, family: Option<SharedString>, cx: &mut Context<Self>) {
+        let normalized = normalize_font_family(family);
+        if self.font_family != normalized {
+            self.font_family = normalized;
+            cx.notify();
+        }
+    }
+
     #[must_use]
     pub const fn with_monospace(mut self, monospace: bool) -> Self {
         self.monospace = monospace;
         self
+    }
+
+    /// Dynamically toggle monospace rendering (e.g. code block vs prose) and notify GPUI when changed.
+    pub fn set_monospace(&mut self, monospace: bool, cx: &mut Context<Self>) {
+        if self.monospace != monospace {
+            self.monospace = monospace;
+            cx.notify();
+        }
     }
 
     #[must_use]
@@ -371,18 +400,17 @@ impl CreoSelectableText {
         }
     }
 
-    fn resolve_typography(
-        &self,
-        window: &Window,
-        cx: &App,
-    ) -> (gpui::Font, Pixels, Pixels, Hsla, Hsla) {
+    fn resolve_typography(&self, window: &Window, cx: &App) -> (Font, Pixels, Pixels, Hsla, Hsla) {
         let theme = cx.creo_theme();
         let style = window.text_style();
-        let resolved_font = if self.monospace {
-            font(MONO_FONT_FAMILY)
-        } else {
-            style.font()
-        };
+        let resolved_font = resolve_selectable_text_font(
+            self.font_family.as_ref(),
+            self.monospace,
+            &style,
+            cx.creo_ui_font_family(),
+            cx.creo_mono_font_family(),
+            FontPlatform::current(),
+        );
         let font_size = self
             .font_size
             .unwrap_or_else(|| logical_px(tokens::TYPOGRAPHY_SIZE_M));
@@ -398,6 +426,38 @@ impl CreoSelectableText {
             text_color,
             selection_bg,
         )
+    }
+}
+
+#[must_use]
+pub(crate) fn resolve_selectable_text_font(
+    explicit_family: Option<&SharedString>,
+    monospace: bool,
+    style: &TextStyle,
+    global_ui_family: Option<SharedString>,
+    global_mono_family: Option<SharedString>,
+    platform: FontPlatform,
+) -> Font {
+    if let Some(explicit) = explicit_family.and_then(|f| normalize_font_family(Some(f.clone()))) {
+        let mut resolved = style.font();
+        resolved.family = explicit;
+        if resolved.fallbacks.is_none() {
+            resolved.fallbacks = Some(if monospace {
+                platform.mono_fallbacks()
+            } else {
+                platform.ui_fallbacks()
+            });
+        }
+        return resolved;
+    }
+
+    if monospace {
+        let mut mono = build_mono_font_for_platform(global_mono_family, platform);
+        mono.weight = style.font_weight;
+        mono.style = style.font_style;
+        mono
+    } else {
+        resolve_ui_font_with_style(style, global_ui_family, platform)
     }
 }
 
@@ -712,7 +772,7 @@ mod tests {
         let text = "line1\n\nline3 🎉\n";
         let base = TextRun {
             len: text.len(),
-            font: font("Menlo"),
+            font: gpui::font("Menlo"),
             color: hsla(0.0, 0.0, 1.0, 1.0),
             background_color: None,
             underline: None,
@@ -729,5 +789,88 @@ mod tests {
 
         let paras = paragraph_byte_ranges(text);
         assert_eq!(paras, vec![0..5, 6..6, 7..17, 18..18]);
+    }
+
+    #[test]
+    fn selectable_text_font_resolution_honors_explicit_monospace_global_and_parent_inheritance() {
+        let default_style = TextStyle::default();
+
+        // 1. Explicit per-instance `with_font_family` takes top priority.
+        let explicit = SharedString::from("Fira Code");
+        let resolved_explicit = resolve_selectable_text_font(
+            Some(&explicit),
+            true,
+            &default_style,
+            Some(SharedString::from("Gen Interface JP")),
+            Some(SharedString::from("JetBrains Mono")),
+            FontPlatform::MacOs,
+        );
+        assert_eq!(resolved_explicit.family.as_ref(), "Fira Code");
+        assert!(resolved_explicit.fallbacks.is_some());
+
+        // 2. Monospace without explicit override uses global mono font (or OS default) + mono fallbacks.
+        let resolved_mono_custom = resolve_selectable_text_font(
+            None,
+            true,
+            &default_style,
+            Some(SharedString::from("Gen Interface JP")),
+            Some(SharedString::from("JetBrains Mono")),
+            FontPlatform::MacOs,
+        );
+        assert_eq!(resolved_mono_custom.family.as_ref(), "JetBrains Mono");
+        assert_eq!(
+            resolved_mono_custom
+                .fallbacks
+                .as_ref()
+                .unwrap()
+                .fallback_list()[0],
+            "Menlo"
+        );
+
+        let resolved_mono_default = resolve_selectable_text_font(
+            None,
+            true,
+            &default_style,
+            None,
+            None,
+            FontPlatform::Windows,
+        );
+        assert_eq!(resolved_mono_default.family.as_ref(), "Consolas");
+
+        // 3. Prose with `.SystemUIFont` style uses global UI font when configured, or OS `.SystemUIFont` when None.
+        let resolved_prose_global = resolve_selectable_text_font(
+            None,
+            false,
+            &default_style,
+            Some(SharedString::from("Gen Interface JP")),
+            Some(SharedString::from("JetBrains Mono")),
+            FontPlatform::MacOs,
+        );
+        assert_eq!(resolved_prose_global.family.as_ref(), "Gen Interface JP");
+
+        let resolved_prose_os = resolve_selectable_text_font(
+            None,
+            false,
+            &default_style,
+            None,
+            None,
+            FontPlatform::MacOs,
+        );
+        assert_eq!(resolved_prose_os.family.as_ref(), ".SystemUIFont");
+
+        // 4. Prose inside a parent `div().font_family("Georgia")` inherits parent font family cleanly.
+        let parent_style = TextStyle {
+            font_family: SharedString::from("Georgia"),
+            ..Default::default()
+        };
+        let resolved_prose_inherited = resolve_selectable_text_font(
+            None,
+            false,
+            &parent_style,
+            Some(SharedString::from("Gen Interface JP")),
+            None,
+            FontPlatform::MacOs,
+        );
+        assert_eq!(resolved_prose_inherited.family.as_ref(), "Georgia");
     }
 }

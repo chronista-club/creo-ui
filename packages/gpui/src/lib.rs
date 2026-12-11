@@ -49,6 +49,8 @@ pub use shells::{
     titlebar_left_inset_px,
 };
 pub use theme::{
-    CreoAppThemeExt, CreoThemeGlobal, logical_px, on_solid_fill, readable_brand_text,
+    CreoAppThemeExt, CreoThemeGlobal, FontPlatform, GPUI_SYSTEM_UI_FONT_SENTINEL,
+    apply_creo_ui_font, apply_font_families_to_global, build_mono_font_for_platform, logical_px,
+    normalize_font_family, on_solid_fill, readable_brand_text, resolve_ui_font_with_style,
     system_prefers_reduced_motion, to_hsla, to_rgba,
 };

@@ -9,7 +9,7 @@ use smallvec::SmallVec;
 
 use crate::{
     primitives::surface::SurfacePadding,
-    theme::{CreoAppThemeExt, logical_px, to_rgba},
+    theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, to_rgba},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -108,20 +108,24 @@ impl ParentElement for CreoScrollList {
 }
 
 impl RenderOnce for CreoScrollList {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let show_empty = should_show_empty_state(self.children.len(), self.empty_text.is_some());
 
-        let mut list = div()
-            .id(self.id)
-            .role(Role::List)
-            .flex_1()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(logical_px(self.gap.px_value()))
-            .p(logical_px(self.padding.px_value()))
-            .overflow_y_scroll();
+        let mut list = apply_creo_ui_font(
+            div()
+                .id(self.id)
+                .role(Role::List)
+                .flex_1()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(logical_px(self.gap.px_value()))
+                .p(logical_px(self.padding.px_value()))
+                .overflow_y_scroll(),
+            window,
+            cx,
+        );
 
         if let Some(label) = self.aria_label {
             list = list.aria_label(label);

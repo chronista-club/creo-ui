@@ -31,7 +31,7 @@ use smallvec::SmallVec;
 
 use crate::{
     primitives::icon::{CreoIcon, CreoIconName, CreoIconSize},
-    theme::{CreoAppThemeExt, logical_px, readable_brand_text, to_rgba},
+    theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, readable_brand_text, to_rgba},
 };
 
 /// Default logical height of [`CreoTitlebar`] (`34.0px`).
@@ -250,23 +250,27 @@ impl RenderOnce for CreoTitlebar {
         let left_inset_px =
             titlebar_left_inset_px(cfg!(target_os = "macos"), window.is_fullscreen());
 
-        let mut bar = div()
-            .id(self.id)
-            .window_control_area(WindowControlArea::Drag)
-            .w_full()
-            .h(logical_px(self.height_px))
-            .flex_shrink_0()
-            .pl(logical_px(left_inset_px))
-            .pr(logical_px(CREO_TITLEBAR_DEFAULT_INSET_PX))
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap(logical_px(tokens::SPACING_S))
-            .bg(to_rgba(theme.surface_bg_subtle))
-            .text_color(to_rgba(theme.text_primary))
-            .border_b_1()
-            .border_color(to_rgba(theme.surface_border_subtle));
+        let mut bar = apply_creo_ui_font(
+            div()
+                .id(self.id)
+                .window_control_area(WindowControlArea::Drag)
+                .w_full()
+                .h(logical_px(self.height_px))
+                .flex_shrink_0()
+                .pl(logical_px(left_inset_px))
+                .pr(logical_px(CREO_TITLEBAR_DEFAULT_INSET_PX))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(logical_px(tokens::SPACING_S))
+                .bg(to_rgba(theme.surface_bg_subtle))
+                .text_color(to_rgba(theme.text_primary))
+                .border_b_1()
+                .border_color(to_rgba(theme.surface_border_subtle)),
+            window,
+            cx,
+        );
 
         let has_leading = self.title.is_some() || !self.left_items.is_empty();
         if has_leading {

@@ -1,8 +1,13 @@
 //! DTCG (`creo_ui`) → GPUI color, dimension, `CreoThemeGlobal`, and OS reduced-motion bridge.
 //! `gpui::px` is logical px (GPUI multiplies `window.scale_factor()` internally — do not double-scale).
 
+use std::sync::OnceLock;
+
 use creo_ui::{CreoTheme, CreoThemeFamily, CreoThemeId, tokens::Rgb};
-use gpui::{App, Global, Hsla, Pixels, Rgba, Window, WindowAppearance, px};
+use gpui::{
+    App, Font, FontFallbacks, Global, Hsla, Pixels, Rgba, SharedString, Styled, TextStyle, Window,
+    WindowAppearance, font, px,
+};
 
 use crate::primitives::{
     input::bind_creo_input_keys, selectable_text::bind_creo_selectable_text_keys,
@@ -64,12 +69,211 @@ pub fn system_prefers_reduced_motion() -> bool {
     }
 }
 
-/// Global theme & motion preference state stored in `gpui::App`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Default GPUI system UI font family sentinel (`TextStyle::default().font_family`).
+pub const GPUI_SYSTEM_UI_FONT_SENTINEL: &str = ".SystemUIFont";
+
+/// Normalize an optional font family name: trims surrounding whitespace and maps empty / whitespace-only strings to `None`.
+#[must_use]
+pub fn normalize_font_family(family: Option<impl Into<SharedString>>) -> Option<SharedString> {
+    let raw: SharedString = family?.into();
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        None
+    } else if trimmed.len() == raw.len() {
+        Some(raw)
+    } else {
+        Some(SharedString::from(trimmed.to_owned()))
+    }
+}
+
+/// Target platform family used to construct deterministic UI & monospace `FontFallbacks`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FontPlatform {
+    MacOs,
+    Windows,
+    Other,
+}
+
+impl FontPlatform {
+    /// Detect the compile-time target OS.
+    #[inline]
+    #[must_use]
+    pub const fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else {
+            Self::Other
+        }
+    }
+
+    /// Platform default primary monospace font family when `mono_font_family` is `None`.
+    #[inline]
+    #[must_use]
+    pub const fn default_mono_family(self) -> &'static str {
+        match self {
+            Self::MacOs => "Menlo",
+            Self::Windows => "Consolas",
+            Self::Other => "DejaVu Sans Mono",
+        }
+    }
+
+    /// Platform monospace fallback chain (OS monospace + CJK + Symbol + Emoji).
+    #[inline]
+    #[must_use]
+    pub const fn mono_fallback_names(self) -> &'static [&'static str] {
+        match self {
+            Self::MacOs => &[
+                "Menlo",
+                "SF Mono",
+                "Hiragino Sans",
+                "Apple Symbols",
+                "Apple Color Emoji",
+            ],
+            Self::Windows => &[
+                "Consolas",
+                "Cascadia Mono",
+                "Yu Gothic UI",
+                "Segoe UI Symbol",
+                "Segoe UI Emoji",
+            ],
+            Self::Other => &["DejaVu Sans Mono", "Noto Sans Mono CJK JP", "monospace"],
+        }
+    }
+
+    /// Platform UI fallback chain (OS UI + CJK + Symbol + Emoji) protecting custom UI fonts from missing glyphs.
+    #[inline]
+    #[must_use]
+    pub const fn ui_fallback_names(self) -> &'static [&'static str] {
+        match self {
+            Self::MacOs => &[
+                ".SystemUIFont",
+                "Hiragino Sans",
+                "Apple Symbols",
+                "Apple Color Emoji",
+            ],
+            Self::Windows => &[
+                "Segoe UI",
+                "Yu Gothic UI",
+                "Segoe UI Symbol",
+                "Segoe UI Emoji",
+            ],
+            Self::Other => &["Noto Sans CJK JP", "DejaVu Sans", "sans-serif"],
+        }
+    }
+
+    /// Cached `gpui::FontFallbacks` for monospace text on `self`.
+    #[must_use]
+    pub fn mono_fallbacks(self) -> FontFallbacks {
+        static MAC_MONO: OnceLock<FontFallbacks> = OnceLock::new();
+        static WIN_MONO: OnceLock<FontFallbacks> = OnceLock::new();
+        static OTHER_MONO: OnceLock<FontFallbacks> = OnceLock::new();
+
+        let slot = match self {
+            Self::MacOs => &MAC_MONO,
+            Self::Windows => &WIN_MONO,
+            Self::Other => &OTHER_MONO,
+        };
+        slot.get_or_init(|| {
+            FontFallbacks::from_fonts(
+                self.mono_fallback_names()
+                    .iter()
+                    .map(|&s| s.to_owned())
+                    .collect(),
+            )
+        })
+        .clone()
+    }
+
+    /// Cached `gpui::FontFallbacks` for UI text on `self`.
+    #[must_use]
+    pub fn ui_fallbacks(self) -> FontFallbacks {
+        static MAC_UI: OnceLock<FontFallbacks> = OnceLock::new();
+        static WIN_UI: OnceLock<FontFallbacks> = OnceLock::new();
+        static OTHER_UI: OnceLock<FontFallbacks> = OnceLock::new();
+
+        let slot = match self {
+            Self::MacOs => &MAC_UI,
+            Self::Windows => &WIN_UI,
+            Self::Other => &OTHER_UI,
+        };
+        slot.get_or_init(|| {
+            FontFallbacks::from_fonts(
+                self.ui_fallback_names()
+                    .iter()
+                    .map(|&s| s.to_owned())
+                    .collect(),
+            )
+        })
+        .clone()
+    }
+}
+
+/// Build a monospace `gpui::Font` for `platform`, normalizing `custom_mono` and attaching platform CJK/Symbol/Emoji fallbacks.
+#[must_use]
+pub fn build_mono_font_for_platform(
+    custom_mono: Option<SharedString>,
+    platform: FontPlatform,
+) -> Font {
+    let family = normalize_font_family(custom_mono)
+        .unwrap_or_else(|| SharedString::new_static(platform.default_mono_family()));
+    let mut resolved = font(family);
+    resolved.fallbacks = Some(platform.mono_fallbacks());
+    resolved
+}
+
+/// Resolve a `gpui::Font` from `style` and `global_ui_family`, preserving any explicit ancestor `.font_family(...)` override.
+#[must_use]
+pub fn resolve_ui_font_with_style(
+    style: &TextStyle,
+    global_ui_family: Option<SharedString>,
+    platform: FontPlatform,
+) -> Font {
+    let mut resolved = style.font();
+    let normalized_ui = normalize_font_family(global_ui_family);
+    if resolved.family.as_ref() == GPUI_SYSTEM_UI_FONT_SENTINEL {
+        if let Some(ui_fam) = normalized_ui {
+            resolved.family = ui_fam;
+            if resolved.fallbacks.is_none() {
+                resolved.fallbacks = Some(platform.ui_fallbacks());
+            }
+        }
+    } else if resolved.fallbacks.is_none()
+        && let Some(ui_fam) = normalized_ui
+        && resolved.family == ui_fam
+    {
+        resolved.fallbacks = Some(platform.ui_fallbacks());
+    }
+    resolved
+}
+
+/// Cascade `cx.creo_ui_font_family()` (+ OS UI fallbacks) onto `el` when no ancestor or local `font_family` has been set yet.
+#[must_use]
+pub fn apply_creo_ui_font<E: Styled>(mut el: E, window: &Window, cx: &App) -> E {
+    if window.text_style().font_family.as_ref() == GPUI_SYSTEM_UI_FONT_SENTINEL
+        && el.text_style().font_family.is_none()
+        && let Some(ui_fam) = cx.creo_ui_font_family()
+    {
+        let ts = el.text_style();
+        ts.font_family = Some(ui_fam);
+        if ts.font_fallbacks.is_none() {
+            ts.font_fallbacks = Some(FontPlatform::current().ui_fallbacks());
+        }
+    }
+    el
+}
+
+/// Global theme, motion & font preference state stored in `gpui::App`.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreoThemeGlobal {
     pub theme_id: CreoThemeId,
     pub theme: CreoTheme,
     pub reduced_motion_override: Option<bool>,
+    /// Application-wide UI font family (`None` = OS system UI font `.SystemUIFont`).
+    pub ui_font_family: Option<SharedString>,
+    /// Application-wide monospace font family (`None` = OS standard monospace font).
+    pub mono_font_family: Option<SharedString>,
 }
 
 impl Default for CreoThemeGlobal {
@@ -78,13 +282,33 @@ impl Default for CreoThemeGlobal {
             theme_id: CreoThemeId::MintDark,
             theme: CreoTheme::MINT_DARK,
             reduced_motion_override: None,
+            ui_font_family: None,
+            mono_font_family: None,
         }
     }
 }
 
+/// Normalize `(ui_font, mono_font)` and mutate `global` only when either family actually changed.
+///
+/// Returns `true` when `global` changed (so callers should refresh windows), or `false` on idempotent no-op.
+pub fn apply_font_families_to_global(
+    global: &mut CreoThemeGlobal,
+    ui_font: Option<SharedString>,
+    mono_font: Option<SharedString>,
+) -> bool {
+    let next_ui = normalize_font_family(ui_font);
+    let next_mono = normalize_font_family(mono_font);
+    if global.ui_font_family == next_ui && global.mono_font_family == next_mono {
+        return false;
+    }
+    global.ui_font_family = next_ui;
+    global.mono_font_family = next_mono;
+    true
+}
+
 impl Global for CreoThemeGlobal {}
 
-/// Extension methods on `gpui::App` for Creo theme switching and OS reduced-motion sync.
+/// Extension methods on `gpui::App` for Creo theme switching, global fonts, and OS reduced-motion sync.
 pub trait CreoAppThemeExt {
     /// Bootstrap `CreoThemeGlobal`, sync OS reduced-motion, and bind `CreoInput` / `CreoSelectableText` / `CreoTextarea` keys.
     fn init_creo_ui(&mut self);
@@ -106,6 +330,20 @@ pub trait CreoAppThemeExt {
     fn cycle_creo_theme(&mut self) -> CreoThemeId;
     /// Resolve a `CreoThemeFamily` against the OS `WindowAppearance` (Dark/VibrantDark vs Light).
     fn sync_creo_theme_family(&mut self, family: CreoThemeFamily, window: &Window);
+    /// Return the configured global UI font family (`None` = OS standard UI font).
+    fn creo_ui_font_family(&self) -> Option<SharedString>;
+    /// Return the configured global monospace font family (`None` = OS standard monospace font).
+    fn creo_mono_font_family(&self) -> Option<SharedString>;
+    /// Update global UI and monospace font families (normalizing blank strings to `None`), refreshing windows only when changed.
+    fn set_creo_font_families(
+        &mut self,
+        ui_font: Option<SharedString>,
+        mono_font: Option<SharedString>,
+    );
+    /// Resolve the active monospace `gpui::Font` with platform-standard monospace + CJK/Symbol/Emoji fallbacks.
+    fn resolve_creo_mono_font(&self) -> Font;
+    /// Resolve a UI `gpui::Font` from `style`, applying `creo_ui_font_family()` when `style` uses the default `.SystemUIFont`.
+    fn resolve_creo_text_style_font(&self, style: &TextStyle) -> Font;
 }
 
 impl CreoAppThemeExt for App {
@@ -141,7 +379,7 @@ impl CreoAppThemeExt for App {
     fn set_creo_reduced_motion_override(&mut self, override_pref: Option<bool>) -> bool {
         let mut current = self
             .try_global::<CreoThemeGlobal>()
-            .copied()
+            .cloned()
             .unwrap_or_default();
         current.reduced_motion_override = override_pref;
         self.set_global(current);
@@ -161,14 +399,16 @@ impl CreoAppThemeExt for App {
     }
 
     fn set_creo_theme_id(&mut self, id: CreoThemeId) {
-        let override_pref = self
+        let mut current = self
             .try_global::<CreoThemeGlobal>()
-            .and_then(|g| g.reduced_motion_override);
-        self.set_global(CreoThemeGlobal {
-            theme_id: id,
-            theme: *id.theme(),
-            reduced_motion_override: override_pref,
-        });
+            .cloned()
+            .unwrap_or_default();
+        if current.theme_id == id && self.has_global::<CreoThemeGlobal>() {
+            return;
+        }
+        current.theme_id = id;
+        current.theme = *id.theme();
+        self.set_global(current);
         self.refresh_windows();
     }
 
@@ -187,6 +427,39 @@ impl CreoAppThemeExt for App {
         if let Some(id) = CreoThemeId::from_id(resolved.id) {
             self.set_creo_theme_id(id);
         }
+    }
+
+    fn creo_ui_font_family(&self) -> Option<SharedString> {
+        self.try_global::<CreoThemeGlobal>()
+            .and_then(|g| g.ui_font_family.clone())
+    }
+
+    fn creo_mono_font_family(&self) -> Option<SharedString> {
+        self.try_global::<CreoThemeGlobal>()
+            .and_then(|g| g.mono_font_family.clone())
+    }
+
+    fn set_creo_font_families(
+        &mut self,
+        ui_font: Option<SharedString>,
+        mono_font: Option<SharedString>,
+    ) {
+        let mut current = self
+            .try_global::<CreoThemeGlobal>()
+            .cloned()
+            .unwrap_or_default();
+        if apply_font_families_to_global(&mut current, ui_font, mono_font) {
+            self.set_global(current);
+            self.refresh_windows();
+        }
+    }
+
+    fn resolve_creo_mono_font(&self) -> Font {
+        build_mono_font_for_platform(self.creo_mono_font_family(), FontPlatform::current())
+    }
+
+    fn resolve_creo_text_style_font(&self, style: &TextStyle) -> Font {
+        resolve_ui_font_with_style(style, self.creo_ui_font_family(), FontPlatform::current())
     }
 }
 
@@ -326,5 +599,126 @@ mod tests {
     fn logical_px_matches_creo_tokens() {
         assert_eq!(logical_px(tokens::SPACING_M), px(18.0));
         assert_eq!(logical_px(tokens::LAYOUT_TARGET_TAP), px(44.0));
+    }
+
+    #[test]
+    fn font_family_normalization_and_global_update_guard_prevent_redundant_refreshes() {
+        assert_eq!(normalize_font_family(None::<&str>), None);
+        assert_eq!(normalize_font_family(Some("")), None);
+        assert_eq!(normalize_font_family(Some("   \t\n ")), None);
+        assert_eq!(
+            normalize_font_family(Some("  UDEV Gothic 35NF  ")).as_deref(),
+            Some("UDEV Gothic 35NF")
+        );
+
+        let mut global = CreoThemeGlobal::default();
+        // Blank strings normalize to None, matching default -> no-op (false).
+        assert!(!apply_font_families_to_global(
+            &mut global,
+            Some(SharedString::from("")),
+            Some(SharedString::from("   ")),
+        ));
+
+        // Setting actual font names mutates state -> returns true.
+        assert!(apply_font_families_to_global(
+            &mut global,
+            Some(SharedString::from("  Gen Interface JP ")),
+            Some(SharedString::from("JetBrains Mono")),
+        ));
+        assert_eq!(global.ui_font_family.as_deref(), Some("Gen Interface JP"));
+        assert_eq!(global.mono_font_family.as_deref(), Some("JetBrains Mono"));
+
+        // Re-applying identical (or whitespace-padded identical) values is an idempotent no-op (false).
+        assert!(!apply_font_families_to_global(
+            &mut global,
+            Some(SharedString::from("Gen Interface JP")),
+            Some(SharedString::from("  JetBrains Mono  ")),
+        ));
+
+        // Resetting back to OS defaults with empty string / None mutates once -> true, then false.
+        assert!(apply_font_families_to_global(
+            &mut global,
+            Some(SharedString::from("")),
+            None,
+        ));
+        assert_eq!(global.ui_font_family, None);
+        assert_eq!(global.mono_font_family, None);
+        assert!(!apply_font_families_to_global(&mut global, None, None));
+    }
+
+    #[test]
+    fn resolve_mono_and_ui_fonts_configure_platform_fallbacks_and_preserve_parent_overrides() {
+        // Default monospace (None) across all 3 platforms:
+        let mac_default = build_mono_font_for_platform(None, FontPlatform::MacOs);
+        assert_eq!(mac_default.family.as_ref(), "Menlo");
+        assert_eq!(
+            mac_default.fallbacks.as_ref().unwrap().fallback_list(),
+            &[
+                "Menlo".to_string(),
+                "SF Mono".to_string(),
+                "Hiragino Sans".to_string(),
+                "Apple Symbols".to_string(),
+                "Apple Color Emoji".to_string(),
+            ]
+        );
+
+        let win_default = build_mono_font_for_platform(Some("   ".into()), FontPlatform::Windows);
+        assert_eq!(win_default.family.as_ref(), "Consolas");
+        assert_eq!(
+            win_default.fallbacks.as_ref().unwrap().fallback_list(),
+            &[
+                "Consolas".to_string(),
+                "Cascadia Mono".to_string(),
+                "Yu Gothic UI".to_string(),
+                "Segoe UI Symbol".to_string(),
+                "Segoe UI Emoji".to_string(),
+            ]
+        );
+
+        let linux_custom = build_mono_font_for_platform(
+            Some(SharedString::from("UDEV Gothic 35NF")),
+            FontPlatform::Other,
+        );
+        assert_eq!(linux_custom.family.as_ref(), "UDEV Gothic 35NF");
+        assert_eq!(
+            linux_custom.fallbacks.as_ref().unwrap().fallback_list(),
+            &[
+                "DejaVu Sans Mono".to_string(),
+                "Noto Sans Mono CJK JP".to_string(),
+                "monospace".to_string(),
+            ]
+        );
+
+        // UI font resolution with TextStyle:
+        let default_style = TextStyle::default();
+        assert_eq!(
+            default_style.font_family.as_ref(),
+            GPUI_SYSTEM_UI_FONT_SENTINEL
+        );
+
+        // Global UI None -> stays .SystemUIFont
+        let os_ui = resolve_ui_font_with_style(&default_style, None, FontPlatform::MacOs);
+        assert_eq!(os_ui.family.as_ref(), ".SystemUIFont");
+
+        // Global UI Some -> replaces .SystemUIFont and attaches safe UI fallbacks
+        let custom_ui = resolve_ui_font_with_style(
+            &default_style,
+            Some(SharedString::from("Hiragino Sans")),
+            FontPlatform::MacOs,
+        );
+        assert_eq!(custom_ui.family.as_ref(), "Hiragino Sans");
+        assert!(custom_ui.fallbacks.is_some());
+
+        // Parent div().font_family("Georgia") override wins over global UI font!
+        let parent_overridden = TextStyle {
+            font_family: SharedString::from("Georgia"),
+            ..Default::default()
+        };
+        let inherited = resolve_ui_font_with_style(
+            &parent_overridden,
+            Some(SharedString::from("Hiragino Sans")),
+            FontPlatform::MacOs,
+        );
+        assert_eq!(inherited.family.as_ref(), "Georgia");
     }
 }

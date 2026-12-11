@@ -1436,7 +1436,7 @@ impl Element for CreoTextareaElement {
                     let theme = cx.creo_theme();
                     let run = TextRun {
                         len: text.len(),
-                        font: text_style.font(),
+                        font: cx.resolve_creo_text_style_font(&text_style),
                         color: to_hsla(theme.text_primary),
                         background_color: None,
                         underline: None,
@@ -1526,7 +1526,7 @@ impl Element for CreoTextareaElement {
         if !display_text.is_empty() {
             let base_run = TextRun {
                 len: display_text.len(),
-                font: text_style.font(),
+                font: cx.resolve_creo_text_style_font(&text_style),
                 color: text_color,
                 background_color: None,
                 underline: None,

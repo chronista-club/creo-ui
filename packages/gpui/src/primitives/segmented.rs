@@ -8,7 +8,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
 };
 
-use crate::theme::{CreoAppThemeExt, logical_px, readable_brand_text, to_rgba};
+use crate::theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, readable_brand_text, to_rgba};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CreoSegmentedSize {
@@ -151,22 +151,26 @@ impl CreoSegmented {
 }
 
 impl RenderOnce for CreoSegmented {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let (min_h, pad_x, pad_y, font_px) = segmented_metrics(self.size);
         let focus_ring = to_rgba(theme.focus_ring_color);
 
-        let mut track = div()
-            .id(self.id.clone())
-            .role(Role::RadioGroup)
-            .flex()
-            .items_center()
-            .gap(logical_px(tokens::SPACING_XS))
-            .p(logical_px(tokens::SPACING_XS))
-            .rounded(logical_px(tokens::RADIUS_M))
-            .bg(to_rgba(theme.surface_bg_subtle))
-            .border_1()
-            .border_color(to_rgba(theme.surface_border));
+        let mut track = apply_creo_ui_font(
+            div()
+                .id(self.id.clone())
+                .role(Role::RadioGroup)
+                .flex()
+                .items_center()
+                .gap(logical_px(tokens::SPACING_XS))
+                .p(logical_px(tokens::SPACING_XS))
+                .rounded(logical_px(tokens::RADIUS_M))
+                .bg(to_rgba(theme.surface_bg_subtle))
+                .border_1()
+                .border_color(to_rgba(theme.surface_border)),
+            window,
+            cx,
+        );
 
         if let Some(label) = self.aria_label {
             track = track.aria_label(label);

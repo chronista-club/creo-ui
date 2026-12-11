@@ -9,7 +9,7 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 
-use crate::theme::{CreoAppThemeExt, logical_px, to_rgba};
+use crate::theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, to_rgba};
 
 fn parse_unit_alpha(raw: &str) -> Option<u8> {
     let s = raw.trim();
@@ -246,7 +246,7 @@ impl CreoColorSwatch {
 }
 
 impl RenderOnce for CreoColorSwatch {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let preview_rgba = parse_css_color_preview(self.css_color.as_ref())
             .map_or_else(|| to_rgba(theme.surface_bg_emphasis), to_rgba);
@@ -276,6 +276,7 @@ impl RenderOnce for CreoColorSwatch {
         }
         text_col = text_col.child(
             div()
+                .font(cx.resolve_creo_mono_font())
                 .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
                 .text_color(to_rgba(theme.text_secondary))
                 .child(self.css_color),
@@ -309,7 +310,7 @@ impl RenderOnce for CreoColorSwatch {
             row = row.cursor(CursorStyle::Arrow);
         }
 
-        row
+        apply_creo_ui_font(row, window, cx)
     }
 }
 

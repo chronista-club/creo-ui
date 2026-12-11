@@ -9,7 +9,9 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 
-use crate::theme::{CreoAppThemeExt, logical_px, on_solid_fill, readable_brand_text, to_rgba};
+use crate::theme::{
+    CreoAppThemeExt, apply_creo_ui_font, logical_px, on_solid_fill, readable_brand_text, to_rgba,
+};
 
 const TRACK_SEGMENTS: usize = 24;
 
@@ -278,7 +280,7 @@ impl CreoSlider {
 }
 
 impl RenderOnce for CreoSlider {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let norm = self.spec.normalize(self.value);
         let filled_ticks = ((norm * (TRACK_SEGMENTS as f64)).round() as usize).min(TRACK_SEGMENTS);
@@ -441,30 +443,34 @@ impl RenderOnce for CreoSlider {
         let key_spec = self.spec;
         let key_change = self.on_change;
 
-        let mut root = div()
-            .id(self.id)
-            .role(Role::Slider)
-            .aria_label(self.label)
-            .flex()
-            .flex_col()
-            .gap(logical_px(tokens::SPACING_XS))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(left_header)
-                    .child(right_header),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(logical_px(tokens::SPACING_XS))
-                    .child(minus_btn)
-                    .child(track)
-                    .child(plus_btn),
-            );
+        let mut root = apply_creo_ui_font(
+            div()
+                .id(self.id)
+                .role(Role::Slider)
+                .aria_label(self.label)
+                .flex()
+                .flex_col()
+                .gap(logical_px(tokens::SPACING_XS))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(left_header)
+                        .child(right_header),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(logical_px(tokens::SPACING_XS))
+                        .child(minus_btn)
+                        .child(track)
+                        .child(plus_btn),
+                ),
+            window,
+            cx,
+        );
 
         if self.disabled {
             root = root.opacity(0.5).cursor(CursorStyle::Arrow);
