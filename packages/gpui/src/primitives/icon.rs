@@ -18,7 +18,7 @@ use gpui::{
 
 use crate::theme::{CreoAppThemeExt, logical_px, to_hsla};
 
-/// Official Phosphor Icons catalog (64 glyphs on a 256×256 grid, MIT License).
+/// Official Phosphor Icons catalog (69 glyphs on a 256×256 grid, MIT License).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CreoIconName {
     SidebarLeft,
@@ -85,10 +85,15 @@ pub enum CreoIconName {
     CheckCircle,
     Crosshair,
     Eye,
+    Faders,
+    PlugsConnected,
+    Devices,
+    Usb,
+    PianoKeys,
 }
 
 impl CreoIconName {
-    /// Complete slice of all 64 built-in Phosphor icons.
+    /// Complete slice of all 69 built-in Phosphor icons.
     pub const ALL: &'static [Self] = &[
         Self::SidebarLeft,
         Self::SidebarRight,
@@ -154,6 +159,11 @@ impl CreoIconName {
         Self::CheckCircle,
         Self::Crosshair,
         Self::Eye,
+        Self::Faders,
+        Self::PlugsConnected,
+        Self::Devices,
+        Self::Usb,
+        Self::PianoKeys,
     ];
 
     /// Stable kebab-case identifier for diagnostics and icon pickers.
@@ -224,6 +234,11 @@ impl CreoIconName {
             Self::CheckCircle => "check-circle",
             Self::Crosshair => "crosshair",
             Self::Eye => "eye",
+            Self::Faders => "faders",
+            Self::PlugsConnected => "plugs-connected",
+            Self::Devices => "devices",
+            Self::Usb => "usb",
+            Self::PianoKeys => "piano-keys",
         }
     }
 
@@ -295,6 +310,11 @@ impl CreoIconName {
             Self::CheckCircle => SVG_CHECK_CIRCLE,
             Self::Crosshair => SVG_CROSSHAIR,
             Self::Eye => SVG_EYE,
+            Self::Faders => SVG_FADERS,
+            Self::PlugsConnected => SVG_PLUGS_CONNECTED,
+            Self::Devices => SVG_DEVICES,
+            Self::Usb => SVG_USB,
+            Self::PianoKeys => SVG_PIANO_KEYS,
         }
     }
 }
@@ -561,6 +581,16 @@ const SVG_CHECK_CIRCLE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" vie
 const SVG_CROSSHAIR: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000000"><path d="M232,120h-8.34A96.14,96.14,0,0,0,136,32.34V24a8,8,0,0,0-16,0v8.34A96.14,96.14,0,0,0,32.34,120H24a8,8,0,0,0,0,16h8.34A96.14,96.14,0,0,0,120,223.66V232a8,8,0,0,0,16,0v-8.34A96.14,96.14,0,0,0,223.66,136H232a8,8,0,0,0,0-16Zm-96,87.6V200a8,8,0,0,0-16,0v7.6A80.15,80.15,0,0,1,48.4,136H56a8,8,0,0,0,0-16H48.4A80.15,80.15,0,0,1,120,48.4V56a8,8,0,0,0,16,0V48.4A80.15,80.15,0,0,1,207.6,120H200a8,8,0,0,0,0,16h7.6A80.15,80.15,0,0,1,136,207.6ZM128,88a40,40,0,1,0,40,40A40,40,0,0,0,128,88Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,152Z"/></svg>"##;
 // Phosphor Icons (MIT): regular/eye.svg
 const SVG_EYE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000000"><path d="M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z"/></svg>"##;
+// Phosphor Icons (MIT): regular/faders.svg
+const SVG_FADERS: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000000"><path d="M136,120v96a8,8,0,0,1-16,0V120a8,8,0,0,1,16,0Zm64,72a8,8,0,0,0-8,8v16a8,8,0,0,0,16,0V200A8,8,0,0,0,200,192Zm24-32H208V40a8,8,0,0,0-16,0V160H176a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16ZM56,160a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V168A8,8,0,0,0,56,160Zm24-32H64V40a8,8,0,0,0-16,0v88H32a8,8,0,0,0,0,16H80a8,8,0,0,0,0-16Zm72-48H136V40a8,8,0,0,0-16,0V80H104a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16Z"/></svg>"##;
+// Phosphor Icons (MIT): regular/plugs-connected.svg
+const SVG_PLUGS_CONNECTED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000000"><path d="M237.66,18.34a8,8,0,0,0-11.32,0l-52.4,52.41-5.37-5.38a32.05,32.05,0,0,0-45.26,0L100,88.69l-6.34-6.35A8,8,0,0,0,82.34,93.66L88.69,100,65.37,123.31a32,32,0,0,0,0,45.26l5.38,5.37-52.41,52.4a8,8,0,0,0,11.32,11.32l52.4-52.41,5.37,5.38a32,32,0,0,0,45.26,0L156,167.31l6.34,6.35a8,8,0,0,0,11.32-11.32L167.31,156l23.32-23.31a32,32,0,0,0,0-45.26l-5.38-5.37,52.41-52.4A8,8,0,0,0,237.66,18.34Zm-116.29,161a16,16,0,0,1-22.62,0L76.69,157.25a16,16,0,0,1,0-22.62L100,111.31,144.69,156Zm57.94-57.94L156,144.69,111.31,100l23.32-23.31a16,16,0,0,1,22.62,0l22.06,22A16,16,0,0,1,179.31,121.37ZM88.57,35A8,8,0,0,1,103.43,29l8,20A8,8,0,0,1,96.57,55ZM24.57,93A8,8,0,0,1,35,88.57l20,8A8,8,0,0,1,49,111.43l-20-8A8,8,0,0,1,24.57,93ZM231.43,163a8,8,0,0,1-10.4,4.46l-20-8A8,8,0,1,1,207,144.57l20,8A8,8,0,0,1,231.43,163Zm-64,58.06A8,8,0,0,1,152.57,227l-8-20A8,8,0,0,1,159.43,201Z"/></svg>"##;
+// Phosphor Icons (MIT): regular/devices.svg
+const SVG_DEVICES: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000000"><path d="M224,72H208V64a24,24,0,0,0-24-24H40A24,24,0,0,0,16,64v96a24,24,0,0,0,24,24H152v8a24,24,0,0,0,24,24h48a24,24,0,0,0,24-24V96A24,24,0,0,0,224,72ZM40,168a8,8,0,0,1-8-8V64a8,8,0,0,1,8-8H184a8,8,0,0,1,8,8v8H176a24,24,0,0,0-24,24v72Zm192,24a8,8,0,0,1-8,8H176a8,8,0,0,1-8-8V96a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Zm-96,16a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h40A8,8,0,0,1,136,208Zm80-96a8,8,0,0,1-8,8H192a8,8,0,0,1,0-16h16A8,8,0,0,1,216,112Z"/></svg>"##;
+// Phosphor Icons (MIT): regular/usb.svg
+const SVG_USB: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000000"><path d="M252.44,121.34l-48-32A8,8,0,0,0,192,96v24H72V72h33a32,32,0,1,0,0-16H72A16,16,0,0,0,56,72v48H8a8,8,0,0,0,0,16H56v48a16,16,0,0,0,16,16h32v8a16,16,0,0,0,16,16h32a16,16,0,0,0,16-16V176a16,16,0,0,0-16-16H120a16,16,0,0,0-16,16v8H72V136H192v24a8,8,0,0,0,12.44,6.66l48-32a8,8,0,0,0,0-13.32ZM136,48a16,16,0,1,1-16,16A16,16,0,0,1,136,48ZM120,176h32v32H120Zm88-30.95V111l25.58,17Z"/></svg>"##;
+// Phosphor Icons (MIT): regular/piano-keys.svg
+const SVG_PIANO_KEYS: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#000000"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM80,48h24v88H80Zm32,104a8,8,0,0,0,8-8V48h16v96a8,8,0,0,0,8,8h8v56H104V152Zm40-16V48h24v88ZM48,48H64v96a8,8,0,0,0,8,8H88v56H48ZM208,208H168V152h16a8,8,0,0,0,8-8V48h16V208Z"/></svg>"##;
 
 #[cfg(test)]
 mod tests {
@@ -576,7 +606,7 @@ mod tests {
 
     #[test]
     fn all_phosphor_icons_parse_and_rasterize_opaque_masks_in_resvg() {
-        assert_eq!(CreoIconName::ALL.len(), 64);
+        assert_eq!(CreoIconName::ALL.len(), 69);
         let opts = Options::default();
         let mut names = HashSet::new();
 
