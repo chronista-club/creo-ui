@@ -83,6 +83,14 @@ flowchart TD
 - **ループバック限定 & macOS Dual-Stack 接続**: `ws://127.0.0.1` / `ws://localhost` / `ws://[::1]` のみ許可し、非ループバックホストを拒否する。`localhost` / `127.0.0.1` は `[::1]:<port>` → `127.0.0.1:<port>` の順（400ms タイムアウト）で試行し、IPv6 / IPv4 どちらで待ち受ける `vp-daemon` / `creo-inspector` にも確実に接続する。
 - **ゼロ遅延イベント駆動**: `async-channel` 経由で WS 受信イベントを `CreoEditorHost` の `cx.spawn(async move |this_weak, cx| { while let Ok(ev) = rx.recv().await { ... } })` へ直接配送し、ポーリングタイマー無しで `on_change` 発火と `cx.notify()` / `cx.refresh_windows()` を行う。`Drop` 時は `WsControl::Shutdown` により再接続待機中も即座にスレッドを終了する。
 
+### 6. 大枠 Shell 骨格 (`shells`: `CreoEdgeShell` & `CreoTitlebar`)
+
+- **Principal Layout 5-region Edge Ring (`CreoEdgeShell` + `Region` / `EdgeRegion` / `CornerRegion`)**: Web 版 `packages/core/src/shells/`（`CUEdgeShell.tsx`, `regions.ts`）と対になる 5 領域コンテナ（`up_edge` / `left_edge` / `center` / `right_edge` / `down_edge`）。未指定の edge は要素自体を生成せず 0px に畳まれ、中段行は `min_w_0`・`min_h_0`・`overflow_hidden` で内部スクロール領域の吹き出しを防止する。
+- **統合デスクトップタイトルバー (`CreoTitlebar` / `CreoTitlebarButton` / `creo_titlebar_options`)**:
+  - **macOS**: `creo_titlebar_options(title)` が `appears_transparent: true`（`FullSizeContentView`）と `traffic_light_position: Some(point(px(12.0), px(10.0)))` を返し、`gpui_platform_macos` の `container_height = 14px + 2 * 10px = 34px`（`CREO_TITLEBAR_HEIGHT_PX`）で信号機ボタンを垂直中央に揃える。通常ウィンドウ時は左インセット `76px` を自動確保し、フルスクリーン時は `12px` へ自動で詰める（`titlebar_left_inset_px`）。
+  - **Windows / Linux**: `appears_transparent: false, traffic_light_position: None` で OS ネイティブの右上 `— □ ✕` キャプションバーを維持しつつ、下段に左右 `12px` インセットの統合トップバーを描画する。
+  - **ドラッグ領域とボタンクリック分離**: バー全体に `WindowControlArea::Drag` を付与しつつ、`CreoTitlebarButton`（`26×26px`, 角丸 `6px`, `active: bool` ブランド強調）側で `.occlude()`（`HitboxBehavior::BlockMouse`）および左 `on_mouse_down` 伝播抑止を行い、ボタンクリックがウィンドウドラッグ判定に吸われない構造を保証する。
+
 ## ライセンス境界と機械検査 (`packages/gpui/deny.toml`)
 
 - `zed-industries/zed` モノレポ内の GPL-3.0 / AGPL-3.0 クレートは一切参照せず、crates.io の `gpui 0.3.0`（Apache-2.0）のみを使用する。
@@ -104,3 +112,4 @@ flowchart TD
 - 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 1/2）として、汎用テキスト・アイコンプリミティブ `CreoIcon`（`CreoIconName` 30 種 + `CreoIconSize`）・`CreoSelectableText`（`SelectableBuffer`）・`CreoTextarea`（`TextareaBuffer` + `TextareaSubmitMode`）の 3 プリミティブを追加（計 15 種）。
 - 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 2/2）として、GPUI ネイティブアプリ向け Editor Link `role: "surface"` クライアント `CreoEditorHost`（`EditorHostCore` + dual-stack `tungstenite` WS + `async-channel` ゼロ遅延イベント駆動 + `apply_editor_outline`）を追加。
 - 2026-12-11: `mem_1Chu5zPknJXaEB33kyTURS` として、`CreoIcon` の全埋め込みパスを公式 Phosphor Icons（`@phosphor-icons/core` 256×256 `regular/`・`fill/`、MIT License、`fill="#000000"` 単色マスク正規化）へ刷新し、カタログを 30 種 → 69 種（Lrail 5 役・Sidebar・Actions・Devices `Faders`/`PlugsConnected`/`Devices`/`Usb`/`PianoKeys`・Rrail・Chat 汎用）へ拡充（`resvg` 0.49 実ラスタライズ検査付き）。
+- 2026-12-11: `mem_1ChuBBU2A6R2bTqVVDvaYZ` として、`packages/gpui/src/shells/` を新設し、Web 版 `CUEdgeShell` と対になる 5-region Edge Ring コンテナ `CreoEdgeShell`（`Region` / `EdgeRegion` / `CornerRegion`）および統合タイトルバー `CreoTitlebar`・`CreoTitlebarButton`・`creo_titlebar_options`・`titlebar_left_inset_px` を追加。
