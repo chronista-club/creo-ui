@@ -9,7 +9,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     primitives::presence_dot::PresenceState,
-    theme::{CreoAppThemeExt, logical_px, to_rgba},
+    theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, to_rgba},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -126,7 +126,7 @@ impl CreoAvatar {
 }
 
 impl RenderOnce for CreoAvatar {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let (diameter, font_px, dot_px) = avatar_metrics(self.size);
         let radius = match self.shape {
@@ -183,7 +183,7 @@ impl RenderOnce for CreoAvatar {
             );
         }
 
-        container
+        apply_creo_ui_font(container, window, cx)
     }
 }
 

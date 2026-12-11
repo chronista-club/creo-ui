@@ -4,7 +4,7 @@ use creo_ui::tokens;
 use gpui::{AnyElement, App, Div, IntoElement, ParentElement, RenderOnce, Styled, Window, div};
 use smallvec::SmallVec;
 
-use crate::theme::{CreoAppThemeExt, logical_px, to_rgba};
+use crate::theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, to_rgba};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SurfaceElevation {
@@ -103,7 +103,7 @@ impl ParentElement for CreoSurface {
 }
 
 impl RenderOnce for CreoSurface {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let bg = match self.elevation {
             SurfaceElevation::Base => theme.surface_bg_base,
@@ -130,6 +130,6 @@ impl RenderOnce for CreoSurface {
                 .border_color(to_rgba(theme.surface_border_subtle));
         }
 
-        el.children(self.children)
+        apply_creo_ui_font(el, window, cx).children(self.children)
     }
 }

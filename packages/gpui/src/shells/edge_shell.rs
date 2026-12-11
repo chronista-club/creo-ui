@@ -20,7 +20,7 @@ use smallvec::SmallVec;
 
 use crate::{
     shells::regions::EdgeRegion,
-    theme::{CreoAppThemeExt, to_rgba},
+    theme::{CreoAppThemeExt, apply_creo_ui_font, to_rgba},
 };
 
 /// Principal Layout 5-region Edge Ring container for GPUI native applications.
@@ -143,16 +143,20 @@ impl ParentElement for CreoEdgeShell {
 }
 
 impl RenderOnce for CreoEdgeShell {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
 
-        let mut root = div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .bg(to_rgba(theme.surface_bg_base))
-            .text_color(to_rgba(theme.text_primary));
+        let mut root = apply_creo_ui_font(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .bg(to_rgba(theme.surface_bg_base))
+                .text_color(to_rgba(theme.text_primary)),
+            window,
+            cx,
+        );
 
         if let Some(up) = self.up_edge {
             root = root.child(div().w_full().flex_shrink_0().child(up));

@@ -6,7 +6,9 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 
-use crate::theme::{CreoAppThemeExt, logical_px, on_solid_fill, readable_brand_text, to_rgba};
+use crate::theme::{
+    CreoAppThemeExt, apply_creo_ui_font, logical_px, on_solid_fill, readable_brand_text, to_rgba,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CreoButtonVariant {
@@ -87,7 +89,7 @@ impl CreoButton {
 }
 
 impl RenderOnce for CreoButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
 
         let (min_h, pad_x, pad_y, font_px, radius) = match self.size {
@@ -194,6 +196,6 @@ impl RenderOnce for CreoButton {
             }
         }
 
-        el
+        apply_creo_ui_font(el, window, cx)
     }
 }

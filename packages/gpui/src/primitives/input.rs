@@ -691,7 +691,7 @@ impl Element for CreoInputTextElement {
 
         let base_run = TextRun {
             len: display_text.len(),
-            font: style.font(),
+            font: cx.resolve_creo_text_style_font(&style),
             color: text_color,
             background_color: None,
             underline: None,

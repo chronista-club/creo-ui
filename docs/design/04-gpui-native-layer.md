@@ -38,7 +38,7 @@ flowchart TD
 
 - **色変換**: `creo_ui::tokens::Rgb`（8-bit straight alpha）→ `gpui::Rgba` / `gpui::Hsla`（scrim 40%/50% や focus halo 18% の alpha を無損失保持）。
 - **寸法変換**: 生 `wgpu` 描画では `creo_ui::Scale` で物理 px へ変換する必要があったが、**`gpui::Pixels` (`gpui::px(f32)`) は CSS `px` / SwiftUI `pt` と同じ論理 px**（GPUI がラスタライズ時に `window.scale_factor()` 倍する）であるため、`logical_px(tokens::SPACING_M)` で 1:1 直結する。
-- **テーマ注入**: `CreoThemeGlobal`（GPUI `Global`）にアクティブな `CreoThemeId` と `CreoTheme`（`Copy`）および `reduced_motion_override: Option<bool>` を保持。`cx.init_creo_ui()` 1 行でテーマ初期化・OS 視差効果同期・`CreoInput` / `CreoSelectableText` / `CreoTextarea` キーバインド登録が完了する。
+- **テーマ & グローバルフォント注入**: `CreoThemeGlobal`（GPUI `Global`）にアクティブな `CreoThemeId`・`CreoTheme`・`reduced_motion_override: Option<bool>`・`ui_font_family: Option<SharedString>`（`None` = OS 標準 UI フォント `.SystemUIFont`）・`mono_font_family: Option<SharedString>`（`None` = OS 標準等幅フォント）を保持。`set_creo_font_families` は空白指定を `None` に正規化し、変更時のみ `refresh_windows()` を発火する（冪等呼び出しガード）。`resolve_creo_mono_font` は OS 標準等幅 + CJK / Symbol / Emoji の `FontFallbacks` を付与し、`CreoEdgeShell` および全プリミティブ（`CreoSelectableText::with_font_family` / `with_monospace`、親 `div().font_family(...)` 継承を含む）へ一貫反映する。`cx.init_creo_ui()` 1 行でテーマ初期化・OS 視差効果同期・`CreoInput` / `CreoSelectableText` / `CreoTextarea` キーバインド登録が完了する。
 
 ### 2. OS 視差効果（Reduced Motion）と AccessKit (`theme.rs`, 各 primitive)
 
@@ -120,3 +120,4 @@ flowchart TD
 - 2026-12-11: `mem_1Chu5zPknJXaEB33kyTURS` として、`CreoIcon` の全埋め込みパスを公式 Phosphor Icons（`@phosphor-icons/core` 256×256 `regular/`・`fill/`、MIT License、`fill="#000000"` 単色マスク正規化）へ刷新し、カタログを 30 種 → 69 種（Lrail 5 役・Sidebar・Actions・Devices `Faders`/`PlugsConnected`/`Devices`/`Usb`/`PianoKeys`・Rrail・Chat 汎用）へ拡充（`resvg` 0.49 実ラスタライズ検査付き）。
 - 2026-12-11: `mem_1ChuBBU2A6R2bTqVVDvaYZ` として、`packages/gpui/src/shells/` を新設し、Web 版 `CUEdgeShell` と対になる 5-region Edge Ring コンテナ `CreoEdgeShell`（`Region` / `EdgeRegion` / `CornerRegion`）および統合タイトルバー `CreoTitlebar`・`CreoTitlebarButton`・`creo_titlebar_options`・`titlebar_left_inset_px` を追加。
 - 2026-12-11: `mem_1ChuBaQK4WtBBNT1epetgL` として、`packages/gpui/src/frame/`（`easing.rs` / `spring.rs` / `spatial.rs`）を新設し、`CubicBezier`（`CREO_SPATIAL` 等）・解析物理スプリング `SpringConfig` / `SpringState`・2.5D Depth-Deck / Edge Peek トランジション `CreoSpatialExt`（`CreoMotionExt`）および `CreoAppThemeExt::creo_reduced_motion` を追加。
+- 2026-12-11: `mem_1ChuXxt9ZW244V8DZVzzRb` として、`CreoThemeGlobal` / `CreoAppThemeExt` にグローバル UI・等幅フォント設定 API（`creo_ui_font_family`, `creo_mono_font_family`, `set_creo_font_families`, `resolve_creo_mono_font` + OS 別 CJK/Symbol/Emoji `FontFallbacks`、空白正規化・冪等ガード付き）を追加し、`CreoSelectableText::with_font_family` を含む全プリミティブ・`CreoEdgeShell` へ一貫反映。

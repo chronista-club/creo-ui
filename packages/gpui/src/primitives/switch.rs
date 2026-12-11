@@ -9,7 +9,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
 };
 
-use crate::theme::{CreoAppThemeExt, logical_px, on_solid_fill, to_rgba};
+use crate::theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, on_solid_fill, to_rgba};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CreoSwitchSize {
@@ -82,7 +82,7 @@ impl CreoSwitch {
 }
 
 impl RenderOnce for CreoSwitch {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let (track_w, track_h, thumb_d) = switch_metrics(self.size);
         let focus_ring = to_rgba(theme.focus_ring_color);
@@ -175,7 +175,7 @@ impl RenderOnce for CreoSwitch {
             }
         }
 
-        row
+        apply_creo_ui_font(row, window, cx)
     }
 }
 
