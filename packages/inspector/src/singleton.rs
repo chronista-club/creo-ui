@@ -56,13 +56,37 @@ pub enum InstanceAcquisition {
 /// RAII guard cleaning up the local IPC endpoint when the primary window closes.
 pub struct SingletonGuard {
     #[cfg(unix)]
-    socket_path: Option<PathBuf>,
+    socket_path: std::sync::Arc<std::sync::Mutex<Option<PathBuf>>>,
+}
+
+impl SingletonGuard {
+    /// Returns an idempotent cleanup closure safe to invoke from a `SIGTERM` / `SIGINT` shutdown hook.
+    #[must_use]
+    pub fn cleanup_hook(&self) -> std::sync::Arc<dyn Fn() + Send + Sync> {
+        #[cfg(unix)]
+        {
+            let slot = std::sync::Arc::clone(&self.socket_path);
+            std::sync::Arc::new(move || {
+                if let Ok(mut guard) = slot.lock()
+                    && let Some(path) = guard.take()
+                {
+                    let _ = std::fs::remove_file(path);
+                }
+            })
+        }
+        #[cfg(not(unix))]
+        {
+            std::sync::Arc::new(|| {})
+        }
+    }
 }
 
 impl Drop for SingletonGuard {
     fn drop(&mut self) {
         #[cfg(unix)]
-        if let Some(path) = self.socket_path.take() {
+        if let Ok(mut guard) = self.socket_path.lock()
+            && let Some(path) = guard.take()
+        {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -135,7 +159,9 @@ pub fn acquire_instance_in_dir(
     if ensure_private_dir(runtime_dir).is_err() {
         let (_tx, rx) = mpsc::unbounded_channel();
         return InstanceAcquisition::Primary {
-            guard: SingletonGuard { socket_path: None },
+            guard: SingletonGuard {
+                socket_path: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            },
             activate_rx: rx,
         };
     }
@@ -157,7 +183,9 @@ pub fn acquire_instance_in_dir(
             }
             let (_tx, rx) = mpsc::unbounded_channel();
             return InstanceAcquisition::Primary {
-                guard: SingletonGuard { socket_path: None },
+                guard: SingletonGuard {
+                    socket_path: std::sync::Arc::new(std::sync::Mutex::new(None)),
+                },
                 activate_rx: rx,
             };
         }
@@ -189,7 +217,7 @@ pub fn acquire_instance_in_dir(
 
     InstanceAcquisition::Primary {
         guard: SingletonGuard {
-            socket_path: Some(socket_path),
+            socket_path: std::sync::Arc::new(std::sync::Mutex::new(Some(socket_path))),
         },
         activate_rx: rx,
     }

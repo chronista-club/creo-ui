@@ -14,7 +14,7 @@ use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_platform::application;
 
 #[cfg(feature = "midi-io")]
-use creo_ui_inspector::gear_bridge::spawn_gear_bridge;
+use creo_ui_inspector::gear_bridge::spawn_gear_bridge_with_cleanup;
 
 #[derive(Debug, PartialEq, Eq)]
 enum CliAction {
@@ -107,18 +107,23 @@ fn main() {
 
     // Single-window consolidation: if a window is already open on `preferred_port`,
     // activate it (and focus `focus_surface` if requested) instead of opening a duplicate window.
-    let (_singleton_guard, activate_rx) =
+    let (singleton_guard, activate_rx) =
         match acquire_single_window(preferred_port, focus_surface.as_deref()) {
             InstanceAcquisition::ForwardedToExisting => return,
             InstanceAcquisition::Primary { guard, activate_rx } => (guard, activate_rx),
         };
 
+    #[cfg(feature = "midi-io")]
+    let signal_cleanup = singleton_guard.cleanup_hook();
+    #[cfg(feature = "midi-io")]
+    let gear = spawn_gear_bridge_with_cleanup(Some(signal_cleanup));
+    #[cfg(feature = "midi-io")]
+    let exit_shutdown_gear = gear.shutdown_handle();
+
     application().run(move |cx| {
         cx.init_creo_ui();
 
         let hub = spawn_hybrid_hub(preferred_port);
-        #[cfg(feature = "midi-io")]
-        let gear = spawn_gear_bridge();
 
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -133,7 +138,7 @@ fn main() {
             cx.on_app_quit(move |cx| {
                 let handle = shutdown_gear.clone();
                 cx.background_executor().spawn(async move {
-                    handle.shutdown_blocking(std::time::Duration::from_millis(1500));
+                    handle.shutdown_blocking(std::time::Duration::from_millis(800));
                 })
             })
             .detach();
@@ -166,6 +171,12 @@ fn main() {
         .detach();
         cx.activate(true);
     });
+
+    // Guarantee synchronous LNX QUIC lease release + `client.close()` before process exit
+    // even when `application().run` exits right after window close.
+    #[cfg(feature = "midi-io")]
+    exit_shutdown_gear.shutdown_blocking(std::time::Duration::from_millis(800));
+    drop(singleton_guard);
 }
 
 #[cfg(test)]

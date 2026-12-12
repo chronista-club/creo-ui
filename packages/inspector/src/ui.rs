@@ -120,7 +120,8 @@ impl InspectorView {
         })
         .detach();
 
-        Self {
+        #[cfg_attr(not(feature = "midi-io"), allow(unused_mut))]
+        let mut view = Self {
             hub,
             hub_snap,
             #[cfg(feature = "midi-io")]
@@ -140,7 +141,10 @@ impl InspectorView {
             prev_surface_order: None,
             last_deck_dir: None,
             deck_anim_seq: 0,
-        }
+        };
+        #[cfg(feature = "midi-io")]
+        view.push_hardware_projection();
+        view
     }
 
     fn active_surface_id(&mut self) -> Option<String> {
@@ -178,7 +182,10 @@ impl InspectorView {
             surface: surface_id,
         });
         #[cfg(feature = "midi-io")]
-        self.push_hardware_projection();
+        {
+            let _ = self.gear.cmd_tx.send(GearUiCommand::ReclaimAutoGears);
+            self.push_hardware_projection();
+        }
         cx.notify();
     }
 
@@ -253,36 +260,57 @@ impl InspectorView {
         }
     }
 
+    #[cfg(feature = "midi-io")]
     fn held_gear_short_summary(&self) -> Option<String> {
+        let names: Vec<&str> = self
+            .gear_snap
+            .gears
+            .iter()
+            .filter(|g| g.held_by_us)
+            .map(|g| {
+                if g.is_roto_native {
+                    "ROTO"
+                } else if g.gear_id.contains("nanokontrol") || g.name.contains("nanoKONTROL") {
+                    "nK2"
+                } else {
+                    g.name.as_str()
+                }
+            })
+            .collect();
+        if names.is_empty() {
+            None
+        } else {
+            Some(names.join(" + "))
+        }
+    }
+
+    /// Returns `(label, is_active_figure)` for the titlebar hardware pill when primary gear is held or physically connected.
+    fn titlebar_gear_pill(&self) -> Option<(String, bool)> {
         #[cfg(feature = "midi-io")]
         {
-            let names: Vec<&str> = self
-                .gear_snap
-                .gears
-                .iter()
-                .filter(|g| g.held_by_us)
-                .map(|g| {
-                    if g.is_roto_native {
-                        "ROTO"
-                    } else if g.gear_id.contains("nanokontrol") || g.name.contains("nanoKONTROL") {
-                        "nK2"
-                    } else {
-                        g.name.as_str()
-                    }
-                })
-                .collect();
-            if names.is_empty() {
-                None
-            } else {
-                Some(names.join(" + "))
+            if let Some(held) = self.held_gear_short_summary() {
+                return Some((held, true));
             }
+            // If ROTO or nanoKONTROL2 is physically connected on LNX (`present`) while configuring or yielded to a peer app,
+            // surface a quiet muted status pill so the user can see & toggle/reclaim it with 1 click.
+            let standby = self.gear_snap.gears.iter().find(|g| {
+                g.present
+                    && (g.is_roto_native
+                        || g.gear_id.contains("nanokontrol")
+                        || g.name.contains("nanoKONTROL"))
+            })?;
+            let short = if standby.is_roto_native {
+                "ROTO"
+            } else {
+                "nK2"
+            };
+            Some((format!("{short} · {}", standby.phase_label), false))
         }
         #[cfg(not(feature = "midi-io"))]
         {
             None
         }
     }
-
     fn any_luau_error(&self) -> Option<String> {
         #[cfg(feature = "midi-io")]
         {
@@ -308,6 +336,10 @@ impl InspectorView {
                     .hub
                     .cmd_tx
                     .send(ControllerInbound::Focus { surface: surf_id });
+            }
+            #[cfg(feature = "midi-io")]
+            {
+                let _ = self.gear.cmd_tx.send(GearUiCommand::ReclaimAutoGears);
             }
             cx.activate(true);
             dirty = true;
@@ -484,6 +516,8 @@ impl InspectorView {
         self.field_inputs.retain(|k, _| !k.starts_with(&prefix));
         self.tabs_core.state_mut(surface_id).modified_only = false;
         self.send_surface_cmd(surface_id, SurfaceInbound::Reset { id: None });
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
     }
 
     #[cfg(feature = "midi-io")]
@@ -1340,9 +1374,23 @@ impl Render for InspectorView {
             );
         }
 
-        if let Some(gear_summary) = self.held_gear_short_summary() {
+        if let Some((gear_summary, gear_is_active)) = self.titlebar_gear_pill() {
             let drawer_open = self.latent_drawer_open;
-            let active_fg = readable_brand_text(&theme, theme.brand_primary_subtle);
+            let pill_bg = if gear_is_active {
+                to_rgba(theme.brand_primary_subtle)
+            } else {
+                to_rgba(theme.surface_bg_subtle)
+            };
+            let pill_border = if gear_is_active {
+                to_rgba(theme.brand_primary).alpha(0.4)
+            } else {
+                to_rgba(theme.surface_border_subtle)
+            };
+            let pill_fg = if gear_is_active {
+                readable_brand_text(&theme, theme.brand_primary_subtle)
+            } else {
+                to_rgba(theme.text_secondary)
+            };
             let hover_bg = to_rgba(theme.surface_bg_emphasis);
             titlebar = titlebar.right_child(
                 div()
@@ -1356,9 +1404,9 @@ impl Render for InspectorView {
                     .h(logical_px(24.0))
                     .px(logical_px(8.0))
                     .rounded(logical_px(6.0))
-                    .bg(to_rgba(theme.brand_primary_subtle))
+                    .bg(pill_bg)
                     .border_1()
-                    .border_color(to_rgba(theme.brand_primary).alpha(0.4))
+                    .border_color(pill_border)
                     .hover(move |s| s.bg(hover_bg))
                     .flex()
                     .items_center()
@@ -1366,14 +1414,18 @@ impl Render for InspectorView {
                     .child(
                         CreoIcon::new(CreoIconName::Faders)
                             .size(CreoIconSize::Xs)
-                            .color(active_fg),
+                            .color(pill_fg),
                     )
                     .child(
                         div()
                             .font(cx.resolve_creo_mono_font())
                             .text_size(logical_px(11.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(active_fg)
+                            .font_weight(if gear_is_active {
+                                FontWeight::SEMIBOLD
+                            } else {
+                                FontWeight::MEDIUM
+                            })
+                            .text_color(pill_fg)
                             .child(SharedString::from(gear_summary)),
                     )
                     .on_click(cx.listener(move |this, _ev, _win, cx| {
@@ -1528,6 +1580,8 @@ impl Render for InspectorView {
                             .set_tab(next_tab);
                         this.last_deck_dir = deck_direction(Some(prev_idx), next_tab.index());
                         this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                        #[cfg(feature = "midi-io")]
+                        this.push_hardware_projection();
                         cx.notify();
                     }
                 }));
@@ -1560,6 +1614,8 @@ impl Render for InspectorView {
                                 .state_mut(&surf_for_pick)
                                 .bank
                                 .set_tab(InspectorTab::Component);
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
                         }
                         cx.notify();
                     })),
@@ -1609,6 +1665,8 @@ impl Render for InspectorView {
                                 let st = this.tabs_core.state_mut(&surf_prev);
                                 let len = st.bank.knob_fields(&s, rh).len();
                                 st.bank.step_bank(-1, len);
+                                #[cfg(feature = "midi-io")]
+                                this.push_hardware_projection();
                                 cx.notify();
                             }
                         })),
@@ -1623,6 +1681,8 @@ impl Render for InspectorView {
                                 let st = this.tabs_core.state_mut(&surf_next);
                                 let len = st.bank.knob_fields(&s, rh).len();
                                 st.bank.step_bank(1, len);
+                                #[cfg(feature = "midi-io")]
+                                this.push_hardware_projection();
                                 cx.notify();
                             }
                         })),

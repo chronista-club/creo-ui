@@ -1,7 +1,7 @@
 # 05. 単体ネイティブ Inspector (`creo-inspector`) と物理機材・Luau・VP `wire` 統合
 
 > **Status**: Active（実機 ROTO / nanoKONTROL2 連携済み・1-Window 並列プロセスタブ & 図と地 3 層 GUI 稼働中）
-> **Related**: `mem_1ChsNosTLfPnoePjUn4KnC`、`mem_1ChwNCrP8fQJnFizoBuLa1`、[Editor Link](editor-link.md)、[design 03](03-app-editor.md)、[design 04](04-gpui-native-layer.md)
+> **Related**: `mem_1ChsNosTLfPnoePjUn4KnC`、`mem_1ChwNCrP8fQJnFizoBuLa1`、`mem_1ChwRSaAo1Szjsfk1R6DDB`、[Editor Link](editor-link.md)、[design 03](03-app-editor.md)、[design 04](04-gpui-native-layer.md)
 > **対象**: `packages/inspector/**`
 
 ## Abstract
@@ -59,6 +59,10 @@ flowchart LR
    - Ladyland（`SETUP 01–04` = `0..3`）・VP（`SETUP 09` = `8`）と同じ LNX の流儀に揃え、`SetGearSetups([9])` で空き枠 `SETUP 10 ("CREO")` を確保する（lease 解放時は `lnx-server` が元のアプリの Setup へ自動復帰）。
    - **ハードウェア配線・液晶・モーター層（Rust）**: 1 Setup 内の全 32 ノブ席（4 ページ × 8 ノブ、Channel 15 `CC 0..31`）と 8 アクションスイッチ（全 4 ページ共通、Channel 15 `CC 64..71`）をデバウンス差分 `ApplyGearSetup` で同期する。日本語ラベル項目は `field.id` / `css_var` 末尾から 12 文字以内の印字可能 ASCII 名（例: `"本文"` → `"text.body"`）を自動導出し、`select` / `boolean` は段付きロータリークリック（`Steps`）、双極 `number` は `CentreIndent` を付与する。値の変更中は Serial 書き込みを一切行わず、7-bit CC モーター追従 `RotoMidiSync`（手回し受信から `0.3s` の逆駆動抑止ホールドつき）のみで滑らかに追従する。
    - **操作マッピング・LED 層（Luau）**: 同梱 `builtin/roto.luau`（`~/.config/creo/midi/roto.luau` で無停止ホットリロード上書き可）が `CC 0..31` → `act:set_roto_knob(seat, val)`（ページ `2..4` 操作時は UI バンクも自動追従）および下部 8 ボタン（`< BANK` / `BANK >` / `TAB` / `PICK` / `EDITOR` / `SURFACE` / `RESET` / `SEND WIRE`）と `LedReconciler` 差分 LED 点灯を担う。
+   - **自動連動と協調 Handshake (`AutoGearInterlock` & `SIGTERM` 即時解放)**:
+     - `creo-inspector` 起動（LNX 接続）時に物理接続中（`present == true`）の主要コントローラ（**ROTO-CONTROL** / **nanoKONTROL2**）を自動検出し、`SetEnabled { enabled: true, takeover: true }` で自動的に `SETUP 10 ("CREO")` へ連動させる（X-Touch / LPD8 等の補助機材は `Faders` ドロワーからの手動 opt-in を維持）。
+     - 他アプリ（VP / Ladyland）側から Takeover 要求（`Event::Quiesce`）が届いた場合は即座に譲り渡して奪い返しループを起こさず、再度 `creo-inspector` が前面化（IPC `ACTIVATE` / タブ選択）された時点で自動復帰する（ユーザーがドロワーで明示的に OFF にした場合は手動設定を尊重）。
+     - ウィンドウ終了時および親プロセス（VP `InspectorProcessManager` 等）からの `SIGTERM` / `SIGINT` 受信時は、安全に `SetEnabled(false)` + `client.close()` を完遂してから終了し、`lnx-server` 側の 30 秒 QUIC セッション残留ロックアウトを防止する。
 3. **nanoKONTROL2 等はサンドボックス化 Luau + Pickup + `LedReconciler`（`luau.rs`）**:
    - `mlua 0.12`（`sandbox(true)`、メモリ上限 `4 MiB`、1 呼び出し `100,000` 命令上限、入力テーブル `readonly`）。
    - `~/.config/creo/midi/<gear>.luau` →（`roto` 以外の固定 CC 機材のみ `~/.config/vp/midi/<gear>.luau`）→ 同梱 `builtin/{roto,nanokontrol2}.luau` の順で解決し、ファイルの `(mtime, len)` 変化で無停止ホットリロードする（構文エラー時は直前の正常 VM を維持し UI にエラーピルを表示）。
@@ -89,3 +93,4 @@ flowchart LR
 
 - 2026-12-10: `mem_1ChsNosTLfPnoePjUn4KnC`（PR 3）として `packages/inspector`（`creo-inspector`）を新設。ハイブリッド `LinkHub`・8 ノブバンク & Pickup・ROTO `RotoProfile` 投影・`mlua` Luau 無停止ホットリロード・VP `wire` / Markdown Review 送信を実装。
 - 2026-12-12: `mem_1ChwNCrP8fQJnFizoBuLa1` として、`creo-inspector` を **1-Window 並列プロセスタブ（`singleton.rs` IPC 集約 + `--surface` フォーカス + タブ別独立 `SurfaceTabStore`）** と **「図・地・裏」3 層認知レイヤー GUI**（`CreoEdgeShell` + `CreoTitlebar` 統合・`CreoSlider::compact_strip` による 1 バンク 8 項目 1 画面収容・未接続 LNX 機材の折りたたみ退避・変更発生時のみ立ち上がる下部 Send Dock）へ刷新。
+- 2026-12-12: `mem_1ChwRSaAo1Szjsfk1R6DDB` として、接続中の ROTO / nanoKONTROL2 を `creo-inspector` 起動・前面化時に自動 LNX Takeover 連動する `AutoGearInterlock`（他アプリの `Event::Quiesce` 協調譲渡・手動 OFF 尊重・初回 `ApplyGearSetup` デバウンス最適化）および `SIGTERM` / `SIGINT` 時の QUIC セッション即時解放ハンドラを実装。
