@@ -1,12 +1,15 @@
 //! Numeric slider primitive + `1`..=`8` physical MIDI knob badge (`CreoKnobBadge`) for Inspector UIs.
 // Action: mem_1ChsNosTLfPnoePjUn4KnC
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use creo_ui::{CreoTheme, tokens};
 use gpui::{
-    App, CursorStyle, Div, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    App, Bounds, ContentMask, CursorStyle, Div, Element, ElementId, GlobalElementId,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, RenderOnce,
+    Rgba, Role, SharedString, StatefulInteractiveElement, Style, Styled, Window, div, fill, point,
+    px, relative, size,
 };
 
 use crate::theme::{
@@ -14,20 +17,115 @@ use crate::theme::{
 };
 
 const TRACK_SEGMENTS: usize = 24;
-const COMPACT_STRIP_SEGMENTS: usize = 64;
 
 #[must_use]
-pub(crate) fn compute_strip_indices(
+pub(crate) fn ratio_from_mouse_x(mouse_x: f32, track_left: f32, track_width: f32) -> f64 {
+    if !mouse_x.is_finite()
+        || !track_left.is_finite()
+        || !track_width.is_finite()
+        || track_width <= 0.0
+    {
+        return 0.0;
+    }
+    (f64::from(mouse_x - track_left) / f64::from(track_width)).clamp(0.0, 1.0)
+}
+
+struct ContinuousStripPaintElement {
+    bounds_out: Rc<Cell<Option<Bounds<Pixels>>>>,
     norm: f64,
     initial_norm: Option<f64>,
-    segments: usize,
-) -> (usize, Option<usize>) {
-    let max_idx = segments.saturating_sub(1);
-    let filled_idx = ((norm.clamp(0.0, 1.0) * (max_idx as f64)).round() as usize).min(max_idx);
-    let origin_idx = initial_norm
-        .filter(|n| n.is_finite())
-        .map(|n| ((n.clamp(0.0, 1.0) * (max_idx as f64)).round() as usize).min(max_idx));
-    (filled_idx, origin_idx)
+    modified: bool,
+    fill_color: Rgba,
+    thumb_tip: Rgba,
+    origin_marker: Rgba,
+}
+
+impl Element for ContinuousStripPaintElement {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let mut style = Style::default();
+        style.size.width = relative(1.0).into();
+        style.size.height = relative(1.0).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Self::PrepaintState {
+        self.bounds_out.set(Some(bounds));
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        _prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        _cx: &mut App,
+    ) {
+        let total_w = f32::from(bounds.size.width).max(0.0);
+        let total_h = bounds.size.height;
+        if total_w <= 0.0 {
+            return;
+        }
+
+        let clamped_norm = (self.norm.clamp(0.0, 1.0)) as f32;
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            if clamped_norm > 1e-5 {
+                let fill_w = (total_w * clamped_norm).max(2.0).min(total_w);
+                window.paint_quad(fill(
+                    Bounds::new(bounds.origin, size(px(fill_w), total_h)),
+                    self.fill_color,
+                ));
+                let tip_w = 3.0_f32.min(fill_w);
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(bounds.left() + px(fill_w - tip_w), bounds.top()),
+                        size(px(tip_w), total_h),
+                    ),
+                    self.thumb_tip,
+                ));
+            }
+
+            if self.modified
+                && let Some(init_n) = self.initial_norm.filter(|n| n.is_finite())
+            {
+                let origin_x = (total_w * (init_n.clamp(0.0, 1.0) as f32))
+                    .clamp(0.0, (total_w - 2.0).max(0.0));
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(bounds.left() + px(origin_x), bounds.top()),
+                        size(px(2.0), total_h),
+                    ),
+                    self.origin_marker,
+                ));
+            }
+        });
+    }
 }
 
 /// Visual badge associating a field with physical knob slot `1..=8` (ROTO / nanoKONTROL2).
@@ -237,6 +335,8 @@ pub struct CreoSlider {
     initial_value: Option<f64>,
     spec: SliderSpec,
     knob_badge: Option<CreoKnobBadge>,
+    ground_key: Option<SharedString>,
+    ground_accent: Option<Rgba>,
     modified: bool,
     compact_strip: bool,
     disabled: bool,
@@ -259,6 +359,8 @@ impl CreoSlider {
             initial_value: None,
             spec,
             knob_badge: None,
+            ground_key: None,
+            ground_accent: None,
             modified: false,
             compact_strip: false,
             disabled: false,
@@ -284,6 +386,23 @@ impl CreoSlider {
     #[must_use]
     pub fn knob_badge(mut self, badge: Option<CreoKnobBadge>) -> Self {
         self.knob_badge = badge;
+        self
+    }
+
+    /// Optional `1..=12` printable-ASCII hardware key rendered quietly on the Ground (`地`) layer (`10px` monospace).
+    #[must_use]
+    pub fn ground_key(mut self, key: impl Into<SharedString>) -> Self {
+        let s: SharedString = key.into();
+        if !s.is_empty() {
+            self.ground_key = Some(s);
+        }
+        self
+    }
+
+    /// Optional group accent color dot paired with [`CreoSlider::ground_key`].
+    #[must_use]
+    pub const fn ground_accent(mut self, accent: Option<Rgba>) -> Self {
+        self.ground_accent = accent;
         self
     }
 
@@ -320,8 +439,6 @@ impl RenderOnce for CreoSlider {
 
         if self.compact_strip {
             let initial_norm = self.initial_value.map(|v| self.spec.normalize(v));
-            let (filled_idx, origin_idx) =
-                compute_strip_indices(norm, initial_norm, COMPACT_STRIP_SEGMENTS);
 
             // Figure (modified) stands out in brand color & primary text; Ground (unmodified) recedes quietly.
             let label_fg = if self.modified {
@@ -363,6 +480,30 @@ impl RenderOnce for CreoSlider {
                     .truncate()
                     .child(self.label.clone()),
             );
+            if let Some(gkey) = self.ground_key.clone() {
+                let mut ground_tag = div()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(4.0))
+                    .flex_shrink_0();
+                if let Some(acc) = self.ground_accent {
+                    ground_tag = ground_tag.child(
+                        div()
+                            .w(logical_px(5.0))
+                            .h(logical_px(5.0))
+                            .rounded(logical_px(tokens::RADIUS_FULL))
+                            .bg(acc.alpha(0.8)),
+                    );
+                }
+                ground_tag = ground_tag.child(
+                    div()
+                        .font(cx.resolve_creo_mono_font())
+                        .text_size(logical_px(10.0))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .child(gkey),
+                );
+                left_header = left_header.child(ground_tag);
+            }
 
             let mut right_header = div()
                 .flex()
@@ -409,7 +550,6 @@ impl RenderOnce for CreoSlider {
                 );
             }
 
-            let base_id = self.id.clone();
             let spec_for_strip = self.spec.clone();
             let on_change = self.on_change.clone();
             let disabled = self.disabled;
@@ -425,49 +565,58 @@ impl RenderOnce for CreoSlider {
                 to_rgba(theme.text_secondary)
             };
             let origin_marker = to_rgba(theme.text_primary).alpha(0.75);
-            let is_zero = norm <= 1e-6;
+            let strip_bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
 
-            let strip_track = div()
+            let mut strip_track = div()
+                .id((self.id.clone(), SharedString::from("strip")))
                 .w_full()
                 .h(logical_px(6.0))
                 .rounded(logical_px(tokens::RADIUS_FULL))
                 .overflow_hidden()
                 .bg(track_unfilled)
-                .flex()
-                .items_center()
-                .children((0..COMPACT_STRIP_SEGMENTS).map(move |idx| {
-                    let seg_norm = (idx as f64) / ((COMPACT_STRIP_SEGMENTS - 1) as f64);
-                    let target_val = spec_for_strip.denormalize_and_snap(seg_norm);
-                    let bg = if self.modified && origin_idx == Some(idx) && idx != filled_idx {
-                        origin_marker
-                    } else if idx == filled_idx && !is_zero {
-                        thumb_tip
-                    } else if idx <= filled_idx && !is_zero {
-                        fill_color
-                    } else {
-                        track_unfilled.alpha(0.0)
-                    };
+                .child(ContinuousStripPaintElement {
+                    bounds_out: Rc::clone(&strip_bounds),
+                    norm,
+                    initial_norm,
+                    modified: self.modified,
+                    fill_color,
+                    thumb_tip,
+                    origin_marker,
+                });
 
-                    let mut cell = div()
-                        .id((base_id.clone(), SharedString::from(format!("seg-{idx}"))))
-                        .flex_1()
-                        .h_full()
-                        .bg(bg);
-                    if !disabled && let Some(cb) = on_change.clone() {
-                        let cb_drag = cb.clone();
-                        cell = cell
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Left, move |_ev, window, cx| {
-                                cb(&target_val, window, cx);
-                            })
-                            .on_mouse_move(move |ev, window, cx| {
-                                if ev.dragging() {
-                                    cb_drag(&target_val, window, cx);
-                                }
-                            });
-                    }
-                    cell
-                }));
+            if !disabled && let Some(cb) = on_change {
+                let bounds_down = Rc::clone(&strip_bounds);
+                let bounds_move = Rc::clone(&strip_bounds);
+                let spec_down = spec_for_strip.clone();
+                let spec_move = spec_for_strip;
+                let cb_move = cb.clone();
+                strip_track = strip_track
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+                        if let Some(b) = bounds_down.get() {
+                            let ratio = ratio_from_mouse_x(
+                                f32::from(ev.position.x),
+                                f32::from(b.left()),
+                                f32::from(b.size.width),
+                            );
+                            let next = spec_down.denormalize_and_snap(ratio);
+                            cb(&next, window, cx);
+                        }
+                    })
+                    .on_mouse_move(move |ev, window, cx| {
+                        if ev.dragging()
+                            && let Some(b) = bounds_move.get()
+                        {
+                            let ratio = ratio_from_mouse_x(
+                                f32::from(ev.position.x),
+                                f32::from(b.left()),
+                                f32::from(b.size.width),
+                            );
+                            let next = spec_move.denormalize_and_snap(ratio);
+                            cb_move(&next, window, cx);
+                        }
+                    });
+            }
 
             let current = self.value;
             let key_spec = self.spec;
@@ -552,6 +701,30 @@ impl RenderOnce for CreoSlider {
                 })
                 .child(self.label.clone()),
         );
+        if let Some(gkey) = self.ground_key {
+            let mut ground_tag = div()
+                .flex()
+                .items_center()
+                .gap(logical_px(4.0))
+                .flex_shrink_0();
+            if let Some(acc) = self.ground_accent {
+                ground_tag = ground_tag.child(
+                    div()
+                        .w(logical_px(5.0))
+                        .h(logical_px(5.0))
+                        .rounded(logical_px(tokens::RADIUS_FULL))
+                        .bg(acc.alpha(0.8)),
+                );
+            }
+            ground_tag = ground_tag.child(
+                div()
+                    .font(cx.resolve_creo_mono_font())
+                    .text_size(logical_px(10.0))
+                    .text_color(to_rgba(theme.text_tertiary))
+                    .child(gkey),
+            );
+            left_header = left_header.child(ground_tag);
+        }
 
         let mut right_header = div()
             .flex()
@@ -794,17 +967,20 @@ mod tests {
     }
 
     #[test]
-    fn compact_strip_indices_map_fill_and_origin_cleanly() {
-        let (filled, origin) = compute_strip_indices(0.5, Some(0.25), 64);
-        assert_eq!(filled, 32);
-        assert_eq!(origin, Some(16));
+    fn continuous_strip_mouse_ratio_maps_subpixel_coordinates_cleanly() {
+        assert!((ratio_from_mouse_x(150.0, 100.0, 200.0) - 0.25).abs() < 1e-6);
+        assert!((ratio_from_mouse_x(100.0, 100.0, 200.0) - 0.0).abs() < 1e-6);
+        assert!((ratio_from_mouse_x(300.0, 100.0, 200.0) - 1.0).abs() < 1e-6);
+        assert!((ratio_from_mouse_x(50.0, 100.0, 200.0) - 0.0).abs() < 1e-6);
+        assert!((ratio_from_mouse_x(450.0, 100.0, 200.0) - 1.0).abs() < 1e-6);
+        assert_eq!(ratio_from_mouse_x(150.0, 100.0, 0.0), 0.0);
+        assert_eq!(ratio_from_mouse_x(f32::NAN, 100.0, 200.0), 0.0);
 
-        let (zero_fill, none_origin) = compute_strip_indices(-1.0, Some(f64::NAN), 64);
-        assert_eq!(zero_fill, 0);
-        assert_eq!(none_origin, None);
-
-        let (max_fill, max_origin) = compute_strip_indices(1.5, Some(1.0), 64);
-        assert_eq!(max_fill, 63);
-        assert_eq!(max_origin, Some(63));
+        // Verify full 640-step (`step = 0.01`) fine angle resolution over a 400px continuous strip!
+        let yaw_spec = SliderSpec::new(-3.20, 3.20).step(0.01);
+        let r_a = ratio_from_mouse_x(200.0, 0.0, 400.0);
+        let r_b = ratio_from_mouse_x(200.63, 0.0, 400.0); // < 1px shift -> 0.01 step!
+        assert_eq!(yaw_spec.denormalize_and_snap(r_a), 0.0);
+        assert_eq!(yaw_spec.denormalize_and_snap(r_b), 0.01);
     }
 }

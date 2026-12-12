@@ -92,6 +92,8 @@ describe('toLinkField', () => {
       role: 'user',
       persistence: 'localStorage',
       cssVar: '--_card__pad',
+      short: 'A1 UNFOLD',
+      accent: '#44C2B5',
       apply: () => {},
     })
     const link = toLinkField(field)
@@ -108,6 +110,8 @@ describe('toLinkField', () => {
       constraints: { min: 0, max: 100, step: 1, unit: 'px' },
       initial: 10,
       cssVar: '--_card__pad',
+      short: 'A1 UNFOLD',
+      accent: '#44C2B5',
     })
     expect('apply' in link).toBe(false)
     expect(JSON.parse(JSON.stringify(link))).toEqual(link)

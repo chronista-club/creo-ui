@@ -27,7 +27,7 @@ JSON の text message、1 message = 1 object、`t` で種別を表します。�
 | `set` | `id`、`value` | 面の側で値が変わった時（console / reset 等） |
 | `tree` | `nodes: LinkTreeNode[]` | open 直後（tree bridge 有効時）、`mode: 'on'` 遷移時、`select_node` 適用後 |
 
-`LinkField` は `EditorField` の宣言部分（`id / label / type / semantic / scope / group / order / role / persistence / constraints / initial / cssVar`）で、`apply` などの関数は乗りません。`selection` と `tree` からも DOM 要素参照や `DOMRect` は落とします。
+`LinkField` は `EditorField` の宣言部分（`id / label / type / semantic / scope / group / order / role / persistence / constraints / initial / cssVar / short / accent`）で、`apply` などの関数は乗りません。`short`（省略可・`1..=12` printable ASCII、例 `"A1 UNFOLD"`, `"P3 BRIGHT"`）と `accent`（省略可・`#RRGGBB` グループ色）は、外部 Inspector の「地（Ground）」レイヤー表示および物理機材（ROTO-CONTROL トラック LCD / 83色パレット）と 1:1 で共有される後方互換キーヒントです（`editor-host` 自身は MIDI を知らないまま宣言キーとして透過運搬します）。`selection` と `tree` からも DOM 要素参照や `DOMRect` は落とします。
 
 #### Hub → 面（`LinkInbound`）
 
@@ -74,3 +74,4 @@ JSON の text message、1 message = 1 object、`t` で種別を表します。�
 - 2026-10-30: 起草と実装（PR #178）。VP daemon を hub にする / URL 固定 / token 当面なし。
 - 2026-12-10: `creo-inspector` 外部ネイティブ窓への一本化（`mem_1ChsNosTLfPnoePjUn4KnC`）に伴い、Surface wire に `picking` / `pick` / `reset` / `tree` / `select_node` と Controller ⇄ Hub wire 契約を追加。`apps/site` の旧 `creo-agent-bridge` を撤去し Safari HTTPS 対応の Vite `/_creo/link` WS proxy に統合。
 - 2026-12-10: GPUI ネイティブ Surface 向け `creo_ui_gpui::CreoEditorHost`（`packages/gpui/src/editor_host.rs`）を追加。
+- 2026-12-12: 共通キー規約（`mem_1ChwTz8f1yLyyFAZrRyQug` / `mem_1ChwU1L9qyogckqqqbd2K4`）として、`LinkField` / `EditorField` / `EditorFieldSpec` に後方互換の optional フィールド `short`（`<= 12` printable ASCII）と `accent`（`#RRGGBB`）を追加。

@@ -957,12 +957,23 @@ mod tests {
             ..ScriptEditorState::default()
         };
 
-        // Page 2 Knob 1 (seat 9 = CC 8 on Ch 15)
-        let knob_act = host
+        // Page 2 Knob 1 (seat 9 = 14-bit CC MSB 8 + LSB 40 on Ch 15)
+        let msb_act = host
             .on_midi(
                 &MidiMsg::Cc {
                     channel: 15,
                     cc: 8,
+                    value: 127,
+                },
+                &state,
+            )
+            .unwrap();
+        assert!(msb_act.is_empty());
+        let knob_act = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 15,
+                    cc: 40,
                     value: 127,
                 },
                 &state,
@@ -973,6 +984,35 @@ mod tests {
             vec![ScriptAction::SetRotoKnob {
                 seat: 9,
                 value: 1.0
+            }]
+        );
+
+        // Fine 1-LSB increment (MSB=0, LSB=1 -> 1 / 16383)
+        let _ = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 15,
+                    cc: 8,
+                    value: 0,
+                },
+                &state,
+            )
+            .unwrap();
+        let fine_act = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 15,
+                    cc: 40,
+                    value: 1,
+                },
+                &state,
+            )
+            .unwrap();
+        assert_eq!(
+            fine_act,
+            vec![ScriptAction::SetRotoKnob {
+                seat: 9,
+                value: 1.0 / 16383.0
             }]
         );
 

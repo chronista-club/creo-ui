@@ -5,11 +5,14 @@ use std::rc::Rc;
 
 use creo_ui::tokens;
 use gpui::{
-    App, CursorStyle, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
+    App, CursorStyle, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Rgba,
+    Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
 };
 
-use crate::theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, on_solid_fill, to_rgba};
+use crate::{
+    primitives::slider::CreoKnobBadge,
+    theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, on_solid_fill, to_rgba},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CreoSwitchSize {
@@ -38,6 +41,9 @@ pub struct CreoSwitch {
     id: ElementId,
     checked: bool,
     label: Option<SharedString>,
+    knob_badge: Option<CreoKnobBadge>,
+    ground_key: Option<SharedString>,
+    ground_accent: Option<Rgba>,
     size: CreoSwitchSize,
     disabled: bool,
     on_change: Option<SwitchChangeHandler>,
@@ -50,6 +56,9 @@ impl CreoSwitch {
             id: id.into(),
             checked,
             label: None,
+            knob_badge: None,
+            ground_key: None,
+            ground_accent: None,
             size: CreoSwitchSize::M,
             disabled: false,
             on_change: None,
@@ -59,6 +68,29 @@ impl CreoSwitch {
     #[must_use]
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn knob_badge(mut self, badge: Option<CreoKnobBadge>) -> Self {
+        self.knob_badge = badge;
+        self
+    }
+
+    /// Optional `1..=12` printable-ASCII hardware key rendered quietly on the Ground (`地`) layer (`10px` monospace).
+    #[must_use]
+    pub fn ground_key(mut self, key: impl Into<SharedString>) -> Self {
+        let s: SharedString = key.into();
+        if !s.is_empty() {
+            self.ground_key = Some(s);
+        }
+        self
+    }
+
+    /// Optional group accent color dot paired with [`CreoSwitch::ground_key`].
+    #[must_use]
+    pub const fn ground_accent(mut self, accent: Option<Rgba>) -> Self {
+        self.ground_accent = accent;
         self
     }
 
@@ -139,13 +171,57 @@ impl RenderOnce for CreoSwitch {
             .justify_between()
             .gap(logical_px(tokens::SPACING_S));
 
-        if let Some(label) = self.label {
-            row = row.aria_label(label.clone()).child(
-                div()
-                    .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_S))
-                    .text_color(to_rgba(theme.text_primary))
-                    .child(label),
-            );
+        if self.label.is_some() || self.knob_badge.is_some() || self.ground_key.is_some() {
+            let mut left = div().flex().items_center().gap(logical_px(6.0)).min_w_0();
+            if let Some(badge) = self.knob_badge {
+                if badge.armed {
+                    left = left.child(badge.render_badge(&theme));
+                } else {
+                    left = left.child(
+                        div()
+                            .min_w(logical_px(14.0))
+                            .text_size(logical_px(11.0))
+                            .font(cx.resolve_creo_mono_font())
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(SharedString::from(badge.slot.to_string())),
+                    );
+                }
+            }
+            if let Some(label) = self.label {
+                row = row.aria_label(label.clone());
+                left = left.child(
+                    div()
+                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                        .text_color(to_rgba(theme.text_secondary))
+                        .truncate()
+                        .child(label),
+                );
+            }
+            if let Some(gkey) = self.ground_key {
+                let mut ground_tag = div()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(4.0))
+                    .flex_shrink_0();
+                if let Some(acc) = self.ground_accent {
+                    ground_tag = ground_tag.child(
+                        div()
+                            .w(logical_px(5.0))
+                            .h(logical_px(5.0))
+                            .rounded(logical_px(tokens::RADIUS_FULL))
+                            .bg(acc.alpha(0.8)),
+                    );
+                }
+                ground_tag = ground_tag.child(
+                    div()
+                        .font(cx.resolve_creo_mono_font())
+                        .text_size(logical_px(10.0))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .child(gkey),
+                );
+                left = left.child(ground_tag);
+            }
+            row = row.child(left);
         }
 
         row = row.child(track);

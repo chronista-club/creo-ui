@@ -706,15 +706,194 @@ fn clip_ascii_12(s: &str) -> String {
     clipped.trim().to_string()
 }
 
-/// Derives a guaranteed `1..=12` printable-ASCII label for ROTO-CONTROL's MIDI setup LCD.
-/// Falls back cleanly from non-ASCII Japanese labels (e.g. `"本文"`) to compact `field_id` / `css_var` tails (`"text.body"`).
+fn normalize_short_ascii_12(raw: &str) -> Option<String> {
+    let mut collapsed = String::new();
+    let mut prev_space = true;
+    for ch in raw.chars() {
+        if !ch.is_ascii() || ch.is_ascii_control() {
+            continue;
+        }
+        if ch.is_ascii_whitespace() {
+            if !prev_space {
+                collapsed.push(' ');
+                prev_space = true;
+            }
+        } else {
+            collapsed.push(ch);
+            prev_space = false;
+        }
+    }
+    let out = clip_ascii_12(collapsed.trim());
+    (!out.is_empty()).then_some(out)
+}
+
+fn split_identifier_words(segment: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    for token in segment.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if token.is_empty() {
+            continue;
+        }
+        let bytes = token.as_bytes();
+        let mut start = 0usize;
+        for i in 1..bytes.len() {
+            let prev = bytes[i - 1];
+            let curr = bytes[i];
+            let lower_or_digit_to_upper =
+                (prev.is_ascii_lowercase() || prev.is_ascii_digit()) && curr.is_ascii_uppercase();
+            let acronym_to_word = prev.is_ascii_uppercase()
+                && curr.is_ascii_uppercase()
+                && bytes.get(i + 1).is_some_and(u8::is_ascii_lowercase);
+            if lower_or_digit_to_upper || acronym_to_word {
+                words.push(token[start..i].to_ascii_uppercase());
+                start = i;
+            }
+        }
+        words.push(token[start..].to_ascii_uppercase());
+    }
+    words
+}
+
+fn abbreviate_roto_word(word: &str) -> &str {
+    match word {
+        "POINT" => "PT",
+        "SELECTION" => "SEL",
+        "BACKGROUND" => "BG",
+        "FOREGROUND" => "FG",
+        "TYPOGRAPHY" => "TYPE",
+        "INTENSITY" => "INTENS",
+        "SHARPNESS" => "SHARP",
+        "BRIGHTNESS" => "BRIGHT",
+        "SATURATION" => "SAT",
+        "FREQUENCY" => "FREQ",
+        "AMPLITUDE" => "AMP",
+        "DURATION" => "DUR",
+        "VELOCITY" => "VEL",
+        "OPACITY" => "OPAC",
+        "PADDING" => "PAD",
+        "MARGIN" => "MARG",
+        "RADIUS" => "RAD",
+        "BORDER" => "BDR",
+        _ => word,
+    }
+}
+
+fn humanize_identifier_12(raw: &str) -> Option<String> {
+    let cleaned = raw
+        .trim()
+        .trim_start_matches('-')
+        .trim_start_matches('_')
+        .replace("__", ".");
+    let ascii: String = cleaned
+        .chars()
+        .filter(|c| c.is_ascii() && !c.is_ascii_control())
+        .collect();
+    let ascii = ascii.trim();
+    if ascii.is_empty() {
+        return None;
+    }
+
+    let path_segments: Vec<&str> = ascii.split('.').filter(|p| !p.is_empty()).collect();
+    if path_segments.is_empty() {
+        return None;
+    }
+    let tail_slice = if path_segments.len() >= 2 {
+        &path_segments[path_segments.len() - 2..]
+    } else {
+        &path_segments[..]
+    };
+
+    let mut words: Vec<String> = tail_slice
+        .iter()
+        .flat_map(|seg| split_identifier_words(seg))
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() {
+        return None;
+    }
+
+    let joined = words.join(" ");
+    if joined.len() <= 12 {
+        return Some(joined);
+    }
+
+    // Drop trailing unit-noise suffix (`Sec`, `Ms`, `Px`, `Pct`, `Val`) when shrinking > 12 chars.
+    if words.len() >= 2
+        && matches!(
+            words.last().map(String::as_str),
+            Some("SEC" | "MS" | "PX" | "PCT" | "VAL")
+        )
+    {
+        words.pop();
+        let without_unit = words.join(" ");
+        if without_unit.len() <= 12 {
+            return Some(without_unit);
+        }
+    }
+
+    // Apply crisp hardware abbreviations one word at a time, stopping as soon as <= 12 chars.
+    for idx in 0..words.len() {
+        let abbr = abbreviate_roto_word(&words[idx]);
+        if abbr != words[idx] {
+            words[idx] = abbr.to_owned();
+            let candidate = words.join(" ");
+            if candidate.len() <= 12 {
+                return Some(candidate);
+            }
+        }
+    }
+
+    if words.len() >= 2 {
+        let non_last = words.len() - 1;
+        for idx in 0..non_last {
+            if words[idx].len() > 3 {
+                words[idx].truncate(3);
+            }
+            let candidate = words.join(" ");
+            if candidate.len() <= 12 {
+                return Some(candidate);
+            }
+        }
+    }
+
+    let clipped = clip_ascii_12(&words.join(" "));
+    (!clipped.is_empty()).then_some(clipped)
+}
+
+/// Parses `#RRGGBB` / `RRGGBB` / `#RGB` hex color strings into `(r, g, b)` bytes.
 #[must_use]
-pub fn roto_ascii_label(
+pub fn parse_hex_rgb(raw: &str) -> Option<(u8, u8, u8)> {
+    let hex = raw.trim().strip_prefix('#').unwrap_or_else(|| raw.trim());
+    match hex.len() {
+        6 if hex.is_ascii() => {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            Some((r, g, b))
+        }
+        3 if hex.is_ascii() => {
+            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+            Some((r, g, b))
+        }
+        _ => None,
+    }
+}
+
+/// Single SSOT derivation for a `1..=12` printable-ASCII key shared 1:1 between
+/// ROTO-CONTROL's track LCD and Creo Inspector's Ground (`地`) UI layer (`mem_1ChwTz8f1yLyyFAZrRyQug`).
+#[must_use]
+pub fn roto_ascii_label_with_short(
+    short: Option<&str>,
     label: &str,
     field_id: &str,
     css_var: Option<&str>,
     seat_num: usize,
 ) -> String {
+    if let Some(explicit) = short.and_then(normalize_short_ascii_12) {
+        return explicit;
+    }
+
     let trimmed = label.trim();
     if is_printable_ascii(trimmed) {
         let out = clip_ascii_12(trimmed);
@@ -724,48 +903,54 @@ pub fn roto_ascii_label(
     }
 
     for candidate in [Some(field_id), css_var] {
-        let Some(raw) = candidate else { continue };
-        let cleaned = raw
-            .trim()
-            .trim_start_matches('-')
-            .trim_start_matches('_')
-            .replace("__", ".");
-        let ascii: String = cleaned
-            .chars()
-            .filter(|c| c.is_ascii() && !c.is_ascii_control())
-            .collect();
-        let ascii = ascii.trim();
-        if ascii.is_empty() {
-            continue;
-        }
-        if ascii.len() <= 12 {
-            return ascii.to_string();
-        }
-        let parts: Vec<&str> = ascii.split(['.', '-']).filter(|p| !p.is_empty()).collect();
-        if parts.len() >= 2 {
-            let last = parts[parts.len() - 1];
-            let prev = parts[parts.len() - 2];
-            let pair = format!("{prev}.{last}");
-            if pair.len() <= 12 {
-                return pair;
-            }
-            let prev_short: String = prev.chars().take(3).collect();
-            let compact = format!("{prev_short}.{last}");
-            if compact.len() <= 12 {
-                return compact;
-            }
-            let last_clipped = clip_ascii_12(last);
-            if !last_clipped.is_empty() {
-                return last_clipped;
-            }
-        }
-        let direct = clip_ascii_12(ascii);
-        if !direct.is_empty() {
-            return direct;
+        if let Some(humanized) = candidate.and_then(humanize_identifier_12) {
+            return humanized;
         }
     }
 
-    format!("Knob {seat_num}")
+    format!("KNOB {seat_num}")
+}
+
+/// Derives a guaranteed `1..=12` printable-ASCII label without explicit `short` override.
+#[must_use]
+pub fn roto_ascii_label(
+    label: &str,
+    field_id: &str,
+    css_var: Option<&str>,
+    seat_num: usize,
+) -> String {
+    roto_ascii_label_with_short(None, label, field_id, css_var, seat_num)
+}
+
+/// Derives the canonical `1..=12` printable-ASCII key for a [`LinkField`] (used identically by ROTO LCD and Ground UI).
+#[must_use]
+pub fn roto_field_label(field: &LinkField, seat_num: usize) -> String {
+    roto_ascii_label_with_short(
+        field.short.as_deref(),
+        &field.label,
+        &field.id,
+        field.css_var.as_deref(),
+        seat_num,
+    )
+}
+
+/// Builds a per-field Ground key lookup map whose entries for ROTO knob seats are guaranteed
+/// 100% identical to [`build_roto_seat_specs`].
+#[must_use]
+pub fn build_ground_key_map(
+    roto_knob_fields: &[&LinkField],
+    all_fields: &[LinkField],
+) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::with_capacity(all_fields.len());
+    for (idx, field) in roto_knob_fields.iter().enumerate() {
+        out.insert(field.id.clone(), roto_field_label(field, idx + 1));
+    }
+    for (idx, field) in all_fields.iter().enumerate() {
+        if field.field_type != "readonly-text" && !out.contains_key(&field.id) {
+            out.insert(field.id.clone(), roto_field_label(field, idx + 1));
+        }
+    }
+    out
 }
 
 #[must_use]
@@ -793,7 +978,12 @@ pub fn build_roto_seat_specs(fields: &[&LinkField]) -> Vec<RotoSeatSpec> {
 
     let mut out = Vec::new();
     for (idx, field) in fields.iter().take(ROTO_SEAT_COUNT).enumerate() {
-        let name = roto_ascii_label(&field.label, &field.id, field.css_var.as_deref(), idx + 1);
+        let name = roto_field_label(field, idx + 1);
+        let accent_color = field
+            .accent
+            .as_deref()
+            .and_then(parse_hex_rgb)
+            .map(|(r, g, b)| closest_index(r, g, b));
         match field.field_type.as_str() {
             "number" => {
                 let spec = slider_spec_for(field);
@@ -801,7 +991,7 @@ pub fn build_roto_seat_specs(fields: &[&LinkField]) -> Vec<RotoSeatSpec> {
                 out.push(RotoSeatSpec {
                     seat: idx as u8,
                     name,
-                    color: mint,
+                    color: accent_color.unwrap_or(mint),
                     haptics: if bipolar {
                         RotoSeatHaptics::CentreIndent
                     } else {
@@ -824,7 +1014,7 @@ pub fn build_roto_seat_specs(fields: &[&LinkField]) -> Vec<RotoSeatSpec> {
                 out.push(RotoSeatSpec {
                     seat: idx as u8,
                     name,
-                    color: cyan,
+                    color: accent_color.unwrap_or(cyan),
                     haptics: RotoSeatHaptics::Steps(names),
                 });
             }
@@ -832,7 +1022,7 @@ pub fn build_roto_seat_specs(fields: &[&LinkField]) -> Vec<RotoSeatSpec> {
                 out.push(RotoSeatSpec {
                     seat: idx as u8,
                     name,
-                    color: amber,
+                    color: accent_color.unwrap_or(amber),
                     haptics: RotoSeatHaptics::Steps(vec!["OFF".into(), "ON".into()]),
                 });
             }
@@ -883,17 +1073,19 @@ pub fn build_roto_target_norms(
     out
 }
 
-/// Differential 7-bit CC motor follower for ROTO-CONTROL MIDI mode (`0.3s` hand-hold suppression).
+/// Differential 14-bit CC (`0..=16383`, MSB `CC 0..31` + LSB `CC 32..63`) motor follower for ROTO-CONTROL (`0.3s` hand-hold suppression).
 #[derive(Debug, Clone)]
 pub struct RotoMidiSync {
-    last_byte: [Option<u8>; ROTO_SEAT_COUNT],
+    last_val14: [Option<u16>; ROTO_SEAT_COUNT],
+    last_rx_msb: [Option<u8>; ROTO_SEAT_COUNT],
     hold_until: [Option<Instant>; ROTO_SEAT_COUNT],
 }
 
 impl Default for RotoMidiSync {
     fn default() -> Self {
         Self {
-            last_byte: [None; ROTO_SEAT_COUNT],
+            last_val14: [None; ROTO_SEAT_COUNT],
+            last_rx_msb: [None; ROTO_SEAT_COUNT],
             hold_until: [None; ROTO_SEAT_COUNT],
         }
     }
@@ -901,10 +1093,15 @@ impl Default for RotoMidiSync {
 
 impl RotoMidiSync {
     pub fn note_received(&mut self, channel: u8, cc: u8, value: u8, now: Instant) {
-        if channel == ROTO_MIDI_CHANNEL && (cc as usize) < ROTO_SEAT_COUNT {
-            let idx = cc as usize;
-            self.last_byte[idx] = Some(value & 0x7F);
-            self.hold_until[idx] = Some(now + ROTO_HOLD_DURATION);
+        if channel == ROTO_MIDI_CHANNEL && (cc as usize) < (ROTO_SEAT_COUNT * 2) {
+            let seat = (cc as usize) % ROTO_SEAT_COUNT;
+            let v7 = value & 0x7F;
+            self.hold_until[seat] = Some(now + ROTO_HOLD_DURATION);
+            if (cc as usize) < ROTO_SEAT_COUNT {
+                self.last_rx_msb[seat] = Some(v7);
+            } else if let Some(msb) = self.last_rx_msb[seat] {
+                self.last_val14[seat] = Some((u16::from(msb) << 7) | u16::from(v7));
+            }
         }
     }
 
@@ -922,10 +1119,13 @@ impl RotoMidiSync {
             let Some(norm) = target_opt else {
                 continue;
             };
-            let byte = (norm.clamp(0.0, 1.0) * 127.0).round() as u8;
-            if self.last_byte[seat] != Some(byte) {
-                self.last_byte[seat] = Some(byte);
-                sends.push([status, seat as u8, byte]);
+            let val14 = (norm.clamp(0.0, 1.0) * 16383.0).round() as u16;
+            if self.last_val14[seat] != Some(val14) {
+                self.last_val14[seat] = Some(val14);
+                let msb = ((val14 >> 7) & 0x7F) as u8;
+                let lsb = (val14 & 0x7F) as u8;
+                sends.push([status, seat as u8, msb]);
+                sends.push([status, (seat + ROTO_SEAT_COUNT) as u8, lsb]);
             }
         }
         sends
@@ -934,11 +1134,12 @@ impl RotoMidiSync {
     /// Clears sent-value cache so motors resync after setup switch / `configuring` completion,
     /// while keeping active `hold_until` guards intact.
     pub fn forget_sent(&mut self) {
-        self.last_byte = [None; ROTO_SEAT_COUNT];
+        self.last_val14 = [None; ROTO_SEAT_COUNT];
     }
 
     pub fn reset(&mut self) {
-        self.last_byte = [None; ROTO_SEAT_COUNT];
+        self.last_val14 = [None; ROTO_SEAT_COUNT];
+        self.last_rx_msb = [None; ROTO_SEAT_COUNT];
         self.hold_until = [None; ROTO_SEAT_COUNT];
     }
 }
@@ -1027,6 +1228,8 @@ mod tests {
             }),
             initial: json!(initial),
             css_var: None,
+            short: None,
+            accent: None,
         }
     }
 
@@ -1081,6 +1284,8 @@ mod tests {
             }),
             initial: json!("raised"),
             css_var: None,
+            short: None,
+            accent: None,
         };
         let sel_spec =
             to_roto_param_spec(&select_field, Some(&json!("floating"))).expect("select spec");
@@ -1126,6 +1331,8 @@ mod tests {
                     constraints: None,
                     initial: json!("init"),
                     css_var: None,
+                    short: None,
+                    accent: None,
                 },
             ],
             selection: None,
@@ -1151,15 +1358,15 @@ mod tests {
         );
         assert_eq!(
             roto_ascii_label("本文", "chat.text.body", Some("--chat-text-body"), 2),
-            "text.body"
+            "TEXT BODY"
         );
         assert_eq!(
             roto_ascii_label("左 peek の幅", "shell.leftEdge.peek.width", None, 3),
-            "peek.width"
+            "PEEK WIDTH"
         );
         assert_eq!(
             roto_ascii_label("選択輪郭", "sb.selection.border", None, 4),
-            "sel.border"
+            "SEL BORDER"
         );
 
         let mut sync = RotoMidiSync::default();
@@ -1169,19 +1376,29 @@ mod tests {
         targets[1] = Some(1.0);
 
         let first = sync.pending_sends(&targets, t0);
-        assert_eq!(first, vec![[0xBE, 0, 64], [0xBE, 1, 127]]);
+        // 0.5 * 16383 -> 8192 (MSB=64, LSB=0); 1.0 * 16383 -> 16383 (MSB=127, LSB=127)
+        assert_eq!(
+            first,
+            vec![
+                [0xBE, 0, 64],
+                [0xBE, 32, 0],
+                [0xBE, 1, 127],
+                [0xBE, 33, 127]
+            ]
+        );
         assert!(sync.pending_sends(&targets, t0).is_empty());
 
-        // Seat 0 turned by hand on ROTO -> hold suppresses echo for 300ms
+        // Seat 0 turned by hand on ROTO (14-bit MSB CC 0 + LSB CC 32) -> hold suppresses echo for 300ms
         sync.note_received(ROTO_MIDI_CHANNEL, 0, 30, t0);
-        targets[0] = Some(0.25); // quantized to 32 != 30
+        sync.note_received(ROTO_MIDI_CHANNEL, 32, 15, t0);
+        targets[0] = Some(0.25); // 0.25 * 16383 -> 4096 (MSB=32, LSB=0)
         assert!(
             sync.pending_sends(&targets, t0 + Duration::from_millis(100))
                 .is_empty()
         );
-        // Once 300ms hold expires, corrective snap CC 32 is emitted once
+        // Once 300ms hold expires, corrective 14-bit snap (MSB 32 + LSB 0) is emitted once
         let snapped = sync.pending_sends(&targets, t0 + Duration::from_millis(350));
-        assert_eq!(snapped, vec![[0xBE, 0, 32]]);
+        assert_eq!(snapped, vec![[0xBE, 0, 32], [0xBE, 32, 0]]);
     }
 
     #[test]
@@ -1328,5 +1545,66 @@ mod tests {
                 .local_banner
                 .is_none()
         );
+    }
+
+    #[test]
+    fn roto_lcd_strings_are_100_percent_identical_to_inspector_ground_keys_and_map_accents() {
+        let mut f_unfold = sample_number_field("unfold", 0.0, 1.0, 0.01, 0.5);
+        f_unfold.label = "アンフォールド".into();
+        f_unfold.short = Some("A1 UNFOLD".into());
+        f_unfold.accent = Some("#FF6B6B".into());
+
+        let mut f_wave = sample_number_field("waveCycleSec", 0.1, 10.0, 0.1, 2.0);
+        f_wave.label = "波の周期".into();
+        f_wave.accent = Some("#4D96FF".into());
+
+        let mut f_pt_int = sample_number_field("pointIntensity", 0.0, 2.0, 0.05, 1.0);
+        f_pt_int.label = "ポイント輝度".into();
+
+        let mut f_pt_sharp = sample_number_field("pointSharpness", 0.0, 1.0, 0.01, 0.5);
+        f_pt_sharp.label = "シャープネス".into();
+
+        let mut f_fg = sample_number_field("fgScaleMul", 0.5, 2.0, 0.05, 1.0);
+        f_fg.label = "前景スケール倍率".into();
+
+        let mut f_stop = sample_number_field("s2_linear", 0.0, 1.0, 0.01, 0.5);
+        f_stop.label = "Stop 3 リニア".into();
+        f_stop.short = Some("S3 SHAPE".into());
+        f_stop.accent = Some("#F5B041".into());
+
+        let all_fields = vec![f_unfold, f_wave, f_pt_int, f_pt_sharp, f_fg, f_stop];
+        let refs: Vec<&LinkField> = all_fields.iter().collect();
+
+        let seats = build_roto_seat_specs(&refs);
+        let ground_map = build_ground_key_map(&refs, &all_fields);
+
+        assert_eq!(seats.len(), 6);
+        assert_eq!(seats[0].name, "A1 UNFOLD");
+        assert_eq!(seats[1].name, "WAVE CYCLE");
+        assert_eq!(seats[2].name, "PT INTENSITY");
+        assert_eq!(seats[3].name, "PT SHARPNESS");
+        assert_eq!(seats[4].name, "FG SCALE MUL");
+        assert_eq!(seats[5].name, "S3 SHAPE");
+
+        // Core SSOT invariant: ROTO track LCD string === Inspector Ground display string!
+        for seat in &seats {
+            let field = refs[seat.seat as usize];
+            assert!(seat.name.len() <= 12 && !seat.name.is_empty());
+            assert!(seat.name.bytes().all(|b| (0x20..=0x7E).contains(&b)));
+            assert_eq!(
+                Some(&seat.name),
+                ground_map.get(&field.id),
+                "LCD string and Ground UI key diverged for field {}",
+                field.id
+            );
+        }
+
+        // Group accent colors map to distinct ROTO 83-color palette indices instead of uniform mint!
+        assert_eq!(seats[0].color, closest_index(0xFF, 0x6B, 0x6B));
+        assert_eq!(seats[1].color, closest_index(0x4D, 0x96, 0xFF));
+        assert_eq!(seats[2].color, closest_index(68, 194, 181)); // default mint
+        assert_eq!(seats[5].color, closest_index(0xF5, 0xB0, 0x41));
+        assert_ne!(seats[0].color, seats[1].color);
+        assert_ne!(seats[0].color, seats[2].color);
     }
 }

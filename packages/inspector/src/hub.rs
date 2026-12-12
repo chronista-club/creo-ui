@@ -792,6 +792,8 @@ mod tests {
                         }),
                         initial: json!(8.0),
                         css_var: Some("--_card__pad".into()),
+                        short: None,
+                        accent: None,
                     }],
                 },
                 SurfaceOutbound::Values {
