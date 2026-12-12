@@ -68,7 +68,7 @@ flowchart TD
 | `CreoScrollList` | scrollable list | `ScrollHandle` 追従・5-tier gap・空状態テキスト付きスクロールリスト |
 | `CreoAvatar` | `.creo-avatar` / `CreoAvatar` | ハンドル/日本語名からのイニシャル自動導出＋`PresenceState` 状態リング |
 | `PresenceDot` | status indicator | `Online / Grace / Reconnecting / Offline`（`Reconnecting` は reduced-motion 対応パルス） |
-| `CreoSlider` + `CreoKnobBadge` | range slider + MIDI badge | 連続・step 丸め数値調整、矢印キー（Shift 10 倍）・リセット `↺`・物理ノブ `1..=8` 番号バッジ（待機＝控えめ枠／捕捉中＝ブランド点灯） |
+| `CreoSlider` + `CreoKnobBadge` | range slider + MIDI badge | 連続・step 丸め数値調整、64 セグメント連続ストリップ表示（`compact_strip` + `initial_value` 原点マーカー＆図と地コントラスト）、矢印キー（Shift 10 倍）・リセット `↺`・物理ノブ `1..=8` 番号バッジ（待機＝控えめ枠／捕捉中＝ブランド点灯） |
 | `CreoSwitch` | `.creo-switch` / `CreoSwitch` | `S / M` ピル型トグルスイッチ（`Role::Switch`、Space / Enter キー対応） |
 | `CreoSelect` | `.creo-select` | 任意個数の選択肢チップ（7 択以上は `◀ (i/N) ▶` コンパクトステッパーへ自動切替、ROTO ロータリー段数バッジ対応） |
 | `CreoColorSwatch` | color swatch | CSS `#hex`・`rgb()`・`oklch()` を純 Rust で sRGB プレビュー変換するカラースウォッチ |
@@ -121,3 +121,4 @@ flowchart TD
 - 2026-12-11: `mem_1ChuBBU2A6R2bTqVVDvaYZ` として、`packages/gpui/src/shells/` を新設し、Web 版 `CUEdgeShell` と対になる 5-region Edge Ring コンテナ `CreoEdgeShell`（`Region` / `EdgeRegion` / `CornerRegion`）および統合タイトルバー `CreoTitlebar`・`CreoTitlebarButton`・`creo_titlebar_options`・`titlebar_left_inset_px` を追加。
 - 2026-12-11: `mem_1ChuBaQK4WtBBNT1epetgL` として、`packages/gpui/src/frame/`（`easing.rs` / `spring.rs` / `spatial.rs`）を新設し、`CubicBezier`（`CREO_SPATIAL` 等）・解析物理スプリング `SpringConfig` / `SpringState`・2.5D Depth-Deck / Edge Peek トランジション `CreoSpatialExt`（`CreoMotionExt`）および `CreoAppThemeExt::creo_reduced_motion` を追加。
 - 2026-12-11: `mem_1ChuXxt9ZW244V8DZVzzRb` として、`CreoThemeGlobal` / `CreoAppThemeExt` にグローバル UI・等幅フォント設定 API（`creo_ui_font_family`, `creo_mono_font_family`, `set_creo_font_families`, `resolve_creo_mono_font` + OS 別 CJK/Symbol/Emoji `FontFallbacks`、空白正規化・冪等ガード付き）を追加し、`CreoSelectableText::with_font_family` を含む全プリミティブ・`CreoEdgeShell` へ一貫反映。
+- 2026-12-12: `mem_1ChwNCrP8fQJnFizoBuLa1` として、`CreoSlider` に高密度調整卓向け 64 セグメント隙間ゼロ連続ストリップモード `compact_strip(true)` および初期値基準線マーカー `initial_value(Option<f64>)`（「図と地」コントラスト着色）を追加。
