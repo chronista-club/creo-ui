@@ -398,6 +398,12 @@ pub fn collect_review_changes(surface: &SurfaceSnapshot) -> Vec<ReviewChange> {
     out
 }
 
+/// Review 送信の実行条件（変更が 1 件以上あるか、空白以外の 1 行メモが入力されていること）。
+#[must_use]
+pub fn can_submit_review(changes: &[ReviewChange], note: &str) -> bool {
+    !changes.is_empty() || !note.trim().is_empty()
+}
+
 #[derive(Debug, Clone)]
 pub struct BankController {
     pub tab: InspectorTab,
@@ -1343,6 +1349,11 @@ mod tests {
         let changes = collect_review_changes(&snap);
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].id, "a");
+        assert!(can_submit_review(&changes, ""));
+        assert!(can_submit_review(&changes, "   "));
+        assert!(!can_submit_review(&[], ""));
+        assert!(!can_submit_review(&[], "  \t "));
+        assert!(can_submit_review(&[], "少し余白を詰めたい"));
     }
 
     #[test]

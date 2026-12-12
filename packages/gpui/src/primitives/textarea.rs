@@ -782,6 +782,11 @@ impl CreoTextarea {
         self
     }
 
+    /// Registers a handler invoked when submit is triggered outside IME composition.
+    ///
+    /// Note: `handler` runs while `Entity<CreoTextarea>` holds an exclusive GPUI lease (`Context<Self>`).
+    /// To re-read or mutate the same `Entity<CreoTextarea>` from a parent view, schedule that work
+    /// with `window.defer(cx, ...)`.
     #[must_use]
     pub fn on_submit(
         mut self,

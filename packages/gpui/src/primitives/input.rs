@@ -285,6 +285,11 @@ impl CreoInput {
         self
     }
 
+    /// Registers a handler invoked when `Enter` is pressed outside IME composition.
+    ///
+    /// Note: `handler` runs while `Entity<CreoInput>` holds an exclusive GPUI lease (`Context<Self>`).
+    /// To re-read or mutate the same `Entity<CreoInput>` (for example via a parent view calling
+    /// `input.read(cx)` / `input.update(cx, ...)`), schedule that work with `window.defer(cx, ...)`.
     #[must_use]
     pub fn on_submit(
         mut self,
