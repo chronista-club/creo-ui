@@ -80,6 +80,7 @@ flowchart LR
    - **地（Ground — 静かな調整卓の器・未変更パラメーター）**:
      - カード in カードの多重枠線と `[-]` / `[+]` ボタン箱を撤去し、64 セグメント隙間ゼロの連続 6px ピルバー `CreoSlider::compact_strip(true)` でグループ見出し付きのフラット行として整列させることで、**1 ハードウェアバンク＝8 パラメーターが `760px` ウィンドウ 1 画面内にスクロールなしで収まる**密度を確保する。
      - 物理 MIDI 機材を lease していない間は `1..8` ノブ番号バッジ自体を非表示にし、Hub 正常接続時も緑ピルを常時主張させない。
+     - タイトルバー右端に地（Ground）側のピン留めトグル（`PushPin` / `PushPinFill`）を配置し、`creo_ui_gpui::set_window_always_on_top`（macOS `NSFloatingWindowLevel` / `NSNormalWindowLevel`、`#![forbid(unsafe_code)]`）でウィンドウの最前面固定をライブ切替できる。
    - **裏（Latent — 物理機材ルーティング・テーマ設定）**:
      - LNX 機材 lease 操作と Creo 8 テーマ切替はタイトルバー右端の `Faders` トグル（または lease 中の `[🎛 ROTO]` ピル）から開く折りたたみドロワーへ退避する。物理 USB 未接続（`!present`）の機材は既定で非表示（`"未接続 (N)"` トグル内に格納）とし、`LPD8 mk2 · 未接続` 等のノイズが常時露出しないようにする。
 
@@ -95,3 +96,4 @@ flowchart LR
 - 2026-12-12: `mem_1ChwNCrP8fQJnFizoBuLa1` として、`creo-inspector` を **1-Window 並列プロセスタブ（`singleton.rs` IPC 集約 + `--surface` フォーカス + タブ別独立 `SurfaceTabStore`）** と **「図・地・裏」3 層認知レイヤー GUI**（`CreoEdgeShell` + `CreoTitlebar` 統合・`CreoSlider::compact_strip` による 1 バンク 8 項目 1 画面収容・未接続 LNX 機材の折りたたみ退避・変更発生時のみ立ち上がる下部 Send Dock）へ刷新。
 - 2026-12-12: `mem_1ChwRSaAo1Szjsfk1R6DDB` として、接続中の ROTO / nanoKONTROL2 を `creo-inspector` 起動・前面化時に自動 LNX Takeover 連動する `AutoGearInterlock`（他アプリの `Event::Quiesce` 協調譲渡・手動 OFF 尊重・初回 `ApplyGearSetup` デバウンス最適化）および `SIGTERM` / `SIGINT` 時の QUIC セッション即時解放ハンドラを実装。
 - 2026-12-12: `mem_1ChwTz8f1yLyyFAZrRyQug` / `mem_1ChwU1L9qyogckqqqbd2K4` として、共通キー規約 **「ROTO トラック LCD 文字列 ＝ Inspector Edit UI の地（Ground）表示」**、ROTO 14-bit ノブ分解能（`ControlMode::Cc14`, `0..=16383` = 16,384 分割 + サブピクセル連続 `CreoSlider::compact_strip`）、および macOS CoreMIDI メインスレッドアンカー＋仮想ポート増分自動接続を実装。
+- 2026-12-13: `mem_1ChxgAswh5tTQ8zVuX1srj` として、`creo-ui-gpui` に `#![forbid(unsafe_code)]` な `set_window_always_on_top` / `supports_window_always_on_top`（macOS `NSFloatingWindowLevel` / `NSNormalWindowLevel`）を追加し、`creo-inspector` タイトルバー右端に地（Ground）側のピン留めトグル（`PushPin` / `PushPinFill`）を実装。

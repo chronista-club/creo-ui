@@ -12,5 +12,6 @@ pub use titlebar::{
     CREO_MACOS_TRAFFIC_LIGHT_X_PX, CREO_TITLEBAR_BUTTON_RADIUS_PX, CREO_TITLEBAR_BUTTON_SIZE_PX,
     CREO_TITLEBAR_DEFAULT_INSET_PX, CREO_TITLEBAR_HEIGHT_PX, CreoTitlebar, CreoTitlebarButton,
     creo_titlebar_options, creo_titlebar_options_for_os, creo_titlebar_options_with_height,
-    macos_traffic_light_y_px, titlebar_left_inset_px,
+    macos_traffic_light_y_px, set_window_always_on_top, supports_window_always_on_top,
+    titlebar_left_inset_px,
 };

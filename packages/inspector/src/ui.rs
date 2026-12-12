@@ -20,7 +20,8 @@ use creo_ui_gpui::{
     CreoPillSize, CreoPillVariant, CreoScrollList, CreoSegmented, CreoSegmentedSize, CreoSelect,
     CreoSlider, CreoSpatialExt, CreoSwitch, CreoSwitchSize, CreoThemeId, CreoTitlebar,
     CreoTitlebarButton, DeckDirection, PeekAxis, PresenceDot, PresenceState, deck_direction,
-    logical_px, readable_brand_text, to_rgba, tokens,
+    logical_px, readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
+    to_rgba, tokens,
 };
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
@@ -74,6 +75,7 @@ pub struct InspectorView {
     consumed_hub_review_status: Option<String>,
     last_review_surface_id: Option<String>,
     latent_drawer_open: bool,
+    always_on_top: bool,
     #[cfg(feature = "midi-io")]
     show_unplugged_gears: bool,
     prev_surface_order: Option<usize>,
@@ -137,6 +139,7 @@ impl InspectorView {
             consumed_hub_review_status,
             last_review_surface_id: None,
             latent_drawer_open: false,
+            always_on_top: false,
             #[cfg(feature = "midi-io")]
             show_unplugged_gears: false,
             prev_surface_order: None,
@@ -146,6 +149,14 @@ impl InspectorView {
         #[cfg(feature = "midi-io")]
         view.push_hardware_projection();
         view
+    }
+
+    fn toggle_always_on_top(&mut self, cx: &mut Context<Self>) {
+        let next = !self.always_on_top;
+        if set_window_always_on_top(next) {
+            self.always_on_top = next;
+            cx.notify();
+        }
     }
 
     fn active_surface_id(&mut self) -> Option<String> {
@@ -1499,6 +1510,29 @@ impl Render for InspectorView {
                         this.latent_drawer_open = !drawer_open;
                         cx.notify();
                     })),
+            );
+        }
+
+        if supports_window_always_on_top() {
+            let pinned = self.always_on_top;
+            titlebar = titlebar.right_child(
+                CreoTitlebarButton::new(
+                    "toggle-always-on-top",
+                    if pinned {
+                        CreoIconName::PushPinFill
+                    } else {
+                        CreoIconName::PushPin
+                    },
+                )
+                .aria_label(if pinned {
+                    "最前面固定を解除 (Always on Top: ON)"
+                } else {
+                    "ウィンドウを最前面に固定 (Always on Top: OFF)"
+                })
+                .active(pinned)
+                .on_click(cx.listener(|this, _ev, _win, cx| {
+                    this.toggle_always_on_top(cx);
+                })),
             );
         }
 

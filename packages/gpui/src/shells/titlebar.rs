@@ -118,6 +118,51 @@ pub fn creo_titlebar_options_with_height(
     creo_titlebar_options_for_os(title, titlebar_height_px, cfg!(target_os = "macos"))
 }
 
+/// Whether live toggling of "Always on Top" window floating level is supported on the current OS.
+#[inline]
+#[must_use]
+pub const fn supports_window_always_on_top() -> bool {
+    cfg!(target_os = "macos")
+}
+
+/// Toggle the current desktop application's active window between floating (`Always on Top`)
+/// and normal z-order without `unsafe` FFI.
+///
+/// - **macOS**: Switches `NSWindow::setLevel` between `NSFloatingWindowLevel` (`3`) and
+///   `NSNormalWindowLevel` (`0`) on `keyWindow -> mainWindow -> windows().firstObject()`.
+/// - **Other platforms / non-main thread / no window**: No-op returning `false`.
+pub fn set_window_always_on_top(pinned: bool) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSApplication, NSFloatingWindowLevel, NSNormalWindowLevel};
+
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
+        let app = NSApplication::sharedApplication(mtm);
+        let Some(window) = app
+            .keyWindow()
+            .or_else(|| app.mainWindow())
+            .or_else(|| app.windows().firstObject())
+        else {
+            return false;
+        };
+        let level = if pinned {
+            NSFloatingWindowLevel
+        } else {
+            NSNormalWindowLevel
+        };
+        window.setLevel(level);
+        true
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = pinned;
+        false
+    }
+}
+
 /// Unified top titlebar / toolbar strip for `CreoEdgeShell::up_edge`.
 #[derive(IntoElement)]
 pub struct CreoTitlebar {
@@ -513,6 +558,16 @@ mod tests {
         assert_eq!(
             CreoTitlebar::platform_traffic_light_inset(false),
             expected_windowed
+        );
+    }
+
+    #[test]
+    fn always_on_top_capability_matches_platform_and_non_main_thread_is_safe() {
+        assert_eq!(supports_window_always_on_top(), cfg!(target_os = "macos"));
+        let handle = std::thread::spawn(|| set_window_always_on_top(true));
+        assert!(
+            !handle.join().expect("thread should not panic"),
+            "non-main thread must safely return false"
         );
     }
 
