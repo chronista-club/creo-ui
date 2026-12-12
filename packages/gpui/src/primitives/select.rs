@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use creo_ui::tokens;
 use gpui::{
-    App, CursorStyle, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
+    App, CursorStyle, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Rgba,
+    Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
 };
 
 use crate::{
@@ -40,6 +40,7 @@ pub(crate) const fn use_compact_stepper(len: usize) -> bool {
 }
 
 type SelectChangeHandler = Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
+type SelectResetHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
 #[derive(IntoElement)]
 pub struct CreoSelect {
@@ -48,8 +49,12 @@ pub struct CreoSelect {
     options: Vec<SharedString>,
     selected_index: usize,
     knob_badge: Option<CreoKnobBadge>,
+    ground_key: Option<SharedString>,
+    ground_accent: Option<Rgba>,
+    modified: bool,
     disabled: bool,
     on_select: Option<SelectChangeHandler>,
+    on_reset: Option<SelectResetHandler>,
 }
 
 impl CreoSelect {
@@ -65,8 +70,12 @@ impl CreoSelect {
             options: options.into_iter().map(Into::into).collect(),
             selected_index,
             knob_badge: None,
+            ground_key: None,
+            ground_accent: None,
+            modified: false,
             disabled: false,
             on_select: None,
+            on_reset: None,
         }
     }
 
@@ -82,6 +91,29 @@ impl CreoSelect {
         self
     }
 
+    /// Optional `1..=12` printable-ASCII hardware key rendered quietly on the Ground (`地`) layer (`10px` monospace).
+    #[must_use]
+    pub fn ground_key(mut self, key: impl Into<SharedString>) -> Self {
+        let s: SharedString = key.into();
+        if !s.is_empty() {
+            self.ground_key = Some(s);
+        }
+        self
+    }
+
+    /// Optional group accent color dot paired with [`CreoSelect::ground_key`].
+    #[must_use]
+    pub const fn ground_accent(mut self, accent: Option<Rgba>) -> Self {
+        self.ground_accent = accent;
+        self
+    }
+
+    #[must_use]
+    pub const fn modified(mut self, modified: bool) -> Self {
+        self.modified = modified;
+        self
+    }
+
     #[must_use]
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -91,6 +123,12 @@ impl CreoSelect {
     #[must_use]
     pub fn on_select(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_reset(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_reset = Some(Rc::new(handler));
         self
     }
 }
@@ -117,24 +155,102 @@ impl RenderOnce for CreoSelect {
             cx,
         );
 
-        if self.label.is_some() || self.knob_badge.is_some() {
-            let mut header = div()
-                .flex()
-                .items_center()
-                .gap(logical_px(tokens::SPACING_XS));
+        if self.label.is_some() || self.knob_badge.is_some() || self.ground_key.is_some() {
+            let mut left_header = div().flex().items_center().gap(logical_px(6.0)).min_w_0();
             if let Some(badge) = self.knob_badge {
-                header = header.child(badge.render_badge(&theme));
+                if badge.armed {
+                    left_header = left_header.child(badge.render_badge(&theme));
+                } else {
+                    left_header = left_header.child(
+                        div()
+                            .min_w(logical_px(14.0))
+                            .text_size(logical_px(11.0))
+                            .font(cx.resolve_creo_mono_font())
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(SharedString::from(badge.slot.to_string())),
+                    );
+                }
             }
             if let Some(label) = self.label {
                 root = root.aria_label(label.clone());
-                header = header.child(
+                left_header = left_header.child(
                     div()
-                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_S))
-                        .text_color(to_rgba(theme.text_primary))
+                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                        .font_weight(if self.modified {
+                            gpui::FontWeight::SEMIBOLD
+                        } else {
+                            gpui::FontWeight::NORMAL
+                        })
+                        .text_color(if self.modified {
+                            to_rgba(theme.text_primary)
+                        } else {
+                            to_rgba(theme.text_secondary)
+                        })
+                        .truncate()
                         .child(label),
                 );
             }
-            root = root.child(header);
+            if let Some(gkey) = self.ground_key {
+                let mut ground_tag = div()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(4.0))
+                    .flex_shrink_0();
+                if let Some(acc) = self.ground_accent {
+                    ground_tag = ground_tag.child(
+                        div()
+                            .w(logical_px(5.0))
+                            .h(logical_px(5.0))
+                            .rounded(logical_px(tokens::RADIUS_FULL))
+                            .bg(acc.alpha(0.8)),
+                    );
+                }
+                ground_tag = ground_tag.child(
+                    div()
+                        .font(cx.resolve_creo_mono_font())
+                        .text_size(logical_px(10.0))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .child(gkey),
+                );
+                left_header = left_header.child(ground_tag);
+            }
+
+            let mut header_row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(logical_px(tokens::SPACING_S))
+                .child(left_header);
+
+            if self.modified
+                && !self.disabled
+                && let Some(reset_cb) = self.on_reset.clone()
+            {
+                let hover_bg = to_rgba(theme.surface_bg_emphasis);
+                let brand_fg = readable_brand_text(&theme, theme.surface_bg_base);
+                header_row = header_row.child(
+                    div()
+                        .id((self.id.clone(), SharedString::from("reset")))
+                        .role(Role::Button)
+                        .aria_label("初期値に戻す")
+                        .cursor_pointer()
+                        .w(logical_px(18.0))
+                        .h(logical_px(18.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(logical_px(tokens::RADIUS_XS))
+                        .text_size(logical_px(11.0))
+                        .text_color(brand_fg)
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(move |_ev, window, cx| {
+                            reset_cb(window, cx);
+                        })
+                        .child("↺"),
+                );
+            }
+
+            root = root.child(header_row);
         }
 
         if len == 0 {

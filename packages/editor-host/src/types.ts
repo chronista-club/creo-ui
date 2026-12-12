@@ -35,6 +35,10 @@ export interface EditorField<T = any> {
   persistence?: EditorPersistence
   order?: number
   cssVar?: string
+  /** Optional `1..=12` printable-ASCII key shared 1:1 between ROTO track LCD and Inspector Ground UI (e.g. `"A1 UNFOLD"`). */
+  short?: string
+  /** Optional `#RRGGBB` group/hardware accent color hint. */
+  accent?: string
   /** Declarative side-effect callback invoked on value changes. */
   apply?: (value: T) => void
 }

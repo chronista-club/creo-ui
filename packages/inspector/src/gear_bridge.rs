@@ -248,7 +248,9 @@ impl RotoHardwareState {
 
 struct ActiveGearIo {
     lease_token: String,
-    _inputs: Vec<MidiInputConnection<()>>,
+    opened_input_names: HashSet<String>,
+    opened_output_names: HashSet<String>,
+    inputs: Vec<MidiInputConnection<()>>,
     outputs: Arc<Mutex<Vec<MidiOutputConnection>>>,
     host: LuauScriptHost,
     reconciler: LedReconciler,
@@ -285,12 +287,12 @@ pub fn build_roto_setup_content(seats: &[RotoSeatSpec]) -> SetupContent {
         .filter(|s| (s.seat as usize) < ROTO_SEAT_COUNT)
         .map(|s| KnobConfig {
             control: s.seat,
-            mode: ControlMode::Cc7,
+            mode: ControlMode::Cc14,
             channel: ROTO_MIDI_CHANNEL,
             param: s.seat,
             nrpn_address: 0,
             min: 0,
-            max: 127,
+            max: 16383,
             name: s.name.clone(),
             color: s.color,
             haptics: match &s.haptics {
@@ -367,9 +369,16 @@ fn send_midi_batch(outputs: &Arc<Mutex<Vec<MidiOutputConnection>>>, batch: &[Vec
     }
 }
 
-fn open_virtual_outputs(port_names: &[String]) -> Vec<MidiOutputConnection> {
-    let mut out = Vec::new();
+fn connect_missing_virtual_outputs(
+    port_names: &[String],
+    opened_names: &mut HashSet<String>,
+    outputs: &Arc<Mutex<Vec<MidiOutputConnection>>>,
+) -> usize {
+    let mut newly_opened = 0usize;
     for target_name in port_names {
+        if opened_names.contains(target_name) {
+            continue;
+        }
         let Ok(midi_out) = MidiOutput::new("creo-inspector-out") else {
             continue;
         };
@@ -379,19 +388,28 @@ fn open_virtual_outputs(port_names: &[String]) -> Vec<MidiOutputConnection> {
             .find(|p| midi_out.port_name(p).ok().as_deref() == Some(target_name.as_str()))
             && let Ok(conn) = midi_out.connect(&port, "creo-inspector-out")
         {
-            out.push(conn);
+            if let Ok(mut guard) = outputs.lock() {
+                guard.push(conn);
+            }
+            opened_names.insert(target_name.clone());
+            newly_opened += 1;
         }
     }
-    out
+    newly_opened
 }
 
-fn open_raw_midi_inputs(
-    gear_id: String,
+fn connect_missing_raw_midi_inputs(
+    gear_id: &str,
     port_names: &[String],
-    raw_tx: mpsc::UnboundedSender<(String, Vec<u8>)>,
-) -> Vec<MidiInputConnection<()>> {
-    let mut conns = Vec::new();
+    opened_names: &mut HashSet<String>,
+    inputs: &mut Vec<MidiInputConnection<()>>,
+    raw_tx: &mpsc::UnboundedSender<(String, Vec<u8>)>,
+) -> usize {
+    let mut newly_opened = 0usize;
     for target_name in port_names {
+        if opened_names.contains(target_name) {
+            continue;
+        }
         let Ok(mut midi_in) = MidiInput::new("creo-inspector-luau-in") else {
             continue;
         };
@@ -403,7 +421,7 @@ fn open_raw_midi_inputs(
         else {
             continue;
         };
-        let gid = gear_id.clone();
+        let gid = gear_id.to_owned();
         let tx = raw_tx.clone();
         if let Ok(conn) = midi_in.connect(
             &port,
@@ -413,10 +431,12 @@ fn open_raw_midi_inputs(
             },
             (),
         ) {
-            conns.push(conn);
+            inputs.push(conn);
+            opened_names.insert(target_name.clone());
+            newly_opened += 1;
         }
     }
-    conns
+    newly_opened
 }
 
 fn is_relevant_gear(g: &GearView) -> bool {
@@ -544,6 +564,24 @@ fn reconcile_active_gears(
 
     for (gear_id, (lease_token, g)) in keep {
         if let Some(existing) = active.get_mut(&gear_id) {
+            let new_out = connect_missing_virtual_outputs(
+                &g.native_ports.outputs,
+                &mut existing.opened_output_names,
+                &existing.outputs,
+            );
+            let _ = connect_missing_raw_midi_inputs(
+                &gear_id,
+                &g.native_ports.inputs,
+                &mut existing.opened_input_names,
+                &mut existing.inputs,
+                raw_tx,
+            );
+            if new_out > 0 {
+                if let Some(roto) = &mut existing.roto {
+                    roto.motor_sync.forget_sent();
+                }
+                existing.reconciler.reset();
+            }
             if let Some(roto) = &mut existing.roto {
                 if roto.was_configuring && !g.configuring {
                     if g.config_error.is_none() {
@@ -573,8 +611,22 @@ fn reconcile_active_gears(
         else {
             continue;
         };
-        let outputs = Arc::new(Mutex::new(open_virtual_outputs(&g.native_ports.outputs)));
-        let inputs = open_raw_midi_inputs(gear_id.clone(), &g.native_ports.inputs, raw_tx.clone());
+        let mut opened_output_names = HashSet::new();
+        let outputs = Arc::new(Mutex::new(Vec::new()));
+        let _ = connect_missing_virtual_outputs(
+            &g.native_ports.outputs,
+            &mut opened_output_names,
+            &outputs,
+        );
+        let mut opened_input_names = HashSet::new();
+        let mut inputs = Vec::new();
+        let _ = connect_missing_raw_midi_inputs(
+            &gear_id,
+            &g.native_ports.inputs,
+            &mut opened_input_names,
+            &mut inputs,
+            raw_tx,
+        );
         let roto = is_roto_gear(g).then(|| {
             RotoHardwareState::new(choose_roto_setup_slot(g), g.current_setup, g.configuring)
         });
@@ -583,7 +635,9 @@ fn reconcile_active_gears(
             gear_id,
             ActiveGearIo {
                 lease_token,
-                _inputs: inputs,
+                opened_input_names,
+                opened_output_names,
+                inputs,
                 outputs,
                 host,
                 reconciler: LedReconciler::default(),
@@ -877,6 +931,20 @@ pub fn spawn_gear_bridge_with_cleanup(
                                     break;
                                 }
                                 _ = tick.tick() => {
+                                    let needs_port_refresh = snapshot.gears.iter().any(|g| {
+                                        is_held_by_session(g, &snapshot.session_id)
+                                            && (g.configuring
+                                                || g.native_ports.inputs.is_empty()
+                                                || active_ios.get(&g.state.gear_id).is_none_or(|io| {
+                                                    io.opened_input_names.len() < g.native_ports.inputs.len()
+                                                        || io.opened_output_names.len() < g.native_ports.outputs.len()
+                                                }))
+                                    });
+                                    if needs_port_refresh
+                                        && let Ok(fresh) = client.snapshot().await
+                                    {
+                                        snapshot = fresh;
+                                    }
                                     apply_auto_interlock(&client, &mut snapshot, &mut auto_interlock).await;
                                     reconcile_active_gears(&snapshot, &mut active_ios, &raw_tx);
                                     sync_roto_setup_and_project(
@@ -1161,6 +1229,8 @@ mod tests {
         assert_eq!(content.switches.len(), 32);
         for k in &content.knobs {
             assert!(k.control < 32);
+            assert_eq!(k.mode, ControlMode::Cc14);
+            assert_eq!(k.max, 16383);
             assert_eq!(k.channel, ROTO_MIDI_CHANNEL);
             assert!(k.name.len() <= 12 && k.name.is_ascii());
             assert!(k.color <= 0x52);

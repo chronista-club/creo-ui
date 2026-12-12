@@ -33,6 +33,8 @@ export interface LinkField {
   constraints?: EditorFieldConstraints
   initial: unknown
   cssVar?: string
+  short?: string
+  accent?: string
 }
 
 /** DOM-independent subset of SelectionInfo sent over the wire. */
@@ -178,6 +180,8 @@ export function toLinkField(field: EditorField): LinkField {
   if (field.persistence !== undefined) out.persistence = field.persistence
   if (field.constraints !== undefined) out.constraints = field.constraints
   if (field.cssVar !== undefined) out.cssVar = field.cssVar
+  if (field.short !== undefined) out.short = field.short
+  if (field.accent !== undefined) out.accent = field.accent
   return out
 }
 

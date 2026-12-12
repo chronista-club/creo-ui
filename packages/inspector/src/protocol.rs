@@ -57,6 +57,10 @@ pub struct LinkField {
     pub initial: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub css_var: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -449,6 +453,8 @@ mod tests {
             }),
             initial: json!(12.0),
             css_var: Some("--_card__pad".into()),
+            short: None,
+            accent: None,
         };
 
         assert_eq!(

@@ -3,12 +3,14 @@
 --
 -- Customize & hot-reload without restarting by copying to `~/.config/creo/midi/roto.luau`!
 -- Hardware setup (Channel 15, burned automatically via LNX `ApplyGearSetup` on slot 9 = SETUP 10):
---   Knobs   1..32 (4 hardware pages × 8): Channel 15, CC  0..31 (7-bit motorized)
+--   Knobs   1..32 (4 hardware pages × 8): Channel 15, 14-bit CC (MSB = CC 0..31, LSB = CC 32..63, 0..16383)
 --   Buttons 1..8  (repeated on 4 pages):  Channel 15, CC 64..71 (momentary push, 127=press / 0=release)
 
 local CH = 15
-local KNOB_FIRST = 0
-local KNOB_LAST = 31
+local KNOB_MSB_FIRST = 0
+local KNOB_MSB_LAST = 31
+local KNOB_LSB_FIRST = 32
+local KNOB_LSB_LAST = 63
 
 local SW_BANK_PREV = 64
 local SW_BANK_NEXT = 65
@@ -19,6 +21,7 @@ local SW_SURFACE = 69
 local SW_RESET = 70
 local SW_SEND = 71
 
+local msb: { [number]: number } = {}
 local pressed: { [number]: boolean } = {}
 
 local function rising_edge(cc: number, value: number): boolean
@@ -34,9 +37,19 @@ function on_midi(msg, _state, act)
     end
 
     local cc = msg.cc
-    if cc >= KNOB_FIRST and cc <= KNOB_LAST then
-        local seat = cc - KNOB_FIRST + 1
-        act:set_roto_knob(seat, msg.value / 127)
+    if cc >= KNOB_MSB_FIRST and cc <= KNOB_MSB_LAST then
+        local seat = cc - KNOB_MSB_FIRST + 1
+        msb[seat] = msg.value
+        return
+    end
+
+    if cc >= KNOB_LSB_FIRST and cc <= KNOB_LSB_LAST then
+        local seat = cc - KNOB_LSB_FIRST + 1
+        local hi = msb[seat]
+        if hi ~= nil then
+            local val14 = (hi * 128) + msg.value
+            act:set_roto_knob(seat, val14 / 16383)
+        end
         return
     end
 

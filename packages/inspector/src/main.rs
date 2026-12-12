@@ -113,6 +113,12 @@ fn main() {
             InstanceAcquisition::Primary { guard, activate_rx } => (guard, activate_rx),
         };
 
+    // Anchor the process-first CoreMIDI `MIDIClientCreate` onto the macOS main thread
+    // (`CFRunLoopGetMain`, pumped continuously by GPUI / `NSApplication::run`) BEFORE spawning
+    // `GearBridge` worker threads so dynamically created `Lnx/creo-inspector/...` virtual ports
+    // are immediately visible to `midir` without `unsafe` FFI.
+    #[cfg(feature = "midi-io")]
+    let _coremidi_main_anchor = midir::MidiInput::new("creo-inspector-coremidi").ok();
     #[cfg(feature = "midi-io")]
     let signal_cleanup = singleton_guard.cleanup_hook();
     #[cfg(feature = "midi-io")]

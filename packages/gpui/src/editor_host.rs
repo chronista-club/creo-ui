@@ -83,6 +83,10 @@ pub struct EditorFieldSpec {
     pub initial: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub css_var: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
 }
 
 impl EditorFieldSpec {
@@ -105,6 +109,8 @@ impl EditorFieldSpec {
             constraints: None,
             initial,
             css_var: None,
+            short: None,
+            accent: None,
         }
     }
 
@@ -205,6 +211,20 @@ impl EditorFieldSpec {
     #[must_use]
     pub fn css_var(mut self, css_var: impl Into<String>) -> Self {
         self.css_var = Some(css_var.into());
+        self
+    }
+
+    /// Set a `1..=12` printable-ASCII key shared 1:1 between ROTO track LCD and Inspector Ground UI.
+    #[must_use]
+    pub fn short(mut self, short: impl Into<String>) -> Self {
+        self.short = Some(short.into());
+        self
+    }
+
+    /// Set an optional `#RRGGBB` group/hardware accent color hint.
+    #[must_use]
+    pub fn accent(mut self, accent: impl Into<String>) -> Self {
+        self.accent = Some(accent.into());
         self
     }
 

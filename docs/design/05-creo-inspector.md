@@ -1,7 +1,7 @@
 # 05. 単体ネイティブ Inspector (`creo-inspector`) と物理機材・Luau・VP `wire` 統合
 
 > **Status**: Active（実機 ROTO / nanoKONTROL2 連携済み・1-Window 並列プロセスタブ & 図と地 3 層 GUI 稼働中）
-> **Related**: `mem_1ChsNosTLfPnoePjUn4KnC`、`mem_1ChwNCrP8fQJnFizoBuLa1`、`mem_1ChwRSaAo1Szjsfk1R6DDB`、[Editor Link](editor-link.md)、[design 03](03-app-editor.md)、[design 04](04-gpui-native-layer.md)
+> **Related**: `mem_1ChsNosTLfPnoePjUn4KnC`、`mem_1ChwNCrP8fQJnFizoBuLa1`、`mem_1ChwRSaAo1Szjsfk1R6DDB`、`mem_1ChwTz8f1yLyyFAZrRyQug`、[Editor Link](editor-link.md)、[design 03](03-app-editor.md)、[design 04](04-gpui-native-layer.md)
 > **対象**: `packages/inspector/**`
 
 ## Abstract
@@ -35,7 +35,7 @@ flowchart LR
     end
 
     subgraph LNX["lnx-server (Signal Hub + Lease Broker)"]
-        ROTO["Melbourne Instruments ROTO-CONTROL<br/>(MIDI Mode SETUP 10 'CREO' · 32席 · 7bit Motor + roto.luau)"]
+        ROTO["Melbourne Instruments ROTO-CONTROL<br/>(MIDI Mode SETUP 10 'CREO' · 32席 · 14bit Cc14 Motor + roto.luau)"]
         NK2["KORG nanoKONTROL2<br/>(8ch CC + External LED)"]
     end
 
@@ -57,8 +57,8 @@ flowchart LR
    - `:32000` に誰も LISTEN していない場合のみ、`creo-inspector` 自身が内蔵 `EmbeddedHub`（IPv4 `127.0.0.1:32000` + IPv6 `[::1]:32000` dual-stack）を bind して単体完結する。非対応プロセスが `:32000` を占有中の場合は `:32010` でフォールバック待機しつつ 3 秒周期で再試行する。
 2. **ROTO-CONTROL は「MIDI モード `SETUP 10 ("CREO")`（内部 index `9`）＋ `roto.luau`」の 2 層ハイブリッド（`bank.rs`, `gear_bridge.rs`, `builtin/roto.luau`）**:
    - Ladyland（`SETUP 01–04` = `0..3`）・VP（`SETUP 09` = `8`）と同じ LNX の流儀に揃え、`SetGearSetups([9])` で空き枠 `SETUP 10 ("CREO")` を確保する（lease 解放時は `lnx-server` が元のアプリの Setup へ自動復帰）。
-   - **ハードウェア配線・液晶・モーター層（Rust）**: 1 Setup 内の全 32 ノブ席（4 ページ × 8 ノブ、Channel 15 `CC 0..31`）と 8 アクションスイッチ（全 4 ページ共通、Channel 15 `CC 64..71`）をデバウンス差分 `ApplyGearSetup` で同期する。日本語ラベル項目は `field.id` / `css_var` 末尾から 12 文字以内の印字可能 ASCII 名（例: `"本文"` → `"text.body"`）を自動導出し、`select` / `boolean` は段付きロータリークリック（`Steps`）、双極 `number` は `CentreIndent` を付与する。値の変更中は Serial 書き込みを一切行わず、7-bit CC モーター追従 `RotoMidiSync`（手回し受信から `0.3s` の逆駆動抑止ホールドつき）のみで滑らかに追従する。
-   - **操作マッピング・LED 層（Luau）**: 同梱 `builtin/roto.luau`（`~/.config/creo/midi/roto.luau` で無停止ホットリロード上書き可）が `CC 0..31` → `act:set_roto_knob(seat, val)`（ページ `2..4` 操作時は UI バンクも自動追従）および下部 8 ボタン（`< BANK` / `BANK >` / `TAB` / `PICK` / `EDITOR` / `SURFACE` / `RESET` / `SEND WIRE`）と `LedReconciler` 差分 LED 点灯を担う。
+   - **ハードウェア配線・液晶・モーター層 & 共通キー規約（`ROTO トラック LCD === Edit UI の地`, `bank.rs`）**: 1 Setup 内の全 32 ノブ席（4 ページ × 8 ノブ、Channel 15 **14-bit `ControlMode::Cc14`** `0..=16383` = 16,384 分割: MSB `CC 0..31` + LSB `CC 32..63`）と 8 アクションスイッチ（全 4 ページ共通、Channel 15 `CC 64..71`）をデバウンス差分 `ApplyGearSetup` で同期する。単一導出関数 `roto_field_label`（`field.short` 最優先 → ASCII `field.label` → `camelCase` / `snake_case` / `kebab-case` 単語分割大文字短縮、例 `pointIntensity` → `"PT INTENSITY"`, `waveCycleSec` → `"WAVE CYCLE"`）から 12 文字以内の印字可能 ASCII 名を生成し、**ROTO のトラック LCD と Inspector 各ストリップの地（Ground: `10px` 等幅 `text_tertiary`）に 100% 同一の文字列を表示する**。また `field.accent`（`#RRGGBB`）指定時は `roto_palette::closest_index` で ROTO 83 色パレットへ反映し、`select` / `boolean` は段付きロータリークリック（`Steps`）、双極 `number` は `CentreIndent` を付与する。値の変更中は Serial 書き込みを一切行わず、14-bit CC モーター追従 `RotoMidiSync`（MSB+LSB ペア送信・手回し受信から `0.3s` の逆駆動抑止ホールドつき）のみで滑らかに追従する。
+   - **操作マッピング・LED 層（Luau）**: 同梱 `builtin/roto.luau`（`~/.config/creo/midi/roto.luau` で無停止ホットリロード上書き可）が 14-bit `CC 0..31` (MSB) + `CC 32..63` (LSB) → `act:set_roto_knob(seat, ((msb * 128) + lsb) / 16383)`（ページ `2..4` 操作時は UI バンクも自動追従）および下部 8 ボタン（`< BANK` / `BANK >` / `TAB` / `PICK` / `EDITOR` / `SURFACE` / `RESET` / `SEND WIRE`）と `LedReconciler` 差分 LED 点灯を担う。
    - **自動連動と協調 Handshake (`AutoGearInterlock` & `SIGTERM` 即時解放)**:
      - `creo-inspector` 起動（LNX 接続）時に物理接続中（`present == true`）の主要コントローラ（**ROTO-CONTROL** / **nanoKONTROL2**）を自動検出し、`SetEnabled { enabled: true, takeover: true }` で自動的に `SETUP 10 ("CREO")` へ連動させる（X-Touch / LPD8 等の補助機材は `Faders` ドロワーからの手動 opt-in を維持）。
      - 他アプリ（VP / Ladyland）側から Takeover 要求（`Event::Quiesce`）が届いた場合は即座に譲り渡して奪い返しループを起こさず、再度 `creo-inspector` が前面化（IPC `ACTIVATE` / タブ選択）された時点で自動復帰する（ユーザーがドロワーで明示的に OFF にした場合は手動設定を尊重）。
@@ -86,7 +86,7 @@ flowchart LR
 ## やってはいけない
 
 - **物理 CoreMIDI ポートを `lnx-server` を飛ばして直接開く**: 他アプリ（VP / Ladyland）との混線・ゴースト点灯の原因になる。必ず `lnx_client::Client` で lease した `Lnx/creo-inspector/...` 仮想ポートのみを開き、`Event::Quiesce` と終了時の `SetEnabled(false)` を守る。
-- **ROTO の連続値変更（スライダー操作・ノブ回転）ごとに `ApplyGearSetup` を呼ぶ**: Serial 書き込み中は `configuring=true` で MIDI が一時停止するため、`ApplyGearSetup` はタブ／選択部品の席レイアウトが変わったときだけ（デバウンス＋同一内容スキップ付きで）呼び、値追従は必ず 7-bit MIDI CC（`RotoMidiSync`）で行う。
+- **ROTO の連続値変更（スライダー操作・ノブ回転）ごとに `ApplyGearSetup` を呼ぶ**: Serial 書き込み中は `configuring=true` で MIDI が一時停止するため、`ApplyGearSetup` はタブ／選択部品の席レイアウトが変わったときだけ（デバウンス＋同一内容スキップ付きで）呼び、値追従は必ず 14-bit MIDI CC（`RotoMidiSync`）で行う。
 - **非ループバック接続や `Origin: null` を内蔵 Hub で通す**: Cross-Site WebSocket Hijacking 防止のため `admit_loopback_origin` の検査を外さない。
 
 ## Status log
@@ -94,3 +94,4 @@ flowchart LR
 - 2026-12-10: `mem_1ChsNosTLfPnoePjUn4KnC`（PR 3）として `packages/inspector`（`creo-inspector`）を新設。ハイブリッド `LinkHub`・8 ノブバンク & Pickup・ROTO `RotoProfile` 投影・`mlua` Luau 無停止ホットリロード・VP `wire` / Markdown Review 送信を実装。
 - 2026-12-12: `mem_1ChwNCrP8fQJnFizoBuLa1` として、`creo-inspector` を **1-Window 並列プロセスタブ（`singleton.rs` IPC 集約 + `--surface` フォーカス + タブ別独立 `SurfaceTabStore`）** と **「図・地・裏」3 層認知レイヤー GUI**（`CreoEdgeShell` + `CreoTitlebar` 統合・`CreoSlider::compact_strip` による 1 バンク 8 項目 1 画面収容・未接続 LNX 機材の折りたたみ退避・変更発生時のみ立ち上がる下部 Send Dock）へ刷新。
 - 2026-12-12: `mem_1ChwRSaAo1Szjsfk1R6DDB` として、接続中の ROTO / nanoKONTROL2 を `creo-inspector` 起動・前面化時に自動 LNX Takeover 連動する `AutoGearInterlock`（他アプリの `Event::Quiesce` 協調譲渡・手動 OFF 尊重・初回 `ApplyGearSetup` デバウンス最適化）および `SIGTERM` / `SIGINT` 時の QUIC セッション即時解放ハンドラを実装。
+- 2026-12-12: `mem_1ChwTz8f1yLyyFAZrRyQug` / `mem_1ChwU1L9qyogckqqqbd2K4` として、共通キー規約 **「ROTO トラック LCD 文字列 ＝ Inspector Edit UI の地（Ground）表示」**、ROTO 14-bit ノブ分解能（`ControlMode::Cc14`, `0..=16383` = 16,384 分割 + サブピクセル連続 `CreoSlider::compact_strip`）、および macOS CoreMIDI メインスレッドアンカー＋仮想ポート増分自動接続を実装。

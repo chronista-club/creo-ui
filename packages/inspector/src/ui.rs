@@ -24,7 +24,7 @@ use creo_ui_gpui::{
 };
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Role, ScrollHandle,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Rgba, Role, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use serde_json::{Value, json};
@@ -33,8 +33,8 @@ use tokio::sync::mpsc;
 use crate::{
     bank::{
         InspectorTab, SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier,
-        build_surface_tab_descriptors, collect_review_changes, field_is_modified,
-        field_number_value, slider_spec_for,
+        build_ground_key_map, build_surface_tab_descriptors, collect_review_changes,
+        field_is_modified, field_number_value, parse_hex_rgb, slider_spec_for,
     },
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
     protocol::{
@@ -1100,6 +1100,7 @@ impl InspectorView {
         surface: &SurfaceSnapshot,
         field: &LinkField,
         badge: Option<CreoKnobBadge>,
+        ground_key: Option<&str>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1108,6 +1109,12 @@ impl InspectorView {
         let fid = field.id.clone();
         let current_val = surface.values.get(&fid);
         let modified = field_is_modified(field, current_val);
+        let ground_key_str = SharedString::from(ground_key.unwrap_or("").to_owned());
+        let ground_accent: Option<Rgba> = field
+            .accent
+            .as_deref()
+            .and_then(parse_hex_rgb)
+            .map(|(r, g, b)| to_rgba(tokens::Rgb { r, g, b, a: 255 }));
 
         let control_el: AnyElement = match field.field_type.as_str() {
             "number" => {
@@ -1129,6 +1136,8 @@ impl InspectorView {
                 .initial_value(init_num)
                 .compact_strip(true)
                 .knob_badge(badge)
+                .ground_key(ground_key_str)
+                .ground_accent(ground_accent)
                 .modified(modified)
                 .on_change(move |next, _win, _cx| {
                     let _ = tx_set.send(ControllerInbound::SurfaceCmd {
@@ -1159,6 +1168,9 @@ impl InspectorView {
                 let fid_sw = fid.clone();
                 CreoSwitch::new(SharedString::from(format!("sw-{surf_id}-{fid}")), checked)
                     .label(SharedString::from(field.label.clone()))
+                    .knob_badge(badge)
+                    .ground_key(ground_key_str)
+                    .ground_accent(ground_accent)
                     .size(CreoSwitchSize::S)
                     .on_change(move |next, _win, _cx| {
                         let _ = tx.send(ControllerInbound::SurfaceCmd {
@@ -1184,8 +1196,11 @@ impl InspectorView {
                 let sel_idx = opts.iter().position(|o| o == cur_str).unwrap_or(0);
                 let opts_for_cb = opts.clone();
                 let tx = self.hub.cmd_tx.clone();
+                let tx_rst = self.hub.cmd_tx.clone();
                 let surf_sel = surf_id.clone();
                 let fid_sel = fid.clone();
+                let surf_rst = surf_id.clone();
+                let fid_rst = fid.clone();
                 CreoSelect::new(
                     SharedString::from(format!("sel-{surf_id}-{fid}")),
                     opts,
@@ -1193,6 +1208,9 @@ impl InspectorView {
                 )
                 .label(SharedString::from(field.label.clone()))
                 .knob_badge(badge)
+                .ground_key(ground_key_str)
+                .ground_accent(ground_accent)
+                .modified(modified)
                 .on_select(move |idx, _win, _cx| {
                     if let Some(chosen) = opts_for_cb.get(*idx) {
                         let _ = tx.send(ControllerInbound::SurfaceCmd {
@@ -1204,6 +1222,14 @@ impl InspectorView {
                         });
                     }
                 })
+                .on_reset(move |_win, _cx| {
+                    let _ = tx_rst.send(ControllerInbound::SurfaceCmd {
+                        surface: surf_rst.clone(),
+                        cmd: SurfaceInbound::Reset {
+                            id: Some(fid_rst.clone()),
+                        },
+                    });
+                })
                 .into_any_element()
             }
             "color" => {
@@ -1212,17 +1238,28 @@ impl InspectorView {
                     .or_else(|| field.initial.as_str())
                     .unwrap_or("");
                 let input = self.ensure_text_input(&surf_id, field, cur_str, window, cx);
+                let mut head = div().flex().items_center().gap(logical_px(6.0));
+                head = head.child(
+                    CreoColorSwatch::new(
+                        SharedString::from(format!("col-{surf_id}-{fid}")),
+                        SharedString::from(cur_str.to_string()),
+                    )
+                    .label(SharedString::from(field.label.clone())),
+                );
+                if !ground_key_str.is_empty() {
+                    head = head.child(
+                        div()
+                            .font(cx.resolve_creo_mono_font())
+                            .text_size(logical_px(10.0))
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(ground_key_str),
+                    );
+                }
                 div()
                     .flex()
                     .flex_col()
                     .gap(logical_px(tokens::SPACING_XS))
-                    .child(
-                        CreoColorSwatch::new(
-                            SharedString::from(format!("col-{surf_id}-{fid}")),
-                            SharedString::from(cur_str.to_string()),
-                        )
-                        .label(SharedString::from(field.label.clone())),
-                    )
+                    .child(head)
                     .child(input)
                     .into_any_element()
             }
@@ -1254,20 +1291,31 @@ impl InspectorView {
                         .into_any_element()
                 } else {
                     let input = self.ensure_text_input(&surf_id, field, cur_str, window, cx);
+                    let mut head = div().flex().items_center().gap(logical_px(6.0));
+                    head = head.child(
+                        div()
+                            .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                            .text_color(if modified {
+                                to_rgba(theme.text_primary)
+                            } else {
+                                to_rgba(theme.text_secondary)
+                            })
+                            .child(SharedString::from(field.label.clone())),
+                    );
+                    if !ground_key_str.is_empty() {
+                        head = head.child(
+                            div()
+                                .font(cx.resolve_creo_mono_font())
+                                .text_size(logical_px(10.0))
+                                .text_color(to_rgba(theme.text_tertiary))
+                                .child(ground_key_str),
+                        );
+                    }
                     div()
                         .flex()
                         .flex_col()
                         .gap(logical_px(4.0))
-                        .child(
-                            div()
-                                .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
-                                .text_color(if modified {
-                                    to_rgba(theme.text_primary)
-                                } else {
-                                    to_rgba(theme.text_secondary)
-                                })
-                                .child(SharedString::from(field.label.clone())),
-                        )
+                        .child(head)
                         .child(input)
                         .into_any_element()
                 }
@@ -1524,6 +1572,7 @@ impl Render for InspectorView {
             bank_count,
             bank_idx,
             badge_by_id,
+            ground_key_by_id,
             visible_fields,
             collapsed_groups,
             local_banner,
@@ -1534,6 +1583,10 @@ impl Render for InspectorView {
             tab_state.bank.sync_bank_slots(&slice, &surf);
             let b_count = tab_state.bank.bank_count(kf.len());
             let b_idx = tab_state.bank.clamped_bank_index(kf.len());
+
+            // Canonical ROTO LCD / Ground UI key map derived from the exact same `roto_kf` slice as `build_roto_seat_specs`.
+            let roto_kf = tab_state.bank.knob_fields(&surf, true);
+            let ground_keys = build_ground_key_map(&roto_kf, &surf.fields);
 
             let mut badges: HashMap<String, CreoKnobBadge> = HashMap::new();
             if any_gear_held {
@@ -1558,6 +1611,7 @@ impl Render for InspectorView {
                 b_count,
                 b_idx,
                 badges,
+                ground_keys,
                 filtered,
                 tab_state.collapsed_groups.clone(),
                 tab_state.local_banner.clone(),
@@ -1898,7 +1952,8 @@ impl Render for InspectorView {
             }
 
             let badge = badge_by_id.get(&field.id).copied();
-            let strip = self.render_field_strip(&surf, field, badge, window, cx);
+            let gkey = ground_key_by_id.get(&field.id).map(String::as_str);
+            let strip = self.render_field_strip(&surf, field, badge, gkey, window, cx);
             list_items.push(strip);
         }
 
