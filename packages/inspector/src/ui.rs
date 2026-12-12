@@ -1,31 +1,47 @@
-//! GPUI native Inspector window view (`InspectorView`) built on `creo-ui-gpui` 12 primitives.
-// Action: mem_1ChsNosTLfPnoePjUn4KnC
+//! GPUI native 1-Window Inspector (`InspectorView`) organized by Figure / Ground / Latent cognitive layers.
+//!
+//! ## Perceptual Architecture ("図と地")
+//! - **Ground (`地`)**: Unified 34px `CreoTitlebar` hosting parallel process tabs, 1-row scope/context strip,
+//!   and flat borderless parameter strips (8 items / 1 hardware bank visible in a single 760px viewport).
+//!   Healthy infrastructure (`VP Hub :32000`, `LNX`) stays quiet in the background.
+//! - **Figure (`図`)**: Modified parameters (`brand_primary` continuous bar + origin marker + emphasized value),
+//!   currently active process tab & picked component, error/disconnect alerts, and the bottom Send Dock
+//!   (`down_edge`) which surfaces **only** when unsent changes (`change_count >= 1`) or status feedback exist.
+//! - **Latent (`裏`)**: LNX hardware gear lease controls (hiding unplugged gears by default) and Creo 8-theme
+//!   switching tucked inside a collapsible top drawer opened from the trailing titlebar button.
+// Action: mem_1ChsNosTLfPnoePjUn4KnC / mem_1ChwNCrP8fQJnFizoBuLa1
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use creo_ui_gpui::{
-    CreoAppThemeExt, CreoButton, CreoButtonSize, CreoButtonVariant, CreoColorSwatch, CreoInput,
-    CreoKnobBadge, CreoListGap, CreoPill, CreoPillSize, CreoPillVariant, CreoScrollList,
-    CreoSegmented, CreoSegmentedSize, CreoSelect, CreoSlider, CreoSurface, CreoSwitch,
-    CreoSwitchSize, PresenceDot, PresenceState, SurfaceElevation, SurfacePadding, logical_px,
-    to_rgba, tokens,
+    CreoAppThemeExt, CreoButton, CreoButtonSize, CreoButtonVariant, CreoColorSwatch, CreoEdgeShell,
+    CreoIcon, CreoIconName, CreoIconSize, CreoInput, CreoKnobBadge, CreoListGap, CreoPill,
+    CreoPillSize, CreoPillVariant, CreoScrollList, CreoSegmented, CreoSegmentedSize, CreoSelect,
+    CreoSlider, CreoSpatialExt, CreoSwitch, CreoSwitchSize, CreoThemeId, CreoTitlebar,
+    CreoTitlebarButton, DeckDirection, PeekAxis, PresenceDot, PresenceState, deck_direction,
+    logical_px, readable_brand_text, to_rgba, tokens,
 };
 use gpui::{
-    AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, IntoElement, ParentElement,
-    Render, ScrollHandle, SharedString, Styled, Window, div,
+    AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Role, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use serde_json::{Value, json};
+use tokio::sync::mpsc;
 
 use crate::{
     bank::{
-        BankController, InspectorTab, collect_review_changes, field_number_value, slider_spec_for,
+        InspectorTab, SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier,
+        build_surface_tab_descriptors, collect_review_changes, field_is_modified,
+        field_number_value, slider_spec_for,
     },
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
     protocol::{
         ControllerInbound, EditorMode, LinkField, LinkTreeNode, SurfaceInbound, SurfaceSnapshot,
         format_review_markdown,
     },
+    singleton::ActivateCommand,
 };
 
 #[cfg(feature = "midi-io")]
@@ -35,6 +51,13 @@ use crate::{
     luau::{ScriptAction, ScriptEditorState},
 };
 
+/// Per-process tab GPUI entities (independent scroll offset, unsent review note draft, search input).
+struct SurfaceUiHandles {
+    scroll: ScrollHandle,
+    review_note_input: Entity<CreoInput>,
+    search_input: Entity<CreoInput>,
+}
+
 pub struct InspectorView {
     hub: HubHandle,
     hub_snap: HubStateSnapshot,
@@ -42,19 +65,27 @@ pub struct InspectorView {
     gear: GearBridgeHandle,
     #[cfg(feature = "midi-io")]
     gear_snap: GearBridgeSnapshot,
-    bank: BankController,
-    selected_surface_idx: usize,
-    selected_lane_idx: usize,
-    scroll: ScrollHandle,
-    review_note_input: Entity<CreoInput>,
+    activate_rx: mpsc::UnboundedReceiver<ActivateCommand>,
+    pending_window_activate: bool,
+    tabs_core: SurfaceTabStore,
+    tabs_ui: HashMap<String, SurfaceUiHandles>,
     field_inputs: HashMap<String, Entity<CreoInput>>,
-    local_banner: Option<String>,
+    consumed_hub_review_status: Option<String>,
+    last_review_surface_id: Option<String>,
+    latent_drawer_open: bool,
+    #[cfg(feature = "midi-io")]
+    show_unplugged_gears: bool,
+    prev_surface_order: Option<usize>,
+    last_deck_dir: Option<DeckDirection>,
+    deck_anim_seq: u64,
 }
 
 impl InspectorView {
     pub fn new(
         hub: HubHandle,
         #[cfg(feature = "midi-io")] gear: GearBridgeHandle,
+        initial_focus_surface: Option<String>,
+        activate_rx: mpsc::UnboundedReceiver<ActivateCommand>,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -62,20 +93,16 @@ impl InspectorView {
         #[cfg(feature = "midi-io")]
         let gear_snap = gear.state_rx.borrow().clone();
 
-        let weak = cx.weak_entity();
-        let review_note_input = cx.new(|cx| {
-            CreoInput::new(
-                "1 行メモを添えて Agent へ送信（例: 余白を token に反映して）…",
-                cx,
-            )
-            .on_submit(move |_text, window, cx| {
-                let _ = weak.update(cx, |this, cx| {
-                    this.submit_review(window, cx);
-                });
-            })
-        });
+        let consumed_hub_review_status = hub_snap.last_review_status.clone();
+        let mut tabs_core = SurfaceTabStore::default();
+        if let Some(init_surf) = initial_focus_surface {
+            let _ = hub.cmd_tx.send(ControllerInbound::Focus {
+                surface: init_surf.clone(),
+            });
+            tabs_core.request_focus_surface(init_surf);
+        }
 
-        // Background reactive poller syncing Hub watch & LNX/MIDI hardware events into GPUI
+        // Reactive background poller syncing LinkHub state, LNX/MIDI hardware events, and 1-window IPC activations.
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
@@ -100,36 +127,100 @@ impl InspectorView {
             gear,
             #[cfg(feature = "midi-io")]
             gear_snap,
-            bank: BankController::default(),
-            selected_surface_idx: 0,
-            selected_lane_idx: 0,
-            scroll: ScrollHandle::new(),
-            review_note_input,
+            activate_rx,
+            pending_window_activate: false,
+            tabs_core,
+            tabs_ui: HashMap::new(),
             field_inputs: HashMap::new(),
-            local_banner: None,
+            consumed_hub_review_status,
+            last_review_surface_id: None,
+            latent_drawer_open: false,
+            #[cfg(feature = "midi-io")]
+            show_unplugged_gears: false,
+            prev_surface_order: None,
+            last_deck_dir: None,
+            deck_anim_seq: 0,
         }
     }
 
-    fn current_surface(&self) -> Option<&SurfaceSnapshot> {
-        if self.hub_snap.surfaces.is_empty() {
-            return None;
-        }
-        if let Some(active_id) = &self.hub_snap.active_surface
-            && let Some(pos) = self
-                .hub_snap
-                .surfaces
-                .iter()
-                .position(|s| &s.surface == active_id)
-        {
-            return self.hub_snap.surfaces.get(pos);
-        }
-        let idx = self
-            .selected_surface_idx
-            .min(self.hub_snap.surfaces.len() - 1);
-        self.hub_snap.surfaces.get(idx)
+    fn active_surface_id(&mut self) -> Option<String> {
+        self.tabs_core.resolve_active_surface_id(
+            &self.hub_snap.surfaces,
+            self.hub_snap.active_surface.as_deref(),
+        )
     }
 
-    #[cfg(feature = "midi-io")]
+    fn current_surface(&mut self) -> Option<SurfaceSnapshot> {
+        let active_id = self.active_surface_id()?;
+        self.hub_snap
+            .surfaces
+            .iter()
+            .find(|s| s.surface == active_id)
+            .cloned()
+    }
+
+    fn switch_to_surface(&mut self, surface_id: String, cx: &mut Context<Self>) {
+        let next_order = self
+            .hub_snap
+            .surfaces
+            .iter()
+            .position(|s| s.surface == surface_id);
+        if let Some(next_ord) = next_order {
+            let dir = deck_direction(self.prev_surface_order, next_ord);
+            if dir.is_some() {
+                self.last_deck_dir = dir;
+                self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
+            }
+            self.prev_surface_order = Some(next_ord);
+        }
+        self.tabs_core.select_surface(surface_id.clone());
+        let _ = self.hub.cmd_tx.send(ControllerInbound::Focus {
+            surface: surface_id,
+        });
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
+        cx.notify();
+    }
+
+    fn ensure_surface_ui(&mut self, surface_id: &str, cx: &mut Context<Self>) -> &SurfaceUiHandles {
+        if !self.tabs_ui.contains_key(surface_id) {
+            let surf_for_note = surface_id.to_owned();
+            let weak_for_note = cx.weak_entity();
+            let review_note_input = cx.new(|cx| {
+                CreoInput::new("1 行メモを添えて送信（Enter で送信）…", cx).on_submit(
+                    move |_text, window, cx| {
+                        let target = surf_for_note.clone();
+                        let _ = weak_for_note.update(cx, |this, cx| {
+                            this.submit_review_for(&target, window, cx);
+                        });
+                    },
+                )
+            });
+
+            let surf_for_search = surface_id.to_owned();
+            let search_input = cx.new(|cx| CreoInput::new("項目名・CSS変数で絞り込み…", cx));
+            cx.observe(&search_input, move |this, input, cx| {
+                let q = input.read(cx).text().to_owned();
+                let state = this.tabs_core.state_mut(&surf_for_search);
+                if state.search_query != q {
+                    state.search_query = q;
+                    cx.notify();
+                }
+            })
+            .detach();
+
+            self.tabs_ui.insert(
+                surface_id.to_owned(),
+                SurfaceUiHandles {
+                    scroll: ScrollHandle::new(),
+                    review_note_input,
+                    search_input,
+                },
+            );
+        }
+        self.tabs_ui.get(surface_id).expect("inserted surface ui")
+    }
+
     fn send_surface_cmd(&self, surface_id: &str, cmd: SurfaceInbound) {
         let _ = self.hub.cmd_tx.send(ControllerInbound::SurfaceCmd {
             surface: surface_id.to_string(),
@@ -151,16 +242,96 @@ impl InspectorView {
         }
     }
 
+    fn any_gear_held(&self) -> bool {
+        #[cfg(feature = "midi-io")]
+        {
+            self.gear_snap.gears.iter().any(|g| g.held_by_us)
+        }
+        #[cfg(not(feature = "midi-io"))]
+        {
+            false
+        }
+    }
+
+    fn held_gear_short_summary(&self) -> Option<String> {
+        #[cfg(feature = "midi-io")]
+        {
+            let names: Vec<&str> = self
+                .gear_snap
+                .gears
+                .iter()
+                .filter(|g| g.held_by_us)
+                .map(|g| {
+                    if g.is_roto_native {
+                        "ROTO"
+                    } else if g.gear_id.contains("nanokontrol") || g.name.contains("nanoKONTROL") {
+                        "nK2"
+                    } else {
+                        g.name.as_str()
+                    }
+                })
+                .collect();
+            if names.is_empty() {
+                None
+            } else {
+                Some(names.join(" + "))
+            }
+        }
+        #[cfg(not(feature = "midi-io"))]
+        {
+            None
+        }
+    }
+
+    fn any_luau_error(&self) -> Option<String> {
+        #[cfg(feature = "midi-io")]
+        {
+            self.gear_snap
+                .gears
+                .iter()
+                .find_map(|g| g.luau_error.as_ref().map(|e| format!("{}: {e}", g.name)))
+        }
+        #[cfg(not(feature = "midi-io"))]
+        {
+            None
+        }
+    }
+
     fn poll_external_updates(&mut self, cx: &mut Context<Self>) {
         let mut dirty = false;
 
+        while let Ok(cmd) = self.activate_rx.try_recv() {
+            self.pending_window_activate = true;
+            if let Some(surf_id) = cmd.focus_surface {
+                self.tabs_core.request_focus_surface(surf_id.clone());
+                let _ = self
+                    .hub
+                    .cmd_tx
+                    .send(ControllerInbound::Focus { surface: surf_id });
+            }
+            cx.activate(true);
+            dirty = true;
+        }
+
         if self.hub.state_rx.has_changed().unwrap_or(false) {
             self.hub_snap = self.hub.state_rx.borrow_and_update().clone();
-            if let Some(active_lane) = &self.hub_snap.active_lane
-                && let Some(pos) = self.hub_snap.lanes.iter().position(|l| l == active_lane)
-            {
-                self.selected_lane_idx = pos;
+            if self.hub_snap.last_review_status != self.consumed_hub_review_status {
+                self.consumed_hub_review_status = self.hub_snap.last_review_status.clone();
+                if let Some(ack_msg) = self.consumed_hub_review_status.clone()
+                    && let Some(target_surf) = self
+                        .last_review_surface_id
+                        .clone()
+                        .or_else(|| self.active_surface_id())
+                {
+                    self.tabs_core
+                        .state_mut(&target_surf)
+                        .set_banner(ack_msg, Instant::now());
+                }
             }
+            dirty = true;
+        }
+
+        if self.tabs_core.expire_banners(Instant::now()) {
             dirty = true;
         }
 
@@ -205,58 +376,71 @@ impl InspectorView {
                         } else {
                             EditorMode::On
                         };
-                        self.send_surface_cmd(
-                            &s.surface.clone(),
-                            SurfaceInbound::Mode { mode: next },
-                        );
+                        self.send_surface_cmd(&s.surface, SurfaceInbound::Mode { mode: next });
                     }
                 }
                 ScriptAction::TogglePick => {
                     if let Some(s) = self.current_surface() {
-                        let next = !s.picking;
                         self.send_surface_cmd(
-                            &s.surface.clone(),
-                            SurfaceInbound::Pick { active: next },
+                            &s.surface,
+                            SurfaceInbound::Pick { active: !s.picking },
                         );
                     }
                 }
                 ScriptAction::StepEditorTab(delta) => {
-                    self.bank.step_tab(delta);
+                    if let Some(id) = self.active_surface_id() {
+                        self.tabs_core.state_mut(&id).bank.step_tab(delta);
+                        self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
+                        self.last_deck_dir = Some(if delta >= 0 {
+                            DeckDirection::Down
+                        } else {
+                            DeckDirection::Up
+                        });
+                    }
                 }
                 ScriptAction::StepEditorBank(delta) => {
-                    let len = self
-                        .current_surface()
-                        .map_or(0, |s| self.bank.knob_fields(s, self.roto_is_held()).len());
-                    self.bank.step_bank(delta, len);
+                    let roto_held = self.roto_is_held();
+                    if let Some(s) = self.current_surface() {
+                        let state = self.tabs_core.state_mut(&s.surface);
+                        let len = state.bank.knob_fields(&s, roto_held).len();
+                        state.bank.step_bank(delta, len);
+                    }
                 }
                 ScriptAction::SetEditorKnob { slot, value } => {
                     let idx = (slot.saturating_sub(1)) as usize;
-                    if let Some(surf) = self.current_surface().cloned() {
-                        let kf = self.bank.knob_fields(&surf, false);
-                        let slice = self.bank.active_bank_slice(&kf);
-                        if let Some(field) = slice.get(idx) {
-                            let cur = surf.values.get(&field.id);
-                            if let Some(next_val) =
-                                self.bank.apply_pickup_knob(idx, value, field, cur)
-                            {
-                                self.send_surface_cmd(
-                                    &surf.surface,
-                                    SurfaceInbound::Set {
-                                        id: field.id.clone(),
-                                        value: next_val,
-                                    },
-                                );
-                            }
+                    if let Some(surf) = self.current_surface() {
+                        let next_cmd = {
+                            let state = self.tabs_core.state_mut(&surf.surface);
+                            let kf = state.bank.knob_fields(&surf, false);
+                            let slice = state.bank.active_bank_slice(&kf);
+                            slice.get(idx).and_then(|field| {
+                                let cur = surf.values.get(&field.id);
+                                state
+                                    .bank
+                                    .apply_pickup_knob(idx, value, field, cur)
+                                    .map(|v| (field.id.clone(), v))
+                            })
+                        };
+                        if let Some((fid, next_val)) = next_cmd {
+                            self.send_surface_cmd(
+                                &surf.surface,
+                                SurfaceInbound::Set {
+                                    id: fid,
+                                    value: next_val,
+                                },
+                            );
                         }
                     }
                 }
                 ScriptAction::SetRotoKnob { seat, value } => {
                     let seat_idx = (seat.saturating_sub(1)) as usize;
-                    if let Some(surf) = self.current_surface().cloned() {
-                        let kf = self.bank.knob_fields(&surf, true);
-                        if let Some((fid, next_val)) =
-                            self.bank.apply_roto_seat(seat_idx, value, &kf)
-                        {
+                    if let Some(surf) = self.current_surface() {
+                        let next_cmd = {
+                            let state = self.tabs_core.state_mut(&surf.surface);
+                            let kf = state.bank.knob_fields(&surf, true);
+                            state.bank.apply_roto_seat(seat_idx, value, &kf)
+                        };
+                        if let Some((fid, next_val)) = next_cmd {
                             self.send_surface_cmd(
                                 &surf.surface,
                                 SurfaceInbound::Set {
@@ -268,28 +452,26 @@ impl InspectorView {
                     }
                 }
                 ScriptAction::SendEditorReview => {
-                    self.dispatch_review_headless(cx);
+                    if let Some(id) = self.active_surface_id() {
+                        self.dispatch_review_headless(&id, cx);
+                    }
                 }
                 ScriptAction::ResetAll => {
-                    self.field_inputs.clear();
                     if let Some(s) = self.current_surface() {
-                        self.send_surface_cmd(
-                            &s.surface.clone(),
-                            SurfaceInbound::Reset { id: None },
-                        );
+                        self.reset_surface_all(&s.surface);
                     }
                 }
                 ScriptAction::StepSurface(delta) => {
-                    let count = self.hub_snap.surfaces.len();
-                    if count > 0 {
-                        let next = (self.selected_surface_idx as i32 + delta)
-                            .rem_euclid(count as i32) as usize;
-                        self.selected_surface_idx = next;
-                        if let Some(s) = self.hub_snap.surfaces.get(next) {
-                            let _ = self.hub.cmd_tx.send(ControllerInbound::Focus {
-                                surface: s.surface.clone(),
-                            });
-                        }
+                    let next_opt = self.tabs_core.step_surface(
+                        &self.hub_snap.surfaces,
+                        self.hub_snap.active_surface.as_deref(),
+                        delta,
+                    );
+                    if let Some(next_id) = next_opt {
+                        let _ = self
+                            .hub
+                            .cmd_tx
+                            .send(ControllerInbound::Focus { surface: next_id });
                     }
                 }
                 _ => {}
@@ -297,29 +479,37 @@ impl InspectorView {
         }
     }
 
+    fn reset_surface_all(&mut self, surface_id: &str) {
+        let prefix = format!("{surface_id}::");
+        self.field_inputs.retain(|k, _| !k.starts_with(&prefix));
+        self.tabs_core.state_mut(surface_id).modified_only = false;
+        self.send_surface_cmd(surface_id, SurfaceInbound::Reset { id: None });
+    }
+
     #[cfg(feature = "midi-io")]
     fn push_hardware_projection(&mut self) {
         let roto_held = self.roto_is_held();
-        let surface_opt = self.current_surface().cloned();
+        let surface_opt = self.current_surface();
         let (editor_state, roto_seats, roto_targets) = if let Some(surf) = &surface_opt {
-            let kf = self.bank.knob_fields(surf, roto_held);
-            let slice = self.bank.active_bank_slice(&kf);
-            self.bank.sync_bank_slots(&slice, surf);
-            let count = self.bank.bank_count(kf.len());
-            let idx = self.bank.clamped_bank_index(kf.len());
+            let tab_state = self.tabs_core.state_mut(&surf.surface);
+            let kf = tab_state.bank.knob_fields(surf, roto_held);
+            let slice = tab_state.bank.active_bank_slice(&kf);
+            tab_state.bank.sync_bank_slots(&slice, surf);
+            let count = tab_state.bank.bank_count(kf.len());
+            let idx = tab_state.bank.clamped_bank_index(kf.len());
             let changes = collect_review_changes(surf);
             let mut armed_slots = [false; 8];
-            for (i, slot) in self.bank.pickup.iter().enumerate() {
+            for (i, slot) in tab_state.bank.pickup.iter().enumerate() {
                 armed_slots[i] = roto_held || slot.armed;
             }
-            let roto_kf = self.bank.knob_fields(surf, true);
+            let roto_kf = tab_state.bank.knob_fields(surf, true);
             let seats = build_roto_seat_specs(&roto_kf);
             let targets = build_roto_target_norms(&roto_kf, surf);
             (
                 ScriptEditorState {
                     open: surf.mode == EditorMode::On,
                     picking: surf.picking,
-                    section: Some(self.bank.tab.label().into()),
+                    section: Some(tab_state.bank.tab.label().into()),
                     bank_index: if count == 0 { 0 } else { idx + 1 },
                     bank_count: count,
                     has_prev_bank: idx > 0,
@@ -345,22 +535,47 @@ impl InspectorView {
         });
     }
 
-    fn dispatch_review_headless(&mut self, cx: &mut Context<Self>) {
-        let Some(surf) = self.current_surface().cloned() else {
+    fn resolve_target_lane(&self, surface_id: &str) -> Option<String> {
+        let preferred = self
+            .tabs_core
+            .state(surface_id)
+            .and_then(|s| s.selected_lane.as_deref());
+        if let Some(pref) = preferred
+            && self.hub_snap.lanes.iter().any(|l| l == pref)
+        {
+            return Some(pref.to_owned());
+        }
+        self.hub_snap
+            .active_lane
+            .clone()
+            .filter(|l| self.hub_snap.lanes.contains(l))
+            .or_else(|| self.hub_snap.lanes.first().cloned())
+    }
+
+    fn dispatch_review_headless(&mut self, surface_id: &str, cx: &mut Context<Self>) {
+        let Some(surf) = self
+            .hub_snap
+            .surfaces
+            .iter()
+            .find(|s| s.surface == surface_id)
+            .cloned()
+        else {
             return;
         };
-        let note = self.review_note_input.read(cx).text().to_string();
+        let note = self
+            .tabs_ui
+            .get(surface_id)
+            .map(|ui| ui.review_note_input.read(cx).text().to_string())
+            .unwrap_or_default();
         let changes = collect_review_changes(&surf);
         if changes.is_empty() && note.trim().is_empty() {
-            self.local_banner = Some("変更または 1 行メモを入力してから送信してください".into());
+            self.tabs_core.state_mut(surface_id).set_banner(
+                "変更または 1 行メモを入力してから送信してください",
+                Instant::now(),
+            );
             return;
         }
-        let target_lane = self
-            .hub_snap
-            .lanes
-            .get(self.selected_lane_idx)
-            .cloned()
-            .or_else(|| self.hub_snap.active_lane.clone());
+        let target_lane = self.resolve_target_lane(surface_id);
         let md = format_review_markdown(
             &surf.app,
             &surf.surface,
@@ -369,6 +584,7 @@ impl InspectorView {
             &changes,
         );
         cx.write_to_clipboard(ClipboardItem::new_string(md));
+        self.last_review_surface_id = Some(surface_id.to_owned());
 
         if matches!(
             self.hub_snap.mode,
@@ -382,18 +598,26 @@ impl InspectorView {
                 selection: surf.selection,
                 changes,
             });
-            self.local_banner =
-                Some("VP wire へ送信しました（クリップボードにも控えコピー済）".into());
+            self.tabs_core.state_mut(surface_id).set_banner(
+                "✓ VP wire へ送信（クリップボードにも控え済）",
+                Instant::now(),
+            );
         } else {
-            self.local_banner = Some("✓ Review Markdown をクリップボードへコピーしました".into());
+            self.tabs_core.state_mut(surface_id).set_banner(
+                "✓ Review Markdown をクリップボードへコピーしました",
+                Instant::now(),
+            );
         }
     }
 
-    fn submit_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.dispatch_review_headless(cx);
-        self.review_note_input.update(cx, |input, cx| {
-            input.set_text("", window, cx);
-        });
+    fn submit_review_for(&mut self, surface_id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.dispatch_review_headless(surface_id, cx);
+        if let Some(ui) = self.tabs_ui.get(surface_id) {
+            let input = ui.review_note_input.clone();
+            input.update(cx, |inp, cx| {
+                inp.set_text("", window, cx);
+            });
+        }
         cx.notify();
     }
 
@@ -439,9 +663,300 @@ impl InspectorView {
         entity
     }
 
+    fn render_process_tab(
+        &self,
+        desc: &SurfaceTabDescriptor,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.creo_theme();
+        let surf_id = desc.surface_id.clone();
+
+        let (bg, hover_bg, fg, border, weight) = match desc.tier {
+            SurfaceTabVisualTier::ActiveFigure => (
+                to_rgba(theme.surface_surface),
+                to_rgba(theme.surface_surface),
+                to_rgba(theme.text_primary),
+                to_rgba(theme.brand_primary).alpha(0.55),
+                FontWeight::SEMIBOLD,
+            ),
+            SurfaceTabVisualTier::WarmPeer => (
+                to_rgba(theme.surface_bg_subtle).alpha(0.0),
+                to_rgba(theme.surface_bg_emphasis),
+                to_rgba(theme.text_secondary),
+                to_rgba(theme.surface_border_subtle),
+                FontWeight::MEDIUM,
+            ),
+            SurfaceTabVisualTier::LatentGround => (
+                to_rgba(theme.surface_bg_subtle).alpha(0.0),
+                to_rgba(theme.surface_bg_emphasis).alpha(0.6),
+                to_rgba(theme.text_tertiary),
+                to_rgba(theme.surface_border_subtle).alpha(0.0),
+                FontWeight::NORMAL,
+            ),
+        };
+
+        let dot_color = if desc.is_mode_on {
+            to_rgba(theme.brand_primary)
+        } else {
+            to_rgba(theme.text_tertiary).alpha(0.45)
+        };
+
+        let mut tab = div()
+            .id(SharedString::from(format!("proc-tab-{surf_id}")))
+            .role(Role::Button)
+            .aria_label(SharedString::from(desc.display_title.clone()))
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                cx.stop_propagation();
+            })
+            .cursor_pointer()
+            .h(logical_px(25.0))
+            .px(logical_px(9.0))
+            .rounded(logical_px(6.0))
+            .bg(bg)
+            .border_1()
+            .border_color(border)
+            .hover(move |s| s.bg(hover_bg))
+            .flex()
+            .items_center()
+            .gap(logical_px(6.0))
+            .child(
+                div()
+                    .w(logical_px(6.0))
+                    .h(logical_px(6.0))
+                    .rounded(logical_px(tokens::RADIUS_FULL))
+                    .bg(dot_color),
+            )
+            .child(
+                div()
+                    .text_size(logical_px(12.0))
+                    .font_weight(weight)
+                    .text_color(fg)
+                    .max_w(logical_px(140.0))
+                    .truncate()
+                    .child(SharedString::from(desc.display_title.clone())),
+            );
+
+        if desc.change_count > 0 {
+            let count_fg = readable_brand_text(&theme, theme.brand_primary_subtle);
+            tab = tab.child(
+                div()
+                    .px(logical_px(5.0))
+                    .h(logical_px(16.0))
+                    .rounded(logical_px(tokens::RADIUS_FULL))
+                    .bg(to_rgba(theme.brand_primary_subtle))
+                    .font(cx.resolve_creo_mono_font())
+                    .text_size(logical_px(10.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(count_fg)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(SharedString::from(desc.change_count.to_string())),
+            );
+        }
+
+        tab.on_click(cx.listener(move |this, _ev, _win, cx| {
+            this.switch_to_surface(surf_id.clone(), cx);
+        }))
+        .into_any_element()
+    }
+
+    fn render_latent_drawer(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.creo_theme();
+        let theme_id = cx.creo_theme_id();
+        let reduced_motion = cx.creo_reduced_motion();
+
+        let (conn_state, conn_text) = match &self.hub_snap.mode {
+            HubConnectionMode::VpControllerPeer { port } => {
+                (PresenceState::Online, format!("VP Hub :{port}"))
+            }
+            HubConnectionMode::StandaloneServer { port } => {
+                (PresenceState::Online, format!("単体 Hub :{port}"))
+            }
+            HubConnectionMode::Connecting => (PresenceState::Reconnecting, "Hub 接続中…".into()),
+            HubConnectionMode::Disconnected { reason } => (PresenceState::Offline, reason.clone()),
+        };
+
+        let theme_opts: Vec<SharedString> = CreoThemeId::ALL
+            .iter()
+            .map(|t| SharedString::from(t.as_str()))
+            .collect();
+        let theme_idx = CreoThemeId::ALL
+            .iter()
+            .position(|&t| t == theme_id)
+            .unwrap_or(0);
+
+        let mut drawer = div()
+            .w_full()
+            .px(logical_px(14.0))
+            .py(logical_px(10.0))
+            .bg(to_rgba(theme.surface_bg_subtle))
+            .border_b_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
+            .flex()
+            .flex_col()
+            .gap(logical_px(tokens::SPACING_S));
+
+        // Row 1: Quiet Hub & LNX telemetry + Theme picker
+        #[cfg_attr(not(feature = "midi-io"), allow(unused_mut))]
+        let mut infra_row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(tokens::SPACING_S))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(6.0))
+                    .child(PresenceDot::new("drawer-hub-dot", conn_state).diameter(7.0))
+                    .child(
+                        div()
+                            .text_size(logical_px(11.0))
+                            .text_color(to_rgba(theme.text_secondary))
+                            .child(SharedString::from(conn_text)),
+                    ),
+            );
+
+        #[cfg(feature = "midi-io")]
+        {
+            infra_row = infra_row.child(
+                div()
+                    .text_size(logical_px(11.0))
+                    .text_color(to_rgba(theme.text_tertiary))
+                    .child(SharedString::from(self.gear_snap.lnx_status.clone())),
+            );
+        }
+
+        drawer = drawer.child(infra_row);
+
+        // Row 2: LNX Hardware Gears (Connected gears foregrounded; unplugged hidden unless toggled)
+        #[cfg(feature = "midi-io")]
+        {
+            let present_gears: Vec<_> = self
+                .gear_snap
+                .gears
+                .iter()
+                .filter(|g| g.present || g.held_by_us || g.assigned_to_us)
+                .collect();
+            let unplugged_gears: Vec<_> = self
+                .gear_snap
+                .gears
+                .iter()
+                .filter(|g| !g.present && !g.held_by_us && !g.assigned_to_us)
+                .collect();
+
+            let mut gear_section = div().flex().flex_col().gap(logical_px(6.0));
+            let mut header = div().flex().items_center().justify_between().child(
+                div()
+                    .text_size(logical_px(11.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(to_rgba(theme.text_secondary))
+                    .child("物理コントローラ (LNX Lease)"),
+            );
+
+            if !unplugged_gears.is_empty() {
+                let show_unplugged = self.show_unplugged_gears;
+                let toggle_label = if show_unplugged {
+                    "未接続を隠す".to_owned()
+                } else {
+                    format!("未接続 ({})", unplugged_gears.len())
+                };
+                let hover_fg = to_rgba(theme.text_primary);
+                header = header.child(
+                    div()
+                        .id("toggle-unplugged-gears")
+                        .role(Role::Button)
+                        .cursor_pointer()
+                        .text_size(logical_px(11.0))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .hover(move |s| s.text_color(hover_fg))
+                        .on_click(cx.listener(|this, _ev, _win, cx| {
+                            this.show_unplugged_gears = !this.show_unplugged_gears;
+                            cx.notify();
+                        }))
+                        .child(SharedString::from(toggle_label)),
+                );
+            }
+            gear_section = gear_section.child(header);
+
+            let mut chips = div().flex().flex_wrap().items_center().gap(logical_px(6.0));
+
+            let visible_gears = present_gears.iter().copied().chain(
+                unplugged_gears
+                    .iter()
+                    .copied()
+                    .filter(|_| self.show_unplugged_gears),
+            );
+
+            let mut count_rendered = 0usize;
+            for g in visible_gears {
+                count_rendered += 1;
+                let gid = g.gear_id.clone();
+                let next_enable = !g.held_by_us && !g.assigned_to_us;
+                let tx = self.gear.cmd_tx.clone();
+                let btn_label = format!("{} · {}", g.name, g.phase_label);
+                chips = chips.child(
+                    CreoButton::new(
+                        SharedString::from(format!("gear-{gid}")),
+                        SharedString::from(btn_label),
+                    )
+                    .variant(CreoButtonVariant::Secondary)
+                    .size(CreoButtonSize::S)
+                    .selected(g.held_by_us)
+                    .disabled(!g.present)
+                    .on_click(move |_ev, _win, _cx| {
+                        let _ = tx.send(GearUiCommand::SetGearEnabled {
+                            gear_id: gid.clone(),
+                            enabled: next_enable,
+                        });
+                    }),
+                );
+                if let Some(err) = &g.luau_error {
+                    chips = chips.child(
+                        CreoPill::new(SharedString::from(format!("Luau: {err}")))
+                            .variant(CreoPillVariant::Error)
+                            .size(CreoPillSize::S),
+                    );
+                }
+            }
+
+            if count_rendered == 0 {
+                chips = chips.child(
+                    div()
+                        .text_size(logical_px(11.0))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .child("接続中の物理機材はありません（USB / MIDI 接続で自動認識します）"),
+                );
+            }
+
+            gear_section = gear_section.child(chips);
+            drawer = drawer.child(gear_section);
+        }
+
+        // Row 3: Compact Theme Switcher
+        drawer = drawer.child(
+            CreoSelect::new("inspector-theme-select", theme_opts, theme_idx)
+                .label("Inspector テーマ")
+                .on_select(|idx, _win, cx| {
+                    if let Some(&chosen) = CreoThemeId::ALL.get(*idx) {
+                        cx.set_creo_theme_id(chosen);
+                    }
+                }),
+        );
+
+        drawer.with_panel_reveal(
+            "latent-gear-theme-drawer",
+            PeekAxis::Vertical,
+            reduced_motion,
+        )
+    }
+
     fn render_tree_nodes(
         &self,
         surface_id: &str,
+        selected_target_id: Option<&str>,
         nodes: &[LinkTreeNode],
         depth: usize,
         cx: &mut Context<Self>,
@@ -451,47 +966,102 @@ impl InspectorView {
         for node in nodes {
             let nid = node.id.clone();
             let surf = surface_id.to_string();
-            let label = if node.count > 1 {
-                format!(
-                    "{}{} ×{} ({} knobs)",
-                    "  ".repeat(depth),
-                    node.label,
-                    node.count,
-                    node.knob_count
-                )
-            } else {
-                format!(
-                    "{}{} ({} knobs)",
-                    "  ".repeat(depth),
-                    node.label,
-                    node.knob_count
-                )
-            };
+            let is_selected = selected_target_id == Some(node.id.as_str());
+            let indent_px = 14.0 + (depth as f32) * 14.0;
             let cmd_tx = self.hub.cmd_tx.clone();
+            let hover_bg = to_rgba(theme.surface_bg_subtle);
+            let row_bg = if is_selected {
+                to_rgba(theme.brand_primary_subtle)
+            } else {
+                to_rgba(theme.surface_bg_base).alpha(0.0)
+            };
+            let label_fg = if is_selected {
+                readable_brand_text(&theme, theme.brand_primary_subtle)
+            } else {
+                to_rgba(theme.text_primary)
+            };
+
+            let meta_text = if node.count > 1 {
+                format!("×{} · {}", node.count, node.knob_count)
+            } else {
+                format!("{}", node.knob_count)
+            };
+
             out.push(
-                CreoButton::new(
-                    SharedString::from(format!("tree-{surf}-{nid}")),
-                    SharedString::from(label),
-                )
-                .variant(CreoButtonVariant::Secondary)
-                .size(CreoButtonSize::S)
-                .on_click(move |_ev, _window, _cx| {
-                    let _ = cmd_tx.send(ControllerInbound::SurfaceCmd {
-                        surface: surf.clone(),
-                        cmd: SurfaceInbound::SelectNode { id: nid.clone() },
-                    });
-                })
-                .into_any_element(),
+                div()
+                    .id(SharedString::from(format!("tree-{surf}-{nid}")))
+                    .role(Role::Button)
+                    .cursor_pointer()
+                    .w_full()
+                    .pl(logical_px(indent_px))
+                    .pr(logical_px(14.0))
+                    .py(logical_px(6.0))
+                    .bg(row_bg)
+                    .border_b_1()
+                    .border_color(to_rgba(theme.surface_border_subtle).alpha(0.5))
+                    .hover(move |s| s.bg(hover_bg))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(logical_px(tokens::SPACING_S))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(logical_px(6.0))
+                            .min_w_0()
+                            .child(
+                                CreoIcon::new(if node.children.is_empty() {
+                                    CreoIconName::Code
+                                } else {
+                                    CreoIconName::TreeStructure
+                                })
+                                .size(CreoIconSize::Xs)
+                                .color(to_rgba(theme.text_tertiary)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                                    .font_weight(if is_selected {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .text_color(label_fg)
+                                    .truncate()
+                                    .child(SharedString::from(node.label.clone())),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .font(cx.resolve_creo_mono_font())
+                            .text_size(logical_px(11.0))
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .flex_shrink_0()
+                            .child(SharedString::from(meta_text)),
+                    )
+                    .on_click(move |_ev, _window, _cx| {
+                        let _ = cmd_tx.send(ControllerInbound::SurfaceCmd {
+                            surface: surf.clone(),
+                            cmd: SurfaceInbound::SelectNode { id: nid.clone() },
+                        });
+                    })
+                    .into_any_element(),
             );
             if !node.children.is_empty() {
-                out.extend(self.render_tree_nodes(surface_id, &node.children, depth + 1, cx));
+                out.extend(self.render_tree_nodes(
+                    surface_id,
+                    selected_target_id,
+                    &node.children,
+                    depth + 1,
+                    cx,
+                ));
             }
         }
-        let _ = theme;
         out
     }
 
-    fn render_field_row(
+    fn render_field_strip(
         &mut self,
         surface: &SurfaceSnapshot,
         field: &LinkField,
@@ -499,26 +1069,31 @@ impl InspectorView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let theme = cx.creo_theme();
         let surf_id = surface.surface.clone();
         let fid = field.id.clone();
         let current_val = surface.values.get(&fid);
+        let modified = field_is_modified(field, current_val);
 
-        match field.field_type.as_str() {
+        let control_el: AnyElement = match field.field_type.as_str() {
             "number" => {
                 let spec = slider_spec_for(field);
                 let num = field_number_value(field, current_val);
-                let init_num = field.initial.as_f64().unwrap_or(num);
-                let modified = (num - init_num).abs() > 1e-6;
+                let init_num = field.initial.as_f64();
                 let tx_set = self.hub.cmd_tx.clone();
                 let tx_rst = self.hub.cmd_tx.clone();
                 let surf_set = surf_id.clone();
                 let fid_set = fid.clone();
+                let surf_rst = surf_id.clone();
+                let fid_rst = fid.clone();
                 CreoSlider::new(
                     SharedString::from(format!("sl-{surf_id}-{fid}")),
                     SharedString::from(field.label.clone()),
                     num,
                     spec,
                 )
+                .initial_value(init_num)
+                .compact_strip(true)
                 .knob_badge(badge)
                 .modified(modified)
                 .on_change(move |next, _win, _cx| {
@@ -532,9 +1107,9 @@ impl InspectorView {
                 })
                 .on_reset(move |_win, _cx| {
                     let _ = tx_rst.send(ControllerInbound::SurfaceCmd {
-                        surface: surf_id.clone(),
+                        surface: surf_rst.clone(),
                         cmd: SurfaceInbound::Reset {
-                            id: Some(fid.clone()),
+                            id: Some(fid_rst.clone()),
                         },
                     });
                 })
@@ -546,14 +1121,16 @@ impl InspectorView {
                     .or_else(|| field.initial.as_bool())
                     .unwrap_or(false);
                 let tx = self.hub.cmd_tx.clone();
+                let surf_sw = surf_id.clone();
+                let fid_sw = fid.clone();
                 CreoSwitch::new(SharedString::from(format!("sw-{surf_id}-{fid}")), checked)
                     .label(SharedString::from(field.label.clone()))
-                    .size(CreoSwitchSize::M)
+                    .size(CreoSwitchSize::S)
                     .on_change(move |next, _win, _cx| {
                         let _ = tx.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_id.clone(),
+                            surface: surf_sw.clone(),
                             cmd: SurfaceInbound::Set {
-                                id: fid.clone(),
+                                id: fid_sw.clone(),
                                 value: json!(*next),
                             },
                         });
@@ -573,6 +1150,8 @@ impl InspectorView {
                 let sel_idx = opts.iter().position(|o| o == cur_str).unwrap_or(0);
                 let opts_for_cb = opts.clone();
                 let tx = self.hub.cmd_tx.clone();
+                let surf_sel = surf_id.clone();
+                let fid_sel = fid.clone();
                 CreoSelect::new(
                     SharedString::from(format!("sel-{surf_id}-{fid}")),
                     opts,
@@ -583,9 +1162,9 @@ impl InspectorView {
                 .on_select(move |idx, _win, _cx| {
                     if let Some(chosen) = opts_for_cb.get(*idx) {
                         let _ = tx.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_id.clone(),
+                            surface: surf_sel.clone(),
                             cmd: SurfaceInbound::Set {
-                                id: fid.clone(),
+                                id: fid_sel.clone(),
                                 value: json!(chosen),
                             },
                         });
@@ -618,22 +1197,24 @@ impl InspectorView {
                     .and_then(Value::as_str)
                     .or_else(|| field.initial.as_str())
                     .unwrap_or("");
-                let theme = cx.creo_theme();
                 if field.field_type == "readonly-text" {
                     div()
                         .flex()
                         .items_center()
                         .justify_between()
+                        .gap(logical_px(tokens::SPACING_S))
                         .child(
                             div()
-                                .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_S))
-                                .text_color(to_rgba(theme.text_secondary))
+                                .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                                .text_color(to_rgba(theme.text_tertiary))
                                 .child(SharedString::from(field.label.clone())),
                         )
                         .child(
                             div()
-                                .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_S))
-                                .text_color(to_rgba(theme.text_primary))
+                                .font(cx.resolve_creo_mono_font())
+                                .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                                .text_color(to_rgba(theme.text_secondary))
+                                .truncate()
                                 .child(SharedString::from(cur_str.to_string())),
                         )
                         .into_any_element()
@@ -642,18 +1223,58 @@ impl InspectorView {
                     div()
                         .flex()
                         .flex_col()
-                        .gap(logical_px(tokens::SPACING_XS))
+                        .gap(logical_px(4.0))
                         .child(
                             div()
-                                .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_S))
-                                .text_color(to_rgba(theme.text_primary))
+                                .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                                .text_color(if modified {
+                                    to_rgba(theme.text_primary)
+                                } else {
+                                    to_rgba(theme.text_secondary)
+                                })
                                 .child(SharedString::from(field.label.clone())),
                         )
                         .child(input)
                         .into_any_element()
                 }
             }
-        }
+        };
+
+        // Flat Ground strip with Figure left-margin accent bar only when `modified == true`.
+        let hover_bg = to_rgba(theme.surface_bg_subtle).alpha(0.6);
+        let row_bg = if modified {
+            to_rgba(theme.brand_primary_subtle).alpha(0.22)
+        } else {
+            to_rgba(theme.surface_bg_base).alpha(0.0)
+        };
+        let accent_bar = if modified {
+            to_rgba(theme.brand_primary)
+        } else {
+            to_rgba(theme.surface_bg_base).alpha(0.0)
+        };
+
+        div()
+            .w_full()
+            .relative()
+            .pl(logical_px(14.0))
+            .pr(logical_px(14.0))
+            .py(logical_px(7.0))
+            .bg(row_bg)
+            .border_b_1()
+            .border_color(to_rgba(theme.surface_border_subtle).alpha(0.45))
+            .hover(move |s| s.bg(hover_bg))
+            .child(
+                div()
+                    .absolute()
+                    .left(logical_px(0.0))
+                    .top(logical_px(4.0))
+                    .bottom(logical_px(4.0))
+                    .w(logical_px(2.0))
+                    .rounded(logical_px(2.0))
+                    .bg(accent_bar),
+            )
+            .child(control_el)
+            .into_any_element()
     }
 }
 
@@ -666,459 +1287,763 @@ impl Drop for InspectorView {
 
 impl Render for InspectorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.creo_theme();
-        let theme_id = cx.creo_theme_id();
-        let roto_held = self.roto_is_held();
+        if self.pending_window_activate {
+            self.pending_window_activate = false;
+            window.activate_window();
+        }
 
-        let (conn_state, conn_label, conn_variant) = match &self.hub_snap.mode {
-            HubConnectionMode::VpControllerPeer { port } => (
-                PresenceState::Online,
-                format!("VP Hub :{port}"),
-                CreoPillVariant::Success,
-            ),
-            HubConnectionMode::StandaloneServer { port } => (
-                PresenceState::Online,
-                format!("単体 Hub :{port}"),
-                CreoPillVariant::Brand,
-            ),
-            HubConnectionMode::Connecting => (
-                PresenceState::Reconnecting,
-                "接続中…".into(),
-                CreoPillVariant::Neutral,
-            ),
-            HubConnectionMode::Disconnected { reason } => (
-                PresenceState::Offline,
-                reason.clone(),
-                CreoPillVariant::Warning,
-            ),
+        let theme = cx.creo_theme();
+        let reduced_motion = cx.creo_reduced_motion();
+        let roto_held = self.roto_is_held();
+        let any_gear_held = self.any_gear_held();
+        let active_id = self.active_surface_id();
+        let active_surface = self.current_surface();
+
+        // ──────────────────────────────────────────────────────────────────────
+        // 1. UP EDGE: Unified CreoTitlebar (Parallel Process Tabs + Latent Gear Trigger)
+        // ──────────────────────────────────────────────────────────────────────
+        let tab_descriptors =
+            build_surface_tab_descriptors(&self.hub_snap.surfaces, active_id.as_deref());
+
+        let mut titlebar = CreoTitlebar::new().id("inspector-titlebar");
+        if tab_descriptors.is_empty() {
+            let conn_state = match &self.hub_snap.mode {
+                HubConnectionMode::VpControllerPeer { .. }
+                | HubConnectionMode::StandaloneServer { .. } => PresenceState::Online,
+                HubConnectionMode::Connecting => PresenceState::Reconnecting,
+                HubConnectionMode::Disconnected { .. } => PresenceState::Offline,
+            };
+            titlebar = titlebar
+                .title("Creo Inspector")
+                .left_child(PresenceDot::new("idle-hub-dot", conn_state).diameter(7.0));
+        } else {
+            let tabs_row = div().flex().items_center().gap(logical_px(4.0)).children(
+                tab_descriptors
+                    .iter()
+                    .map(|d| self.render_process_tab(d, cx)),
+            );
+            titlebar = titlebar.left(tabs_row);
+        }
+
+        // Right Titlebar Cluster: Abnormal alerts ONLY when broken (Figure) + Latent Gear/Settings trigger
+        if let HubConnectionMode::Disconnected { reason } = &self.hub_snap.mode {
+            titlebar = titlebar.right_child(
+                CreoPill::new(SharedString::from(reason.clone()))
+                    .variant(CreoPillVariant::Warning)
+                    .size(CreoPillSize::S),
+            );
+        } else if let Some(luau_err) = self.any_luau_error() {
+            titlebar = titlebar.right_child(
+                CreoPill::new(SharedString::from(format!("Luau Error: {luau_err}")))
+                    .variant(CreoPillVariant::Error)
+                    .size(CreoPillSize::S),
+            );
+        }
+
+        if let Some(gear_summary) = self.held_gear_short_summary() {
+            let drawer_open = self.latent_drawer_open;
+            let active_fg = readable_brand_text(&theme, theme.brand_primary_subtle);
+            let hover_bg = to_rgba(theme.surface_bg_emphasis);
+            titlebar = titlebar.right_child(
+                div()
+                    .id("gear-active-pill-btn")
+                    .role(Role::Button)
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    .cursor_pointer()
+                    .h(logical_px(24.0))
+                    .px(logical_px(8.0))
+                    .rounded(logical_px(6.0))
+                    .bg(to_rgba(theme.brand_primary_subtle))
+                    .border_1()
+                    .border_color(to_rgba(theme.brand_primary).alpha(0.4))
+                    .hover(move |s| s.bg(hover_bg))
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(5.0))
+                    .child(
+                        CreoIcon::new(CreoIconName::Faders)
+                            .size(CreoIconSize::Xs)
+                            .color(active_fg),
+                    )
+                    .child(
+                        div()
+                            .font(cx.resolve_creo_mono_font())
+                            .text_size(logical_px(11.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(active_fg)
+                            .child(SharedString::from(gear_summary)),
+                    )
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.latent_drawer_open = !drawer_open;
+                        cx.notify();
+                    })),
+            );
+        } else {
+            let drawer_open = self.latent_drawer_open;
+            titlebar = titlebar.right_child(
+                CreoTitlebarButton::new("toggle-latent-drawer", CreoIconName::Faders)
+                    .aria_label("物理機材・テーマ設定")
+                    .active(drawer_open)
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.latent_drawer_open = !drawer_open;
+                        cx.notify();
+                    })),
+            );
+        }
+
+        let mut up_stack = div().w_full().flex().flex_col().child(titlebar);
+        if self.latent_drawer_open {
+            up_stack = up_stack.child(self.render_latent_drawer(cx));
+        }
+
+        // ──────────────────────────────────────────────────────────────────────
+        // 2. EMPTY WAITING STATE (When 0 target processes are connected)
+        // ──────────────────────────────────────────────────────────────────────
+        let Some(surf) = active_surface else {
+            let empty_center = div()
+                .size_full()
+                .px(logical_px(tokens::SPACING_L))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(logical_px(tokens::SPACING_S))
+                .child(
+                    CreoIcon::new(CreoIconName::PlugsConnected)
+                        .size(CreoIconSize::Xl)
+                        .color(to_rgba(theme.text_tertiary)),
+                )
+                .child(
+                    div()
+                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_S))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(to_rgba(theme.text_secondary))
+                        .child("接続中の対象プロセスを待機しています"),
+                )
+                .child(
+                    div()
+                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .child("VP または DEV アプリで Editor Mode を開くと上部に並列タブとして追加されます"),
+                );
+
+            return CreoEdgeShell::new()
+                .id("creo-inspector-shell")
+                .up_edge(up_stack)
+                .center(empty_center);
         };
 
-        // Top Bar: Status + Theme switcher + LNX Gear lease toggles
-        let header_top = div()
+        // ──────────────────────────────────────────────────────────────────────
+        // 3. ACTIVE PROCESS TAB: Context Strip + Flat Parameter List + Conditional Send Dock
+        // ──────────────────────────────────────────────────────────────────────
+        let surf_id = surf.surface.clone();
+        let _ = self.ensure_surface_ui(&surf_id, cx);
+        let scroll_handle = self
+            .tabs_ui
+            .get(&surf_id)
+            .expect("surface ui")
+            .scroll
+            .clone();
+        let search_input = self
+            .tabs_ui
+            .get(&surf_id)
+            .expect("surface ui")
+            .search_input
+            .clone();
+        let review_note_input = self
+            .tabs_ui
+            .get(&surf_id)
+            .expect("surface ui")
+            .review_note_input
+            .clone();
+
+        let change_count = collect_review_changes(&surf).len();
+        if change_count == 0 {
+            self.tabs_core.state_mut(&surf_id).modified_only = false;
+        }
+
+        let (
+            current_scope,
+            modified_only,
+            search_open,
+            bank_count,
+            bank_idx,
+            badge_by_id,
+            visible_fields,
+            collapsed_groups,
+            local_banner,
+        ) = {
+            let tab_state = self.tabs_core.state_mut(&surf_id);
+            let kf = tab_state.bank.knob_fields(&surf, roto_held);
+            let slice = tab_state.bank.active_bank_slice(&kf);
+            tab_state.bank.sync_bank_slots(&slice, &surf);
+            let b_count = tab_state.bank.bank_count(kf.len());
+            let b_idx = tab_state.bank.clamped_bank_index(kf.len());
+
+            let mut badges: HashMap<String, CreoKnobBadge> = HashMap::new();
+            if any_gear_held {
+                for (slot_i, f) in slice.iter().enumerate() {
+                    let armed = roto_held || tab_state.bank.pickup[slot_i].armed;
+                    if let Some(b) = CreoKnobBadge::new((slot_i + 1) as u8, armed) {
+                        badges.insert(f.id.clone(), b);
+                    }
+                }
+            }
+
+            let filtered: Vec<LinkField> = tab_state
+                .filtered_fields(&surf)
+                .into_iter()
+                .cloned()
+                .collect();
+
+            (
+                tab_state.bank.tab,
+                tab_state.modified_only,
+                tab_state.search_open,
+                b_count,
+                b_idx,
+                badges,
+                filtered,
+                tab_state.collapsed_groups.clone(),
+                tab_state.local_banner.clone(),
+            )
+        };
+
+        // 1-Row Context Strip (Ground)
+        let scope_labels = [SharedString::from("全体"), SharedString::from("部品")];
+        let surf_for_scope = surf_id.clone();
+        let scope_seg =
+            CreoSegmented::new("inspector-scope-seg", scope_labels, current_scope.index())
+                .size(CreoSegmentedSize::S)
+                .on_select(cx.listener(move |this, idx: &usize, _win, cx| {
+                    let next_tab = InspectorTab::from_index(*idx);
+                    let prev_idx = this.tabs_core.state_mut(&surf_for_scope).bank.tab.index();
+                    if prev_idx != next_tab.index() {
+                        this.tabs_core
+                            .state_mut(&surf_for_scope)
+                            .bank
+                            .set_tab(next_tab);
+                        this.last_deck_dir = deck_direction(Some(prev_idx), next_tab.index());
+                        this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                        cx.notify();
+                    }
+                }));
+
+        let is_on = surf.mode == EditorMode::On;
+        let is_picking = surf.picking;
+        let surf_for_pick = surf_id.clone();
+        let tx_pick = self.hub.cmd_tx.clone();
+        let surf_for_mode = surf_id.clone();
+        let tx_mode = self.hub.cmd_tx.clone();
+
+        let left_ctx = div()
+            .flex()
+            .items_center()
+            .gap(logical_px(6.0))
+            .child(scope_seg)
+            .child(
+                CreoTitlebarButton::new("ctx-pick-btn", CreoIconName::Crosshair)
+                    .aria_label("画面から部品を選択 (Pick)")
+                    .active(is_picking)
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
+                            surface: surf_for_pick.clone(),
+                            cmd: SurfaceInbound::Pick {
+                                active: !is_picking,
+                            },
+                        });
+                        if !is_picking {
+                            this.tabs_core
+                                .state_mut(&surf_for_pick)
+                                .bank
+                                .set_tab(InspectorTab::Component);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(
+                CreoSwitch::new("ctx-mode-switch", is_on)
+                    .size(CreoSwitchSize::S)
+                    .on_change(move |next, _win, _cx| {
+                        let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
+                            surface: surf_for_mode.clone(),
+                            cmd: SurfaceInbound::Mode {
+                                mode: if *next {
+                                    EditorMode::On
+                                } else {
+                                    EditorMode::Off
+                                },
+                            },
+                        });
+                    }),
+            );
+
+        let mut right_ctx = div().flex().items_center().gap(logical_px(4.0));
+
+        if bank_count > 1 || any_gear_held {
+            let surf_prev = surf_id.clone();
+            let surf_next = surf_id.clone();
+            right_ctx = right_ctx
+                .child(
+                    div()
+                        .font(cx.resolve_creo_mono_font())
+                        .text_size(logical_px(11.0))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .px(logical_px(4.0))
+                        .child(SharedString::from(format!(
+                            "{}/{}",
+                            if bank_count == 0 { 0 } else { bank_idx + 1 },
+                            bank_count
+                        ))),
+                )
+                .child(
+                    CreoTitlebarButton::new("ctx-bank-prev", CreoIconName::ChevronLeft)
+                        .aria_label("前のバンク")
+                        .disabled(bank_idx == 0)
+                        .on_click(cx.listener(move |this, _ev, _win, cx| {
+                            if let Some(s) = this.current_surface() {
+                                let rh = this.roto_is_held();
+                                let st = this.tabs_core.state_mut(&surf_prev);
+                                let len = st.bank.knob_fields(&s, rh).len();
+                                st.bank.step_bank(-1, len);
+                                cx.notify();
+                            }
+                        })),
+                )
+                .child(
+                    CreoTitlebarButton::new("ctx-bank-next", CreoIconName::ChevronRight)
+                        .aria_label("次のバンク")
+                        .disabled(bank_idx + 1 >= bank_count)
+                        .on_click(cx.listener(move |this, _ev, _win, cx| {
+                            if let Some(s) = this.current_surface() {
+                                let rh = this.roto_is_held();
+                                let st = this.tabs_core.state_mut(&surf_next);
+                                let len = st.bank.knob_fields(&s, rh).len();
+                                st.bank.step_bank(1, len);
+                                cx.notify();
+                            }
+                        })),
+                );
+        }
+
+        let surf_for_search_btn = surf_id.clone();
+        let search_input_for_clear = search_input.clone();
+        right_ctx = right_ctx.child(
+            CreoTitlebarButton::new("ctx-search-toggle", CreoIconName::Search)
+                .aria_label("絞り込み検索")
+                .active(search_open)
+                .on_click(cx.listener(move |this, _ev, win, cx| {
+                    let next_open = {
+                        let st = this.tabs_core.state_mut(&surf_for_search_btn);
+                        st.search_open = !st.search_open;
+                        if !st.search_open {
+                            st.search_query.clear();
+                        }
+                        st.search_open
+                    };
+                    if !next_open {
+                        search_input_for_clear.update(cx, |inp, cx| {
+                            inp.set_text("", win, cx);
+                        });
+                    }
+                    cx.notify();
+                })),
+        );
+
+        if change_count > 0 {
+            let surf_for_reset = surf_id.clone();
+            right_ctx = right_ctx.child(
+                CreoTitlebarButton::new("ctx-reset-all", CreoIconName::Refresh)
+                    .aria_label("すべての変更を初期値に戻す")
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.reset_surface_all(&surf_for_reset);
+                        cx.notify();
+                    })),
+            );
+        }
+
+        let context_bar = div()
+            .w_full()
+            .px(logical_px(12.0))
+            .py(logical_px(6.0))
+            .bg(to_rgba(theme.surface_bg_base))
+            .border_b_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
             .flex()
             .items_center()
             .justify_between()
             .gap(logical_px(tokens::SPACING_S))
-            .child(
+            .child(left_ctx)
+            .child(right_ctx);
+
+        up_stack = up_stack.child(context_bar);
+
+        if search_open {
+            up_stack = up_stack.child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(logical_px(tokens::SPACING_XS))
-                    .child(PresenceDot::new("hub-dot", conn_state))
-                    .child(
-                        div()
-                            .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_M))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(to_rgba(theme.text_primary))
-                            .child("Creo Inspector"),
-                    )
-                    .child(
-                        CreoPill::new(SharedString::from(conn_label))
-                            .variant(conn_variant)
-                            .size(CreoPillSize::S),
-                    ),
-            )
-            .child(
-                CreoButton::new(
-                    "cycle-theme",
-                    SharedString::from(format!("Theme: {}", theme_id.as_str())),
-                )
-                .variant(CreoButtonVariant::Ghost)
-                .size(CreoButtonSize::S)
-                .on_click(|_ev, _win, cx| {
-                    cx.cycle_creo_theme();
-                }),
+                    .w_full()
+                    .px(logical_px(12.0))
+                    .py(logical_px(6.0))
+                    .bg(to_rgba(theme.surface_bg_subtle))
+                    .border_b_1()
+                    .border_color(to_rgba(theme.surface_border_subtle))
+                    .child(search_input),
             );
+        }
 
-        #[cfg(feature = "midi-io")]
-        let gear_bar = {
-            let mut row = div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(logical_px(tokens::SPACING_XS))
-                .child(
-                    CreoPill::new(SharedString::from(self.gear_snap.lnx_status.clone()))
-                        .variant(if self.gear_snap.lnx_connected {
-                            CreoPillVariant::Info
-                        } else {
-                            CreoPillVariant::Neutral
-                        })
-                        .size(CreoPillSize::S),
-                );
-            for g in &self.gear_snap.gears {
-                let gid = g.gear_id.clone();
-                let next_enable = !g.held_by_us && !g.assigned_to_us;
-                let tx = self.gear.cmd_tx.clone();
-                let btn_label = format!("{} · {}", g.name, g.phase_label);
-                row = row.child(
-                    CreoButton::new(
-                        SharedString::from(format!("gear-{gid}")),
-                        SharedString::from(btn_label),
-                    )
-                    .variant(CreoButtonVariant::Secondary)
-                    .size(CreoButtonSize::S)
-                    .selected(g.held_by_us)
-                    .disabled(!g.present)
-                    .on_click(move |_ev, _win, _cx| {
-                        let _ = tx.send(GearUiCommand::SetGearEnabled {
-                            gear_id: gid.clone(),
-                            enabled: next_enable,
-                        });
-                    }),
-                );
-                if let Some(err) = &g.luau_error {
-                    row = row.child(
-                        CreoPill::new(SharedString::from(format!("Luau err: {err}")))
-                            .variant(CreoPillVariant::Error)
-                            .size(CreoPillSize::S),
-                    );
-                }
-            }
-            row
-        };
-        #[cfg(not(feature = "midi-io"))]
-        let gear_bar = div();
-
-        let surface_clone = self.current_surface().cloned();
-
-        // Surface Switcher + Mode ON/OFF + Pick toggle
-        let surface_bar = if self.hub_snap.surfaces.is_empty() {
-            div()
-                .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_S))
-                .text_color(to_rgba(theme.text_secondary))
-                .child("接続中のアプリ（Surface）待機中 — DEV アプリまたは VP を開くと自動接続されます")
-        } else {
-            let labels: Vec<SharedString> = self
-                .hub_snap
-                .surfaces
-                .iter()
-                .map(|s| SharedString::from(format!("{} ({})", s.app, s.surface)))
-                .collect();
-            let active_idx = surface_clone
-                .as_ref()
-                .and_then(|cur| {
-                    self.hub_snap
-                        .surfaces
-                        .iter()
-                        .position(|s| s.surface == cur.surface)
-                })
-                .unwrap_or(0);
-            let surfaces_for_cb = self.hub_snap.surfaces.clone();
-            let hub_tx = self.hub.cmd_tx.clone();
-
-            let mut controls_row = div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(logical_px(tokens::SPACING_S));
-            if let Some(cur) = &surface_clone {
-                let surf_id_mode = cur.surface.clone();
-                let surf_id_pick = cur.surface.clone();
-                let surf_id_clear = cur.surface.clone();
-                let tx_mode = self.hub.cmd_tx.clone();
-                let tx_pick = self.hub.cmd_tx.clone();
-                let tx_clear = self.hub.cmd_tx.clone();
-                let is_on = cur.mode == EditorMode::On;
-                let is_picking = cur.picking;
-
-                controls_row = controls_row
-                    .child(
-                        CreoSwitch::new("surface-mode-switch", is_on)
-                            .label("Editor Mode")
-                            .size(CreoSwitchSize::S)
-                            .on_change(move |next, _win, _cx| {
-                                let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
-                                    surface: surf_id_mode.clone(),
-                                    cmd: SurfaceInbound::Mode {
-                                        mode: if *next {
-                                            EditorMode::On
-                                        } else {
-                                            EditorMode::Off
-                                        },
-                                    },
-                                });
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(logical_px(tokens::SPACING_XS))
-                            .child(
-                                CreoButton::new(
-                                    "pick-toggle",
-                                    if is_picking {
-                                        "選択中… (Esc 解除)"
-                                    } else {
-                                        "画面から選ぶ"
-                                    },
-                                )
-                                .variant(if is_picking {
-                                    CreoButtonVariant::Primary
-                                } else {
-                                    CreoButtonVariant::Secondary
-                                })
-                                .size(CreoButtonSize::S)
-                                .selected(is_picking)
-                                .on_click(cx.listener(
-                                    move |this, _ev, _win, cx| {
-                                        let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
-                                            surface: surf_id_pick.clone(),
-                                            cmd: SurfaceInbound::Pick {
-                                                active: !is_picking,
-                                            },
-                                        });
-                                        this.bank.set_tab(InspectorTab::Component);
-                                        cx.notify();
-                                    },
-                                )),
-                            )
-                            .child(
-                                CreoButton::new("reset-all-top", "全リセット")
-                                    .variant(CreoButtonVariant::Ghost)
-                                    .size(CreoButtonSize::S)
-                                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                                        this.field_inputs.clear();
-                                        let _ = tx_clear.send(ControllerInbound::SurfaceCmd {
-                                            surface: surf_id_clear.clone(),
-                                            cmd: SurfaceInbound::Reset { id: None },
-                                        });
-                                        cx.notify();
-                                    })),
-                            ),
-                    );
-            }
-
-            div()
-                .flex()
-                .flex_col()
-                .gap(logical_px(tokens::SPACING_S))
-                .child(
-                    CreoSelect::new("surface-selector", labels, active_idx).on_select(cx.listener(
-                        move |this, idx: &usize, _win, cx| {
-                            this.selected_surface_idx = *idx;
-                            this.bank.reset_pickup();
-                            if let Some(chosen) = surfaces_for_cb.get(*idx) {
-                                let _ = hub_tx.send(ControllerInbound::Focus {
-                                    surface: chosen.surface.clone(),
-                                });
-                            }
-                            cx.notify();
-                        },
-                    )),
-                )
-                .child(controls_row)
-        };
-
-        // Main Tabs + Bank Bar + Body List
-        let change_count = surface_clone
-            .as_ref()
-            .map_or(0, |s| collect_review_changes(s).len());
-        let tab_labels = [
-            SharedString::from("全体"),
-            SharedString::from("部品"),
-            SharedString::from(format!("変更・送信 ({change_count})")),
-        ];
-
-        let tabs_bar = CreoSegmented::new("inspector-tabs", tab_labels, self.bank.tab.index())
-            .size(CreoSegmentedSize::S)
-            .full_width(true)
-            .on_select(cx.listener(|this, idx: &usize, _win, cx| {
-                this.bank.set_tab(InspectorTab::from_index(*idx));
-                cx.notify();
-            }));
-
+        // Build Flat Center List Items
         let mut list_items: Vec<AnyElement> = Vec::new();
-        let mut bank_bar_el = div();
 
-        if let Some(surf) = &surface_clone {
-            let kf = self.bank.knob_fields(surf, roto_held);
-            let slice = self.bank.active_bank_slice(&kf);
-            self.bank.sync_bank_slots(&slice, surf);
-            let bank_count = self.bank.bank_count(kf.len());
-            let bank_idx = self.bank.clamped_bank_index(kf.len());
-
-            let mut badge_by_id: HashMap<String, CreoKnobBadge> = HashMap::new();
-            for (slot_i, f) in slice.iter().enumerate() {
-                let armed = roto_held || self.bank.pickup[slot_i].armed;
-                if let Some(b) = CreoKnobBadge::new((slot_i + 1) as u8, armed) {
-                    badge_by_id.insert(f.id.clone(), b);
-                }
-            }
-
-            if bank_count > 0 {
-                let kf_len = kf.len();
-                bank_bar_el = div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        CreoPill::new(SharedString::from(format!(
-                            "KNOB 1–{} · バンク {}/{}",
-                            slice.len(),
-                            bank_idx + 1,
-                            bank_count
-                        )))
-                        .variant(CreoPillVariant::Neutral)
-                        .size(CreoPillSize::S),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(logical_px(tokens::SPACING_XS))
-                            .child(
-                                CreoButton::new("bank-prev", "◀")
-                                    .variant(CreoButtonVariant::Secondary)
-                                    .size(CreoButtonSize::S)
-                                    .disabled(bank_idx == 0)
-                                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                                        this.bank.step_bank(-1, kf_len);
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                CreoButton::new("bank-next", "▶")
-                                    .variant(CreoButtonVariant::Secondary)
-                                    .size(CreoButtonSize::S)
-                                    .disabled(bank_idx + 1 >= bank_count)
-                                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                                        this.bank.step_bank(1, kf_len);
-                                        cx.notify();
-                                    })),
-                            ),
-                    );
-            }
-
-            if self.bank.tab == InspectorTab::Component {
-                if let Some(sel) = &surf.selection {
-                    let surf_clear = surf.surface.clone();
-                    let tx = self.hub.cmd_tx.clone();
-                    list_items.push(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                CreoPill::new(SharedString::from(format!(
-                                    "選択中: {}",
-                                    sel.target_id
-                                )))
-                                .variant(CreoPillVariant::Brand)
-                                .size(CreoPillSize::M),
-                            )
-                            .child(
-                                CreoButton::new("pick-another", "別の部品を選ぶ")
-                                    .variant(CreoButtonVariant::Ghost)
-                                    .size(CreoButtonSize::S)
-                                    .on_click(move |_ev, _win, _cx| {
-                                        let _ = tx.send(ControllerInbound::SurfaceCmd {
-                                            surface: surf_clear.clone(),
-                                            cmd: SurfaceInbound::Pick { active: true },
-                                        });
-                                    }),
-                            )
-                            .into_any_element(),
-                    );
-                } else if !surf.tree.is_empty() {
-                    list_items.push(
-                        div()
-                            .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
-                            .text_color(to_rgba(theme.text_tertiary))
-                            .child("画面上の Creo コンポーネント一覧（クリックで選択・青枠表示）")
-                            .into_any_element(),
-                    );
-                    list_items.extend(self.render_tree_nodes(&surf.surface, &surf.tree, 0, cx));
-                }
-            }
-
-            let visible: Vec<LinkField> = self
-                .bank
-                .visible_fields(surf)
-                .into_iter()
-                .cloned()
-                .collect();
-            for field in &visible {
-                let badge = badge_by_id.get(&field.id).copied();
-                let row = self.render_field_row(surf, field, badge, window, cx);
+        if current_scope == InspectorTab::Component {
+            if let Some(sel) = &surf.selection {
+                let surf_re_pick = surf_id.clone();
+                let tx = self.hub.cmd_tx.clone();
+                let fg_sel = readable_brand_text(&theme, theme.brand_primary_subtle);
                 list_items.push(
-                    CreoSurface::new()
-                        .elevation(SurfaceElevation::Subtle)
-                        .padding(SurfacePadding::S)
-                        .child(row)
+                    div()
+                        .w_full()
+                        .px(logical_px(14.0))
+                        .py(logical_px(8.0))
+                        .bg(to_rgba(theme.brand_primary_subtle).alpha(0.45))
+                        .border_b_1()
+                        .border_color(to_rgba(theme.brand_primary).alpha(0.35))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(logical_px(tokens::SPACING_S))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(logical_px(6.0))
+                                .min_w_0()
+                                .child(
+                                    CreoIcon::new(CreoIconName::Crosshair)
+                                        .size(CreoIconSize::S)
+                                        .color(fg_sel),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(fg_sel)
+                                        .truncate()
+                                        .child(SharedString::from(sel.target_id.clone())),
+                                ),
+                        )
+                        .child(
+                            CreoButton::new("pick-another", "選び直す")
+                                .variant(CreoButtonVariant::Ghost)
+                                .size(CreoButtonSize::S)
+                                .on_click(move |_ev, _win, _cx| {
+                                    let _ = tx.send(ControllerInbound::SurfaceCmd {
+                                        surface: surf_re_pick.clone(),
+                                        cmd: SurfaceInbound::Pick { active: true },
+                                    });
+                                }),
+                        )
+                        .into_any_element(),
+                );
+            } else if !surf.tree.is_empty() {
+                list_items.push(
+                    div()
+                        .w_full()
+                        .px(logical_px(14.0))
+                        .py(logical_px(6.0))
+                        .bg(to_rgba(theme.surface_bg_subtle).alpha(0.5))
+                        .border_b_1()
+                        .border_color(to_rgba(theme.surface_border_subtle))
+                        .text_size(logical_px(11.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .child("コンポーネント階層（クリックで選択）")
+                        .into_any_element(),
+                );
+                list_items.extend(self.render_tree_nodes(&surf_id, None, &surf.tree, 0, cx));
+            }
+        }
+
+        // Render flat parameter strips with collapsible group headers when multiple groups exist
+        let distinct_groups: usize = {
+            let mut seen = std::collections::HashSet::new();
+            for f in &visible_fields {
+                if let Some(g) = f.group.as_deref().filter(|s| !s.is_empty()) {
+                    seen.insert(g);
+                }
+            }
+            seen.len()
+        };
+
+        let mut last_group: Option<String> = None;
+        for field in &visible_fields {
+            let grp = field.group.clone().filter(|g| !g.is_empty());
+            if distinct_groups > 1
+                && let Some(ref g_name) = grp
+                && last_group.as_deref() != Some(g_name.as_str())
+            {
+                last_group = Some(g_name.clone());
+                let is_collapsed = collapsed_groups.contains(g_name);
+                let g_for_cb = g_name.clone();
+                let surf_for_grp = surf_id.clone();
+                let hover_bg = to_rgba(theme.surface_bg_subtle);
+                list_items.push(
+                    div()
+                        .id(SharedString::from(format!("grp-{surf_id}-{g_name}")))
+                        .role(Role::Button)
+                        .cursor_pointer()
+                        .w_full()
+                        .px(logical_px(14.0))
+                        .py(logical_px(5.0))
+                        .bg(to_rgba(theme.surface_bg_subtle).alpha(0.45))
+                        .border_b_1()
+                        .border_color(to_rgba(theme.surface_border_subtle).alpha(0.5))
+                        .hover(move |s| s.bg(hover_bg))
+                        .flex()
+                        .items_center()
+                        .gap(logical_px(5.0))
+                        .child(
+                            CreoIcon::new(if is_collapsed {
+                                CreoIconName::ChevronRight
+                            } else {
+                                CreoIconName::ChevronDown
+                            })
+                            .size(CreoIconSize::Xs)
+                            .color(to_rgba(theme.text_tertiary)),
+                        )
+                        .child(
+                            div()
+                                .text_size(logical_px(11.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(to_rgba(theme.text_tertiary))
+                                .child(SharedString::from(g_name.clone())),
+                        )
+                        .on_click(cx.listener(move |this, _ev, _win, cx| {
+                            this.tabs_core
+                                .state_mut(&surf_for_grp)
+                                .toggle_group_collapsed(&g_for_cb);
+                            cx.notify();
+                        }))
                         .into_any_element(),
                 );
             }
 
-            if self.bank.tab == InspectorTab::Changes {
-                let is_vp_hub = matches!(
-                    self.hub_snap.mode,
-                    HubConnectionMode::VpControllerPeer { .. }
-                );
-                let mut review_card = CreoSurface::new()
-                    .elevation(SurfaceElevation::Card)
-                    .padding(SurfacePadding::M)
-                    .map_div(|d| d.flex().flex_col().gap(logical_px(tokens::SPACING_S)))
+            if distinct_groups > 1
+                && let Some(ref g_name) = grp
+                && collapsed_groups.contains(g_name)
+            {
+                continue;
+            }
+
+            let badge = badge_by_id.get(&field.id).copied();
+            let strip = self.render_field_strip(&surf, field, badge, window, cx);
+            list_items.push(strip);
+        }
+
+        let scroll_list = CreoScrollList::new("inspector-fields-scroll")
+            .track_scroll(&scroll_handle)
+            .gap(CreoListGap::None)
+            .empty_text(if modified_only {
+                "変更済みの項目はありません"
+            } else {
+                "表示する調整項目がありません（部品を選ぶか Editor Mode を ON にしてください）"
+            })
+            .children(list_items);
+
+        let center_stage = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .child(scroll_list)
+            .with_deck_enter(
+                SharedString::from(format!("deck-{surf_id}-{}", self.deck_anim_seq)),
+                self.last_deck_dir,
+                reduced_motion,
+            );
+
+        // ──────────────────────────────────────────────────────────────────────
+        // 4. DOWN EDGE: Bottom Send Dock (Figure — surfaces ONLY when changes >= 1 or per-tab banner exists)
+        // ──────────────────────────────────────────────────────────────────────
+        let status_feedback = local_banner;
+
+        let down_dock_opt: Option<AnyElement> = if change_count > 0 || status_feedback.is_some() {
+            let is_vp_hub = matches!(
+                self.hub_snap.mode,
+                HubConnectionMode::VpControllerPeer { .. }
+            );
+            let brand_fg = readable_brand_text(&theme, theme.surface_bg_subtle);
+            let surf_for_filter = surf_id.clone();
+            let surf_for_send = surf_id.clone();
+            let surf_for_copy = surf_id.clone();
+            let surf_for_dismiss = surf_id.clone();
+
+            let mut dock = div()
+                .w_full()
+                .px(logical_px(12.0))
+                .py(logical_px(if change_count > 0 { 10.0 } else { 7.0 }))
+                .bg(to_rgba(theme.surface_bg_subtle))
+                .border_t_1()
+                .border_color(to_rgba(theme.brand_primary).alpha(0.38))
+                .flex()
+                .flex_col()
+                .gap(logical_px(8.0));
+
+            if change_count > 0 {
+                let filter_bg = if modified_only {
+                    to_rgba(theme.brand_primary_subtle)
+                } else {
+                    to_rgba(theme.surface_surface)
+                };
+                let filter_border = if modified_only {
+                    to_rgba(theme.brand_primary)
+                } else {
+                    to_rgba(theme.surface_border)
+                };
+                let filter_fg = if modified_only {
+                    readable_brand_text(&theme, theme.brand_primary_subtle)
+                } else {
+                    to_rgba(theme.text_secondary)
+                };
+                let meta_left = div()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(8.0))
                     .child(
                         div()
-                            .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_S))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(to_rgba(theme.text_primary))
-                            .child("Agent へ差分 ＋ 1 行メモを送る"),
+                            .flex()
+                            .items_center()
+                            .gap(logical_px(5.0))
+                            .child(
+                                div()
+                                    .w(logical_px(7.0))
+                                    .h(logical_px(7.0))
+                                    .rounded(logical_px(tokens::RADIUS_FULL))
+                                    .bg(to_rgba(theme.brand_primary)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(logical_px(12.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(brand_fg)
+                                    .child(SharedString::from(format!("{change_count} 件の変更"))),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("dock-filter-modified")
+                            .role(Role::Button)
+                            .cursor_pointer()
+                            .px(logical_px(7.0))
+                            .py(logical_px(2.0))
+                            .rounded(logical_px(tokens::RADIUS_FULL))
+                            .bg(filter_bg)
+                            .border_1()
+                            .border_color(filter_border)
+                            .text_size(logical_px(11.0))
+                            .text_color(filter_fg)
+                            .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                let st = this.tabs_core.state_mut(&surf_for_filter);
+                                st.modified_only = !st.modified_only;
+                                cx.notify();
+                            }))
+                            .child(if modified_only {
+                                "変更のみ表示中"
+                            } else {
+                                "変更のみ絞込"
+                            }),
                     );
 
-                if !self.hub_snap.lanes.is_empty() {
-                    let lane_opts: Vec<SharedString> = self
-                        .hub_snap
-                        .lanes
-                        .iter()
-                        .cloned()
-                        .map(SharedString::from)
-                        .collect();
-                    let lane_idx = self
-                        .selected_lane_idx
-                        .min(self.hub_snap.lanes.len().saturating_sub(1));
-                    review_card = review_card.child(
-                        CreoSelect::new("target-lane-select", lane_opts, lane_idx)
-                            .label("送信先 VP Lane")
-                            .on_select(cx.listener(|this, idx: &usize, _win, cx| {
-                                this.selected_lane_idx = *idx;
-                                cx.notify();
-                            })),
-                    );
+                // Top row inside Send Dock: N changes + filter chip + target lane (when >1 lanes on VP Hub)
+                let mut top_meta_row = div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(logical_px(tokens::SPACING_S))
+                    .child(meta_left);
+
+                if is_vp_hub && !self.hub_snap.lanes.is_empty() {
+                    let resolved_lane = self.resolve_target_lane(&surf_id);
+                    if self.hub_snap.lanes.len() == 1 {
+                        if let Some(single) = resolved_lane {
+                            top_meta_row = top_meta_row.child(
+                                div()
+                                    .font(cx.resolve_creo_mono_font())
+                                    .text_size(logical_px(11.0))
+                                    .text_color(to_rgba(theme.text_tertiary))
+                                    .truncate()
+                                    .child(SharedString::from(format!("→ {single}"))),
+                            );
+                        }
+                        dock = dock.child(top_meta_row);
+                    } else {
+                        let lane_opts: Vec<SharedString> = self
+                            .hub_snap
+                            .lanes
+                            .iter()
+                            .cloned()
+                            .map(SharedString::from)
+                            .collect();
+                        let lane_idx = resolved_lane
+                            .as_deref()
+                            .and_then(|cur| self.hub_snap.lanes.iter().position(|l| l == cur))
+                            .unwrap_or(0);
+                        let lanes_for_cb = self.hub_snap.lanes.clone();
+                        let surf_for_lane = surf_id.clone();
+                        dock = dock.child(top_meta_row).child(
+                            CreoSelect::new("dock-lane-select", lane_opts, lane_idx).on_select(
+                                cx.listener(move |this, idx: &usize, _win, cx| {
+                                    if let Some(chosen) = lanes_for_cb.get(*idx) {
+                                        this.tabs_core.state_mut(&surf_for_lane).selected_lane =
+                                            Some(chosen.clone());
+                                        cx.notify();
+                                    }
+                                }),
+                            ),
+                        );
+                    }
+                } else {
+                    dock = dock.child(top_meta_row);
                 }
 
-                review_card = review_card.child(self.review_note_input.clone()).child(
+                let note_for_copy = review_note_input.clone();
+                dock = dock.child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(logical_px(tokens::SPACING_S))
+                        .gap(logical_px(6.0))
+                        .child(div().flex_1().min_w_0().child(review_note_input))
                         .child(
                             CreoButton::new(
-                                "send-vp-wire",
+                                "dock-send-wire",
                                 if is_vp_hub {
-                                    "VP wire へ送信"
+                                    "wire 送信"
                                 } else {
-                                    "Markdown をコピー"
+                                    "MD コピー"
                                 },
                             )
                             .variant(CreoButtonVariant::Primary)
                             .size(CreoButtonSize::S)
                             .on_click(cx.listener(
-                                |this, _ev, win, cx| {
-                                    this.submit_review(win, cx);
+                                move |this, _ev, win, cx| {
+                                    this.submit_review_for(&surf_for_send, win, cx);
                                 },
                             )),
                         )
                         .child(
-                            CreoButton::new("copy-md-explicit", "クリップボードへコピー")
-                                .variant(CreoButtonVariant::Secondary)
-                                .size(CreoButtonSize::S)
-                                .on_click(cx.listener(|this, _ev, _win, cx| {
-                                    if let Some(s) = this.current_surface().cloned() {
-                                        let note =
-                                            this.review_note_input.read(cx).text().to_string();
+                            CreoTitlebarButton::new("dock-copy-md", CreoIconName::Copy)
+                                .aria_label("Review Markdown をクリップボードへコピー")
+                                .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                    if let Some(s) = this
+                                        .hub_snap
+                                        .surfaces
+                                        .iter()
+                                        .find(|s| s.surface == surf_for_copy)
+                                        .cloned()
+                                    {
+                                        let note = note_for_copy.read(cx).text().to_string();
                                         let changes = collect_review_changes(&s);
                                         let md = format_review_markdown(
                                             &s.app,
@@ -1128,60 +2053,53 @@ impl Render for InspectorView {
                                             &changes,
                                         );
                                         cx.write_to_clipboard(ClipboardItem::new_string(md));
-                                        this.local_banner = Some(
-                                            "✓ Review Markdown をクリップボードへコピーしました"
-                                                .into(),
+                                        this.tabs_core.state_mut(&surf_for_copy).set_banner(
+                                            "✓ Review Markdown をコピーしました",
+                                            Instant::now(),
                                         );
                                         cx.notify();
                                     }
                                 })),
                         ),
                 );
-
-                if let Some(status) = self
-                    .hub_snap
-                    .last_review_status
-                    .as_ref()
-                    .or(self.local_banner.as_ref())
-                {
-                    review_card = review_card.child(
-                        div()
-                            .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
-                            .text_color(to_rgba(theme.text_secondary))
-                            .child(SharedString::from(status.clone())),
-                    );
-                }
-
-                list_items.insert(0, review_card.into_any_element());
             }
-        }
 
-        CreoSurface::new()
-            .elevation(SurfaceElevation::Base)
-            .padding(SurfacePadding::M)
-            .map_div(|d| {
-                d.size_full()
-                    .flex()
-                    .flex_col()
-                    .gap(logical_px(tokens::SPACING_S))
-            })
-            .child(
-                CreoSurface::new()
-                    .elevation(SurfaceElevation::Card)
-                    .padding(SurfacePadding::S)
-                    .map_div(|d| d.flex().flex_col().gap(logical_px(tokens::SPACING_S)))
-                    .child(header_top)
-                    .child(gear_bar)
-                    .child(surface_bar),
-            )
-            .child(tabs_bar)
-            .child(bank_bar_el)
-            .child(
-                CreoScrollList::new("inspector-fields-scroll")
-                    .track_scroll(&self.scroll)
-                    .gap(CreoListGap::S)
-                    .empty_text("表示する調整項目がありません（部品を選ぶか Editor Mode を ON にしてください）")
-                    .children(list_items),
-            )
+            if let Some(msg) = status_feedback {
+                dock = dock.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(logical_px(6.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(logical_px(11.0))
+                                .text_color(to_rgba(theme.text_secondary))
+                                .child(SharedString::from(msg)),
+                        )
+                        .child(
+                            CreoTitlebarButton::new("dock-dismiss-banner", CreoIconName::Close)
+                                .aria_label("ステータスメッセージを閉じる")
+                                .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                    this.tabs_core.state_mut(&surf_for_dismiss).clear_banner();
+                                    cx.notify();
+                                })),
+                        ),
+                );
+            }
+
+            Some(dock.with_panel_reveal("bottom-send-dock", PeekAxis::Vertical, reduced_motion))
+        } else {
+            None
+        };
+
+        CreoEdgeShell::new()
+            .id("creo-inspector-shell")
+            .up_edge(up_stack)
+            .center(center_stage)
+            .down_edge_opt(down_dock_opt)
     }
 }

@@ -14,6 +14,21 @@ use crate::theme::{
 };
 
 const TRACK_SEGMENTS: usize = 24;
+const COMPACT_STRIP_SEGMENTS: usize = 64;
+
+#[must_use]
+pub(crate) fn compute_strip_indices(
+    norm: f64,
+    initial_norm: Option<f64>,
+    segments: usize,
+) -> (usize, Option<usize>) {
+    let max_idx = segments.saturating_sub(1);
+    let filled_idx = ((norm.clamp(0.0, 1.0) * (max_idx as f64)).round() as usize).min(max_idx);
+    let origin_idx = initial_norm
+        .filter(|n| n.is_finite())
+        .map(|n| ((n.clamp(0.0, 1.0) * (max_idx as f64)).round() as usize).min(max_idx));
+    (filled_idx, origin_idx)
+}
 
 /// Visual badge associating a field with physical knob slot `1..=8` (ROTO / nanoKONTROL2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,9 +234,11 @@ pub struct CreoSlider {
     id: ElementId,
     label: SharedString,
     value: f64,
+    initial_value: Option<f64>,
     spec: SliderSpec,
     knob_badge: Option<CreoKnobBadge>,
     modified: bool,
+    compact_strip: bool,
     disabled: bool,
     on_change: Option<SliderChangeHandler>,
     on_reset: Option<SliderResetHandler>,
@@ -239,13 +256,29 @@ impl CreoSlider {
             id: id.into(),
             label: label.into(),
             value,
+            initial_value: None,
             spec,
             knob_badge: None,
             modified: false,
+            compact_strip: false,
             disabled: false,
             on_change: None,
             on_reset: None,
         }
+    }
+
+    /// Reference baseline value used to render a subtle origin marker when `compact_strip(true)` and `modified(true)`.
+    #[must_use]
+    pub fn initial_value(mut self, initial: Option<f64>) -> Self {
+        self.initial_value = initial.filter(|v| v.is_finite());
+        self
+    }
+
+    /// Enable high-density Figure/Ground continuous strip mode (omits `[-]`/`[+]` button boxes, renders a smooth track).
+    #[must_use]
+    pub const fn compact_strip(mut self, compact: bool) -> Self {
+        self.compact_strip = compact;
+        self
     }
 
     #[must_use]
@@ -283,8 +316,211 @@ impl RenderOnce for CreoSlider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
         let norm = self.spec.normalize(self.value);
-        let filled_ticks = ((norm * (TRACK_SEGMENTS as f64)).round() as usize).min(TRACK_SEGMENTS);
         let value_label = SharedString::from(self.spec.format_value(self.value));
+
+        if self.compact_strip {
+            let initial_norm = self.initial_value.map(|v| self.spec.normalize(v));
+            let (filled_idx, origin_idx) =
+                compute_strip_indices(norm, initial_norm, COMPACT_STRIP_SEGMENTS);
+
+            // Figure (modified) stands out in brand color & primary text; Ground (unmodified) recedes quietly.
+            let label_fg = if self.modified {
+                to_rgba(theme.text_primary)
+            } else {
+                to_rgba(theme.text_secondary)
+            };
+            let value_fg = if self.modified {
+                readable_brand_text(&theme, theme.surface_bg_base)
+            } else {
+                to_rgba(theme.text_secondary)
+            };
+            let focus_ring = to_rgba(theme.focus_ring_color);
+
+            let mut left_header = div().flex().items_center().gap(logical_px(6.0)).min_w_0();
+            if let Some(badge) = self.knob_badge {
+                if badge.armed {
+                    left_header = left_header.child(badge.render_badge(&theme));
+                } else {
+                    left_header = left_header.child(
+                        div()
+                            .min_w(logical_px(14.0))
+                            .text_size(logical_px(11.0))
+                            .font(cx.resolve_creo_mono_font())
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(SharedString::from(badge.slot.to_string())),
+                    );
+                }
+            }
+            left_header = left_header.child(
+                div()
+                    .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                    .text_color(label_fg)
+                    .font_weight(if self.modified {
+                        gpui::FontWeight::SEMIBOLD
+                    } else {
+                        gpui::FontWeight::NORMAL
+                    })
+                    .truncate()
+                    .child(self.label.clone()),
+            );
+
+            let mut right_header = div()
+                .flex()
+                .items_center()
+                .gap(logical_px(tokens::SPACING_XS))
+                .flex_shrink_0()
+                .child(
+                    div()
+                        .font(cx.resolve_creo_mono_font())
+                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                        .font_weight(if self.modified {
+                            gpui::FontWeight::SEMIBOLD
+                        } else {
+                            gpui::FontWeight::NORMAL
+                        })
+                        .text_color(value_fg)
+                        .child(value_label),
+                );
+
+            if self.modified
+                && !self.disabled
+                && let Some(reset_cb) = self.on_reset.clone()
+            {
+                let hover_bg = to_rgba(theme.surface_bg_emphasis);
+                right_header = right_header.child(
+                    div()
+                        .id((self.id.clone(), "reset"))
+                        .role(Role::Button)
+                        .aria_label("初期値に戻す")
+                        .cursor_pointer()
+                        .w(logical_px(18.0))
+                        .h(logical_px(18.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(logical_px(tokens::RADIUS_XS))
+                        .text_size(logical_px(11.0))
+                        .text_color(value_fg)
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(move |_ev, window, cx| {
+                            reset_cb(window, cx);
+                        })
+                        .child("↺"),
+                );
+            }
+
+            let base_id = self.id.clone();
+            let spec_for_strip = self.spec.clone();
+            let on_change = self.on_change.clone();
+            let disabled = self.disabled;
+            let track_unfilled = to_rgba(theme.surface_bg_emphasis).alpha(0.65);
+            let fill_color = if self.modified {
+                to_rgba(theme.brand_primary)
+            } else {
+                to_rgba(theme.text_tertiary).alpha(0.45)
+            };
+            let thumb_tip = if self.modified {
+                to_rgba(theme.brand_primary_hover)
+            } else {
+                to_rgba(theme.text_secondary)
+            };
+            let origin_marker = to_rgba(theme.text_primary).alpha(0.75);
+            let is_zero = norm <= 1e-6;
+
+            let strip_track = div()
+                .w_full()
+                .h(logical_px(6.0))
+                .rounded(logical_px(tokens::RADIUS_FULL))
+                .overflow_hidden()
+                .bg(track_unfilled)
+                .flex()
+                .items_center()
+                .children((0..COMPACT_STRIP_SEGMENTS).map(move |idx| {
+                    let seg_norm = (idx as f64) / ((COMPACT_STRIP_SEGMENTS - 1) as f64);
+                    let target_val = spec_for_strip.denormalize_and_snap(seg_norm);
+                    let bg = if self.modified && origin_idx == Some(idx) && idx != filled_idx {
+                        origin_marker
+                    } else if idx == filled_idx && !is_zero {
+                        thumb_tip
+                    } else if idx <= filled_idx && !is_zero {
+                        fill_color
+                    } else {
+                        track_unfilled.alpha(0.0)
+                    };
+
+                    let mut cell = div()
+                        .id((base_id.clone(), SharedString::from(format!("seg-{idx}"))))
+                        .flex_1()
+                        .h_full()
+                        .bg(bg);
+                    if !disabled && let Some(cb) = on_change.clone() {
+                        let cb_drag = cb.clone();
+                        cell = cell
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, move |_ev, window, cx| {
+                                cb(&target_val, window, cx);
+                            })
+                            .on_mouse_move(move |ev, window, cx| {
+                                if ev.dragging() {
+                                    cb_drag(&target_val, window, cx);
+                                }
+                            });
+                    }
+                    cell
+                }));
+
+            let current = self.value;
+            let key_spec = self.spec;
+            let key_change = self.on_change;
+
+            let mut root = apply_creo_ui_font(
+                div()
+                    .id(self.id)
+                    .role(Role::Slider)
+                    .aria_label(self.label)
+                    .flex()
+                    .flex_col()
+                    .gap(logical_px(4.0))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(logical_px(tokens::SPACING_S))
+                            .child(left_header)
+                            .child(right_header),
+                    )
+                    .child(strip_track),
+                window,
+                cx,
+            );
+
+            if self.disabled {
+                root = root.opacity(0.5).cursor(CursorStyle::Arrow);
+            } else {
+                root = root
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(move |s| s.border_1().border_color(focus_ring));
+                if let Some(cb) = key_change {
+                    root = root.on_key_down(move |ev, window, cx| {
+                        let mult = if ev.keystroke.modifiers.shift { 10 } else { 1 };
+                        let next = match ev.keystroke.key.as_str() {
+                            "left" | "down" => key_spec.step_by(current, -mult),
+                            "right" | "up" => key_spec.step_by(current, mult),
+                            "home" => key_spec.min,
+                            "end" => key_spec.max,
+                            _ => return,
+                        };
+                        cb(&next, window, cx);
+                    });
+                }
+            }
+
+            return root;
+        }
+
+        let filled_ticks = ((norm * (TRACK_SEGMENTS as f64)).round() as usize).min(TRACK_SEGMENTS);
 
         let label_fg = if self.modified {
             readable_brand_text(&theme, theme.surface_surface)
@@ -555,5 +791,20 @@ mod tests {
         let scale_spec = SliderSpec::new(0.8, 1.2).step(0.01);
         assert_eq!(scale_spec.format_value(1.05), "1.05");
         assert_eq!(scale_spec.format_value(1.0), "1");
+    }
+
+    #[test]
+    fn compact_strip_indices_map_fill_and_origin_cleanly() {
+        let (filled, origin) = compute_strip_indices(0.5, Some(0.25), 64);
+        assert_eq!(filled, 32);
+        assert_eq!(origin, Some(16));
+
+        let (zero_fill, none_origin) = compute_strip_indices(-1.0, Some(f64::NAN), 64);
+        assert_eq!(zero_fill, 0);
+        assert_eq!(none_origin, None);
+
+        let (max_fill, max_origin) = compute_strip_indices(1.5, Some(1.0), 64);
+        assert_eq!(max_fill, 63);
+        assert_eq!(max_origin, Some(63));
     }
 }

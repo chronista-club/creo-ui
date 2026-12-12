@@ -1,7 +1,7 @@
 # 05. 単体ネイティブ Inspector (`creo-inspector`) と物理機材・Luau・VP `wire` 統合
 
-> **Status**: Active（実機 ROTO / nanoKONTROL2 連携は実機確認待ち）
-> **Related**: `mem_1ChsNosTLfPnoePjUn4KnC`、[Editor Link](editor-link.md)、[design 03](03-app-editor.md)、[design 04](04-gpui-native-layer.md)
+> **Status**: Active（実機 ROTO / nanoKONTROL2 連携済み・1-Window 並列プロセスタブ & 図と地 3 層 GUI 稼働中）
+> **Related**: `mem_1ChsNosTLfPnoePjUn4KnC`、`mem_1ChwNCrP8fQJnFizoBuLa1`、[Editor Link](editor-link.md)、[design 03](03-app-editor.md)、[design 04](04-gpui-native-layer.md)
 > **対象**: `packages/inspector/**`
 
 ## Abstract
@@ -22,13 +22,15 @@ flowchart LR
         EMBHUB["creo-inspector 内蔵 Hub<br/>(単体起動時は自ら :32000 を listen)"]
     end
 
-    subgraph Inspector["creo-inspector (packages/inspector · GPUI 0.3)"]
-        UI["InspectorView<br/>(creo-ui-gpui 12 部品 · 8 Theme)"]
-        BANK["BankController<br/>(8 個バンク · Pickup · ROTO ParamSpec / Touch 調停)"]
+    subgraph Inspector["creo-inspector (packages/inspector · 1-Window GPUI 0.3)"]
+        IPC["SingleWindowGuard (singleton.rs)<br/>(重複起動を IPC ACTIVATE で既存 1 Window へ集約)"]
+        UI["InspectorView (CreoEdgeShell + CreoTitlebar)<br/>(並列プロセスタブ · 図/地/裏 3層認知レイヤー)"]
+        TABS["SurfaceTabStore (bank.rs)<br/>(タブ別独立 state: scope / bank / pickup / filter / note)"]
         LUAU["LuauScriptHost (mlua 0.12)<br/>(~/.config/creo/midi/*.luau 無停止ホットリロード + LedReconciler)"]
         GEAR["GearBridge (lnx-client / midir)<br/>(2-sided quiescence オンデマンド Lease)"]
-        UI <--> BANK
-        BANK <--> GEAR
+        IPC --> UI
+        UI <--> TABS
+        TABS <--> GEAR
         GEAR <--> LUAU
     end
 
@@ -62,7 +64,20 @@ flowchart LR
    - `~/.config/creo/midi/<gear>.luau` →（`roto` 以外の固定 CC 機材のみ `~/.config/vp/midi/<gear>.luau`）→ 同梱 `builtin/{roto,nanokontrol2}.luau` の順で解決し、ファイルの `(mtime, len)` 変化で無停止ホットリロードする（構文エラー時は直前の正常 VM を維持し UI にエラーピルを表示）。
    - 非モーターノブの値飛びを防ぐため、`PICKUP_EPS = 1.5 / 127.0` または現在値またぎまで値を動かさない Pickup 状態機械を通す。
 4. **Linux Headless CI と macOS ネイティブ実行の feature 分離（`Cargo.toml`）**:
-   - `default = ["desktop", "midi-io"]` で macOS ネイティブ GUI + CoreMIDI + LNX が動く一方、Ubuntu CI では `cargo test --lib --no-default-features` により ALSA / X11 システムヘッダ不要で `protocol`・`bank`・`luau`・`hub`（実 TCP WebSocket 往復）を全件自動検証できる。
+   - `default = ["desktop", "midi-io"]` で macOS ネイティブ GUI + CoreMIDI + LNX が動く一方、Ubuntu CI では `cargo test --lib --no-default-features` により ALSA / X11 システムヘッダ不要で `protocol`・`bank`・`luau`・`hub`（実 TCP WebSocket 往復）・`singleton`・`ui` を全件自動検証できる。
+5. **1-Window 並列プロセスタブ集約とタブ別独立 `SurfaceTabState`（`singleton.rs`, `bank.rs`, `main.rs`）**:
+   - 外部の複数ターゲットプロセス（VP・各 Web DEV アプリ・単体 GPUI アプリ）は並列稼働したまま、`creo-inspector` ウィンドウは LinkHub ポート単位で **1 Window に集約**する。
+   - 2 つ目以降のプロセスが `creo-inspector [--port <port>] [--surface <surface_id>]` を spawn した際は、`$TMPDIR/ci-<user>/w-<port>.sock`（`0700` 専用ディレクトリ内・macOS/BSD `SUN_LEN=104` 上限安全長の Unix ドメインソケット、非 Unix はループバック TCP 制御ポート）経由で既存ウィンドウへ `CREO_INSPECTOR_ACTIVATE\t<surface_id>` を送り、既存ウィンドウを前面化＋該当プロセスタブへフォーカスさせた上で即座に `exit(0)` する（クラッシュ残留ソケットは接続不能検知で自動回収）。
+   - 各接続プロセス（Surface）は統合 34px `CreoTitlebar` 内の並列タブとして並び、`SurfaceTabStore`（`SurfaceTabCoreState` + `SurfaceUiHandles`）により **タブごとに独立した状態**（`全体 / 部品` スコープ、`bank_index`、`pickup[8]`、`modified_only` フィルタ、検索クエリ、折りたたみグループ、送信先 VP Lane、1 行メモ `CreoInput`、スクロール位置）を保持する。単一アプリの `#0` サフィックスは隠し、同一 `app` 名が複数接続されたときのみ `App · #0` / `#1` で識別する。
+6. **「図・地・裏」3 層認知レイヤー GUI（`ui.rs`, `CreoSlider::compact_strip`）**:
+   - **図（Figure — 今触っている対象・初期値からの変更差分・異常通知）**:
+     - アクティブなプロセスタブ、および **初期値から変更されたパラメーター（`modified == true`）** のみが左 2px ブランドアクセント線・ブランド色連続スライダーバー・初期値基準点（origin tick）・ブランド色数値・`↺` リセットボタンで前景に浮かび上がる。
+     - `変更・送信 (N)` を独立タブに隔離せず、`change_count >= 1`（または送信直後ステータス表示中）のときだけ `CreoEdgeShell::down_edge` から **下部 Send Dock**（`● N 件の変更`・`[変更のみ絞込]`・送信先 Lane・1 行メモ `CreoInput`・`[wire 送信]` / コピー）が立ち上がる。Hub 切断・Luau エラーのピルも異常時のみ現れる。
+   - **地（Ground — 静かな調整卓の器・未変更パラメーター）**:
+     - カード in カードの多重枠線と `[-]` / `[+]` ボタン箱を撤去し、64 セグメント隙間ゼロの連続 6px ピルバー `CreoSlider::compact_strip(true)` でグループ見出し付きのフラット行として整列させることで、**1 ハードウェアバンク＝8 パラメーターが `760px` ウィンドウ 1 画面内にスクロールなしで収まる**密度を確保する。
+     - 物理 MIDI 機材を lease していない間は `1..8` ノブ番号バッジ自体を非表示にし、Hub 正常接続時も緑ピルを常時主張させない。
+   - **裏（Latent — 物理機材ルーティング・テーマ設定）**:
+     - LNX 機材 lease 操作と Creo 8 テーマ切替はタイトルバー右端の `Faders` トグル（または lease 中の `[🎛 ROTO]` ピル）から開く折りたたみドロワーへ退避する。物理 USB 未接続（`!present`）の機材は既定で非表示（`"未接続 (N)"` トグル内に格納）とし、`LPD8 mk2 · 未接続` 等のノイズが常時露出しないようにする。
 
 ## やってはいけない
 
@@ -73,3 +88,4 @@ flowchart LR
 ## Status log
 
 - 2026-12-10: `mem_1ChsNosTLfPnoePjUn4KnC`（PR 3）として `packages/inspector`（`creo-inspector`）を新設。ハイブリッド `LinkHub`・8 ノブバンク & Pickup・ROTO `RotoProfile` 投影・`mlua` Luau 無停止ホットリロード・VP `wire` / Markdown Review 送信を実装。
+- 2026-12-12: `mem_1ChwNCrP8fQJnFizoBuLa1` として、`creo-inspector` を **1-Window 並列プロセスタブ（`singleton.rs` IPC 集約 + `--surface` フォーカス + タブ別独立 `SurfaceTabStore`）** と **「図・地・裏」3 層認知レイヤー GUI**（`CreoEdgeShell` + `CreoTitlebar` 統合・`CreoSlider::compact_strip` による 1 バンク 8 項目 1 画面収容・未接続 LNX 機材の折りたたみ退避・変更発生時のみ立ち上がる下部 Send Dock）へ刷新。

@@ -23,18 +23,16 @@ pub enum InspectorTab {
     #[default]
     Global,
     Component,
-    Changes,
 }
 
 impl InspectorTab {
-    pub const ALL: [Self; 3] = [Self::Global, Self::Component, Self::Changes];
+    pub const ALL: [Self; 2] = [Self::Global, Self::Component];
 
     #[must_use]
     pub const fn index(self) -> usize {
         match self {
             Self::Global => 0,
             Self::Component => 1,
-            Self::Changes => 2,
         }
     }
 
@@ -43,22 +41,20 @@ impl InspectorTab {
         match self {
             Self::Global => "全体",
             Self::Component => "部品",
-            Self::Changes => "変更・送信",
         }
     }
 
     #[must_use]
     pub const fn from_index(idx: usize) -> Self {
-        match idx % 3 {
+        match idx % 2 {
             0 => Self::Global,
-            1 => Self::Component,
-            _ => Self::Changes,
+            _ => Self::Component,
         }
     }
 
     #[must_use]
     pub const fn step(self, delta: i32) -> Self {
-        let next = (self.index() as i32 + delta).rem_euclid(3);
+        let next = (self.index() as i32 + delta).rem_euclid(2);
         Self::from_index(next as usize)
     }
 }
@@ -99,6 +95,284 @@ fn values_differ(a: &Value, b: &Value) -> bool {
         return (fa - fb).abs() > SAME_VALUE_EPS;
     }
     a != b
+}
+
+/// Return `true` when `field` is editable and its current value differs from `field.initial`.
+#[must_use]
+pub fn field_is_modified(field: &LinkField, current_val: Option<&Value>) -> bool {
+    field.field_type != "readonly-text"
+        && current_val.is_some_and(|cur| values_differ(cur, &field.initial))
+}
+
+/// Perceptual Figure / Ground hierarchy tier for a connected process tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SurfaceTabVisualTier {
+    /// Active focused process tab (`図` — primary foreground surface).
+    ActiveFigure,
+    /// Non-focused process tab currently in `EditorMode::On` or holding unsent changes (`準図`).
+    WarmPeer,
+    /// Non-focused idle connected process (`Mode::Off` and `0` changes) — recedes quietly into `地`.
+    LatentGround,
+}
+
+/// Derived display model for a single connected process tab in the 1-window parallel tab bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SurfaceTabDescriptor {
+    pub surface_id: String,
+    pub app_name: String,
+    pub display_title: String,
+    pub is_active: bool,
+    pub is_mode_on: bool,
+    pub is_picking: bool,
+    pub change_count: usize,
+    pub tier: SurfaceTabVisualTier,
+}
+
+fn short_surface_discriminator(surface_id: &str) -> &str {
+    if let Some((_, suffix)) = surface_id.rsplit_once('#')
+        && !suffix.is_empty()
+    {
+        return suffix;
+    }
+    let len = surface_id.len();
+    if len <= 6 {
+        surface_id
+    } else {
+        let mut idx = len - 6;
+        while !surface_id.is_char_boundary(idx) && idx < len {
+            idx += 1;
+        }
+        &surface_id[idx..]
+    }
+}
+
+/// Derive concise, Figure/Ground-classified parallel process tabs from `surfaces`.
+#[must_use]
+pub fn build_surface_tab_descriptors(
+    surfaces: &[SurfaceSnapshot],
+    active_surface_id: Option<&str>,
+) -> Vec<SurfaceTabDescriptor> {
+    let mut app_counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for s in surfaces {
+        *app_counts.entry(s.app.as_str()).or_insert(0) += 1;
+    }
+
+    surfaces
+        .iter()
+        .map(|s| {
+            let is_active = active_surface_id == Some(s.surface.as_str());
+            let is_mode_on = s.mode == crate::protocol::EditorMode::On;
+            let change_count = collect_review_changes(s).len();
+            let duplicated_app = app_counts.get(s.app.as_str()).copied().unwrap_or(0) > 1;
+            let display_title = if duplicated_app {
+                format!("{} · #{}", s.app, short_surface_discriminator(&s.surface))
+            } else {
+                s.app.clone()
+            };
+            let tier = if is_active {
+                SurfaceTabVisualTier::ActiveFigure
+            } else if is_mode_on || change_count > 0 {
+                SurfaceTabVisualTier::WarmPeer
+            } else {
+                SurfaceTabVisualTier::LatentGround
+            };
+
+            SurfaceTabDescriptor {
+                surface_id: s.surface.clone(),
+                app_name: s.app.clone(),
+                display_title,
+                is_active,
+                is_mode_on,
+                is_picking: s.picking,
+                change_count,
+                tier,
+            }
+        })
+        .collect()
+}
+
+/// Independent per-process tab state (scope, bank/pickup, modified filter, search, collapsed groups, target lane).
+#[derive(Debug, Clone, Default)]
+pub struct SurfaceTabCoreState {
+    pub bank: BankController,
+    pub modified_only: bool,
+    pub search_open: bool,
+    pub search_query: String,
+    pub collapsed_groups: std::collections::HashSet<String>,
+    pub selected_lane: Option<String>,
+    pub local_banner: Option<String>,
+    pub local_banner_expires_at: Option<std::time::Instant>,
+}
+
+const LOCAL_BANNER_TTL: std::time::Duration = std::time::Duration::from_secs(5);
+
+impl SurfaceTabCoreState {
+    /// Return fields visible in the current scope (`Global` / `Component`), filtered by `modified_only` and `search_query`.
+    #[must_use]
+    pub fn filtered_fields<'a>(&self, surface: &'a SurfaceSnapshot) -> Vec<&'a LinkField> {
+        let query = self.search_query.trim().to_ascii_lowercase();
+        let has_query = !query.is_empty();
+        self.bank
+            .visible_fields(surface)
+            .into_iter()
+            .filter(|f| {
+                if self.modified_only && !field_is_modified(f, surface.values.get(&f.id)) {
+                    return false;
+                }
+                if has_query {
+                    let in_label = f.label.to_ascii_lowercase().contains(&query);
+                    let in_id = f.id.to_ascii_lowercase().contains(&query);
+                    let in_group = f
+                        .group
+                        .as_ref()
+                        .is_some_and(|g| g.to_ascii_lowercase().contains(&query));
+                    let in_var = f
+                        .css_var
+                        .as_ref()
+                        .is_some_and(|v| v.to_ascii_lowercase().contains(&query));
+                    if !(in_label || in_id || in_group || in_var) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .collect()
+    }
+
+    pub fn toggle_group_collapsed(&mut self, group: &str) {
+        if !self.collapsed_groups.remove(group) {
+            self.collapsed_groups.insert(group.to_owned());
+        }
+    }
+
+    pub fn set_banner(&mut self, message: impl Into<String>, now: std::time::Instant) {
+        self.local_banner = Some(message.into());
+        self.local_banner_expires_at = Some(now + LOCAL_BANNER_TTL);
+    }
+
+    pub fn clear_banner(&mut self) {
+        self.local_banner = None;
+        self.local_banner_expires_at = None;
+    }
+
+    pub fn expire_banner_if_due(&mut self, now: std::time::Instant) -> bool {
+        if self.local_banner_expires_at.is_some_and(|exp| now >= exp) {
+            self.clear_banner();
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Store managing isolated `SurfaceTabCoreState` per connected process (`surface_id`) and active tab selection.
+#[derive(Debug, Clone, Default)]
+pub struct SurfaceTabStore {
+    tabs: std::collections::HashMap<String, SurfaceTabCoreState>,
+    selected_surface_id: Option<String>,
+    pending_focus_surface: Option<String>,
+}
+
+impl SurfaceTabStore {
+    #[must_use]
+    pub fn state_mut(&mut self, surface_id: &str) -> &mut SurfaceTabCoreState {
+        self.tabs.entry(surface_id.to_owned()).or_default()
+    }
+
+    #[must_use]
+    pub fn state(&self, surface_id: &str) -> Option<&SurfaceTabCoreState> {
+        self.tabs.get(surface_id)
+    }
+
+    /// Select an already-connected surface tab explicitly (clears any pending `--surface` / IPC focus).
+    pub fn select_surface(&mut self, surface_id: impl Into<String>) {
+        let id = surface_id.into();
+        self.tabs.entry(id.clone()).or_default();
+        self.pending_focus_surface = None;
+        self.selected_surface_id = Some(id);
+    }
+
+    /// Queue a `--surface` / IPC `ACTIVATE` focus target that survives intermediate renders until that surface connects.
+    pub fn request_focus_surface(&mut self, surface_or_app: impl Into<String>) {
+        let target = surface_or_app.into();
+        let trimmed = target.trim();
+        if !trimmed.is_empty() {
+            self.pending_focus_surface = Some(trimmed.to_owned());
+        }
+    }
+
+    /// Expire any due per-tab banners across all tabs; returns `true` if at least one banner expired.
+    pub fn expire_banners(&mut self, now: std::time::Instant) -> bool {
+        let mut expired = false;
+        for st in self.tabs.values_mut() {
+            if st.expire_banner_if_due(now) {
+                expired = true;
+            }
+        }
+        expired
+    }
+
+    /// Cycle across connected process tabs by `delta` (`-1` / `+1`, e.g. ROTO `SURFACE` button or nK2 `TRACK ◀/▶`).
+    pub fn step_surface(
+        &mut self,
+        surfaces: &[SurfaceSnapshot],
+        hub_active: Option<&str>,
+        delta: i32,
+    ) -> Option<String> {
+        if surfaces.is_empty() {
+            return None;
+        }
+        let current_id = self.resolve_active_surface_id(surfaces, hub_active);
+        let cur_idx = current_id
+            .as_deref()
+            .and_then(|id| surfaces.iter().position(|s| s.surface == id))
+            .unwrap_or(0);
+        let next_idx = (cur_idx as i32 + delta).rem_euclid(surfaces.len() as i32) as usize;
+        let next_id = surfaces[next_idx].surface.clone();
+        self.select_surface(next_id.clone());
+        Some(next_id)
+    }
+
+    /// Resolve the active process tab ID, promoting any pending `--surface` / IPC focus once connected.
+    pub fn resolve_active_surface_id(
+        &mut self,
+        surfaces: &[SurfaceSnapshot],
+        hub_active: Option<&str>,
+    ) -> Option<String> {
+        if surfaces.is_empty() {
+            return None;
+        }
+        if let Some(pending) = &self.pending_focus_surface
+            && let Some(matched) = surfaces
+                .iter()
+                .find(|s| s.surface == *pending || s.app == *pending)
+        {
+            let resolved = matched.surface.clone();
+            self.tabs.entry(resolved.clone()).or_default();
+            self.selected_surface_id = Some(resolved.clone());
+            self.pending_focus_surface = None;
+            return Some(resolved);
+        }
+        if let Some(sel) = &self.selected_surface_id
+            && surfaces.iter().any(|s| &s.surface == sel)
+        {
+            return Some(sel.clone());
+        }
+        if let Some(hub_id) = hub_active
+            && surfaces.iter().any(|s| s.surface == hub_id)
+        {
+            self.selected_surface_id = Some(hub_id.to_owned());
+            return Some(hub_id.to_owned());
+        }
+        let fallback = surfaces
+            .iter()
+            .find(|s| s.mode == crate::protocol::EditorMode::On)
+            .unwrap_or(&surfaces[0])
+            .surface
+            .clone();
+        self.selected_surface_id = Some(fallback.clone());
+        Some(fallback)
+    }
 }
 
 #[must_use]
@@ -183,17 +457,6 @@ impl BankController {
                         .collect()
                 }
             }
-            InspectorTab::Changes => surface
-                .fields
-                .iter()
-                .filter(|f| {
-                    f.field_type != "readonly-text"
-                        && surface
-                            .values
-                            .get(&f.id)
-                            .is_some_and(|v| values_differ(v, &f.initial))
-                })
-                .collect(),
         };
         fields.sort_by_key(|f| f.order.unwrap_or(0));
         fields
@@ -919,5 +1182,151 @@ mod tests {
         // Once 300ms hold expires, corrective snap CC 32 is emitted once
         let snapped = sync.pending_sends(&targets, t0 + Duration::from_millis(350));
         assert_eq!(snapped, vec![[0xBE, 0, 32]]);
+    }
+
+    #[test]
+    fn parallel_surface_tabs_disambiguate_titles_classify_figure_ground_and_isolate_per_tab_state()
+    {
+        let mut vp_vals = Map::new();
+        vp_vals.insert("scale".into(), json!(1.25));
+
+        let surfaces = vec![
+            SurfaceSnapshot {
+                surface: "vp-app#0".into(),
+                app: "Vantage Point".into(),
+                mode: EditorMode::On,
+                picking: false,
+                fields: vec![
+                    sample_number_field("scale", 0.5, 2.0, 0.05, 1.0),
+                    sample_number_field("gap", 0.0, 32.0, 1.0, 8.0),
+                ],
+                selection: None,
+                values: vp_vals,
+                tree: Vec::new(),
+            },
+            SurfaceSnapshot {
+                surface: "creo-memories#0".into(),
+                app: "Creo Memories".into(),
+                mode: EditorMode::Off,
+                picking: false,
+                fields: vec![sample_number_field("font", 10.0, 24.0, 1.0, 14.0)],
+                selection: None,
+                values: Map::new(),
+                tree: Vec::new(),
+            },
+            SurfaceSnapshot {
+                surface: "creo-memories#1".into(),
+                app: "Creo Memories".into(),
+                mode: EditorMode::On,
+                picking: true,
+                fields: vec![sample_number_field("font", 10.0, 24.0, 1.0, 14.0)],
+                selection: None,
+                values: Map::new(),
+                tree: Vec::new(),
+            },
+        ];
+
+        let tabs = build_surface_tab_descriptors(&surfaces, Some("vp-app#0"));
+        assert_eq!(tabs.len(), 3);
+        // Unique app hides noisy `#0` suffix; active tab is ActiveFigure with 1 modification.
+        assert_eq!(tabs[0].display_title, "Vantage Point");
+        assert_eq!(tabs[0].change_count, 1);
+        assert_eq!(tabs[0].tier, SurfaceTabVisualTier::ActiveFigure);
+
+        // Duplicated app names disambiguate with `#0` / `#1`; idle Mode::Off tab recedes to LatentGround!
+        assert_eq!(tabs[1].display_title, "Creo Memories · #0");
+        assert_eq!(tabs[1].tier, SurfaceTabVisualTier::LatentGround);
+        assert_eq!(tabs[2].display_title, "Creo Memories · #1");
+        assert_eq!(tabs[2].tier, SurfaceTabVisualTier::WarmPeer);
+
+        // Per-tab state store isolates scope, bank, modified filter, search, and target lane per surface!
+        let mut store = SurfaceTabStore::default();
+        assert_eq!(
+            store.resolve_active_surface_id(&surfaces, None).as_deref(),
+            Some("vp-app#0")
+        );
+
+        {
+            let vp_state = store.state_mut("vp-app#0");
+            vp_state.bank.set_tab(InspectorTab::Component);
+            vp_state.modified_only = true;
+            vp_state.selected_lane = Some("agent@vantage-point".into());
+        }
+        {
+            let mem_state = store.state_mut("creo-memories#1");
+            mem_state.search_query = "font".into();
+            mem_state.selected_lane = Some("agent@creo-memories".into());
+        }
+
+        // Stepping across tabs preserves each tab's independent state untouched!
+        let stepped = store.step_surface(&surfaces, Some("vp-app#0"), 1);
+        assert_eq!(stepped.as_deref(), Some("creo-memories#0"));
+        assert_eq!(
+            store.state("vp-app#0").unwrap().bank.tab,
+            InspectorTab::Component
+        );
+        assert!(store.state("vp-app#0").unwrap().modified_only);
+        assert_eq!(
+            store.state("vp-app#0").unwrap().selected_lane.as_deref(),
+            Some("agent@vantage-point")
+        );
+        assert_eq!(
+            store
+                .state("creo-memories#1")
+                .unwrap()
+                .selected_lane
+                .as_deref(),
+            Some("agent@creo-memories")
+        );
+
+        // Modified filter on vp-app#0 (switched back to Global) shows only `scale` (1.25 != 1.0), hiding `gap`.
+        store
+            .state_mut("vp-app#0")
+            .bank
+            .set_tab(InspectorTab::Global);
+        let filtered = store
+            .state("vp-app#0")
+            .unwrap()
+            .filtered_fields(&surfaces[0]);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].id, "scale");
+
+        // Pending `--surface` / IPC focus survives intermediate renders before that surface's WS `hello` arrives!
+        let mut late_store = SurfaceTabStore::default();
+        late_store.request_focus_surface("creo-memories#1");
+        // Render 1: only vp-app#0 is connected so far -> temporarily displays vp-app#0 without losing pending target!
+        assert_eq!(
+            late_store
+                .resolve_active_surface_id(&surfaces[..1], None)
+                .as_deref(),
+            Some("vp-app#0")
+        );
+        // Render 2: creo-memories#1 connects -> automatically promotes focus to creo-memories#1!
+        assert_eq!(
+            late_store
+                .resolve_active_surface_id(&surfaces, None)
+                .as_deref(),
+            Some("creo-memories#1")
+        );
+
+        // Per-tab local banner auto-expires after TTL and never leaks across tabs!
+        let t0 = std::time::Instant::now();
+        late_store
+            .state_mut("creo-memories#1")
+            .set_banner("✓ wire 送信完了", t0);
+        assert!(
+            late_store
+                .state("vp-app#0")
+                .is_none_or(|s| s.local_banner.is_none())
+        );
+        assert!(!late_store.expire_banners(t0 + std::time::Duration::from_secs(2)));
+        assert!(late_store.expire_banners(t0 + std::time::Duration::from_secs(6)));
+        assert!(
+            late_store
+                .state("creo-memories#1")
+                .unwrap()
+                .local_banner
+                .is_none()
+        );
     }
 }
