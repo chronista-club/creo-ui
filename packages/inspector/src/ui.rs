@@ -33,8 +33,9 @@ use tokio::sync::mpsc;
 use crate::{
     bank::{
         InspectorTab, SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier,
-        build_ground_key_map, build_surface_tab_descriptors, collect_review_changes,
-        field_is_modified, field_number_value, parse_hex_rgb, slider_spec_for,
+        build_ground_key_map, build_surface_tab_descriptors, can_submit_review,
+        collect_review_changes, field_is_modified, field_number_value, parse_hex_rgb,
+        slider_spec_for,
     },
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
     protocol::{
@@ -197,8 +198,13 @@ impl InspectorView {
                 CreoInput::new("1 行メモを添えて送信（Enter で送信）…", cx).on_submit(
                     move |_text, window, cx| {
                         let target = surf_for_note.clone();
-                        let _ = weak_for_note.update(cx, |this, cx| {
-                            this.submit_review_for(&target, window, cx);
+                        let weak = weak_for_note.clone();
+                        // `CreoInput::submit` は `review_note_input` の排他 Entity リースを握ったまま
+                        // 発火するため、`window.defer` でリース解放後に読み取り・空クリアを行う。
+                        window.defer(cx, move |window, cx| {
+                            let _ = weak.update(cx, |this, cx| {
+                                this.submit_review_for(&target, window, cx);
+                            });
                         });
                     },
                 )
@@ -485,7 +491,7 @@ impl InspectorView {
                 }
                 ScriptAction::SendEditorReview => {
                     if let Some(id) = self.active_surface_id() {
-                        self.dispatch_review_headless(&id, cx);
+                        let _ = self.dispatch_review_headless(&id, cx);
                     }
                 }
                 ScriptAction::ResetAll => {
@@ -586,7 +592,7 @@ impl InspectorView {
             .or_else(|| self.hub_snap.lanes.first().cloned())
     }
 
-    fn dispatch_review_headless(&mut self, surface_id: &str, cx: &mut Context<Self>) {
+    fn dispatch_review_headless(&mut self, surface_id: &str, cx: &mut Context<Self>) -> bool {
         let Some(surf) = self
             .hub_snap
             .surfaces
@@ -594,7 +600,7 @@ impl InspectorView {
             .find(|s| s.surface == surface_id)
             .cloned()
         else {
-            return;
+            return false;
         };
         let note = self
             .tabs_ui
@@ -602,12 +608,12 @@ impl InspectorView {
             .map(|ui| ui.review_note_input.read(cx).text().to_string())
             .unwrap_or_default();
         let changes = collect_review_changes(&surf);
-        if changes.is_empty() && note.trim().is_empty() {
+        if !can_submit_review(&changes, &note) {
             self.tabs_core.state_mut(surface_id).set_banner(
                 "変更または 1 行メモを入力してから送信してください",
                 Instant::now(),
             );
-            return;
+            return false;
         }
         let target_lane = self.resolve_target_lane(surface_id);
         let md = format_review_markdown(
@@ -642,11 +648,13 @@ impl InspectorView {
                 Instant::now(),
             );
         }
+        true
     }
 
     fn submit_review_for(&mut self, surface_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.dispatch_review_headless(surface_id, cx);
-        if let Some(ui) = self.tabs_ui.get(surface_id) {
+        if self.dispatch_review_headless(surface_id, cx)
+            && let Some(ui) = self.tabs_ui.get(surface_id)
+        {
             let input = ui.review_note_input.clone();
             input.update(cx, |inp, cx| {
                 inp.set_text("", window, cx);

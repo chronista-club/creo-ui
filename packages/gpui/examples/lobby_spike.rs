@@ -30,12 +30,16 @@ impl LobbySpikeView {
                     if text.trim().is_empty() {
                         return;
                     }
-                    cx.entity().update(cx, |input, cx| {
-                        input.set_text("", window, cx);
-                    });
-                    let _ = this_weak.update(cx, |view, cx| {
-                        view.messages.push(("mako".into(), text));
-                        cx.notify();
+                    let input_entity = cx.entity();
+                    let weak = this_weak.clone();
+                    window.defer(cx, move |window, cx| {
+                        input_entity.update(cx, |input, cx| {
+                            input.set_text("", window, cx);
+                        });
+                        let _ = weak.update(cx, |view, cx| {
+                            view.messages.push(("mako".into(), text));
+                            cx.notify();
+                        });
                     });
                 },
             )
