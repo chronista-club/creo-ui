@@ -81,7 +81,8 @@ flowchart LR
      - カード in カードの多重枠線と `[-]` / `[+]` ボタン箱を撤去し、64 セグメント隙間ゼロの連続 6px ピルバー `CreoSlider::compact_strip(true)` でグループ見出し付きのフラット行として整列させることで、**1 ハードウェアバンク＝8 パラメーターが `760px` ウィンドウ 1 画面内にスクロールなしで収まる**密度を確保する。
      - 物理 MIDI 機材を lease していない間は `1..8` ノブ番号バッジ自体を非表示にし、Hub 正常接続時も緑ピルを常時主張させない。
      - タイトルバー右端に地（Ground）側のピン留めトグル（`PushPin` / `PushPinFill`）を配置し、`creo_ui_gpui::set_window_always_on_top`（macOS `NSFloatingWindowLevel` / `NSNormalWindowLevel`、`#![forbid(unsafe_code)]`）でウィンドウの最前面固定をライブ切替できる。
-     - タイトルバー右クラスタにクリック起動兼用の Creo Inspector ステータス UI（`● Live` / `○ Standby`）を配置し、コンテキストバーから無ラベルの Editor Mode スイッチを廃止して件数付き `全体 N | 部品 N` ＋ `Pick` ＋ バンク ＋ 検索へ純化する。
+     - タイトルバー右クラスタにクリック起動兼用の Creo Inspector ステータス UI（`● Live` / `○ Standby`）を配置し、コンテキストバーは「全体 / 部品」の二分割タブを廃止して **`Global` と各コンポーネントを並列 1 タブで並べるフラットタブ行** ＋ `Pick` ＋ バンク ＋ 検索へ純化する。
+     - コンテキストバー直下に地（Ground）側の 1 行 **Breadcrumb バー**（`App › Global` / `App › 親 › 選択中部品`）を配置し、アプリ名クリックで `Global` へ、親ノードクリックで `SelectNode` 遡上、`一覧へ戻る` / `選び直す` クリックでコンポーネント階層ツリーへ即座に復帰できる（`browsing_tree` + `was_picking` エッジ同期付き）。
    - **裏（Latent — 物理機材ルーティング・テーマ設定）**:
      - LNX 機材 lease 操作と Creo 8 テーマ切替はタイトルバー右端の `Faders` トグル（または lease 中の `[🎛 ROTO]` ピル）から開く折りたたみドロワーへ退避する。物理 USB 未接続（`!present`）の機材は既定で非表示（`"未接続 (N)"` トグル内に格納）とし、`LPD8 mk2 · 未接続` 等のノイズが常時露出しないようにする。
 
@@ -99,3 +100,4 @@ flowchart LR
 - 2026-12-12: `mem_1ChwTz8f1yLyyFAZrRyQug` / `mem_1ChwU1L9qyogckqqqbd2K4` として、共通キー規約 **「ROTO トラック LCD 文字列 ＝ Inspector Edit UI の地（Ground）表示」**、ROTO 14-bit ノブ分解能（`ControlMode::Cc14`, `0..=16383` = 16,384 分割 + サブピクセル連続 `CreoSlider::compact_strip`）、および macOS CoreMIDI メインスレッドアンカー＋仮想ポート増分自動接続を実装。
 - 2026-12-13: `mem_1ChxgAswh5tTQ8zVuX1srj` として、`creo-ui-gpui` に `#![forbid(unsafe_code)]` な `set_window_always_on_top` / `supports_window_always_on_top`（macOS `NSFloatingWindowLevel` / `NSNormalWindowLevel`）を追加し、`creo-inspector` タイトルバー右端に地（Ground）側のピン留めトグル（`PushPin` / `PushPinFill`）を実装。
 - 2026-12-13: `mem_1Chy3SaFCzn9yogPKBjQtJ` として、コンテキストバーの無ラベル Editor Mode スイッチを廃止し、タイトルバー右クラスタへクリック起動兼用の Creo Inspector ステータス UI（`● Live` / `○ Standby`）を統合。コンテキストバーは件数付き `全体 N | 部品 N` ＋ `Pick` ＋ バンク ＋ 検索へ純化。
+- 2026-12-13: `mem_1ChyEgCwUCn8ZY561wwTh9` として、「全体 / 部品」の二分割タブを廃止して **`Global` と各コンポーネントがそれぞれ 1 タブで並ぶ並列タブ行** へ刷新し、直下に地（Ground）側の 1 行 Breadcrumb バー（`App › Global` / `App › 親 › 選択中部品`）＋ `一覧へ戻る` / `選び直す` を追加。`SurfaceTabCoreState::visible_fields` / `knob_fields` の一本化と `was_picking` エッジ同期により、同じ部品の再 Pick を含め一切戻れなくなる不具合を解消。
