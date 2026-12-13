@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal, Show } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -42,33 +40,37 @@ const TOKENS = [
   { slot: 'min-width', token: '180px (適切な readability)' },
 ] as const
 
+const CODE = `<button type="button" class="creo-btn" popovertarget="menu1">
+  ⋯ Actions
+</button>
+
+<div class="creo-menu" id="menu1" popover>
+  <div class="creo-menu-label">Edit</div>
+  <button type="button" class="creo-menu-item">Rename</button>
+  <button type="button" class="creo-menu-item">Duplicate</button>
+  <hr class="creo-menu-separator" />
+  <button type="button" class="creo-menu-item" data-variant="destructive">
+    Delete
+  </button>
+</div>`
+
 export default function Menu() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Menu (Dropdown)</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Menu (Dropdown)"
+      lead={
+        <>
           context-specific action を集約する dropdown menu。 native HTML Popover API (Chrome 114+ /
           Safari 17+ / Firefox 125+) を base に、 focus trap / outside-click / Esc close を{' '}
           <strong>browser に任せる</strong> JS-light 実装。 trigger button + popover container +
           items の 3 part 構成。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground menu の section label / separator / destructive
-          item / item label を即時編集できる。 「画面から選ぶ」を押してから playground menu を click
-          するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground menu の section label / separator / destructive item / item label を即時編集できる。"
+      preview={
+        <>
           <MenuLivePreview />
-          <div class="docs-preview-row-label">Basic menu</div>
-          <div class="cu-row cu-gap-s cu-center docs-preview-grid">
+          <PreviewGroup label="Basic menu">
             <button type="button" class="creo-btn" data-variant="ghost" popovertarget="menu-basic">
               ⋯ Actions
             </button>
@@ -89,89 +91,53 @@ export default function Menu() {
                 Delete
               </button>
             </div>
-          </div>
+          </PreviewGroup>
           <p class="docs-page-helper">
             ↑ button を click すると popover として open。 Esc / 外 click で close (browser
             native)。
           </p>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Menu vs Popover vs Dialog</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Menu</strong> — list of action items、 click で 1 つを選んで実行 + close
-          </li>
-          <li>
-            <strong>Popover</strong> — small inline content、 form input や config 等の{' '}
-            <strong>interactive UI</strong> を内包
-          </li>
-          <li>
-            <strong>Dialog</strong> — modal で user 注意を hijack、 重要な決定 (削除確認等)
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            native <code>popover</code> attribute → browser 自動で focus 移動 / Esc close /
-            outside-click close
-          </li>
-          <li>
-            trigger button に <code>popovertarget="{'<menu-id>'}"</code>、 menu 側に <code>id</code>{' '}
-            + <code>popover</code> 属性
-          </li>
-          <li>arrow navigation は browser 標準では未提供、 必要なら別途 JS</li>
-          <li>
-            destructive item は <code>color.semantic.error</code> + 文字 hint (色 only NG)
-          </li>
-          <li>
-            icon-only trigger は <code>aria-label</code> 必須
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<button type="button" class="creo-btn" popovertarget="menu1">
-  ⋯ Actions
-</button>
-
-<div class="creo-menu" id="menu1" popover>
-  <div class="creo-menu-label">Edit</div>
-  <button type="button" class="creo-menu-item">Rename</button>
-  <button type="button" class="creo-menu-item">Duplicate</button>
-  <hr class="creo-menu-separator" />
-  <button type="button" class="creo-menu-item" data-variant="destructive">
-    Delete
-  </button>
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Menu vs Popover vs Dialog">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Menu</strong> — list of action items、 click で 1 つを選んで実行 + close
+            </li>
+            <li>
+              <strong>Popover</strong> — small inline content、 form input や config 等の{' '}
+              <strong>interactive UI</strong> を内包
+            </li>
+            <li>
+              <strong>Dialog</strong> — modal で user 注意を hijack、 重要な決定 (削除確認等)
+            </li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          native <code>popover</code> attribute → browser 自動で focus 移動 / Esc close /
+          outside-click close
+        </>,
+        <>
+          trigger button に <code>popovertarget="{'<menu-id>'}"</code>、 menu 側に <code>id</code> +{' '}
+          <code>popover</code> 属性
+        </>,
+        'arrow navigation は browser 標準では未提供、 必要なら別途 JS',
+        <>
+          destructive item は <code>color.semantic.error</code> + 文字 hint (色 only NG)
+        </>,
+        <>
+          icon-only trigger は <code>aria-label</code> 必須
+        </>,
+      ]}
+      code={CODE}
+    />
   )
 }
 
-/**
- * Live preview の playground。editor-host の bind() で section label / separator /
- * destructive item / item label を inspector panel に生やし、stage の menu 自体を
- * selectable にする (Mode ON で click → その instance に field が絞られる)。
- * provider はページ root の 1 枚を共有。
- */
 function MenuLivePreview() {
   const [showLabels, setShowLabels] = createSignal(true)
   const [separator, setSeparator] = createSignal(true)
@@ -204,37 +170,32 @@ function MenuLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'menu-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        {/* popover を使わない inline 表示 (position fallback を打ち消して flow 配置) */}
-        <div class="creo-menu" style={{ position: 'static' }} ref={selectable}>
+    <EditorPlayground>
+      <div class="creo-menu" style={{ position: 'static' }} ref={selectable}>
+        <Show when={showLabels()}>
+          <div class="creo-menu-label">Edit</div>
+        </Show>
+        <button type="button" class="creo-menu-item">
+          {itemLabel()}
+        </button>
+        <button type="button" class="creo-menu-item">
+          Duplicate
+        </button>
+        <button type="button" class="creo-menu-item">
+          Move to…
+        </button>
+        <Show when={separator()}>
+          <hr class="creo-menu-separator" />
+        </Show>
+        <Show when={destructive()}>
           <Show when={showLabels()}>
-            <div class="creo-menu-label">Edit</div>
+            <div class="creo-menu-label">Danger</div>
           </Show>
-          <button type="button" class="creo-menu-item">
-            {itemLabel()}
+          <button type="button" class="creo-menu-item" data-variant="destructive">
+            Delete
           </button>
-          <button type="button" class="creo-menu-item">
-            Duplicate
-          </button>
-          <button type="button" class="creo-menu-item">
-            Move to…
-          </button>
-          <Show when={separator()}>
-            <hr class="creo-menu-separator" />
-          </Show>
-          <Show when={destructive()}>
-            <Show when={showLabels()}>
-              <div class="creo-menu-label">Danger</div>
-            </Show>
-            <button type="button" class="creo-menu-item" data-variant="destructive">
-              Delete
-            </button>
-          </Show>
-        </div>
+        </Show>
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

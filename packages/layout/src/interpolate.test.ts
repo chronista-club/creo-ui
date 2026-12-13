@@ -1,7 +1,3 @@
-/**
- * interpolate の端点一致 + 欠員収束 + 線形性。
- */
-
 import { describe, expect, test } from 'bun:test'
 import { interpolate } from './interpolate'
 import { parseNotation } from './notation'
@@ -29,7 +25,6 @@ describe('interpolate — 端点と線形性', () => {
 
   test('中間は rect の線形補間', () => {
     const mid = interpolate(A, B, 0.5)
-    // a: w 0.5 → 0.75、中点 0.625
     expect(mid.a?.rect.w).toBeCloseTo(0.625)
     expect(mid.b?.rect.x).toBeCloseTo(0.625)
   })
@@ -51,7 +46,6 @@ describe('interpolate — 端点に居ない pane の収束', () => {
     const mid = interpolate(A, to, 0.5)
     const target = to.nu
     if (!target) throw new Error('nu が resolve されていない')
-    // t=0.5: 中心（面積 0）と実 rect の中点
     expect(mid.nu?.rect.w).toBeCloseTo(target.rect.w / 2)
     expect(mid.nu?.attention).toBeCloseTo(target.attention / 2)
   })

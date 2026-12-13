@@ -1,8 +1,3 @@
-/**
- * 記法の golden + 往復 property。
- * golden は記法文字列そのもので書く = テストが読める仕様書（LE-P0 受け入れ条件）。
- */
-
 import { describe, expect, test } from 'bun:test'
 import { formatNotation, parseNotation } from './notation'
 import { lcg, randomLayout } from './testkit'
@@ -72,7 +67,6 @@ describe('往復 property: parse ∘ format = id', () => {
       const parsed = parseNotation(text)
       expect(parsed.structure).toEqual(layout.structure)
       expect(parsed.floats).toEqual(floats)
-      // 正準形は不動点
       expect(formatNotation(parsed.structure, parsed.floats)).toBe(text)
     }
   })

@@ -1,11 +1,4 @@
-/**
- * timeline を import しただけで DOM に触らないこと (SSR / DOM の無い test から読めること)。
- *
- * Solid は `onPointerDown` 等を document への委譲 (`delegateEvents([...])`) にコンパイルし、
- * それはモジュールの読み込み時に走る。window の無い環境では import だけで落ちる (0.4.0 の不具合)。
- * 実際のビルドと同じ vite + vite-plugin-solid で inspector をビルドし、出力に委譲が無いことを確かめる。
- */
-
+// Solid の `onPointer*` は module 評価時に `delegateEvents` で `document` を触り SSR で落ちるため、出力に含まれないことを検証
 import { describe, expect, it } from 'bun:test'
 import { resolve } from 'node:path'
 import solid from '@solidjs/vite-plugin'

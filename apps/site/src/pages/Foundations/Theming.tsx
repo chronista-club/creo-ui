@@ -1,14 +1,5 @@
 import { For } from 'solid-js'
 
-// ============================================================
-// Family operational definition — 4 axis で articulate
-// ============================================================
-// Family は note 1 行 (「mint green」 「sky blue」) では不十分で、 family
-// 増設や既存 family 改訂の判断が subjective に流される。 Audience / Mood /
-// Surface intent / Hue dominant の 4 axis で articulate することで、 「次に
-// どんな family を作るべきか」「この hue は family に適切か」 の rubric が
-// objective に成立する。
-
 type FamilyAxis = {
   readonly family: string
   readonly hue: string
@@ -47,12 +38,6 @@ const FAMILY_OPERATIONAL: readonly FamilyAxis[] = [
     surfaceIntent: 'document viewer / blog / 長文 prose、 chrome は控えめ',
   },
 ] as const
-
-// ============================================================
-// Light/Dark axis — environment & state articulate
-// ============================================================
-// light/dark は user 個人の好みではなく、 環境 / 時間帯 / 注意疲労状態に応じた
-// surface 適応。 各 family が light/dark の両方を持つ理由を articulate。
 
 type ModeAxis = {
   readonly mode: string

@@ -1,19 +1,11 @@
-/**
- * bun test packages/editor-host/src/component-fields.test.ts
- *
- * F2c の pure 部分 (規約 split による index 構築 + class 由来の照合)。
- * register / bind は SolidJS owner と DOM が要るので対象外。
- */
 import { describe, expect, test } from 'bun:test'
 import type { RawTweakVar } from './auto-discover'
 import { buildKnobIndex, matchKnobs, toComponentKnobs } from './component-fields'
 
-/** `scanRawTweakVars` が返す形の最小モック (fallback は未解決のまま) */
 function raw(cssVar: string, fallback = '8px'): RawTweakVar {
   return { cssVar, fallback }
 }
 
-/** classList だけを持つ Element 代役 (bun test には DOM が無い) */
 function elWith(...classes: string[]): Element {
   return { classList: classes } as unknown as Element
 }
@@ -27,7 +19,6 @@ describe('toComponentKnobs', () => {
   })
 
   test('component 名にハイフンが何個あっても境界は __ で決まる', () => {
-    // 区切りが無いと accordion / accordion-content のどちらか決められない
     const [knob] = toComponentKnobs([raw('--_accordion-content__pad-top')])
     expect(knob.component).toBe('accordion-content')
     expect(knob.label).toBe('Pad Top')

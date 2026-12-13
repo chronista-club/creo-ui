@@ -1,33 +1,17 @@
-/**
- * <TimelineInspector> — Clip の木を時間軸として見せる (動画編集ソフトのタイムラインの形)。
- *
- * 1 行 = 1 clip。帯 = その clip が全体の t のどこで動くか (絶対区間)、帯の中の塗り = clip 自身の t。
- * 縦線 = いまの t。flattenClip / createTimeline の clips をそのまま描くだけで、状態は持たない。
- * onSeek を渡すと、時間軸の上をドラッグして t を動かせる。
- * onPlace を渡すと、帯をドラッグして親の置き場 (at) を直せる — 両端で伸び縮み、真ん中で平行移動。
- * 調整が親の時間軸に集まる。受け取った at は setPlacement で木に書き戻す。
- *
- * イベントは ref で要素に直接付ける (addEventListener)。Solid の onPointer* は document への委譲になり、
- * その登録がモジュールの読み込み時に走るので、DOM の無い環境 (SSR / test) で import だけで落ちる。
- *
- * 見た目は creo-ui の token (--color-* / --spacing-* / --typography-*) に乗る。token が無くても読める既定値つき。
- */
-
 import type { JSX } from '@solidjs/web'
 import { For } from 'solid-js'
 import { type DragHandle, dragPlacement, type FlatClip, localT } from './clip'
 
 export interface TimelineInspectorProps {
   clips: readonly FlatClip[]
-  /** いまの t (0 → 1) */
+  /** 現在の進行度 (0 → 1) */
   t: number
-  /** 時間軸をドラッグしたとき。省くと見るだけ */
   onSeek?: (t: number) => void
-  /** 帯をドラッグしたとき (key = 置き場、at = 親の t の上の新しい区間)。省くと帯は動かない */
+  /** 帯ドラッグ時に親の `t` 上の新しい区間 `at` を通知 */
   onPlace?: (key: string, at: [number, number]) => void
-  /** 帯のドラッグの目盛り、default 0.01 */
+  /** 帯ドラッグの丸め幅 (default 0.01) */
   step?: number
-  /** 名前の列の幅、default '140px' */
+  /** default `'140px'` */
   labelWidth?: string
   class?: string
 }
@@ -100,19 +84,20 @@ interface BandDrag {
   handle: DragHandle
   at: readonly [number, number]
   x: number
-  /** 1 px が親の t のいくつに当たるか */
   perPx: number
 }
 
-/** 絶対区間を、親の区間に対する at に戻す */
 const relativeAt = (c: FlatClip): [number, number] => {
   const len = c.parentEnd - c.parentStart
   if (len <= 0) return [0, 1]
   return [(c.start - c.parentStart) / len, (c.end - c.parentStart) / len]
 }
 
+/**
+ * 平坦化済み Clip 配列を時間軸として描画・ドラッグ編集する stateless inspector。
+ * Solid の `onPointer*` は module 評価時に `delegateEvents` で `document` を触り SSR で落ちるため、`ref` + `addEventListener` を使用する。
+ */
 export function TimelineInspector(props: TimelineInspectorProps): JSX.Element {
-  // ドラッグ中の track (行をまたいでも、掴んだ track の幅で t を読む)
   let grabbed: HTMLElement | undefined
   let band: BandDrag | undefined
 
@@ -146,7 +131,6 @@ export function TimelineInspector(props: TimelineInspectorProps): JSX.Element {
     band = undefined
   }
 
-  /** 帯 (handle = 掴んだ所) のドラッグを始める。track の seek には渡さない。row はイベントの時点で読む (Index は行を使い回す) */
   const grabBand =
     (row: () => FlatClip, handle: DragHandle) =>
     (e: PointerEvent): void => {
@@ -163,7 +147,7 @@ export function TimelineInspector(props: TimelineInspectorProps): JSX.Element {
 
   return (
     <div class={props.class} style={S.root} data-timeline-inspector="">
-      {/* For keyed={false}: 置き直すたびに clips は作り直されるが、行の DOM は保つ (ドラッグ中の pointer capture を失わない) */}
+      {/* keyed={false}: clips 再生成中も行 DOM を維持してドラッグ中の pointer capture 喪失を防ぐ */}
       <For each={props.clips} keyed={false}>
         {(c) => {
           const local = (): number => localT(props.t, c().start, c().end)

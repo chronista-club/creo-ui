@@ -1,17 +1,3 @@
-/**
- * PaneStage — resolved を DOM に写す reference 実装（LE-P1、action 層）。
- *
- * - **DOM 安定（LE-10）**: pane ごとの host div は一度だけ作られ、以後 reparent しない。
- *   配置は left/top/width/height（0..1 → %）の座標変更のみ。resolved に居ない pane も
- *   host は unmount せず面積 0 で保持する（xterm 等の再生成不可 content を守る契約）
- * - **契約**: `panes` の各要素は referentially stable に保つこと（`<For>` が参照で key するため、
- *   毎 render で PaneRef を作り直すと host が再生成され LE-10 が破れる）
- * - **motion なし**: 配置変更は即時反映（jump）。時間を持つのは driver（LE-P3）で、
- *   ここに transition を書かない — scrub は呼び手が interpolate 済みの resolved を渡す
- * - float は z-index = attention 順で tiled の上に重なり、`onFloatMove` があれば drag で
- *   ephemeral 移動できる（engine.moveFloat への配線は consumer）
- */
-
 import type { JSX } from '@solidjs/web'
 import { For, onCleanup } from 'solid-js'
 import type { PaneRef, ResolvedMap, ResolvedPane } from '../types'
@@ -22,28 +8,26 @@ export interface FloatMovePosition {
 }
 
 export interface PaneStageProps {
-  /** 表示する配置（engine の購読値、または interpolate 済みの中間 frame） */
   resolved: ResolvedMap
-  /** 何が存在するか（consumer 供給、LE-11/12）。要素は referentially stable に */
+  /** Referentially stable pane list (`<For>` keys by reference; recreating objects remounts pane DOM and destroys terminal/input state). */
   panes: readonly PaneRef[]
-  /** pane の中身。pane ごとに一度だけ呼ばれる（host の中で生き続ける） */
+  /** Invoked once per `PaneRef`; host stays mounted at 0 area when hidden/absent to preserve stateful DOM. */
   renderPane: (pane: PaneRef) => JSX.Element
-  /** floating pane の drag 移動（省略 = drag 無効）。pos は左上 0..1 */
   onFloatMove?: (id: string, pos: FloatMovePosition) => void
   class?: string
 }
 
-/** resolved に居ない pane の描画（面積 0・不可視。host は保持する） */
 const ABSENT: ResolvedPane = {
   rect: { x: 0, y: 0, w: 0, h: 0 },
   attention: 0,
   floating: false,
 }
 
+/** Projects `ResolvedMap` onto positioned host elements without reparenting or unmounting panes. */
 export function PaneStage(props: PaneStageProps): JSX.Element {
   let stageEl: HTMLDivElement | undefined
 
-  // drag 中の listener を追跡し、途中 unmount でも必ず剥がす（listener leak 対策）
+  // Clean up window pointer listeners if unmounted mid-drag.
   let activeDragCleanup: (() => void) | null = null
   onCleanup(() => activeDragCleanup?.())
 
@@ -54,7 +38,6 @@ export function PaneStage(props: PaneStageProps): JSX.Element {
     ev.preventDefault()
     const stageRect = stageEl.getBoundingClientRect()
     if (stageRect.width <= 0 || stageRect.height <= 0) return
-    // 掴んだ点と pane 左上のずれを保存（掴んだ場所がそのまま持ち手になる）
     const grabDX = (ev.clientX - stageRect.left) / stageRect.width - current.rect.x
     const grabDY = (ev.clientY - stageRect.top) / stageRect.height - current.rect.y
 
@@ -86,7 +69,6 @@ export function PaneStage(props: PaneStageProps): JSX.Element {
       height: `${p.rect.h * 100}%`,
       opacity: visible ? 1 : 0,
       overflow: 'hidden',
-      // float は attention 順で手前（LE-18）。tiled は重ならないので auto でよい
       'z-index': p.floating ? String(100 + Math.round(p.attention * 100)) : 'auto',
       'pointer-events': visible ? 'auto' : 'none',
     }

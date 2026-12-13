@@ -597,7 +597,7 @@ Phase 1 で既に生成済み:
 
 ## 9. DevEditor (既存) の migration path
 
-> **Status (2026-08-30)**: **creo-ui 側からは着手しない。** CLAUDE.md / EH-4 の通り
+> **Status (2026-08-30)**: **creo-ui 側からは着手しない。** AGENTS.md / EH-4 の通り
 > `creo-memories/packages/creoui` の DevEditor は直接触らず、migration の是非と時期は
 > **creo-memories lead の判断**。以下は移行することになった場合の想定手順であり、
 > creo-ui 側の予定ではない。
@@ -668,7 +668,7 @@ Claude: (tokens リポジトリに PR を作成)
 | **Phase 2a** | `@chronista-club/creo-ui-editor-host` (SolidJS) で `EditorHost` runtime 実装 + 4 region layout | ✅ **Shipped** (`packages/editor-host/` v0.8.1、 167 tests pass、 docs site 全ページで dogfood) |
 | **Phase 2b** | MCP server 実装 (editor_mode_* tools)、Claude Code 連携 | 縮小 — `claude-in-chrome` + `window.creoEditor` console REPL で代替可能 (EH-5)、 専用 server 実装は不要 |
 | **Phase 2c** | DevEditor adapter → 段階的移行 | 未着手 (creo-memories lead 判断、 EH-4) |
-| **Phase 3a** | Theme 切替 (light / dark / high-contrast) を Editor Mode で prototyping | 方針変更 — `ThemeEditor` は panel から外した (export は残置)。theme の調整は **Global の色ノブ + Surface group** で行う (§6 参照、2026-08-14) |
+| **Phase 3a** | Theme 切替 (light / dark / high-contrast) を Editor Mode で prototyping | 方針変更 — 旧 `ThemeEditor` / `ExportBar` は撤去済 ([03-app-editor.md](./03-app-editor.md))。theme の調整は **Global の色ノブ + Surface group** で行う |
 | **Phase 3b** | `CreoUI` (Swift) 側に `EditorHost` 実装 | 未着手 (consumer 側 or 将来別 package で) |
 | **Phase 4** | `creo-ui` (Rust / ratatui) 側に最小 Editor Mode (TUI 向け) | 未着手 (要否検討) |
 
@@ -695,8 +695,8 @@ Claude: (tokens リポジトリに PR を作成)
 
 ## 13. 関連
 
-- **CLAUDE.md**: scope 定義 (tokens + Editor Mode protocol)
-- **tokens/editor-mode/**: Editor Layer 自身が consume する 5 カテゴリ token
+- **[AGENTS.md](../../AGENTS.md)**: scope 定義 (tokens + Editor Mode protocol)
+- **tokens/editor-mode/**: Editor Layer 自身が consume する 4 カテゴリ token (`axis` / `panel` / `region` / `selection`)
 - **VP 設計 memo** (`~/repos/vantage-point/docs/design/05-pane-content-lane-smart-canvas.md`): D-1 "CreoUI delegation: schema owner = creo-memories" / D-12 "CreoUI schema 戦略 C (Co-design)" が Editor Mode の位置付けを支える上位決定
 - **既存 DevEditor** (`creo-memories/packages/creoui/src/components/DevEditor.tsx`): Phase 2 で Editor Mode protocol へ migration
 - **[Editor Link](editor-link.md)** (D-16): host を VP daemon の hub と繋ぐ wire の SSOT。机の MIDI 機材への写しは VP 側、機材契約は midistage design 03。横断 thread は creo-memories `editor-link`

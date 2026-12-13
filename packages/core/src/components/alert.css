@@ -1,12 +1,3 @@
-/**
- * creo-ui — Alert (inline persistent status)
- *
- * Spec: docs/components/alert.md
- * Token: creo-ui/tokens.css (必須)
- */
-
-/* --_alert__* は Editor Mode / demo 用の private tweak var (public API ではない)。
-   fallback が SSOT 値。override は editor / playground が scope 内で行う。 */
 .creo-alert {
   display: flex;
   align-items: flex-start;
@@ -18,8 +9,6 @@
   color: var(--color-text-primary);
   font-size: var(--typography-size-m);
 }
-
-/* ---------- Variants (default style = 15% tint bg) ---------- */
 
 .creo-alert[data-variant="info"],
 .creo-alert:not([data-variant]) {
@@ -54,22 +43,16 @@
   color: var(--color-semantic-error);
 }
 
-/* ---------- Variant-style: subtle (border 強調、背景淡) ---------- */
-
 .creo-alert[data-variant-style="subtle"] {
   background-color: var(--color-surface-surface);
   border-width: 1.5px;
 }
-
-/* ---------- Variant-style: banner (full-width、border-radius 0) ---------- */
 
 .creo-alert[data-variant-style="banner"] {
   border-radius: 0;
   border-left: none;
   border-right: none;
 }
-
-/* ---------- Slots ---------- */
 
 .creo-alert-icon {
   flex-shrink: 0;
@@ -113,10 +96,8 @@
   color: var(--color-text-primary);
   background-color: var(--surface-veil-1);
 }
-/* press = veil-2 (_elevation.css の press 語彙)。 */
 .creo-alert-close:active {
   color: var(--color-text-primary);
   background-color: var(--surface-veil-2);
   transition-duration: var(--motion-mapping-press-duration);
 }
-/* :focus-visible policy は _focus.css の component-agnostic articulate に委譲。 */

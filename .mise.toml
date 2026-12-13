@@ -9,6 +9,9 @@
 ##
 ## package.json の scripts も残しているので、bun run X 経由でも動く。
 
+[tools]
+rust = "1.100.1"
+
 [tasks.install]
 description = "Install dependencies (bun)"
 run = "bun install"
@@ -18,7 +21,7 @@ description = "Build all token outputs (web + swift + rust)"
 depends = ["build:web", "build:swift", "build:rust"]
 
 [tasks."build:web"]
-description = "Build web tokens (CSS + JS) + components.css concat"
+description = "Build web tokens (CSS) + components.css concat"
 run = [
   "bun x style-dictionary build --config transforms/config.web.js",
   "bun scripts/build-web-components.mjs",
@@ -57,15 +60,6 @@ run = "bun x biome check ."
 description = "Biome format (write)"
 run = "bun x biome check . --write"
 
-[tasks."gen:themes"]
-description = "Generate theme variants"
-run = "bun scripts/generate-themes.mjs"
-
-[tasks."test:colors"]
-description = "Test color utilities"
-run = "bun test transforms/color-utils.test.js"
-
-## Windows-only task の例 (将来必要になったら):
-## [tasks."win:something"]
-## platforms = ["windows"]
-## run = "..."
+[tasks.health]
+description = "Fast repository self-check (<0.2s)"
+run = "bun scripts/check-health.mjs"

@@ -1,15 +1,3 @@
-/**
- * creo-ui — Avatar component
- *
- * 円形 (or square) の image / initials container。
- *
- * Spec: docs/components/avatar.md
- * Token: creo-ui/tokens.css (必須)
- */
-
-/* --_avatar__* は Editor Mode / demo 用の private tweak var (public API ではない)。
-   fallback が SSOT 値。size variant は --_avatar__size の差し替えのみを行い、
-   width / height の宣言はここ 1 箇所に集約する (badge / card と同じ B pattern)。 */
 .creo-avatar {
   display: inline-flex;
   align-items: center;
@@ -26,14 +14,10 @@
   user-select: none;
 }
 
-/* ---------- Sizes ---------- */
-
+/* Omit :not([data-size]) rule so :root --_avatar__size override works via fallback. */
 .creo-avatar[data-size="s"] {
   --_avatar__size: 24px;
 }
-/* size=m は base の fallback (32px) と同値。明示 rule を残すと --_avatar__size が
-   要素側で確定してしまい :root からのノブが効かなくなるので、data-size 無しは
-   base に委ねる (見た目は不変)。 */
 .creo-avatar[data-size="m"] {
   --_avatar__size: 32px;
 }
@@ -44,13 +28,9 @@
   --_avatar__size: 64px;
 }
 
-/* ---------- Shapes ---------- */
-
 .creo-avatar[data-shape="square"] {
   --_avatar__radius: var(--radius-s);
 }
-
-/* ---------- Image ---------- */
 
 .creo-avatar-image {
   width: 100%;
@@ -58,8 +38,6 @@
   object-fit: cover;
   display: block;
 }
-
-/* ---------- Initials fallback ---------- */
 
 .creo-avatar-initials {
   font-family: inherit;
@@ -79,8 +57,6 @@
   font-size: var(--typography-size-l);
 }
 
-/* ---------- Status dot ---------- */
-
 .creo-avatar-status {
   position: absolute;
   right: 0;
@@ -91,7 +67,7 @@
   min-height: 8px;
   border-radius: var(--radius-full);
   border: 2px solid var(--color-surface-surface);
-  background-color: var(--color-text-tertiary); /* offline default */
+  background-color: var(--color-text-tertiary);
 }
 .creo-avatar-status[data-status="online"] {
   background-color: var(--color-semantic-success);
@@ -102,9 +78,6 @@
 .creo-avatar-status[data-status="away"] {
   background-color: var(--color-semantic-warning);
 }
-/* offline は base の text-tertiary と同値。 明示 rule が無くても見た目は出るが、
-   spec の 4 status (online / away / busy / offline) を CSS 上でも読み取れるように
-   置いている — consumer が grep したとき「offline は未実装」に見えるのを防ぐ。 */
 .creo-avatar-status[data-status="offline"] {
   background-color: var(--color-text-tertiary);
 }

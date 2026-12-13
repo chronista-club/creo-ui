@@ -17,9 +17,9 @@ export default defineConfig({
     target: 'es2022',
     lib: {
       entry: {
-        index: resolve(__dirname, 'src/index.ts'),
-        mock: resolve(__dirname, 'src/mock.ts'),
-        mediapipe: resolve(__dirname, 'src/mediapipe.ts'),
+        index: resolve(import.meta.dirname, 'src/index.ts'),
+        mock: resolve(import.meta.dirname, 'src/mock.ts'),
+        mediapipe: resolve(import.meta.dirname, 'src/mediapipe.ts'),
       },
       formats: ['es'],
     },
@@ -37,7 +37,7 @@ export default defineConfig({
         entryFileNames: '[name].js',
       },
     },
-    sourcemap: true,
+    sourcemap: false,
     emptyOutDir: true,
   },
 })

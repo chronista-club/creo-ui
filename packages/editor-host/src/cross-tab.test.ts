@@ -1,6 +1,3 @@
-/**
- * bun test packages/editor-host/src/cross-tab.test.ts
- */
 import { describe, expect, test } from 'bun:test'
 import { __test__ } from './cross-tab'
 

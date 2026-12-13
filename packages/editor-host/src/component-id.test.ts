@@ -1,9 +1,3 @@
-/**
- * bun test packages/editor-host/src/component-id.test.ts
- *
- * 命名規約 `--_<component>__<knob>` の split と、class からの component id 抽出。
- * ここが崩れると Editor Mode の component 抽出が丸ごと外れる。
- */
 import { describe, expect, test } from 'bun:test'
 import {
   componentClassIdsOf,
@@ -14,7 +8,6 @@ import {
   parseTweakVarName,
 } from './component-id'
 
-/** classList だけを持つ Element 代役 (bun test には DOM が無い) */
 function elWith(...classes: string[]): Element {
   return { classList: classes } as unknown as Element
 }
@@ -25,7 +18,6 @@ describe('parseTweakVarName', () => {
   })
 
   test('component 側のハイフンは境界にならない', () => {
-    // 区切りが無いと accordion / accordion-content のどちらか原理的に決まらない
     expect(parseTweakVarName('--_accordion-content__pad-top')).toEqual({
       component: 'accordion-content',
       knob: 'pad-top',
@@ -44,7 +36,7 @@ describe('parseTweakVarName', () => {
     expect(parseTweakVarName('--_a__b__c')).toBeNull()
     expect(parseTweakVarName('--_btn__')).toBeNull()
     expect(parseTweakVarName('--__pad-x')).toBeNull()
-    expect(parseTweakVarName('--spacing-m')).toBeNull() // prefix 違い
+    expect(parseTweakVarName('--spacing-m')).toBeNull()
   })
 })
 

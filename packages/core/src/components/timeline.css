@@ -1,10 +1,3 @@
-/**
- * creo-ui — Timeline (event / activity history)
- *
- * Spec: docs/components/timeline.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-timeline {
   display: flex;
   flex-direction: column;
@@ -14,8 +7,6 @@
   list-style: none;
 }
 
-/* ---------- Item ---------- */
-
 .creo-timeline-item {
   position: relative;
   display: grid;
@@ -24,7 +15,6 @@
   padding: 0;
 }
 
-/* connector: 次 item との縦線 */
 .creo-timeline-item:not(:last-child)::before {
   content: "";
   position: absolute;
@@ -39,8 +29,6 @@
   left: calc(24px / 2 - 1px);
   top: 24px;
 }
-
-/* ---------- Marker ---------- */
 
 .creo-timeline-marker {
   grid-column: 1;
@@ -68,11 +56,6 @@
   font-size: var(--typography-size-xs);
 }
 
-/* ---------- Variants (marker 色) ---------- */
-
-/* marker 文字色は fill 明度からの auto on-color (--on-fill-*)。 旧 bg-base 固定は
-   dark では偶然読めるが light theme で白文字 on 明るい semantic fill となり
-   最低 1.4:1 まで崩れていた (_elevation.css の on-fill 群コメント参照)。 */
 .creo-timeline-item[data-variant="success"] .creo-timeline-marker {
   background-color: var(--color-semantic-success);
   color: var(--on-fill-success);
@@ -93,8 +76,6 @@
   color: var(--on-fill-info);
   border-color: var(--color-semantic-info);
 }
-
-/* ---------- Content ---------- */
 
 .creo-timeline-content {
   grid-column: 2;

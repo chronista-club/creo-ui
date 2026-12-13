@@ -1,7 +1,3 @@
-/**
- * engine — scope 束ね / settle log / 一時状態の復帰 / float の ephemeral 位置。
- */
-
 import { describe, expect, test } from 'bun:test'
 import { createLayoutEngine } from './engine'
 import { admit, popOut, solo } from './gestures'
@@ -44,10 +40,10 @@ describe('engine — scope と settle log', () => {
     const { engine } = makeEngine()
     engine.update('s', () => layoutOf('a | b', { a: 1, b: 1 }))
     engine.settle('s', 'human')
-    engine.update('s', (l) => solo(l, 'a')) // 逸脱（settle しない）
+    engine.update('s', (l) => solo(l, 'a'))
     expect(engine.current('s').attention.b).toBe(0)
     expect(engine.restoreLastSettle('s')).toBe(true)
-    expect(engine.current('s').attention.b).toBe(1) // un-solo
+    expect(engine.current('s').attention.b).toBe(1)
   })
 
   test('log が空なら restore は false', () => {
@@ -64,7 +60,6 @@ describe('engine — Scene apply（total recall、LE-14）', () => {
     engine.applyScene('s', scene)
     expect(engine.current('s').attention.b).toBeUndefined()
     expect(engine.history('s')[0]?.author).toBe('scene')
-    // preset の immutable 性: current を触っても scene 側は不変
     engine.update('s', (l) => solo(l, 'a'))
     expect(scene.layout.attention.a).toBe(1)
   })
@@ -87,10 +82,8 @@ describe('engine — float の ephemeral 位置（LE-18）', () => {
     expect(last.f?.rect.x).toBeCloseTo(0.1)
     expect(last.f?.rect.y).toBeCloseTo(0.05)
 
-    // dock すると floating でなくなり、ephemeral 位置は捨てられる
     engine.update('s', (l) => admit(l, 'f', { column: 0 }))
     expect(last.f?.floating).toBe(false)
-    // 再び popOut しても位置は復活しない（中央に戻る = ephemeral の寿命）
     engine.update('s', (l) => popOut(l, 'f'))
     expect(last.f?.rect.x).toBeCloseTo((1 - (last.f?.rect.w ?? 0)) / 2)
   })

@@ -1,35 +1,19 @@
-/**
- * creo-ui — Popover (interactive overlay)
- *
- * Menu は action list only、Dialog は重要決定 (modal)。Popover はその中間 —
- * 小さい interactive content (inline edit / preview / quick confirm)。
- *
- * native `popover="auto"` を推奨。browser が outside click / Esc を自動 handle。
- *
- * Spec: docs/components/popover.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-popover {
-  /* popover 指定時は browser が top-layer に配置 */
   padding: 0;
   background-color: var(--color-surface-surface);
   color: var(--color-text-primary);
   border: 1px solid var(--color-surface-border);
   border-radius: var(--_popover__radius, var(--radius-m));
-  /* elevation 3 (overlay tier)。 Popover は interactive overlay なので menu
-     (raised 2) より一段上、 dialog / drawer と同じ最上位 depth に置く。 */
   box-shadow: var(--elevation-3);
   font-family: inherit;
   font-size: var(--typography-size-m);
   line-height: var(--typography-line-height-normal);
 
-  /* popover 無しで手動配置する場合の fallback */
+  /* native popover 未使用時の手動配置 fallback */
   margin: 0;
   position: absolute;
   overflow: hidden;
 
-  /* Size default (md) */
   width: min(90vw, 320px);
   max-height: 70vh;
   display: flex;
@@ -37,11 +21,8 @@
 }
 
 .creo-popover::backdrop {
-  /* popover="auto" の backdrop を透過 (Dialog と違って dim しない) */
   background-color: transparent;
 }
-
-/* ---------- Sizes ---------- */
 
 .creo-popover[data-size="s"] {
   width: min(90vw, 240px);
@@ -54,13 +35,9 @@
   width: min(92vw, 480px);
 }
 
-/* ---------- Variants ---------- */
-
 .creo-popover[data-variant="muted"] {
   background-color: var(--color-surface-bg-subtle);
 }
-
-/* ---------- Slots ---------- */
 
 .creo-popover-header {
   padding: calc(var(--_popover-header__pad-y, var(--spacing-s)) * var(--density-padding-scale, 1))
@@ -95,8 +72,6 @@
     calc(var(--_popover-footer__pad-x, var(--spacing-m)) * var(--density-padding-scale, 1));
   border-top: 1px solid var(--color-surface-border);
 }
-
-/* ---------- Entrance animation (gentle) ---------- */
 
 .creo-popover:popover-open {
   animation: creoPopoverIn var(--motion-mapping-dropdown-duration)

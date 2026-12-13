@@ -68,12 +68,7 @@ export default function VisionLab() {
   )
 }
 
-// =============================================================================
-// Vision + Frame demo (Phase 4 mock — wave gesture が Frame morph をトリガ)
-// =============================================================================
-
 function VisionFrameDemo() {
-  // Wave pattern: 周期的に wave gesture を emit、 mock の orbital pinch も同時生成
   const source = createMockSource({ pattern: 'wave', interval: 4000 })
 
   return (
@@ -130,10 +125,6 @@ function VisionStatus() {
   )
 }
 
-// =============================================================================
-// Real MediaPipe demo (Phase 4.5 — opt-in webcam + actual hand tracking)
-// =============================================================================
-
 function RealMediaPipeDemo() {
   const [enabled, setEnabled] = createSignal(false)
   const [source, setSource] = createSignal<VisionSource | null>(null)
@@ -145,7 +136,6 @@ function RealMediaPipeDemo() {
     setLoading(true)
     setError(null)
     try {
-      // Lazy dynamic import — MediaPipe Tasks (~3MB) は ここで初めて load
       const { createMediaPipeSource } = await import('creo-ui-vision/mediapipe')
       const realSource = await createMediaPipeSource({
         camera: 'user',
@@ -155,8 +145,6 @@ function RealMediaPipeDemo() {
       setSource(realSource)
       setEnabled(true)
     } catch (err) {
-      // Emscripten 系 (MediaPipe) は WASM/script load 失敗で Event を reject に渡す。
-      // Error / Event / object / それ以外を順に unwrap して useful message を抽出。
       setError(formatVisionError(err))
     } finally {
       setLoading(false)
@@ -241,13 +229,7 @@ function RealMediaPipeDemo() {
   )
 }
 
-/**
- * Vision/MediaPipe error の unwrap helper。
- *
- * Emscripten 系 lib (MediaPipe / TF.js / ONNX) は WASM load 失敗時に Event を
- * reject に渡す古典的 quirk があるため、 instanceof Error だけだと "[object Event]"
- * という unhelpful 表示になる。 Event の場合は target.src / type を抽出。
- */
+// MediaPipe (Emscripten) は WASM/script 読込失敗時に Error ではなく Event で reject する
 function formatVisionError(err: unknown): string {
   if (err instanceof Error) return err.message
   if (typeof Event !== 'undefined' && err instanceof Event) {
@@ -270,16 +252,6 @@ function formatVisionError(err: unknown): string {
   return String(err)
 }
 
-/**
- * P-5: Spatial pinch bridge — pinch 位置 (V-6 user-space x) に応じて Frame を選択。
- *
- * - x < 0.4: dashboard frame (左半分)
- * - x > 0.6: reading frame (右半分)
- * - 0.4 ≤ x ≤ 0.6: dead-band (中央帯) — 意図しない oscillation 防止
- *
- * Rising edge (inactive → active) でのみ trigger。 持続 pinch は 1 回として圧縮。
- * 同 frame への再選択は no-op (FrameProvider 側で diff 検知)。
- */
 function SpatialPinchBridge() {
   const pinch = useHandPinch()
   const { setFrame } = useFrame()
@@ -294,7 +266,6 @@ function SpatialPinchBridge() {
         if (x !== undefined) {
           if (x < 0.4) setFrame('dashboard')
           else if (x > 0.6) setFrame('reading')
-          // dead-band (0.4 ≤ x ≤ 0.6): 何もしない
         }
       }
       prevActive = cur
@@ -304,12 +275,6 @@ function SpatialPinchBridge() {
   return null
 }
 
-/**
- * Spatial zone の visual hint — pinch 位置が左 / 右 zone に入った時 highlight。
- *
- * 「どこで pinch すれば何が起きるか」 を空間的に可視化。 dead-band は何も表示しない
- * ことで「意図不明 = 何もしない」 が直感的に分かる。
- */
 function SpatialPinchZones() {
   const pinch = useHandPinch()
   const x = (): number | null => pinch()?.x ?? null
@@ -333,10 +298,6 @@ function SpatialPinchZones() {
     </>
   )
 }
-
-// =============================================================================
-// Camera probe — VP / browser の camera 公開状況を画面で観察する diagnostic UI
-// =============================================================================
 
 interface VideoInputSummary {
   deviceId: string
@@ -369,16 +330,11 @@ function CameraProbe() {
     if (videoEl) videoEl.srcObject = null
   }
 
-  /**
-   * 段階的に制約を緩めて getUserMedia を試行。 visionOS Safari では facingMode 制約
-   * が厳しすぎて 2 度目以降に OverconstrainedError を出すケースを観察した (2026-05-03)。
-   * 第一試行 → 第二試行 (制約なし) → 第三試行 (deviceId 直指定の最初の input) と
-   * fallback。 全部失敗したら error として最後の message を返す。
-   */
+  // visionOS Safari は 2 回目以降の facingMode 指定で OverconstrainedError を返すことがあるため段階的に緩和
   const probe = async (): Promise<void> => {
     setLoading(true)
     setError(null)
-    stopPreview() // 既存の preview があれば閉じてから始める
+    stopPreview()
 
     const attempts: Array<{ name: string; constraints: MediaStreamConstraints }> = [
       { name: 'facingMode user', constraints: { video: { facingMode: 'user' } } },
@@ -396,7 +352,6 @@ function CameraProbe() {
       }
     }
 
-    // 第三試行: enumerateDevices で見つかった最初の videoinput を deviceId で直指定
     if (!stream) {
       try {
         const all = await navigator.mediaDevices.enumerateDevices()
@@ -448,7 +403,7 @@ function CameraProbe() {
         if (videoEl && stream) {
           videoEl.srcObject = stream
           videoEl.play().catch(() => {
-            /* ignore autoplay rejection */
+            // ignore
           })
         }
       })

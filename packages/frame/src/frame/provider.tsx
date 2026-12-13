@@ -1,48 +1,32 @@
-/**
- * <FrameProvider> — Frame state を保持する SolidJS context provider。
- *
- * 子の <FrameSlot> が現 Frame の slot 配置を購読、 setFrame(id) で morph trigger。
- */
-
 import type { JSX } from '@solidjs/web'
 import { type Accessor, createContext, createMemo, createSignal, useContext } from 'solid-js'
 import type { Frame, Gaze } from './types'
 import { DEFAULT_GAZE, formatGaze, formatPerspective } from './utils'
 
+/** Frame context の公開契約 */
 export interface FrameContextValue {
-  /** 現在 active な Frame (signal accessor) */
   currentFrame: Accessor<Frame | undefined>
-  /** 現在 frame の id (短縮 access) */
   currentFrameId: Accessor<string>
-  /** 全 frame map (id → Frame) */
   frames: Accessor<ReadonlyMap<string, Frame>>
-  /** Frame 切替 trigger (id が未登録なら no-op + warn)。runtime gaze override は解除される */
+  /** Frame を切替 (未登録 id は warn して no-op、runtime gaze override は解除) */
   setFrame: (id: string) => void
-  /**
-   * 有効な gaze (視点 = perspective-origin)。runtime override > Frame.gaze > default の順で解決。
-   * (F-4)
-   */
+  /** 有効な gaze (`override > Frame.gaze > DEFAULT_GAZE`) */
   gaze: Accessor<Gaze>
-  /**
-   * runtime で視点を上書き (user が水平線を動かす等)。`undefined` で override 解除 →
-   * Frame.gaze (無ければ中央) に戻る。
-   */
+  /** runtime で視点を上書き (`undefined` で解除) */
   setGaze: (gaze: Gaze | undefined) => void
 }
 
 const FrameCtx = createContext<FrameContextValue | null>(null)
 
 export interface FrameProviderProps {
-  /** 利用可能な Frame 一覧 */
   frames: readonly Frame[]
-  /** 初期 Frame id、 default は frames[0].id */
+  /** 初期 Frame id (default `frames[0].id`) */
   initial?: string
-  /** Provider root element に追加する class */
   class?: string
-  /** 子 elements (<FrameSlot> 等) */
   children?: JSX.Element
 }
 
+/** Frame 状態と 3D perspective コンテナを提供する SolidJS provider */
 export function FrameProvider(props: FrameProviderProps): JSX.Element {
   const framesMap = createMemo<ReadonlyMap<string, Frame>>(() => {
     return new Map(props.frames.map((f) => [f.id, f]))
@@ -58,7 +42,6 @@ export function FrameProvider(props: FrameProviderProps): JSX.Element {
 
   const currentFrame = createMemo(() => framesMap().get(currentId()))
 
-  // runtime gaze override (null = override 無し → Frame.gaze / default を使う)
   const [gazeOverride, setGazeOverride] = createSignal<Gaze | undefined>(undefined)
 
   const setFrame = (id: string): void => {
@@ -67,7 +50,6 @@ export function FrameProvider(props: FrameProviderProps): JSX.Element {
       console.warn(`[creo-ui-frame] setFrame: frame "${id}" not registered`)
       return
     }
-    // Frame 切替時は runtime override を解除 (新 Frame の宣言 gaze を尊重)
     setGazeOverride(undefined)
     setCurrentId(id)
   }
@@ -76,7 +58,6 @@ export function FrameProvider(props: FrameProviderProps): JSX.Element {
     setGazeOverride(gaze ? { ...gaze } : undefined)
   }
 
-  // 有効 gaze: override > Frame.gaze > default
   const gaze = createMemo<Gaze>(() => gazeOverride() ?? currentFrame()?.gaze ?? DEFAULT_GAZE)
 
   const ctx: FrameContextValue = {

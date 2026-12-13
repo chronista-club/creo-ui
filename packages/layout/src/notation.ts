@@ -1,23 +1,10 @@
-/**
- * 記法 — トポロジーの直列化（LE-4）。
- *
- *   "ec | cv/pp ~ board"
- *      |  = 列の区切り（軸の交代）
- *      /  = 列内の縦の並び
- *      ~  = floating（構造非所属で場に居る pane の明示）
- *
- * サイズ（数字）は書かない — サイズは場の領分。二重 SSOT を構造的に排除する。
- * parse / format は往復テストで固定（対の写像の規律）。
- */
-
 import type { Structure } from './types'
 
-/** id に使える文字: 区切り記号（| / ~）と空白以外 */
 const ID_RE = /^[^\s|/~]+$/
 
 export interface ParsedNotation {
   readonly structure: Structure
-  /** 構造非所属で場に居る pane（floating）。場の値そのものは記法の外（attention record が持つ） */
+  /** Floating pane IDs (`~` section); weights live in `Layout.attention`. */
   readonly floats: readonly string[]
 }
 
@@ -28,7 +15,7 @@ function validateId(id: string): string {
   return id
 }
 
-/** 記法文字列 → 構造 + float 集合。不正入力は throw */
+/** Parses `"col1 | col2a/col2b ~ float1 float2"` topology notation; throws on invalid or duplicate IDs. */
 export function parseNotation(text: string): ParsedNotation {
   const parts = text.split('~')
   if (parts.length > 2) {
@@ -68,7 +55,7 @@ export function parseNotation(text: string): ParsedNotation {
   return { structure: { columns }, floats }
 }
 
-/** 構造 + float 集合 → 正準形の記法文字列。parse(format(x)) が deep-equal になる */
+/** Formats structure and floats into canonical notation (`parseNotation(formatNotation(x))` round-trips). */
 export function formatNotation(structure: Structure, floats: readonly string[] = []): string {
   const seen = new Set<string>()
   for (const id of [...structure.columns.flatMap((c) => [...c.panes]), ...floats]) {

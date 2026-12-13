@@ -65,10 +65,6 @@ export default function FrameLab() {
   )
 }
 
-// =============================================================================
-// Frame system demo (Phase 3)
-// =============================================================================
-
 function FrameDemo() {
   return (
     <FrameProvider frames={[dashboardFrame, readingFrame]} initial="dashboard">
@@ -77,19 +73,9 @@ function FrameDemo() {
   )
 }
 
-// =============================================================================
-// Phase B-spatial-web demo — `<model>` element in FrameSlot (visionOS 26+)
-// =============================================================================
-
-/**
- * USDZ model URL — Apple Quick Look gallery の公開 USDZ を default に。
- * もし CORS / availability で動かない場合は `apps/site/public/` 内に vendor して
- * 相対 path に切替可能。
- */
 const MODEL_USDZ_URL =
   'https://developer.apple.com/augmented-reality/quick-look/models/teapot/teapot.usdz'
 
-/** Fallback image for non-VP browsers (`<model>` 非対応 browser で表示される)。 */
 const MODEL_FALLBACK_IMG =
   'https://developer.apple.com/augmented-reality/quick-look/images/teapot/teapot.jpg'
 
@@ -106,7 +92,6 @@ function ModelFrameStage() {
   const [supportsModel, setSupportsModel] = createSignal<boolean | null>(null)
 
   onSettled(() => {
-    // visionOS Safari 26+ でのみ true、 他 browser では undefined
     setSupportsModel(typeof window !== 'undefined' && 'HTMLModelElement' in window)
   })
 

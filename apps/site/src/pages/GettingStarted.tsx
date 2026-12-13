@@ -22,9 +22,6 @@ bun add @chronista-club/creo-ui
 # (任意) Editor Mode の reference runtime
 bun add @chronista-club/creo-ui-editor-host solid-js
 
-# (任意) Markdown renderer
-bun add creo-ui-md-view
-
 # (任意) Iconify-based icon adapter
 bun add @chronista-club/creo-ui-icons-web`}</code>
         </pre>
@@ -46,10 +43,7 @@ bun add @chronista-club/creo-ui-icons-web`}</code>
         <pre class="docs-code">
           <code>{`// app entry (例: main.tsx)
 import '@chronista-club/creo-ui/tokens.css'        // 8 theme + 全 token (--color-*, --spacing-*, ...)
-import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class (.creo-btn, .creo-card, ...)
-
-// (任意)
-import 'creo-ui-md-view/styles.css'`}</code>
+import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class (.creo-btn, .creo-card, ...)`}</code>
         </pre>
         <p class="docs-page-helper">
           tokens.css は <code>:root</code> に CSS custom property を定義。 components.css は class +

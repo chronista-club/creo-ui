@@ -1,9 +1,3 @@
-/**
- * bun test packages/editor-host/src/brand-color.test.ts
- *
- * global color knob の pure 部分 (OKLCH parse / format / 調整)。
- * computed style の capture と inline 書き込みは browser 前提なので対象外。
- */
 import { describe, expect, test } from 'bun:test'
 import { adjustOklch, formatOklch, parseOklch } from './brand-color'
 

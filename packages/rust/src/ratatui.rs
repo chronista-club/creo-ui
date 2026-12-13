@@ -1,87 +1,55 @@
-//! ratatui (TUI) interop layer.
-//!
-//! creo-ui tokens → `ratatui::Color` 変換 helper を提供。TUI は「色」と
-//! 「text style (bold / italic / underline 等)」のみ意味を持つので、spacing /
-//! shadow 系 token はここでは扱わない (character cell 単位の padding helper
-//! は [`pad`] 以下で別途提供)。
-//!
-//! ## Feature flag
-//! `creo-ui = { features = ["ratatui"] }` で有効化。
-//!
-//! ## 使用例
-//!
-//! ```ignore
-//! use creo_ui::ratatui as creo_rat;
-//! use creo_ui::tokens;
-//!
-//! let title_style = ratatui::style::Style::default()
-//!     .fg(creo_rat::color(tokens::COLOR_BRAND_PRIMARY))
-//!     .add_modifier(ratatui::style::Modifier::BOLD);
-//! ```
+//! ratatui (TUI) interop (`features = ["ratatui"]`): `Rgb` → [`Color::Rgb`], cell padding [`pad`], and [`widgets`].
 
 use crate::tokens::Rgb;
 use ratatui::style::Color;
 
-/// creo-ui の [`Rgb`] を ratatui の [`Color::Rgb`] に変換する。
-///
-/// alpha は**意図的に落とす** — 端末 cell は blend できず [`Color::Rgb`] も
-/// alpha を持てない。scrim 等の translucent token を TUI で使う場合は
-/// consumer 側で近似色 (暗くした背景色等) を選ぶこと。
+/// Convert [`Rgb`] into [`Color::Rgb`]; drops alpha because terminal cells do not alpha-blend.
 #[inline]
 #[must_use]
 pub fn color(rgb: Rgb) -> Color {
     Color::Rgb(rgb.r, rgb.g, rgb.b)
 }
 
-/// Style 作成ヘルパー。前景色を brand.primary に set、bold を add する等の典型パターン。
-///
-/// ```ignore
-/// let s = creo_ui::ratatui::style()
-///     .fg(creo_ui::ratatui::color(creo_ui::tokens::COLOR_BRAND_PRIMARY));
-/// ```
+/// Return [`ratatui::style::Style::default()`] for fluent chaining.
 #[inline]
 #[must_use]
 pub fn style() -> ratatui::style::Style {
     ratatui::style::Style::default()
 }
 
-/// Character cell 単位の padding helper (spacing token を「文字数」として解釈)。
-///
-/// token は px 単位なので、`round(px / 8)` で character cell に近似する (典型 font
-/// の advance を 8px 仮定)。consumer は自分の cell size で割り直すこともできる。
+/// Character-cell padding helpers (`floor(px / 8.0)` assuming an 8px cell advance).
 pub mod pad {
-    /// `spacing-xs` (4px) → ~0 cell
+    /// `spacing-xs` → cells
     #[inline]
     #[must_use]
     pub const fn xs() -> u16 {
         cells(crate::tokens::SPACING_XS)
     }
-    /// `spacing-sm` (8px) → ~1 cell
+    /// `spacing-sm` → cells
     #[inline]
     #[must_use]
     pub const fn sm() -> u16 {
         cells(crate::tokens::SPACING_S)
     }
-    /// `spacing-md` (18px) → ~2 cell
+    /// `spacing-md` → cells
     #[inline]
     #[must_use]
     pub const fn md() -> u16 {
         cells(crate::tokens::SPACING_M)
     }
-    /// `spacing-lg` (24px) → ~3 cell
+    /// `spacing-lg` → cells
     #[inline]
     #[must_use]
     pub const fn lg() -> u16 {
         cells(crate::tokens::SPACING_L)
     }
-    /// `spacing-xl` (32px) → ~4 cell
+    /// `spacing-xl` → cells
     #[inline]
     #[must_use]
     pub const fn xl() -> u16 {
         cells(crate::tokens::SPACING_XL)
     }
 
-    /// px 値を character cell 数に変換 (8px/cell 仮定、round down)。
     #[inline]
     #[must_use]
     const fn cells(px: f32) -> u16 {
@@ -89,7 +57,7 @@ pub mod pad {
     }
 }
 
-/// 代表色 helper (brand / semantic の短縮名)。
+/// Shorthand brand / semantic / surface color helpers.
 pub mod palette {
     use super::color;
     use crate::tokens;
@@ -145,8 +113,7 @@ pub mod palette {
     }
 }
 
-/// Preset widget builders。VP TUI / 他 ratatui consumer で Block / Paragraph / Tabs 等の
-/// 頻出パターンを token 経由で 1 行で生成できる helper 群。
+/// Preset TUI [`Block`] / [`Line`] builders backed by Creo tokens.
 pub mod widgets {
     use super::{color, palette};
     use crate::tokens;
@@ -154,16 +121,7 @@ pub mod widgets {
     use ratatui::text::{Line, Span};
     use ratatui::widgets::{Block, Borders, Padding};
 
-    /// VP pane / section の標準 Block。
-    ///
-    /// - border: rounded、surface.border 色
-    /// - padding: 1 cell (inner breathing)
-    /// - title (optional): bold + text.primary
-    ///
-    /// ```ignore
-    /// use creo_ui::ratatui::widgets;
-    /// let area_block = widgets::section_block(Some("Memories"));
-    /// ```
+    /// Standard bordered pane block (`surface.border`, 1-cell padding, optional bold title).
     #[must_use]
     pub fn section_block(title: Option<&str>) -> Block<'_> {
         let mut block = Block::default()
@@ -181,8 +139,7 @@ pub mod widgets {
         block
     }
 
-    /// 前面強調 Block (現在アクティブ pane 等)。
-    /// border 色を brand.primary に、title を brand 色で。
+    /// Active/focused pane block (`brand.primary` border and bold title).
     #[must_use]
     pub fn active_block(title: Option<&str>) -> Block<'_> {
         let mut block = Block::default()
@@ -200,7 +157,7 @@ pub mod widgets {
         block
     }
 
-    /// Subtle な area (log / quiet panel)。border 色を sub,text.secondary で柔らかく。
+    /// Low-emphasis block (`text.secondary` border and title).
     #[must_use]
     pub fn subtle_block(title: Option<&str>) -> Block<'_> {
         let mut block = Block::default()
@@ -216,12 +173,7 @@ pub mod widgets {
         block
     }
 
-    /// Status line helper。左 / 右 の 2 カラム構成 Line を生成する。
-    /// 色は text.secondary 基調で、中央は spacer 展開を consumer 側で。
-    ///
-    /// ```ignore
-    /// let status = widgets::status_line("project-creo-ui", "active · 2m ago");
-    /// ```
+    /// Two-part status line (`left  ·  right`) styled with `text.secondary`.
     #[must_use]
     pub fn status_line<'a>(left: &'a str, right: &'a str) -> Line<'a> {
         Line::from(vec![
@@ -236,7 +188,7 @@ pub mod widgets {
         ])
     }
 
-    /// Header line (pane top bar 等の強調 title line)。
+    /// Bold `brand.primary` header line.
     #[must_use]
     pub fn header_line(text: &str) -> Line<'_> {
         Line::from(vec![Span::styled(
@@ -247,8 +199,7 @@ pub mod widgets {
         )])
     }
 
-    /// Semantic tag line (success / warning / error).
-    /// 小さな text 断片にタグ風の前景色を当てる。
+    /// Bold semantic status tag line.
     #[must_use]
     pub fn tag_line<'a>(label: &'a str, kind: TagKind) -> Line<'a> {
         let c = match kind {
@@ -264,7 +215,7 @@ pub mod widgets {
         )])
     }
 
-    /// [`tag_line`] の種別。
+    /// Semantic tone for [`tag_line`].
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum TagKind {
         Success,

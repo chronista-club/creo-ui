@@ -1,13 +1,5 @@
-/**
- * testkit — property test 用の決定的乱数と Layout 生成器。
- *
- * fast-check 等の依存を足さず、seeded LCG で決定的に回す（失敗 seed が再現可能）。
- * ここは test 補助であり public API ではない（index.ts から export しない）。
- */
-
 import type { Layout } from './types'
 
-/** 決定的 LCG。同じ seed → 同じ列 */
 export function lcg(seed: number): () => number {
   let s = seed >>> 0
   return () => {
@@ -20,13 +12,10 @@ export interface RandomLayoutOptions {
   maxColumns?: number
   maxPanesPerColumn?: number
   maxFloats?: number
-  /** pane が非表示（raw 0）になる確率 */
   hiddenRatio?: number
-  /** 列幅 lock（LE-21）が 1 つ付く確率 */
   lockRatio?: number
 }
 
-/** ランダムな Layout（構造 + 場）。id は p0.. / f0.. で衝突しない */
 export function randomLayout(rand: () => number, opts: RandomLayoutOptions = {}): Layout {
   const maxColumns = opts.maxColumns ?? 4
   const maxPanes = opts.maxPanesPerColumn ?? 3
@@ -54,8 +43,6 @@ export function randomLayout(rand: () => number, opts: RandomLayoutOptions = {})
     attention[`f${f}`] = 0.05 + rand() * 0.95
   }
 
-  // 列幅 lock（LE-21）も確率で混ぜ、property test の網に入れる。
-  // 1〜2 箇所 × 値域 0.1..0.9 で、複数 lock・過剰 lock（Σ > 1）の分岐も踏む
   const lockRatio = opts.lockRatio ?? 0.3
   const members = columns.flatMap((c) => c.panes)
   if (members.length > 0 && rand() < lockRatio) {

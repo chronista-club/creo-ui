@@ -1,41 +1,18 @@
-/**
- * creo-ui — Button component
- *
- * data attribute で variant / size を表現。`.creo-btn` base + `data-variant` + `data-size`。
- * Default: primary / md。
- *
- * Spec: docs/components/button.md
- * Token: creo-ui/tokens.css (必須)
- *
- * Usage:
- *   <button class="creo-btn" data-variant="primary">Label</button>
- *   <button class="creo-btn" data-variant="secondary" data-size="s">Small</button>
- *   <button class="creo-btn" data-variant="ghost" aria-pressed="true">Toggle</button>
- */
-
 .creo-btn {
-  /* Base layout — density scale (default 1) で全 spacing 系が ancestor の
-     [data-density] に応じて compact / comfortable / cozy に articulate 切替 */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: calc(var(--layout-gap-tight) * var(--density-gap-scale, 1));
 
-  /* Size 別の素の値。 下の [data-size] variant は **この 3 変数だけ** を差し替える。
-     padding / min-height の宣言 (= density calc の場所) はここ 1 箇所 —
-     variant 側に素の padding を書くと density scale が剥がれる (実際に起きた事故、
-     s/m/l 指定時に density が無効化されていた) ので、構造的に防ぐ。 */
+  /* [data-size] overrides only --_btn__size-* so base density calc() is never bypassed. */
   --_btn__size-min-h: var(--layout-target-tap);
   --_btn__size-pad-y: var(--spacing-s);
   --_btn__size-pad-x: var(--spacing-m);
 
   min-height: calc(var(--_btn__size-min-h) * var(--density-min-height-scale, 1));
-  /* --_btn__pad-{x,y} は consumer / Editor Mode 用の private tweak var (public API では
-     ない)。 未設定なら size 別 default (--_btn__size-pad-*) が効く。 */
   padding: calc(var(--_btn__pad-y, var(--_btn__size-pad-y)) * var(--density-padding-scale, 1))
     calc(var(--_btn__pad-x, var(--_btn__size-pad-x)) * var(--density-padding-scale, 1));
 
-  /* Typography */
   font-family: inherit;
   font-size: var(--typography-size-m);
   font-weight: var(--typography-weight-medium);
@@ -43,19 +20,12 @@
   text-decoration: none;
   white-space: nowrap;
 
-  /* Shape — 基本両サイドは半円 (pill)。--_btn__radius は Editor Mode / demo 用の
-     private tweak var で、固定 px に override したいときだけ設定する。 */
   border: 1px solid transparent;
   border-radius: var(--_btn__radius, var(--radius-full));
 
-  /* loading spinner の絶対配置基準 + spinner 色 (foreground)。
-     primary / danger は solid fill 上の auto on-color (--on-fill-*) がデフォルト、
-     secondary / outline / ghost は variant 側で --_btn__fg を text-primary に上書き。 */
   position: relative;
   --_btn__fg: var(--on-fill-brand);
 
-  /* Default interaction。 filter は brand glow (--elevation-glow-brand-filter-*) 用で、
-     _focus.css の :focus-visible box-shadow halo と別チャンネルなので policy を侵さない。 */
   cursor: pointer;
   user-select: none;
   transition:
@@ -65,14 +35,10 @@
     filter var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing),
     transform var(--motion-mapping-press-duration) var(--motion-mapping-press-easing);
 
-  /* Default (primary) — variant で override される。 chroma-boosted focal fill +
-     auto on-color + subtle brand glow で画面の focal point を作る。 */
   background-color: var(--fill-brand);
   color: var(--on-fill-brand);
   filter: var(--elevation-glow-brand-filter-subtle);
 }
-
-/* ---------- Variants ---------- */
 
 .creo-btn[data-variant="primary"],
 .creo-btn:not([data-variant]) {
@@ -81,14 +47,12 @@
   color: var(--on-fill-brand);
   filter: var(--elevation-glow-brand-filter-subtle);
 }
-/* hover = 明度 up (brand-hover) + glow 強化。 focal point がより灯る。 */
 .creo-btn[data-variant="primary"]:hover:not(:disabled),
 .creo-btn:not([data-variant]):hover:not(:disabled) {
   background-color: var(--fill-brand-hover);
   border-color: var(--fill-brand-hover);
   filter: var(--elevation-glow-brand-filter);
 }
-/* active = 明度 down (brand-active) + 沈み込み。 glow は rest まで戻す。 */
 .creo-btn[data-variant="primary"]:active:not(:disabled),
 .creo-btn:not([data-variant]):active:not(:disabled) {
   background-color: var(--fill-brand-active);
@@ -97,22 +61,15 @@
   transform: translateY(1px);
 }
 
-/* secondary = **fill の variant** (tonal fill、 border 無し)。 outline = border の variant、
-   ghost = 無 — 各 variant が識別子を 1 つだけ持つことで、 5 variant が実際に 5 種に見える。
-   旧実装は bg-surface (絶対 token) + outline と同じ border で、 bg-subtle の面 (specimen
-   card / panel) 上では fill の差 ΔL0.02 がほぼ不可視 → outline と見分け不能だった。
-   veil fill は下地が何であれ必ず一段になる (#93 と同じ論法)。 */
 .creo-btn[data-variant="secondary"] {
   background-color: var(--surface-veil-2);
   border-color: transparent;
   color: var(--color-text-primary);
   --_btn__fg: var(--color-text-primary);
 }
-/* hover = veil ladder を一段 (2→3)。 dark でも light でも「濃くなる」方向に揃う。 */
 .creo-btn[data-variant="secondary"]:hover:not(:disabled) {
   background-color: var(--surface-veil-3);
 }
-/* press = 沈み込み (raised control の press 語彙)。 fill は hover 段のまま。 */
 .creo-btn[data-variant="secondary"]:active:not(:disabled) {
   background-color: var(--surface-veil-3);
   transform: translateY(1px);
@@ -127,14 +84,11 @@
 .creo-btn[data-variant="ghost"]:hover:not(:disabled) {
   background-color: var(--surface-veil-1);
 }
-/* press = hover (veil-1) の一段深 + 沈み込み。 */
 .creo-btn[data-variant="ghost"]:active:not(:disabled) {
   background-color: var(--surface-veil-2);
   transform: translateY(1px);
 }
 
-/* outline = **border の variant** (fill 無し)。 secondary (fill の variant) との分業 —
-   hover で border が brand に灯るのが signature。 */
 .creo-btn[data-variant="outline"] {
   background-color: transparent;
   border-color: var(--color-surface-border);
@@ -151,10 +105,6 @@
   transform: translateY(1px);
 }
 
-/* danger — destructive action 用 (削除等)。 semantic-error solid fill。
-   text は auto on-color (--on-fill-danger) で全 theme の contrast を確保 (旧 bg-base
-   固定は light theme で AA-large まで低下していた)。 fill 自体は focal 化しない
-   (chroma boost は primary の役目) が、 subtle な赤 glow で警告性を添える。 */
 .creo-btn[data-variant="danger"] {
   background-color: var(--color-semantic-error);
   border-color: var(--color-semantic-error);
@@ -174,10 +124,6 @@
   transform: translateY(1px);
 }
 
-/* ---------- Sizes ---------- */
-
-/* size variant は --_btn__size-* の差し替えのみ。 padding / min-height の宣言は base の
-   1 箇所 (density calc 込み) に集約されているので、ここに素の padding を書かないこと。 */
 .creo-btn[data-size="s"] {
   --_btn__size-min-h: var(--layout-target-focus);
   --_btn__size-pad-y: var(--spacing-xs);
@@ -185,7 +131,6 @@
   font-size: var(--typography-size-s);
 }
 
-/* data-size="m" は base と同じ、明示しなくても OK だが editor-mode 親和で一応ルール定義 */
 .creo-btn[data-size="m"] {
   --_btn__size-min-h: var(--layout-target-tap);
   --_btn__size-pad-y: var(--spacing-s);
@@ -200,21 +145,13 @@
   font-size: var(--typography-size-l);
 }
 
-/* ---------- State: disabled ---------- */
-/* :disabled は native <button>、 [aria-disabled] は polymorphic / link button (`<a>` 等) 用 */
-
 .creo-btn:disabled,
 .creo-btn[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.5;
   pointer-events: none;
-  filter: none; /* disabled は glow を消す (灯った focal のまま無効化されない) */
+  filter: none;
 }
-
-/* ---------- State: loading ---------- */
-/* label を隠して spinner (::after) を中央に被せる。spinner 色は variant の --_btn__fg。
-   loading 中は :disabled / aria-disabled も付くので opacity が下がるが、 spinner は
-   不透明に出したいので opacity を base に戻す。 */
 
 .creo-btn[data-loading="true"] {
   color: transparent !important;
@@ -237,20 +174,15 @@
 
 @media (prefers-reduced-motion: reduce) {
   .creo-btn[data-loading="true"]::after {
-    animation-duration: 3000ms; /* 動きは残すが遅く (progress.css の spinner と同方針) */
+    animation-duration: 3000ms;
   }
 }
-
-/* ---------- State: toggle (aria-pressed) ---------- */
 
 .creo-btn[aria-pressed="true"] {
   background-color: var(--fill-brand-active);
   border-color: var(--fill-brand-active);
   color: var(--on-fill-brand);
 }
-/* toggle-on の bg は各 variant の rest より一段深く (secondary rest=veil-2 → on=veil-3、
-   ghost/outline rest=透明 → on=veil-2)。 text は --text-brand-readable — brand-primary
-   直挿しは light theme で surface に対し 1.5:1 まで崩れる (_elevation.css の warning)。 */
 .creo-btn[data-variant="secondary"][aria-pressed="true"] {
   background-color: var(--surface-veil-3);
   border-color: transparent;
@@ -270,13 +202,6 @@
   border-color: var(--color-semantic-error-active);
   color: var(--on-fill-danger);
 }
-
-/* ---------- Focus ring ---------- */
-/* :focus-visible policy は _focus.css に articulate (component-agnostic、 8 theme で
-   --color-focus-ring-color が brand と整合した luminance)。 component 個別 override
-   は原則禁止 (a11y consistency)、 例外時は _focus.css の articulate を参照。 */
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-btn {

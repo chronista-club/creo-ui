@@ -1,14 +1,6 @@
 import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Concentric corner は「親子の角を視覚的に同心円で揃える」 慣習。 Apple HIG
-// (iOS 16+ / visionOS 26) で formal articulate、 creo-ui でも原則 04 (Principles)
-// として SSOT 化。 子 radius = 親 radius - 親 padding の formula で機械的に
-// 揃える、 helper は @chronista-club/creo-ui-editor-host の concentric() / concentricTokens()。
-
 type AxisRow = {
   readonly useCase: string
   readonly formula: string
@@ -43,10 +35,6 @@ const OPERATIONAL: readonly AxisRow[] = [
     implementation: 'special semantic radius.full の dogfood、 formula 適用外',
   },
 ] as const
-
-// ============================================================
-// Rubric — operational から派生する concentric 設計基準
-// ============================================================
 
 type RubricItem = {
   readonly category: string
@@ -91,10 +79,6 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
 ] as const
-
-// ============================================================
-// Live formula table (radius × padding combinations)
-// ============================================================
 
 type FormulaRow = {
   readonly parentRadius: string

@@ -1,24 +1,9 @@
-/**
- * creo-ui — Grid (CSS Grid layout primitive)
- *
- * 2D layout primitive。 column 数を `data-cols` で指定 (1/2/3/4/6/12)、 gap は spacing token、
- * responsive breakpoint は consumer 側で別途 (token として将来追加検討)。
- *
- * Spec: docs/components/grid.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-grid {
   display: grid;
-  /* [data-gap] variant は --_grid__gap の差し替えのみ。 gap の宣言 (density calc 込み)
-     はここ 1 箇所 (button.css と同 pattern)。既定値は使用箇所の fallback で与える
-     (base rule で宣言すると Editor Mode の :root override が効かなくなる)。 */
+  /* 既定値は var() fallback で与え :root token override の要素スコープ遮蔽を防ぐ */
   gap: calc(var(--_grid__gap, var(--spacing-m)) * var(--density-gap-scale, 1));
-  /* default 12 column (web standard) */
   grid-template-columns: repeat(12, 1fr);
 }
-
-/* ---------- Column count ---------- */
 
 .creo-grid[data-cols="1"] {
   grid-template-columns: 1fr;
@@ -39,8 +24,6 @@
   grid-template-columns: repeat(12, 1fr);
 }
 
-/* ---------- Gap (token-driven、 5-step rule) ---------- */
-
 .creo-grid[data-gap="xs"] {
   --_grid__gap: var(--spacing-xs);
 }
@@ -56,8 +39,6 @@
 .creo-grid[data-gap="xl"] {
   --_grid__gap: var(--spacing-xl);
 }
-
-/* ---------- Auto-fit (responsive、 min-column-width 基準、 5 tier xs/s/m/l/xl) ---------- */
 
 .creo-grid[data-cols="auto-xs"] {
   grid-template-columns: repeat(auto-fit, minmax(var(--layout-grid-col-min-xs), 1fr));

@@ -10,21 +10,6 @@ import {
 import { createSignal, For, onSettled } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
-/**
- * Frame in Frame — t（進み具合 0→1）を中心にした入れ子のアニメーションの試作。
- *
- * - 各 Frame (Clip) は「自分の t に対して自分がどう動くか」(parts の A → B) だけを持つ
- * - 親は「子の t を、自分の t のどの区間に割り当てるか」(window) だけを決める
- * - 時計は一番上に 1 つ。全 part を WAAPI の Animation にし、同じ長さの時間軸に並べる。
- *   子の区間は keyframe の offset に焼き込む (A を start まで保持 → end で B → 以後 B)。
- *   再生はブラウザに任せ (合成スレッド)、スクラブは pause して currentTime を書く
- *
- * 木の合成・時計・時間軸の表示は creo-ui-frame の timeline (Clip / createTimeline / TimelineInspector)。
- * この page が持つのは宣言 (buildTree) と舞台の DOM だけ。
- */
-
-// --- 宣言: 画面の Frame の中に、project の Frame と線の Frame ------------------------
-
 const PROJECTS = [
   {
     id: 'creo',
@@ -48,7 +33,6 @@ const PROJECTS = [
 
 type Mode = 'floor' | 'space'
 
-/** Structure のときの project の位置 (px、舞台の中心から)。床は z = 0 の面の上、空間は奥行きつき */
 const NODE_POS: Record<Mode, { x: number; y: number; z: number }[]> = {
   floor: [
     { x: -180, y: 110, z: 0 },
@@ -62,19 +46,16 @@ const NODE_POS: Record<Mode, { x: number; y: number; z: number }[]> = {
   ],
 }
 
-/** 線 (project の index の組) */
 const EDGES = [
   [1, 0],
   [1, 2],
 ] as const
 
-/** Structure のときの舞台の傾き。face は文字をこちらへ向け直す逆回転 (billboard) */
 const VIEW: Record<Mode, { scene: Pose; face: Pose }> = {
   floor: { scene: { y: 20, rx: 58 }, face: { rx: -58 } },
   space: { scene: { rx: -12, ry: 24, order: 'xy' }, face: { rx: 12, ry: -24, order: 'yx' } },
 }
 
-/** 子 (project) は「自分の見た目がどう変わるか」だけを持つ。どこで使われるかは知らない */
 const PROJECT_CLIPS: Clip[] = PROJECTS.map((p) => ({
   id: p.id,
   label: p.name,
@@ -88,13 +69,12 @@ const PROJECT_CLIPS: Clip[] = PROJECTS.map((p) => ({
 const LINES_CLIP: Clip = {
   id: 'lines',
   label: '線',
-  // opacity は線 1 本ずつにかける (3D の箱に opacity をかけると、ブラウザが中を平らにする)
+  // preserve-3d 親への opacity < 1 は子孫の 3D 空間を平坦化するため線ごとに適用
   parts: EDGES.map((_, i) => ({ target: `line-${i}`, a: { opacity: 0 }, b: { opacity: 1 } })),
 }
 
 type At = readonly [number, number]
 
-/** 親が決める「子の t の始まりと終わり」。調整はここ (= 時間軸の帯) にまとまる */
 const INITIAL_AT: Record<string, At> = {
   creo: [0, 0.6],
   vp: [0.12, 0.72],
@@ -106,7 +86,6 @@ function buildTree(mode: Mode, at: Record<string, At>): Clip {
   return {
     id: 'screen',
     label: '画面',
-    // 親が決めるのは「どこに、どの向きで置くか」と「子をいつ動かすか」
     parts: [
       { target: 'scene', a: {}, b: VIEW[mode].scene },
       { target: 'ground', a: { opacity: 0 }, b: { opacity: 1 } },
@@ -126,13 +105,11 @@ function buildTree(mode: Mode, at: Record<string, At>): Clip {
   }
 }
 
-/** 奥行きを読ませるグリッド。床の案は図の面そのもの、空間の案は下に敷く地面 */
 const GROUND: Record<Mode, string> = {
   floor: 'translateZ(-1px)',
   space: 'translateY(170px) rotateX(90deg)',
 }
 
-/** 3D の 2 点を結ぶ線の transform (幅 = 長さの div を、始点から終点へ向ける) */
 function lineTransform(
   p: { x: number; y: number; z: number },
   q: { x: number; y: number; z: number },
@@ -150,15 +127,12 @@ function lineTransform(
   }
 }
 
-// --- page -------------------------------------------------------------------
-
 export default function FrameNestLab() {
   const [duration, setDuration] = createSignal(900)
   const [at, setAt] = createSignal(INITIAL_AT)
   const [t, setT] = createSignal(0)
   const [playing, setPlaying] = createSignal(false)
   const [mode, setMode] = createSignal<Mode>('floor')
-  // 視点 (ドラッグで回す)。t に比例してかかるので、List (t = 0) では効かない
   const [orbit, setOrbit] = createSignal({ x: 0, y: 0 })
 
   const tree = () => buildTree(mode(), at())
@@ -178,7 +152,6 @@ export default function FrameNestLab() {
     return () => tl?.cancel()
   })
 
-  /** 宣言から Animation を作り直す。t は保つ */
   const rebuild = () => {
     if (!tl) return
     setPlaying(false)
@@ -191,7 +164,6 @@ export default function FrameNestLab() {
     tl?.seek(next)
   }
 
-  /** 再生はブラウザに任せる。t は timeline の onUpdate が毎フレーム書く */
   const playTo = async (target: 0 | 1) => {
     if (!tl || t() === target) return
     setPlaying(true)
@@ -220,8 +192,6 @@ export default function FrameNestLab() {
     rebuild()
   }
 
-  /** 区間や長さを変えたら作り直す */
-  /** 時間軸の帯を動かしたら、親の置き場を書き換えて作り直す */
   const place = (key: string, next: [number, number]) => {
     setAt({ ...at(), [key]: next })
     rebuild()

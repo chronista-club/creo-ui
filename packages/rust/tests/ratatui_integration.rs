@@ -1,6 +1,3 @@
-//! ratatui feature の統合 test (feature gated)。
-//! `cargo test --features ratatui` で実行される。
-
 #![cfg(feature = "ratatui")]
 
 use creo_ui::ratatui as creo_rat;
@@ -19,7 +16,6 @@ fn palette_brand_primary_is_green_dominant() {
     let Color::Rgb(r, g, b) = creo_rat::palette::brand_primary() else {
         panic!("expected Color::Rgb");
     };
-    // mint-dark brand primary は green dominant
     assert!(g > r, "g={g} should be > r={r}");
     assert!(g > b, "g={g} should be > b={b}");
     assert!(g > 150, "g={g} should be > 150 for mint");
@@ -27,18 +23,16 @@ fn palette_brand_primary_is_green_dominant() {
 
 #[test]
 fn pad_cells_approximates_spacing_scale() {
-    // 8px/cell 仮定、round down
-    assert_eq!(creo_rat::pad::xs(), 0); // 4px → 0 cell
-    assert_eq!(creo_rat::pad::sm(), 1); // 8px → 1 cell
-    assert_eq!(creo_rat::pad::md(), 2); // 18px → 2 cell
-    assert_eq!(creo_rat::pad::lg(), 3); // 24px → 3 cell
-    assert_eq!(creo_rat::pad::xl(), 4); // 32px → 4 cell
+    assert_eq!(creo_rat::pad::xs(), 0);
+    assert_eq!(creo_rat::pad::sm(), 1);
+    assert_eq!(creo_rat::pad::md(), 2);
+    assert_eq!(creo_rat::pad::lg(), 3);
+    assert_eq!(creo_rat::pad::xl(), 4);
 }
 
 #[test]
 fn style_returns_default_ratatui_style() {
     let s = creo_rat::style();
-    // default Style は fg / bg / modifier が None / empty
     assert!(s.fg.is_none());
     assert!(s.bg.is_none());
     assert!(s.add_modifier.is_empty());

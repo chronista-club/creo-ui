@@ -1,10 +1,3 @@
-/**
- * <FrameSlot> — 名前付き slot に component を bind。
- *
- * 現 Frame の slot 配置を購読し、 transform / opacity / transition を CSS で
- * 適用。 reduce-motion 時は transition: none で即座 snap。
- */
-
 import type { JSX } from '@solidjs/web'
 import { createMemo } from 'solid-js'
 import { respectsReducedMotion } from '../motion/reduced-motion'
@@ -14,11 +7,10 @@ import type { SlotPlacement } from './types'
 import { buildTransformString, DEFAULT_PLACEMENT, mergePlacement } from './utils'
 
 export interface FrameSlotProps {
-  /** Slot 識別子 (Frame.slots の key と一致) */
+  /** `Frame.slots` のキー */
   name: string
-  /** 当 Frame に slot 定義がない時の fallback placement */
+  /** 現 Frame に slot 定義がない時の fallback placement */
   fallback?: SlotPlacement
-  /** Slot 自体の class (内部の transform は inline style で適用) */
   class?: string
   children?: JSX.Element
 }
@@ -30,9 +22,10 @@ function resolveEasing(value: string | undefined): string {
   if (KNOWN_EASING_TOKENS.has(value)) {
     return ease(value as Parameters<typeof ease>[0])
   }
-  return value // raw cubic-bezier / linear() / keyword passthrough
+  return value
 }
 
+/** 現 Frame の slot 配置を購読して 3D transform / opacity を適用 (`prefers-reduced-motion` 時は即 snap) */
 export function FrameSlot(props: FrameSlotProps): JSX.Element {
   const { currentFrame } = useFrame()
 

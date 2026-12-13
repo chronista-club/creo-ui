@@ -1,9 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — keyboard shortcut handler
- *
- * D-7 (手動 toggle only): Ctrl+Shift+E (default) で Mode ON/OFF、Escape で
- * selection 解除 → mode OFF の 2 段階退出。
- */
 import type { EditorHost, EditorShortcut } from './types'
 
 const DEFAULT_SHORTCUT: EditorShortcut = { ctrl: true, shift: true, key: 'e' }
@@ -34,8 +28,8 @@ export function installShortcut(opts: ShortcutOptions): () => void {
       return
     }
     if (e.key === 'Escape' && host.mode() === 'on') {
+      // Escape 優先順: picking 解除 → selection 解除 → mode OFF
       if (opts.cancelPicking?.()) return
-      // 2 段階退出: selection あれば解除、なければ mode OFF
       if (host.selection()) {
         host.clearSelection()
       } else {

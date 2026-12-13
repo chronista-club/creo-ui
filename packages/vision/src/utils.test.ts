@@ -1,7 +1,3 @@
-/**
- * Vision utils の sanity check (bun test)。
- */
-
 import { describe, expect, it } from 'bun:test'
 import {
   clamp,

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "creo-ui official site — live showcase + documentation (foundations / components / icons / content / editor-mode / playground)",
+  "description": "creo-ui official site — live showcase + documentation (foundations / components / icons / editor-mode / playground)",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -17,7 +17,6 @@
     "@chronista-club/creo-ui-layout": "workspace:*",
     "@chronista-club/creo-ui-frame": "workspace:*",
     "@chronista-club/creo-ui-icons-web": "workspace:*",
-    "creo-ui-md-view": "workspace:*",
     "creo-ui-vision": "workspace:*",
     "@chronista-club/creo-ui": "workspace:*",
     "@solidjs/web": "^2.0.4",

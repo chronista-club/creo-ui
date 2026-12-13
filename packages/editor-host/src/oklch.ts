@@ -1,34 +1,16 @@
-/**
- * @chronista-club/creo-ui-editor-host — OKLCH utilities (Phase M6)
- *
- * creo-ui の color token は OKLCH literal (`oklch(l c h [/ a])`) で保持される。
- * ここはその parse / format と、L/C/H/A slider の track gradient 生成 (CSS の
- * `oklch()` をそのまま stop に使うので色空間変換の数学は不要 — browser が解釈)。
- *
- * scope 外 (v1): hex / rgb → OKLCH の変換。oklch 文字列でない color 値は
- * 既存の `<input type="color">` editor に fallback する。
- */
-
+/** OKLCH color channels (l: 0..1, c: >=0, h: 0..360 deg, a: 0..1). */
 export interface Oklch {
-  /** Lightness 0..1 */
   l: number
-  /** Chroma 0.. (実用上 0.4 まで) */
   c: number
-  /** Hue 0..360 (deg) */
   h: number
-  /** Alpha 0..1 */
   a: number
 }
 
-/** slider / gradient で使う chroma の実用上限 (P3 でもほぼこの範囲) */
 export const OKLCH_C_MAX = 0.4
 
 const OKLCH_RE = /^oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*(?:\/\s*([\d.]+%?)\s*)?\)$/i
 
-/**
- * `oklch(0.75 0.12 160)` / `oklch(75% 0.12 160deg / 0.5)` を parse。
- * oklch 形式でなければ null (呼び出し側が fallback を判断する)。
- */
+/** Parses an `oklch(...)` CSS string, or returns null for non-OKLCH colors. */
 export function parseOklch(value: string): Oklch | null {
   const m = value.trim().match(OKLCH_RE)
   if (!m) return null
@@ -42,12 +24,11 @@ export function parseOklch(value: string): Oklch | null {
   return { l, c, h, a }
 }
 
-/** 小数を桁数で丸めて末尾ゼロを落とす */
 function round(value: number, digits: number): number {
   return Number(value.toFixed(digits))
 }
 
-/** Oklch → `oklch(l c h)` / alpha < 1 なら `oklch(l c h / a)` */
+/** Formats Oklch as `oklch(l c h)` (or `oklch(l c h / a)` when a < 1). */
 export function formatOklch(o: Oklch): string {
   const l = round(clamp(o.l, 0, 1), 4)
   const c = round(Math.max(0, o.c), 4)
@@ -62,11 +43,7 @@ function clamp(v: number, min: number, max: number): number {
 
 export type OklchChannel = 'l' | 'c' | 'h' | 'a'
 
-/**
- * channel slider の track 用 linear-gradient を生成。他 channel は現在値で固定、
- * 対象 channel だけ min→max に振った stop 列。stop は `oklch()` literal なので
- * browser が OKLCH 空間の色をそのまま描く。
- */
+/** Builds a CSS linear-gradient string sweeping `channel` across its range. */
 export function oklchTrackGradient(channel: OklchChannel, current: Oklch): string {
   const steps = channel === 'h' ? 12 : 6
   const stops: string[] = []

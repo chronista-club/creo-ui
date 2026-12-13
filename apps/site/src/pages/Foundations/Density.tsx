@@ -1,15 +1,6 @@
 import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Density mode は Typography mode (app/read/editor/terminal) と直交する第 5 axis。
-// `data-density="comfortable|default|compact|cozy"` を ancestor に articulate
-// すると、 内部 component の spacing scale (padding / gap / min-height) が
-// 一括 control される。 dense interface 復権 trend (Stripe / Linear 2026) を
-// 4 mode のまま吸収するための articulate。
-
 type AxisRow = {
   readonly density: string
   readonly paddingScale: string
@@ -43,10 +34,6 @@ const OPERATIONAL: readonly AxisRow[] = [
     useCase: 'terminal mode / log viewer / VP terminal — max info-density、 keyboard-first',
   },
 ] as const
-
-// ============================================================
-// Rubric — operational から派生する density 設計基準
-// ============================================================
 
 type RubricItem = {
   readonly category: string
@@ -92,10 +79,6 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
 ] as const
-
-// ============================================================
-// Live demo の data
-// ============================================================
 
 const DENSITIES = ['comfortable', 'default', 'compact', 'cozy'] as const
 

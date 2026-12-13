@@ -1,16 +1,3 @@
-// CreoUI — Menu / context menu (SwiftUI)
-//
-// Web `.creo-menu` の SwiftUI 版。native `Menu` を Creo token で整えた wrapper。
-// VP lane right-click、toolbar ⋯ button の dropdown で使用。
-//
-// Usage:
-//   CreoMenu("⚙️", icon: "gear") {
-//       CreoMenuItem("Settings") { navigate(.settings) }
-//       CreoMenuItem("Billing") { navigate(.billing) }
-//       Divider()
-//       CreoMenuItem("Sign out", variant: .destructive) { signOut() }
-//   }
-
 import SwiftUI
 
 public enum CreoMenuItemVariant: String, CaseIterable, Sendable {
@@ -70,8 +57,6 @@ public struct CreoMenu<Label: View, Content: View>: View {
         .menuStyle(.borderlessButton)
     }
 }
-
-// MARK: - Text convenience init
 
 public extension CreoMenu where Label == HStack<TupleView<(Text, Image)>> {
     init(

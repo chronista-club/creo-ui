@@ -4,26 +4,16 @@ import { For } from 'solid-js'
 export interface DimensionToken {
   name: string
   cssVar: string
-  /** Display value, e.g., '18px' */
   value: string
-  /** Optional usage hint */
   hint?: string
-  /**
-   * Editor Mode の field id (provider の framework field と対)。指定すると
-   * この行が Mode ON で選択可能になり、クリックで当該 token のノブが開く。
-   */
+  /** Editor Mode field ID to make this row selectable when Mode is ON. */
   editorField?: string
 }
 
-/**
- * Visual scale for spacing / radius dimension tokens.
- * - 'spacing' renders a horizontal bar whose width = the token
- * - 'radius' renders a square with that border-radius
- */
+/** Visual scale for `spacing` (bar width) or `radius` (corner preview) tokens. */
 export function DimensionScale(props: {
   tokens: readonly DimensionToken[]
   type: 'spacing' | 'radius'
-  /** 行を creo-card 化する (Editor Mode の Discovery / 選択と噛み合う見た目) */
   card?: boolean
 }): JSX.Element {
   return (

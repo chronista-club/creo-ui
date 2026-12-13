@@ -1,27 +1,13 @@
-/**
- * creo-ui — Stack (vertical / horizontal flex layout primitive)
- *
- * 子要素を一方向に並べる最小 layout primitive。 default vertical (flex-direction column)、
- * `data-direction="horizontal"` で row。 gap / align / justify は token-driven。
- *
- * Spec: docs/components/stack.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-stack {
   display: flex;
   flex-direction: column;
-  /* [data-gap] variant は --_stack__gap の差し替えのみ。 gap の宣言 (density calc 込み)
-     はここ 1 箇所 (button.css と同 pattern)。既定値は使用箇所の fallback で与える
-     (base rule で宣言すると Editor Mode の :root override が効かなくなる)。 */
+  /* 既定値は var() fallback で与え :root token override の要素スコープ遮蔽を防ぐ */
   gap: calc(var(--_stack__gap, var(--spacing-m)) * var(--density-gap-scale, 1));
 }
 
 .creo-stack[data-direction="horizontal"] {
   flex-direction: row;
 }
-
-/* ---------- Gap (token-driven、 5-step rule) ---------- */
 
 .creo-stack[data-gap="xs"] {
   --_stack__gap: var(--spacing-xs);
@@ -39,8 +25,6 @@
   --_stack__gap: var(--spacing-xl);
 }
 
-/* ---------- Align (cross-axis) ---------- */
-
 .creo-stack[data-align="start"] {
   align-items: flex-start;
 }
@@ -53,8 +37,6 @@
 .creo-stack[data-align="stretch"] {
   align-items: stretch;
 }
-
-/* ---------- Justify (main-axis) ---------- */
 
 .creo-stack[data-justify="start"] {
   justify-content: flex-start;
@@ -71,8 +53,6 @@
 .creo-stack[data-justify="around"] {
   justify-content: space-around;
 }
-
-/* ---------- Wrap (overflow handling) ---------- */
 
 .creo-stack[data-wrap="true"] {
   flex-wrap: wrap;

@@ -1,11 +1,3 @@
-/**
- * Layout Engine lab — attention 連続場の secondary dogfood（LE-P1 → P3）。
- *
- * primary dogfood は VP gallery mode（LE-P2）。ここは protocol の全 primitive を
- * 1 画面で触れる検証台: 場（slider = share 指定）/ 構造（記法）/ scrub / settle log / float drag
- * / propose + apply policy（LE-16、time driver = frame の springCurve が t を運ぶ）。
- */
-
 import { respectsReducedMotion, springCurve } from '@chronista-club/creo-ui-frame'
 import type {
   ApplyPolicy,
@@ -46,25 +38,23 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 
 const SCOPE = 'lab'
 
-/** demo 初期配置: console が主役、右列に doc/canvas、board が浮いている */
 const INITIAL: Layout = {
   structure: parseNotation('console | doc/canvas').structure,
   attention: { console: 0.5, doc: 0.3, canvas: 0.2, board: 0.35 },
 }
 
-// engine は module 単位で 1 個 — route を離れても場と settle log が生き残る（dogfood 都合）
+// route 遷移後も状態と settle log を保持するため module singleton とする
 const engine = createLayoutEngine()
 engine.update(SCOPE, () => INITIAL)
 engine.settle(SCOPE, 'human')
 
-/** pane id → 安定 hue（swatch 用） */
 const hueOf = (id: string): number => {
   let h = 0
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 360
   return h
 }
 
-/** PaneStage の契約: PaneRef は referentially stable に保つ（host 再生成 = LE-10 違反を防ぐ） */
+// PaneStage の host 再生成を防ぐため PaneRef の参照同一性を維持
 const paneCache = new Map<string, PaneRef>()
 const paneRef = (id: string): PaneRef => {
   let p = paneCache.get(id)
@@ -79,7 +69,6 @@ const PANE_ID_RE = /^[^\s|/~]+$/
 
 export default function LayoutLab() {
   const resolved = useEngineResolved(engine, SCOPE)
-  // settle log は engine 内部の配列なので、書き込み操作の後に tick で読み直す
   const [historyTick, setHistoryTick] = createSignal(0)
   const bump = () => setHistoryTick((n) => n + 1)
   const settle = () => {
@@ -88,7 +77,7 @@ export default function LayoutLab() {
   }
 
   const layout = createMemo(() => {
-    resolved() // 購読（update のたびに再評価）
+    resolved()
     return engine.current(SCOPE)
   })
 
@@ -106,7 +95,6 @@ export default function LayoutLab() {
 
   const notationText = createMemo(() => formatNotation(layout().structure, floats()))
 
-  // ---------- Scene & scrub ----------
   const [sceneA, setSceneA] = createSignal<Scene | null>(null)
   const [sceneB, setSceneB] = createSignal<Scene | null>(null)
   const [scrubT, setScrubT] = createSignal<number | null>(null)
@@ -131,7 +119,6 @@ export default function LayoutLab() {
     bump()
   }
 
-  /** Scene 間 scrub の手放し = 近い端点へ着地（純 primitive の検証台なのでここは jump のまま） */
   const releaseScrub = () => {
     const t = scrubT()
     if (t == null) return
@@ -139,31 +126,26 @@ export default function LayoutLab() {
     setScrubT(null)
   }
 
-  // ---------- propose & apply policy（LE-16、engine transition + time driver） ----------
   const [policy, setPolicy] = createSignal<ApplyPolicy>('write')
   const [pendingHandle, setPendingHandle] = createSignal<TransitionHandle | null>(null)
   const [pendingT, setPendingT] = createSignal(0)
   const [proposeNote, setProposeNote] = createSignal<string | null>(null)
   let activeDrive: DriverRun | null = null
 
-  /** reduced-motion は「jump driver の選択」に落ちる（LE-7） */
   const chooseDriver = () =>
     respectsReducedMotion() ? jumpDriver : createTimeDriver({ curve: springCurve('stiff') })
 
-  // 直接操作（gesture）は engine 側で遷移を seize する。timer も一緒に畳む
   const stopDrive = () => {
     activeDrive?.cancel()
     activeDrive = null
   }
 
-  /** write 承認待ちの handle。他操作で seize されたら自然に消える */
   const livePending = createMemo(() => {
-    resolved() // notify のたびに done を再判定
+    resolved()
     const h = pendingHandle()
     return h && !h.done ? h : null
   })
 
-  /** demo 提案: 今の主役の「次」の pane を主役へ（CC の propose の代役） */
   const proposeDemo = () => {
     const l = layout()
     const visible = memberIds(l.structure).filter((id) => (l.attention[id] ?? 0) > 0)
@@ -192,11 +174,10 @@ export default function LayoutLab() {
       setPendingT(0)
     } else {
       activeDrive = result.drive ?? null
-      result.drive?.finished.then(() => bump()) // commit(author: ai) が log に載る
+      result.drive?.finished.then(() => bump())
     }
   }
 
-  /** write の t フェーダー手放し = 近い端点へ spring で着地（§5、settleRelease） */
   const releasePending = () => {
     const h = livePending()
     if (!h) return
@@ -208,7 +189,6 @@ export default function LayoutLab() {
     })
   }
 
-  // ---------- 記法入力 ----------
   const [notationInput, setNotationInput] = createSignal('console | doc/canvas ~ board')
   const [inputError, setInputError] = createSignal<string | null>(null)
 
@@ -216,13 +196,11 @@ export default function LayoutLab() {
     try {
       const parsed = parseNotation(notationInput())
       const ids = [...parsed.structure.columns.flatMap((c) => [...c.panes]), ...parsed.floats]
-      // 空の記法は場を全零にする = LE-3 の全零 guard と同じ理由で拒否（team-b review 反映）
       if (ids.length === 0) {
         setInputError('少なくとも 1 pane を書いてください（空の記法は全零になるため拒否）')
         return
       }
       engine.update(SCOPE, (l) => {
-        // 新 id の初期値は admit と同じ「可視 pane の raw 平均」— raw=1 直書きだと突出する
         const visible = Object.keys(l.attention).filter((id) => (l.attention[id] ?? 0) > 0)
         const mean =
           visible.length > 0
@@ -242,7 +220,6 @@ export default function LayoutLab() {
     }
   }
 
-  // ---------- 新 pane 入場 ----------
   const [newPaneId, setNewPaneId] = createSignal('')
   const addPane = () => {
     const id = newPaneId().trim()
@@ -258,7 +235,7 @@ export default function LayoutLab() {
   }
 
   const gesture = (fn: (l: Layout) => Layout, opts: { settle?: boolean } = { settle: true }) => {
-    stopDrive() // Touch: 触れた瞬間に奪取（engine.update の seize + driver 停止）
+    stopDrive()
     engine.update(SCOPE, fn)
     if (opts.settle) settle()
   }
@@ -369,7 +346,6 @@ export default function LayoutLab() {
             {(pane) => {
               const share = () => displayed()[pane.id]?.attention ?? 0
               const floating = () => resolved()[pane.id]?.floating ?? false
-              // lock は列単位に効く（LE-21 の max 集約）ので、表示も列単位で判定する
               const columnLock = () => {
                 const col = layout().structure.columns.find((c) => c.panes.includes(pane.id))
                 const locks = layout().locks
@@ -440,7 +416,6 @@ export default function LayoutLab() {
                           const col = l.structure.columns.find((c) => c.panes.includes(pane.id))
                           if (!col) return l
                           if (col.panes.some((p) => l.locks?.[p] != null)) {
-                            // 列単位で解除（同一列の lock を全部外す）
                             return col.panes.reduce((acc, p) => unlock(acc, p), l)
                           }
                           return lock(l, pane.id, resolved()[pane.id]?.rect.w ?? 0.3)

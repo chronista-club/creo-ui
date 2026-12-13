@@ -1,14 +1,3 @@
-/**
- * creo-ui — Progress bar + Spinner
- *
- * Spec: docs/components/progress.md
- * Token: creo-ui/tokens.css (必須)
- */
-
-/* ================================================= */
-/*                 Progress (bar)                    */
-/* ================================================= */
-
 .creo-progress {
   display: block;
   width: 100%;
@@ -18,8 +7,6 @@
   overflow: hidden;
 }
 
-/* fill は focal な chroma-boosted brand (--fill-brand)。 track (bg-subtle) の上で
-   進捗が vivid に灯る — primary button / pill tab と同じ focal 言語。 */
 .creo-progress-fill {
   height: 100%;
   background-color: var(--fill-brand);
@@ -27,16 +14,12 @@
   transition: width var(--motion-mapping-toggle-duration) var(--motion-mapping-toggle-easing);
 }
 
-/* ---------- Sizes ---------- */
-
 .creo-progress[data-size="s"] {
   height: 4px;
 }
 .creo-progress[data-size="l"] {
   height: 12px;
 }
-
-/* ---------- Variants ---------- */
 
 .creo-progress[data-variant="success"] .creo-progress-fill {
   background-color: var(--color-semantic-success);
@@ -48,13 +31,8 @@
   background-color: var(--color-semantic-error);
 }
 
-/* ---------- Indeterminate (流れる風アニメ) ---------- */
-
 .creo-progress[data-indeterminate="true"] .creo-progress-fill {
   width: 40%;
-  /* Note: indeterminate cycle 1.4s は keyframes 専用、 easing は mapping
-     progress-indeterminate (linear) を使用すべきだが、 perceived motion 上
-     in-out の方が「波打つ」 visible で good、 ここは override で残す。 */
   animation: creoProgressIndeterminate 1.4s var(--motion-easing-in-out) infinite;
 }
 
@@ -66,10 +44,6 @@
     transform: translateX(250%);
   }
 }
-
-/* ================================================= */
-/*                     Spinner                       */
-/* ================================================= */
 
 .creo-spinner {
   display: inline-block;
@@ -88,8 +62,6 @@
   }
 }
 
-/* ---------- Sizes ---------- */
-
 .creo-spinner[data-size="s"] {
   width: 16px;
   height: 16px;
@@ -101,13 +73,9 @@
   border-width: 3px;
 }
 
-/* ---------- Variants ---------- */
-
 .creo-spinner[data-variant="neutral"] {
   border-top-color: var(--color-text-secondary);
 }
-
-/* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-progress[data-indeterminate="true"] .creo-progress-fill {
@@ -116,11 +84,9 @@
     opacity: 0.6;
   }
   .creo-spinner {
-    animation-duration: 3000ms; /* 動きは残すが遅く */
+    animation-duration: 3000ms;
   }
 }
-
-/* ---------- visually-hidden helper (for SR-only text inside spinner/progress) ---------- */
 
 .visually-hidden {
   position: absolute;

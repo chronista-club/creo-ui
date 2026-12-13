@@ -1,17 +1,8 @@
-// `packages/core/package.json` から動的に読み (release 毎 stale 化を防止、build-time bake)
 import pkg from '../../../../packages/core/package.json'
 import { A } from '../ui/RouterLink'
 import ThemeSwitcher from './ThemeSwitcher'
 
-/**
- * site header — `.creo-header` の dogfood。
- *
- * sticky / blur / nav の hover・press・active は component (header.css) に全委譲。
- * nav の active 表示は solid-router の <A> が自動で付ける aria-current="page" を
- * `.creo-header-nav a[aria-current="page"]` が拾う (独自 is-active class は廃止)。
- * site 側に残る chrome は高さの固定 (.docs-header、 sidebar / editor dock の
- * offset と同期) のみ。
- */
+/** Site header (height synced with `--docs-header-height`). */
 export default function Header() {
   return (
     <header class="creo-header docs-header" data-variant="app" data-sticky="true">

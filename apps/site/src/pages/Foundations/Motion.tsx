@@ -1,14 +1,5 @@
 import { For } from 'solid-js'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Motion mapping は「何 ms か」 「どの easing か」 を主観で決めるのではなく、
-// Use-case (どこで使うか) × Duration (時間) × Easing (動きの形) × Why
-// (心理的根拠) の 4 axis で articulate。 11 use-case を SSOT として
-// `tokens/motion/mapping.json` に articulate、 各 component は mapping
-// token (alias) を参照することで意図を表現。
-
 type AxisRow = {
   readonly useCase: string
   readonly duration: string
@@ -85,10 +76,6 @@ const OPERATIONAL: readonly AxisRow[] = [
   },
 ] as const
 
-// ============================================================
-// Rubric — operational から派生する motion 設計基準
-// ============================================================
-
 type RubricItem = {
   readonly category: string
   readonly criteria: readonly string[]
@@ -144,10 +131,6 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
 ] as const
-
-// ============================================================
-// Live tokens (mapping articulate viewer)
-// ============================================================
 
 type MappingToken = {
   readonly name: string

@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -35,30 +33,47 @@ const TOKENS = [
   { slot: 'meta (timestamp)', token: 'color.text.tertiary、 typography.size.s' },
 ] as const
 
+const CODE = `<ol class="creo-timeline">
+  <li class="creo-timeline-item" data-variant="success">
+    <div class="creo-timeline-marker" aria-hidden="true"></div>
+    <div class="creo-timeline-content">
+      <div class="creo-timeline-title">Deployed to production</div>
+      <div class="creo-timeline-description">
+        v0.14.0 published to npmjs.com
+      </div>
+      <div class="creo-timeline-meta">
+        <time datetime="2026-05-06T15:00">2 minutes ago</time>
+      </div>
+    </div>
+  </li>
+  <li class="creo-timeline-item" data-variant="error">
+    ...
+  </li>
+</ol>
+
+<!-- Compact -->
+<ol class="creo-timeline" data-size="s">
+  ...
+</ol>`
+
+type TimelineSize = 's' | 'm' | 'l'
+type TimelineItemVariant = 'default' | 'success' | 'warning' | 'error' | 'info'
+
 export default function Timeline() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Timeline</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Timeline"
+      lead={
+        <>
           時系列の activity feed / history view。 vertical layout で marker + connector + content の
           3 要素を持つ item を順に並べる。 native <code>&lt;ol&gt;</code> + 順序付き list で a11y、
           marker は CSS で描画 (markup の <code>::before</code> pseudo)。 5 variant marker (default
           + 4 semantic) で event 種別を色で hint。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground timeline の size / item variant / item title
-          を即時編集できる。 「画面から選ぶ」を押してから playground timeline を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground timeline の size / item variant / item title を即時編集できる。"
+      preview={
+        <>
           <TimelineLivePreview />
           <div class="docs-preview-row-label">Default activity feed</div>
           <ol class="creo-timeline">
@@ -121,71 +136,29 @@ export default function Timeline() {
               </div>
             </li>
           </ol>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            wrapper は <code>&lt;ol&gt;</code> (順序付き list = 時系列意義あり)、 各 item は{' '}
-            <code>&lt;li&gt;</code>
-          </li>
-          <li>
-            marker は装飾なので <code>aria-hidden="true"</code>、 状態は title / description で text
-            伝達
-          </li>
-          <li>color だけで variant を伝えない (success/error 等の意味は文字でも明記)</li>
-          <li>
-            timestamp は <code>&lt;time datetime="..."&gt;</code> で structured (machine- readable)
-          </li>
-          <li>item 数 50+ なら virtualize 検討、 全 render は重い</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<ol class="creo-timeline">
-  <li class="creo-timeline-item" data-variant="success">
-    <div class="creo-timeline-marker" aria-hidden="true"></div>
-    <div class="creo-timeline-content">
-      <div class="creo-timeline-title">Deployed to production</div>
-      <div class="creo-timeline-description">
-        v0.14.0 published to npmjs.com
-      </div>
-      <div class="creo-timeline-meta">
-        <time datetime="2026-05-06T15:00">2 minutes ago</time>
-      </div>
-    </div>
-  </li>
-  <li class="creo-timeline-item" data-variant="error">
-    ...
-  </li>
-</ol>
-
-<!-- Compact -->
-<ol class="creo-timeline" data-size="s">
-  ...
-</ol>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          wrapper は <code>&lt;ol&gt;</code> (順序付き list = 時系列意義あり)、 各 item は{' '}
+          <code>&lt;li&gt;</code>
+        </>,
+        <>
+          marker は装飾なので <code>aria-hidden="true"</code>、 状態は title / description で text
+          伝達
+        </>,
+        'color だけで variant を伝えない (success/error 等の意味は文字でも明記)',
+        <>
+          timestamp は <code>&lt;time datetime="..."&gt;</code> で structured (machine- readable)
+        </>,
+        'item 数 50+ なら virtualize 検討、 全 render は重い',
+      ]}
+      code={CODE}
+    />
   )
 }
-
-type TimelineSize = 's' | 'm' | 'l'
-type TimelineItemVariant = 'default' | 'success' | 'warning' | 'error' | 'info'
 
 function TimelineLivePreview() {
   const [size, setSize] = createSignal<TimelineSize>('m')
@@ -215,31 +188,27 @@ function TimelineLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'timeline-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <ol ref={selectable} class="creo-timeline" data-size={size() === 'm' ? undefined : size()}>
-          <li
-            class="creo-timeline-item"
-            data-variant={itemVariant() === 'default' ? undefined : itemVariant()}
-          >
-            <div class="creo-timeline-marker" aria-hidden="true" />
-            <div class="creo-timeline-content">
-              <div class="creo-timeline-title">{itemTitle()}</div>
-              <div class="creo-timeline-description">この item の variant + title を編集中</div>
-              <div class="creo-timeline-meta">just now</div>
-            </div>
-          </li>
-          <li class="creo-timeline-item">
-            <div class="creo-timeline-marker" aria-hidden="true" />
-            <div class="creo-timeline-content">
-              <div class="creo-timeline-title">Repository created</div>
-              <div class="creo-timeline-meta">2026-04</div>
-            </div>
-          </li>
-        </ol>
-      </div>
-      <EditorModeToggle />
-    </>
+    <EditorPlayground>
+      <ol ref={selectable} class="creo-timeline" data-size={size() === 'm' ? undefined : size()}>
+        <li
+          class="creo-timeline-item"
+          data-variant={itemVariant() === 'default' ? undefined : itemVariant()}
+        >
+          <div class="creo-timeline-marker" aria-hidden="true" />
+          <div class="creo-timeline-content">
+            <div class="creo-timeline-title">{itemTitle()}</div>
+            <div class="creo-timeline-description">この item の variant + title を編集中</div>
+            <div class="creo-timeline-meta">just now</div>
+          </div>
+        </li>
+        <li class="creo-timeline-item">
+          <div class="creo-timeline-marker" aria-hidden="true" />
+          <div class="creo-timeline-content">
+            <div class="creo-timeline-title">Repository created</div>
+            <div class="creo-timeline-meta">2026-04</div>
+          </div>
+        </li>
+      </ol>
+    </EditorPlayground>
   )
 }

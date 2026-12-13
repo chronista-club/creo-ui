@@ -5,9 +5,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -44,29 +42,40 @@ const TOKENS = [
   { slot: 'font-size', token: 'typography.size.{s/m/l}' },
 ] as const
 
+const CODE = `<nav class="creo-breadcrumbs" aria-label="breadcrumb">
+  <ol class="creo-breadcrumbs-list">
+    <li class="creo-breadcrumbs-item">
+      <a class="creo-breadcrumbs-link" href="/">Home</a>
+    </li>
+    <li class="creo-breadcrumbs-item">
+      <a class="creo-breadcrumbs-link" href="/foundations">Foundations</a>
+    </li>
+    <li class="creo-breadcrumbs-item" aria-current="page">Color</li>
+  </ol>
+</nav>
+
+<!-- Slash separator -->
+<nav class="creo-breadcrumbs" data-separator="slash" aria-label="breadcrumb">
+  ...
+</nav>`
+
+type BreadcrumbsSize = 's' | 'm' | 'l'
+type BreadcrumbsSeparator = 'default' | 'slash' | 'dot'
+
 export default function Breadcrumbs() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Breadcrumbs</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Breadcrumbs"
+      lead={
+        <>
           階層 navigation の trail。 user の現在位置を context で示す + 上位 page への即時 jump
           を提供。 native HTML <code>&lt;nav&gt;</code> + <code>&lt;ol&gt;</code> + 順序付き list で
           a11y 自動、 separator は <code>::after</code> pseudo で挿入 (markup 不要)。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground breadcrumbs の size / separator
-          を即時編集できる。 「画面から選ぶ」を押してから playground breadcrumbs を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground breadcrumbs の size / separator を即時編集できる。"
+      preview={
+        <>
           <BreadcrumbsLivePreview />
           <div class="docs-preview-row-label">Default (chevron separator)</div>
           <nav class="creo-breadcrumbs" aria-label="breadcrumb">
@@ -150,71 +159,30 @@ export default function Breadcrumbs() {
               </li>
             </ol>
           </nav>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            wrapper は <code>&lt;nav aria-label="breadcrumb"&gt;</code>、 list は{' '}
-            <code>&lt;ol&gt;</code> (順序付き = 階層意義あり)
-          </li>
-          <li>
-            現在 page は <code>aria-current="page"</code>、 link でなく <code>span</code>/text で
-            render
-          </li>
-          <li>
-            separator は <code>::after</code> CSS、 markup 不要 (screen reader 読み飛ばし)
-          </li>
-          <li>長い path は中略可能だが、 user の方向感を失わせない bound を保つ</li>
-          <li>3-5 hop が理想、 7+ hop ある page は IA 再考の signal</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<nav class="creo-breadcrumbs" aria-label="breadcrumb">
-  <ol class="creo-breadcrumbs-list">
-    <li class="creo-breadcrumbs-item">
-      <a class="creo-breadcrumbs-link" href="/">Home</a>
-    </li>
-    <li class="creo-breadcrumbs-item">
-      <a class="creo-breadcrumbs-link" href="/foundations">Foundations</a>
-    </li>
-    <li class="creo-breadcrumbs-item" aria-current="page">Color</li>
-  </ol>
-</nav>
-
-<!-- Slash separator -->
-<nav class="creo-breadcrumbs" data-separator="slash" aria-label="breadcrumb">
-  ...
-</nav>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          wrapper は <code>&lt;nav aria-label="breadcrumb"&gt;</code>、 list は{' '}
+          <code>&lt;ol&gt;</code> (順序付き = 階層意義あり)
+        </>,
+        <>
+          現在 page は <code>aria-current="page"</code>、 link でなく <code>span</code>/text で
+          render
+        </>,
+        <>
+          separator は <code>::after</code> CSS、 markup 不要 (screen reader 読み飛ばし)
+        </>,
+        '長い path は中略可能だが、 user の方向感を失わせない bound を保つ',
+        '3-5 hop が理想、 7+ hop ある page は IA 再考の signal',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type BreadcrumbsSize = 's' | 'm' | 'l'
-type BreadcrumbsSeparator = 'default' | 'slash' | 'dot'
-
-/**
- * Live preview の playground。editor-host の bind() で size / separator を
- * inspector panel に生やし、stage の breadcrumbs 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function BreadcrumbsLivePreview() {
   const [size, setSize] = createSignal<BreadcrumbsSize>('m')
   const [separator, setSeparator] = createSignal<BreadcrumbsSeparator>('default')
@@ -237,34 +205,30 @@ function BreadcrumbsLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'breadcrumbs-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <nav
-          ref={selectable}
-          class="creo-breadcrumbs"
-          data-size={size() === 'm' ? undefined : size()}
-          data-separator={separator() === 'default' ? undefined : separator()}
-          aria-label="breadcrumb editor demo"
-        >
-          <ol class="creo-breadcrumbs-list">
-            <li class="creo-breadcrumbs-item">
-              <a class="creo-breadcrumbs-link" href="#home">
-                Home
-              </a>
-            </li>
-            <li class="creo-breadcrumbs-item">
-              <a class="creo-breadcrumbs-link" href="#components">
-                Components
-              </a>
-            </li>
-            <li class="creo-breadcrumbs-item" aria-current="page">
-              Breadcrumbs
-            </li>
-          </ol>
-        </nav>
-      </div>
-      <EditorModeToggle />
-    </>
+    <EditorPlayground>
+      <nav
+        ref={selectable}
+        class="creo-breadcrumbs"
+        data-size={size() === 'm' ? undefined : size()}
+        data-separator={separator() === 'default' ? undefined : separator()}
+        aria-label="breadcrumb editor demo"
+      >
+        <ol class="creo-breadcrumbs-list">
+          <li class="creo-breadcrumbs-item">
+            <a class="creo-breadcrumbs-link" href="#home">
+              Home
+            </a>
+          </li>
+          <li class="creo-breadcrumbs-item">
+            <a class="creo-breadcrumbs-link" href="#components">
+              Components
+            </a>
+          </li>
+          <li class="creo-breadcrumbs-item" aria-current="page">
+            Breadcrumbs
+          </li>
+        </ol>
+      </nav>
+    </EditorPlayground>
   )
 }

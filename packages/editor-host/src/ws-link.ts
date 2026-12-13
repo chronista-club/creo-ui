@@ -1,18 +1,7 @@
-/**
- * @chronista-club/creo-ui-editor-host — WebSocket transport for the Editor Link
- *
- * URL は固定 (`DEFAULT_LINK_URL`) が前提。相手 (VP daemon) が居なければ再接続を
- * 繰り返すだけで、Content にも Editor にも影響しない (D-6)。JS からは何も出さないが、
- * ブラウザ自身の接続エラーは console に出る (抑えられない)。閉じている間に送った
- * ものは捨てる — open のたびに Link が hello + snapshot を送り直すので、相手は
- * そこで追いつける。
- */
 import type { LinkTransport } from './link'
 
 export interface WsLinkOptions {
-  /** 切れたら繋ぎ直す (default: true) */
   reconnect?: boolean
-  /** 再接続間隔の上限 ms (default: 30_000)。1s から倍々で伸びる */
   maxDelayMs?: number
 }
 
@@ -20,6 +9,7 @@ function reconnectDelay(attempt: number, maxDelayMs: number): number {
   return Math.min(1_000 * 2 ** attempt, maxDelayMs)
 }
 
+/** WebSocket LinkTransport with exponential-backoff reconnect; drops sends while closed (resynced via snapshot on open). */
 export function wsLink(url: string, opts: WsLinkOptions = {}): LinkTransport {
   const reconnect = opts.reconnect ?? true
   const maxDelayMs = opts.maxDelayMs ?? 30_000
@@ -62,7 +52,7 @@ export function wsLink(url: string, opts: WsLinkOptions = {}): LinkTransport {
       if (socket === ws) socket = null
       schedule()
     })
-    // error の後は必ず close が来るので、再接続は close 側に任せる (console は汚さない)
+    // error 後は必ず close が発火するため再接続は close に一本化する
     ws.addEventListener('error', () => {})
   }
 

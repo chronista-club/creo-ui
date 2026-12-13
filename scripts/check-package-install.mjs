@@ -1,4 +1,3 @@
-// R02: mem_1Cf1aYkR2EcfhbdmQxpVSx — consume packed artifacts outside the workspace.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -70,7 +69,6 @@ for (const directory of readdirSync(join(root, 'packages'))) {
   }
 }
 assert.ok(namespaces.length > 0, 'No public JS exports found')
-// Exact build-tool versions from this checkout; the consumer has no workspace/src aliases.
 for (const tool of ['typescript', 'vite', 'solid-js', '@solidjs/web']) {
   dependencies[tool] = json(join(root, 'node_modules', tool, 'package.json')).version
 }
@@ -104,23 +102,9 @@ writeFileSync(
   '<!doctype html><html><head><title>Package consumer</title></head><body><script type="module" src="/main.ts"></script></body></html>\n',
 )
 run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], consumer)
-// A shipped stylesheet can resolve yet silently reference obsolete design tokens.
-const tokenCss = readFileSync(
-  join(consumer, 'node_modules/@chronista-club/creo-ui/dist/tokens.css'),
-  'utf8',
-)
-const markdownCss = readFileSync(
-  join(consumer, 'node_modules/creo-ui-md-view/dist/styles.css'),
-  'utf8',
-)
-const declaredTokens = new Set([...tokenCss.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]))
-for (const [, token] of markdownCss.matchAll(/var\((--[\w-]+)\)/g)) {
-  assert.ok(declaredTokens.has(token), `Markdown CSS references missing token: ${token}`)
-}
 run('npm', ['run', 'typecheck'], consumer)
 run('npm', ['run', 'build'], consumer)
 
-// Reuse the exact lockfile in a second clean directory, not the first node_modules.
 const locked = join(scratch, 'locked-consumer')
 mkdirSync(locked)
 for (const file of [

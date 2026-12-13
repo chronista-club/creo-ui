@@ -1,22 +1,4 @@
-/**
- * Color utilities for creo-ui build tooling.
- *
- * OKLCH / sRGB / hex 間の変換と WCAG 計算ヘルパーをまとめる。pure JS、
- * external dep なし。transforms/config.{swift,rust}.js の custom format と
- * scripts/generate-themes.mjs から利用。将来 Phase 2 で packages/core に
- * TS 型付きで再 export する予定。
- *
- * References:
- *   - Björn Ottosson, "A perceptual color space for image processing" (2020)
- *   - W3C WCAG 2.1 §1.4.3 relative luminance & contrast ratio
- */
-
-// ---------- OKLCH / Oklab ----------
-
-/**
- * OKLCH string ("oklch(L C H)" / "oklch(L C H / A)") → { l, c, h, a? }
- * 無効な場合 null を返す。
- */
+/** `"oklch(L C H [/ A])"` → `{ l, c, h, a? }` (無効な入力は `null`) */
 export function parseOklch(str) {
   if (typeof str !== 'string') return null
   const m = str.match(
@@ -32,7 +14,7 @@ export function parseOklch(str) {
   return result
 }
 
-/** OKLCH → Oklab (同じ空間、ch→ab 変換) */
+/** OKLCH → Oklab */
 export function oklchToOklab({ l, c, h }) {
   const hRad = (h * Math.PI) / 180
   return {
@@ -42,10 +24,7 @@ export function oklchToOklab({ l, c, h }) {
   }
 }
 
-/**
- * Oklab → Linear sRGB (Björn Ottosson の逆変換行列)。
- * 返り値は sRGB 空間の [r, g, b]、0-1 範囲の外になり得る (out of gamut)。
- */
+/** Oklab → Linear sRGB `[r, g, b]` (gamut 外では 0-1 を超え得る) */
 export function oklabToLinearSrgb({ L, a_, b_ }) {
   const l_ = L + 0.3963377774 * a_ + 0.2158037573 * b_
   const m_ = L - 0.1055613458 * a_ - 0.0638541728 * b_
@@ -66,17 +45,13 @@ export function linearToSrgb(x) {
   return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * clamped ** (1 / 2.4) - 0.055
 }
 
-/** 0-1 float を hex byte (2 桁小文字 16 進) に変換 */
 function toByte(x) {
   return Math.round(Math.max(0, Math.min(1, x)) * 255)
     .toString(16)
     .padStart(2, '0')
 }
 
-/**
- * OKLCH object → "#rrggbb" (alpha があれば "#rrggbbaa")。
- * gamut 外は sRGB にクランプする (正確な gamut mapping は将来課題)。
- */
+/** OKLCH object → `"#rrggbb"` (`a < 1` なら `"#rrggbbaa"`, sRGB クランプ) */
 export function oklchToHex({ l, c, h, a }) {
   const { L, a_, b_ } = oklchToOklab({ l, c, h })
   const [lr, lg, lb] = oklabToLinearSrgb({ L, a_, b_ })
@@ -101,9 +76,7 @@ export function oklchToRgb255({ l, c, h, a }) {
   return [hexR, hexG, hexB]
 }
 
-// ---------- Hex / RGB ----------
-
-/** "#rrggbb" or "#rgb" → [r, g, b] 0-255 (alpha は無視) */
+/** `"#rrggbb"` or `"#rgb"` → `[r, g, b]` (0-255, alpha は無視) */
 export function hexToRgb255(hex) {
   const h = String(hex).replace('#', '')
   const expanded =
@@ -120,14 +93,12 @@ export function hexToRgb255(hex) {
   ]
 }
 
-/** "#rrggbb" or "#rgb" → [r, g, b] 0-1 (custom format の Swift float に便利) */
+/** `"#rrggbb"` or `"#rgb"` → `[r, g, b]` (0-1) */
 export function hexToRgb01(hex) {
   return hexToRgb255(hex).map((v) => v / 255)
 }
 
-// ---------- WCAG ----------
-
-/** sRGB [r, g, b] 0-255 → relative luminance 0-1 (WCAG 2.1 §1.4.3) */
+/** sRGB `[r, g, b]` (0-255) → relative luminance (0-1, WCAG 2.1 §1.4.3) */
 export function relativeLuminance([r, g, b]) {
   const linearize = (channel) => {
     const x = channel / 255
@@ -136,10 +107,7 @@ export function relativeLuminance([r, g, b]) {
   return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
 }
 
-/**
- * 2 色の contrast ratio (WCAG 2.1)。
- * 引数は sRGB [0-255] の配列。1-21 の範囲を返す。
- */
+/** sRGB `[r, g, b]` (0-255) 2 色の contrast ratio (1-21) */
 export function contrastRatio(colorA, colorB) {
   const la = relativeLuminance(colorA)
   const lb = relativeLuminance(colorB)
@@ -148,13 +116,7 @@ export function contrastRatio(colorA, colorB) {
   return (bright + 0.05) / (dark + 0.05)
 }
 
-/**
- * WCAG compliance level from contrast ratio.
- *   AAA (enhanced normal)        >= 7
- *   AA  (normal)                 >= 4.5
- *   AAlarge (large text / AA+3)  >= 3
- *   それ以下は "fail"
- */
+/** Contrast ratio → `'AAA'` (>=7) | `'AA'` (>=4.5) | `'AAlarge'` (>=3) | `'fail'` */
 export function wcagLevel(ratio) {
   if (ratio >= 7) return 'AAA'
   if (ratio >= 4.5) return 'AA'
@@ -162,22 +124,16 @@ export function wcagLevel(ratio) {
   return 'fail'
 }
 
-/** 2 つの OKLCH string 間の contrast ratio (便利 wrapper) */
+/** 2 つの OKLCH string 間の contrast ratio */
 export function oklchStringContrastRatio(a, b) {
   const rgbA = hexToRgb255(oklchStringToHex(a))
   const rgbB = hexToRgb255(oklchStringToHex(b))
   return contrastRatio(rgbA, rgbB)
 }
 
-// ---------- Mixing (Phase 3 theme interpolation 向け) ----------
-
-/**
- * OKLCH 空間で 2 色を補間する (t=0 なら a、t=1 なら b)。
- * 色相は shortest-path で補間。
- */
+/** OKLCH 空間で 2 色を補間 (`t` in `[0, 1]`, hue は shortest-path) */
 export function mixOklch(a, b, t) {
   const clamp = Math.max(0, Math.min(1, t))
-  // Hue を最短距離で interpolate
   let h1 = a.h
   let h2 = b.h
   const diff = h2 - h1

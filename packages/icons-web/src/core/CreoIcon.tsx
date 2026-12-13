@@ -1,11 +1,9 @@
-// iconify-icon Web Component を side-effect import して customElements.define() を実行。
-// これが無いと <iconify-icon> は browser に未知の要素として無視される。
+// Side-effect import registers the <iconify-icon> custom element; without it browsers treat the tag as inert.
 import 'iconify-icon'
 import type { JSX } from '@solidjs/web'
 import type { Component } from 'solid-js'
 import type { IconName } from './types'
 
-// SolidJS は標準 HTML 要素しか型を持たないので、 iconify-icon の attribute を module augmentation で declare。
 declare module '@solidjs/web' {
   namespace JSX {
     interface IntrinsicElements {
@@ -36,8 +34,7 @@ export interface CreoIconProps {
   title?: string
 }
 
-// iconify-icon Web Component の thin wrapper。
-// currentColor + 1em default で creo-ui token に追従させる layer。
+/** Renders `<iconify-icon>` defaulting to `1em` size and `currentColor`. */
 export const CreoIcon: Component<CreoIconProps> = (props) => {
   const styleObj = (): JSX.CSSProperties | string | undefined => {
     if (typeof props.style === 'string') return props.style

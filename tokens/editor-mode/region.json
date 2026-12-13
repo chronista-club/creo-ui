@@ -1,45 +1,10 @@
 {
   "editor-mode": {
     "region": {
-      "bg-color": {
-        "$value": "var(--color-surface-bg-base)",
-        "$type": "color",
-        "$description": "Region 背景の base RGB (active theme に追従)"
-      },
-      "bg-opacity": {
-        "$value": 0.92,
-        "$type": "number",
-        "$description": "Region 背景の 不透明度 (0.0-1.0)。Content を完全に隠さず薄く透かす"
-      },
       "border": {
         "$value": "var(--color-surface-border)",
         "$type": "color",
-        "$description": "Region の輪郭色 (active theme に追従)"
-      },
-      "padding": {
-        "$value": "12px",
-        "$type": "dimension",
-        "$description": "Region 内側の padding"
-      },
-      "top-height": {
-        "$value": "44px",
-        "$type": "dimension",
-        "$description": "TOP region の固定高さ (Content を大きく隠さないコンパクトサイズ)"
-      },
-      "bottom-height": {
-        "$value": "44px",
-        "$type": "dimension",
-        "$description": "BOTTOM region の固定高さ"
-      },
-      "left-width": {
-        "$value": "240px",
-        "$type": "dimension",
-        "$description": "LEFT region の default 幅 (collapsible)"
-      },
-      "right-width": {
-        "$value": "280px",
-        "$type": "dimension",
-        "$description": "RIGHT region の default 幅 (tool panel、左より広め)"
+        "$description": "Editor panel / control の輪郭色 (active theme に追従)"
       }
     }
   }

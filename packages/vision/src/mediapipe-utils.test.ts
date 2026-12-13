@@ -1,7 +1,3 @@
-/**
- * MediaPipe utils sanity check (bun test)。
- */
-
 import { describe, expect, it } from 'bun:test'
 import { matrixToEuler, normalizeVector } from './mediapipe-utils'
 
@@ -25,7 +21,6 @@ describe('normalizeVector', () => {
   })
 
   it('handles 3D unit vector', () => {
-    // (1, 1, 1) → 1/sqrt(3) each
     const v = normalizeVector({ x: 1, y: 1, z: 1 })
     const expected = 1 / Math.sqrt(3)
     expect(v.x).toBeCloseTo(expected)
@@ -36,7 +31,6 @@ describe('normalizeVector', () => {
 
 describe('matrixToEuler', () => {
   it('identity matrix → zero rotation', () => {
-    // Column-major identity 4x4
     const id = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
     const { pitch, yaw, roll } = matrixToEuler(id)
     expect(pitch).toBeCloseTo(0)
@@ -45,11 +39,6 @@ describe('matrixToEuler', () => {
   })
 
   it('90° yaw rotation (around Y axis) → yaw≈90', () => {
-    // Y rotation by 90° in column-major:
-    //   col0 = [0, 0, -1, 0]^T  (M[0][0]=0, M[1][0]=0, M[2][0]=-1)
-    //   col1 = [0, 1,  0, 0]^T  (M[0][1]=0, M[1][1]=1, M[2][1]=0)
-    //   col2 = [1, 0,  0, 0]^T  (M[0][2]=1, M[1][2]=0, M[2][2]=0)
-    //   col3 = [0, 0,  0, 1]^T
     const m = new Float32Array([0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1])
     const { pitch, yaw, roll } = matrixToEuler(m)
     expect(pitch).toBeCloseTo(0)
@@ -58,7 +47,6 @@ describe('matrixToEuler', () => {
   })
 
   it('handles short array (< 16) gracefully', () => {
-    // 引数不足でも NaN にせず default 0 を使う
     const partial: number[] = [1, 0, 0]
     const { pitch, yaw, roll } = matrixToEuler(partial)
     expect(pitch).toBeCloseTo(0)

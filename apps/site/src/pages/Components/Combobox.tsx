@@ -1,17 +1,13 @@
-import { CUButton } from '@chronista-club/creo-ui/controls'
 import {
   bind,
   boolean,
   select,
   signalTarget,
   string,
-  useEditorHost,
-  useEditorMode,
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -41,30 +37,48 @@ const TOKENS = [
   { slot: 'border (focus)', token: 'color.brand.primary 2px (input と同 token)' },
 ] as const
 
+const CODE = `<label for="country">Country</label>
+<input class="creo-input" id="country" type="text" list="countries"
+       placeholder="Type to search…" />
+
+<datalist id="countries">
+  <option value="Japan"></option>
+  <option value="United States"></option>
+  <option value="Germany"></option>
+  <option value="France"></option>
+  ...
+</datalist>
+
+<!-- With form-field wrapper + helper text -->
+<div class="creo-form-field">
+  <label class="creo-form-field-label" for="lang">Language</label>
+  <input class="creo-input" id="lang" list="langs" />
+  <datalist id="langs">
+    <option value="TypeScript"></option>
+    <option value="Rust"></option>
+    <option value="Swift"></option>
+  </datalist>
+  <p class="creo-helper-text">type-ahead で suggestion、 free text も可</p>
+</div>`
+
+type InputVariant = 'bordered' | 'filled'
+type InputSize = 's' | 'm' | 'l'
+
 export default function Combobox() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Combobox</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Combobox"
+      lead={
+        <>
           input + suggestion list の組合せ — type-ahead で候補を絞り込む UI。 native HTML{' '}
           <code>&lt;input list="..."&gt;</code> + <code>&lt;datalist&gt;</code> で実装、 keyboard /
           a11y / open-close は browser 自動、 JS-zero。 自前 dropdown より軽量、 OS UA stylesheet
           を尊重するため Apple HIG / GNOME / Windows native 準拠。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground combobox の variant / size / disabled / label /
-          placeholder を即時編集できる。 「画面から選ぶ」を押してから playground input を click
-          するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground combobox の variant / size / disabled / label / placeholder を即時編集できる。"
+      preview={
+        <>
           <ComboboxLivePreview />
           <div class="docs-preview-row-label">Country picker</div>
           <div class="creo-form-field">
@@ -118,99 +132,45 @@ export default function Combobox() {
               <option value=":deploy" />
             </datalist>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Combobox vs Select vs Menu</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Combobox</strong> — input + suggestion、 free text 入力可、 type-ahead 検索
-          </li>
-          <li>
-            <strong>Select</strong> — 固定 option から 1 つ、 free text 不可 (将来 native
-            &lt;select&gt; wrap で対応予定)
-          </li>
-          <li>
-            <strong>Menu</strong> — action 群 (click で実行)、 input でない
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            native <code>&lt;input list&gt;</code> + <code>&lt;datalist&gt;</code> → keyboard /
-            arrow / Enter は all-browser 自動
-          </li>
-          <li>
-            <code>&lt;label for&gt;</code> + <code>id</code> で input と関連付け (form-field と 同
-            a11y rule)
-          </li>
-          <li>UA stylesheet で OS native dropdown が出る (Mac = Native pop、 Win = list 等)</li>
-          <li>option 数 ≤ 100 が実用、 大規模は server-side filter + custom UI 検討</li>
-          <li>
-            datalist は visual customization 不可 (browser 制御)、 styling 必要なら別 component
-            (将来)
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<label for="country">Country</label>
-<input class="creo-input" id="country" type="text" list="countries"
-       placeholder="Type to search…" />
-
-<datalist id="countries">
-  <option value="Japan"></option>
-  <option value="United States"></option>
-  <option value="Germany"></option>
-  <option value="France"></option>
-  ...
-</datalist>
-
-<!-- With form-field wrapper + helper text -->
-<div class="creo-form-field">
-  <label class="creo-form-field-label" for="lang">Language</label>
-  <input class="creo-input" id="lang" list="langs" />
-  <datalist id="langs">
-    <option value="TypeScript"></option>
-    <option value="Rust"></option>
-    <option value="Swift"></option>
-  </datalist>
-  <p class="creo-helper-text">type-ahead で suggestion、 free text も可</p>
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Combobox vs Select vs Menu">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Combobox</strong> — input + suggestion、 free text 入力可、 type-ahead 検索
+            </li>
+            <li>
+              <strong>Select</strong> — 固定 option から 1 つ、 free text 不可 (将来 native
+              &lt;select&gt; wrap で対応予定)
+            </li>
+            <li>
+              <strong>Menu</strong> — action 群 (click で実行)、 input でない
+            </li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          native <code>&lt;input list&gt;</code> + <code>&lt;datalist&gt;</code> → keyboard / arrow
+          / Enter は all-browser 自動
+        </>,
+        <>
+          <code>&lt;label for&gt;</code> + <code>id</code> で input と関連付け (form-field と 同
+          a11y rule)
+        </>,
+        'UA stylesheet で OS native dropdown が出る (Mac = Native pop、 Win = list 等)',
+        'option 数 ≤ 100 が実用、 大規模は server-side filter + custom UI 検討',
+        'datalist は visual customization 不可 (browser 制御)、 styling 必要なら別 component (将来)',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type InputVariant = 'bordered' | 'filled'
-type InputSize = 's' | 'm' | 'l'
-
-/**
- * Live preview の playground。editor-host の bind() で variant / size / disabled / label /
- * placeholder を inspector panel に生やし、stage の input 自体を selectable にする (Mode ON で
- * click → その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function ComboboxLivePreview() {
-  const host = useEditorHost()
-  const mode = useEditorMode()
-
   const [variant, setVariant] = createSignal<InputVariant>('bordered')
   const [size, setSize] = createSignal<InputSize>('m')
   const [disabled, setDisabled] = createSignal(false)
@@ -248,39 +208,31 @@ function ComboboxLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'combobox-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <div class="creo-form-field" style={{ width: '100%', 'max-width': '360px' }}>
-          <label class="creo-form-field-label" for="combobox-playground">
-            {label()}
-          </label>
-          <input
-            ref={selectable}
-            class="creo-input"
-            id="combobox-playground"
-            type="text"
-            list="combobox-playground-list"
-            data-variant={variant() === 'filled' ? 'filled' : undefined}
-            data-size={size()}
-            disabled={disabled()}
-            placeholder={placeholder()}
-          />
-          <datalist id="combobox-playground-list">
-            <option value="TypeScript" />
-            <option value="Rust" />
-            <option value="Swift" />
-            <option value="SolidJS" />
-            <option value="OKLCH" />
-            <option value="Style Dictionary" />
-          </datalist>
-        </div>
+    <EditorPlayground>
+      <div class="creo-form-field" style={{ width: '100%', 'max-width': '360px' }}>
+        <label class="creo-form-field-label" for="combobox-playground">
+          {label()}
+        </label>
+        <input
+          ref={selectable}
+          class="creo-input"
+          id="combobox-playground"
+          type="text"
+          list="combobox-playground-list"
+          data-variant={variant() === 'filled' ? 'filled' : undefined}
+          data-size={size()}
+          disabled={disabled()}
+          placeholder={placeholder()}
+        />
+        <datalist id="combobox-playground-list">
+          <option value="TypeScript" />
+          <option value="Rust" />
+          <option value="Swift" />
+          <option value="SolidJS" />
+          <option value="OKLCH" />
+          <option value="Style Dictionary" />
+        </datalist>
       </div>
-      <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-        <CUButton variant="ghost" size="s" pressed={mode() === 'on'} onClick={() => host.toggle()}>
-          Editor Mode: {mode() === 'on' ? 'ON' : 'OFF'}
-        </CUButton>
-      </div>
-    </>
+    </EditorPlayground>
   )
 }

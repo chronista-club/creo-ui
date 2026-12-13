@@ -1,13 +1,5 @@
 import { For } from 'solid-js'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Shadow は「subtle / medium / large」 のような大きさ表現ではなく、
-// elevation × 視覚層 × 浮遊感 × context の 4 axis で operational に articulate。
-// 「何 px の blur を使うか」 ではなく 「どの z-depth に置きたいか」 を judge する
-// rubric ベース選定に shift する。
-
 type AxisRow = {
   readonly token: string
   readonly elevation: string
@@ -54,10 +46,6 @@ const OPERATIONAL: readonly AxisRow[] = [
   },
 ] as const
 
-// ============================================================
-// Rubric — operational から派生する shadow 選定基準
-// ============================================================
-
 type RubricItem = {
   readonly category: string
   readonly criteria: readonly string[]
@@ -103,10 +91,6 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
 ] as const
-
-// ============================================================
-// Existing 5 step swatches
-// ============================================================
 
 const SHADOWS = [
   { name: 'shadow.none', cssVar: '--shadow-none', hint: 'Explicit reset (no elevation)' },

@@ -1,7 +1,3 @@
-/**
- * policy — apply policy = DAW automation modes（LE-16）。
- */
-
 import { describe, expect, test } from 'bun:test'
 import type { TimeCurve } from './drivers'
 import { createTimeDriver, jumpDriver } from './drivers'
@@ -35,8 +31,7 @@ describe('proposeLayout — mode table', () => {
     const result = proposeLayout(engine, 's', target, { policy: 'write' })
     expect(result.accepted).toBe(true)
     expect(result.drive).toBeUndefined()
-    expect(engine.resolved('s').b?.rect.w).toBeCloseTo(0.5) // t = 0 のまま
-    // 人が t フェーダーで覗いて commit する
+    expect(engine.resolved('s').b?.rect.w).toBeCloseTo(0.5)
     result.handle?.scrub(0.5)
     expect(engine.resolved('s').b?.rect.w).toBeCloseTo(0.25)
     result.handle?.commit('human')
@@ -48,7 +43,7 @@ describe('proposeLayout — mode table', () => {
     const result = proposeLayout(engine, 's', target, { policy: 'read', driver: jumpDriver })
     expect(result.accepted).toBe(true)
     await result.drive?.finished
-    await Promise.resolve() // commit は finished の .then で走る
+    await Promise.resolve()
     expect(engine.current('s').attention.b).toBe(0)
     expect(engine.history('s')[0]?.author).toBe('ai')
   })
@@ -76,7 +71,7 @@ describe('proposeLayout — mode table', () => {
       cb?.()
     }
     step(500)
-    expect(engine.resolved('s').b?.rect.w).toBeCloseTo(0.25) // 中間形が見えている
+    expect(engine.resolved('s').b?.rect.w).toBeCloseTo(0.25)
     step(600)
     await result.drive?.finished
     await Promise.resolve()
@@ -98,13 +93,12 @@ describe('proposeLayout — mode table', () => {
       },
     })
     const result = proposeLayout(engine, 's', target, { policy: 'touch', driver })
-    // human がコントロールに触れた → consumer 配線: drive を止め、直接操作へ
     result.drive?.cancel()
     engine.update('s', (l) => ({ ...l, attention: { ...l.attention, b: 0.8 } }))
     expect(await result.drive?.finished).toBe(false)
     await Promise.resolve()
-    expect(engine.current('s').attention.b).toBe(0.8) // human の操作が最終形
-    expect(engine.history('s').length).toBe(0) // AI commit は走っていない
+    expect(engine.current('s').attention.b).toBe(0.8)
+    expect(engine.history('s').length).toBe(0)
     void pending
   })
 })

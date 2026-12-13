@@ -1,8 +1,3 @@
-/**
- * gestures の golden + guard。
- * no-op / 拒否は「同一参照を返す」で検知する（呼び手が失敗を知れる契約）。
- */
-
 import { describe, expect, test } from 'bun:test'
 import {
   admit,
@@ -29,10 +24,10 @@ function layoutOf(notation: string, attention: Record<string, number>): Layout {
 describe('setShare — share 直接指定（VCA 同型）', () => {
   test('share 0.75 を指定すると resolved の取り分が 0.75 になる', () => {
     const l = setShare(layoutOf('a | b', { a: 1, b: 1 }), 'a', 0.75)
-    expect(l.attention.a).toBeCloseTo(3) // 0.75/(1-0.75) × 1
+    expect(l.attention.a).toBeCloseTo(3)
     const r = resolve(l)
     expect(r.a?.rect.w).toBeCloseTo(0.75)
-    expect(r.b?.rect.w).toBeCloseTo(0.25) // untouched は余りへ比例配分
+    expect(r.b?.rect.w).toBeCloseTo(0.25)
   })
 
   test('非表示 pane への setShare は un-mute になる', () => {
@@ -73,7 +68,7 @@ describe('solo / equalize', () => {
   test('solo は指定以外を全部 0 に', () => {
     const l = solo(layoutOf('a | b/c', { a: 1, b: 2, c: 3 }), 'b')
     expect(visibleIds(l)).toEqual(['b'])
-    expect(l.attention.b).toBe(2) // raw は保存
+    expect(l.attention.b).toBe(2)
   })
 
   test('非表示 pane の solo は 1 で立ち上がる', () => {
@@ -94,13 +89,12 @@ describe('moveDominance — 2D cyclic swap', () => {
 
   test('右へ: 隣列の代表（max）と swap', () => {
     const l = moveDominance(base, 'right')
-    // dominant = a(3)、右列の代表 = b(2) → swap
     expect(l.attention.a).toBe(2)
     expect(l.attention.b).toBe(3)
   })
 
   test('横は wrap する', () => {
-    const l = moveDominance(base, 'left') // 2 列なので left も右列へ
+    const l = moveDominance(base, 'left')
     expect(l.attention.b).toBe(3)
   })
 
@@ -126,7 +120,7 @@ describe('admit / popOut / popIn', () => {
   test('入場は tiled 直入り: 末尾新規列 + 可視平均', () => {
     const l = admit(layoutOf('a | b', { a: 2, b: 4 }), 'nu')
     expect(l.structure.columns).toEqual([{ panes: ['a'] }, { panes: ['b'] }, { panes: ['nu'] }])
-    expect(l.attention.nu).toBeCloseTo(3) // (2+4)/2
+    expect(l.attention.nu).toBeCloseTo(3)
   })
 
   test('列指定 admit', () => {
@@ -168,7 +162,7 @@ describe('lock / unlock（LE-21）', () => {
     expect(equalize(base).locks?.sb).toBe(0.3)
     expect(moveDominance(base, 'right').locks?.sb).toBe(0.3)
     expect(admit(base, 'nu').locks?.sb).toBe(0.3)
-    expect(popOut(base, 'sb').locks?.sb).toBe(0.3) // 休眠でも保持
+    expect(popOut(base, 'sb').locks?.sb).toBe(0.3)
   })
 
   test('unlock は lock を外し、無ければ no-op（同一参照）', () => {
@@ -202,7 +196,6 @@ describe('property: 全 gesture の出力は valid な場', () => {
     const rand = lcg(0xfeed)
     for (let i = 0; i < 300; i++) {
       const base = randomLayout(rand)
-      // 全 pane 非表示の base は上の describe が明示的にカバーする（ここでは可視 ≥ 1 を前提に回す）
       if (visibleIds(base).length === 0) continue
       const ids = Object.keys(base.attention)
       const pick = ids[Math.floor(rand() * ids.length)] as string
@@ -221,7 +214,7 @@ describe('property: 全 gesture の出力は valid な場', () => {
       for (const l of results) {
         const values = Object.values(l.attention)
         expect(values.every((v) => v >= 0 && Number.isFinite(v))).toBe(true)
-        expect(values.some((v) => v > 0)).toBe(true) // 全零 guard
+        expect(values.some((v) => v > 0)).toBe(true)
       }
     }
   })

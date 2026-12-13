@@ -1,30 +1,3 @@
-/**
- * creo-ui — Iconography primitive
- *
- * Spec: docs/components/icon.md (今後)
- * Token: creo-ui/tokens.css (必須)
- *
- * Usage:
- *   <span class="creo-ui-icon" data-size="m"></span>  <!-- Nerd Font glyph -->
- *   <i class="creo-ui-icon" data-size="l">★</i>      <!-- Unicode emoji -->
- *
- * Aesthetic:
- *   font-family は root stack を継承 (font 一本化 directive)。 root の
- *   'Gen Interface JP', 'UDEV Gothic 35NF', sans-serif の UDEV Gothic 35NF が
- *   Nerd Font glyph を供給するので専用 font 指定は不要。 size は
- *   typography.icon scale (xs/s/m/l/xl) で articulate。
- *   color は currentColor (consumer が container text-color から継承)、
- *   icon-specific color が必要な場合は inline style で。
- *
- *   Iconify icon (creo-ui-icons-web) との 差別化:
- *   - .creo-ui-icon = Nerd Font glyph (font-based、 limit 10k icons、 single color)
- *   - <Icon> from creo-ui-icons-web = Iconify SVG (multi-color、 dynamic、 flexible)
- *
- *   Use case による選択:
- *   - inline / dense / mono color → .creo-ui-icon (CSS-only、 軽量)
- *   - hero / multi-color / specific brand icon → Iconify (multi-color、 SVG)
- */
-
 .creo-ui-icon {
   display: inline-flex;
   align-items: center;
@@ -34,36 +7,30 @@
   line-height: 1;
   color: currentColor;
   user-select: none;
-  /* Vertical align with surrounding text */
   vertical-align: middle;
-  /* Prevent emoji from being colored by font color */
   font-feature-settings: "liga" off;
 }
 
-/* ---------- Sizes (typography.icon scale を bind) ---------- */
-
 .creo-ui-icon[data-size="xs"] {
-  font-size: var(--typography-icon-xs); /* 1rem (16px) — inline mark */
+  font-size: var(--typography-icon-xs);
 }
 
 .creo-ui-icon[data-size="s"],
 .creo-ui-icon:not([data-size]) {
-  font-size: var(--typography-icon-s); /* 1.5rem (24px) — button leading */
+  font-size: var(--typography-icon-s);
 }
 
 .creo-ui-icon[data-size="m"] {
-  font-size: var(--typography-icon-m); /* 2.5rem (40px) — list item */
+  font-size: var(--typography-icon-m);
 }
 
 .creo-ui-icon[data-size="l"] {
-  font-size: var(--typography-icon-l); /* 4rem (64px) — empty-state default */
+  font-size: var(--typography-icon-l);
 }
 
 .creo-ui-icon[data-size="xl"] {
-  font-size: var(--typography-icon-xl); /* 6rem (96px) — hero / onboarding */
+  font-size: var(--typography-icon-xl);
 }
-
-/* ---------- Semantic variants (color override) ---------- */
 
 .creo-ui-icon[data-variant="primary"] {
   color: var(--color-brand-primary);

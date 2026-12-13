@@ -1,20 +1,3 @@
-// CreoUI — Header component (SwiftUI)
-//
-// CSS `.creo-header` の SwiftUI 版。app shell / toolbar / page top で使用。
-// logo + nav + actions の 3 slot layout (slots via ViewBuilder)。
-//
-// Usage:
-//   CreoHeader {
-//       // logo slot
-//       Image(systemName: "sparkles").foregroundColor(.colorBrandPrimary)
-//       Text("Creo").font(.headline)
-//   } nav: {
-//       NavLink("Memories")
-//       NavLink("Projects")
-//   } actions: {
-//       CreoButton("Sign out", variant: .ghost, size: .s) { ... }
-//   }
-
 import SwiftUI
 
 public enum CreoHeaderVariant: String, CaseIterable, Sendable {
@@ -56,7 +39,6 @@ public struct CreoHeader<Logo: View, Nav: View, Actions: View>: View {
                 logo
             }
 
-            // nav (flex 1 相当、SwiftUI では spacer で対応可能、consumer の実装に委ねる)
             HStack(spacing: CreoUITokens.spacingM) {
                 nav
             }
@@ -84,8 +66,6 @@ public struct CreoHeader<Logo: View, Nav: View, Actions: View>: View {
             y: elevation == .m ? 1 : 0
         )
     }
-
-    // MARK: - Style resolvers
 
     private var horizontalPadding: CGFloat {
         variant == .marketing ? CreoUITokens.spacingXl : CreoUITokens.spacingL

@@ -1,17 +1,13 @@
-import { CUButton } from '@chronista-club/creo-ui/controls'
 import {
   bind,
   select,
   signalTarget,
   string,
-  useEditorHost,
-  useEditorMode,
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import type { JSX } from '@solidjs/web'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -38,6 +34,34 @@ const TOKENS = [
   { slot: 'animation', token: 'transform translate ± duration.normal' },
 ] as const
 
+const CODE = `<button type="button" class="creo-btn" onclick="rightDrawer.showModal()">
+  Open
+</button>
+
+<dialog class="creo-drawer" data-placement="right" data-size="m" id="rightDrawer">
+  <header class="creo-drawer-header">
+    <h2 class="creo-drawer-title">Settings</h2>
+    <button type="button" class="creo-btn" data-variant="ghost"
+            aria-label="閉じる" onclick="this.closest('dialog').close()">
+      ✕
+    </button>
+  </header>
+  <div class="creo-drawer-body">
+    ...
+  </div>
+  <footer class="creo-drawer-footer">
+    ...
+  </footer>
+</dialog>
+
+<!-- Bottom drawer (mobile-friendly) -->
+<dialog class="creo-drawer" data-placement="bottom" data-size="l">
+  ...
+</dialog>`
+
+type DrawerPlacement = 'right' | 'left' | 'top' | 'bottom'
+type DrawerSize = 's' | 'm' | 'l' | 'xl'
+
 export default function Drawer() {
   const [rightDrawer, setRightDrawer] = createSignal<HTMLDialogElement | null>(null)
   const [bottomDrawer, setBottomDrawer] = createSignal<HTMLDialogElement | null>(null)
@@ -50,42 +74,67 @@ export default function Drawer() {
   }
 
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Drawer</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Drawer"
+      lead={
+        <>
           画面端から slide-in する panel — sidebar 拡張 / detail view / mobile menu / form editor
           等。 native <code>&lt;dialog&gt;</code> + <code>showModal()</code> で focus trap /
           backdrop / Esc を browser 自動、 Drawer 固有の placement 4 方向 + animation を CSS で。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground drawer の placement / size / title / body
-          を即時編集できる。 playground は inline 表示 (<code>&lt;dialog open&gt;</code>) で modal
-          を出さずに見せる — 真の modal は下の Open ボタンで試せる。 「画面から選ぶ」を押してから
-          playground drawer を click するとその instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint={
+        <>
+          playground drawer の placement / size / title / body を即時編集できる（inline{' '}
+          <code>&lt;dialog open&gt;</code> 表示 — 真の modal は下の Open ボタンで試せる）。
+        </>
+      }
+      preview={
+        <>
           <DrawerLivePreview />
-          <div class="docs-preview-row-label">Open drawer (modal)</div>
-          <div class="cu-row cu-gap-s cu-center docs-preview-grid">
+          <PreviewGroup label="Open drawer (modal)">
             <button type="button" class="creo-btn" data-variant="primary" onClick={openRight}>
               Right drawer
             </button>
             <button type="button" class="creo-btn" data-variant="secondary" onClick={openBottom}>
               Bottom drawer
             </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Modal drawers (portal automatic) */}
+          </PreviewGroup>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Drawer vs Dialog vs Popover">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Drawer</strong> — slide-in side panel、 多 content / form / settings、 modal
+            </li>
+            <li>
+              <strong>Dialog</strong> — center modal、 短い決定 (削除確認等)
+            </li>
+            <li>
+              <strong>Popover</strong> — non-modal、 inline 補足 / preview
+            </li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          native <code>&lt;dialog&gt;</code> + <code>showModal()</code> → focus trap / Esc /{' '}
+          <code>role="dialog"</code> + <code>aria-modal="true"</code> 自動
+        </>,
+        <>
+          title に <code>aria-labelledby</code>、 body 説明に <code>aria-describedby</code>
+        </>,
+        <>
+          close button は <code>aria-label="閉じる"</code> 必須 (icon-only)
+        </>,
+        'mobile 推奨 placement = bottom (thumb-friendly、 OS sheet 慣習)',
+        '長 form 内では Cancel + Save を footer に固定 (sticky)、 scroll で隠れさせない',
+      ]}
+      code={CODE}
+    >
       <dialog
         class="creo-drawer"
         data-placement="right"
@@ -160,97 +209,11 @@ export default function Drawer() {
           <p>thumb-friendly tap area + sheet 形式が iOS / Android 慣習。</p>
         </div>
       </dialog>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Drawer vs Dialog vs Popover</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Drawer</strong> — slide-in side panel、 多 content / form / settings、 modal
-          </li>
-          <li>
-            <strong>Dialog</strong> — center modal、 短い決定 (削除確認等)
-          </li>
-          <li>
-            <strong>Popover</strong> — non-modal、 inline 補足 / preview
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            native <code>&lt;dialog&gt;</code> + <code>showModal()</code> → focus trap / Esc /{' '}
-            <code>role="dialog"</code> + <code>aria-modal="true"</code> 自動
-          </li>
-          <li>
-            title に <code>aria-labelledby</code>、 body 説明に <code>aria-describedby</code>
-          </li>
-          <li>
-            close button は <code>aria-label="閉じる"</code> 必須 (icon-only)
-          </li>
-          <li>mobile 推奨 placement = bottom (thumb-friendly、 OS sheet 慣習)</li>
-          <li>長 form 内では Cancel + Save を footer に固定 (sticky)、 scroll で隠れさせない</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<button type="button" class="creo-btn" onclick="rightDrawer.showModal()">
-  Open
-</button>
-
-<dialog class="creo-drawer" data-placement="right" data-size="m" id="rightDrawer">
-  <header class="creo-drawer-header">
-    <h2 class="creo-drawer-title">Settings</h2>
-    <button type="button" class="creo-btn" data-variant="ghost"
-            aria-label="閉じる" onclick="this.closest('dialog').close()">
-      ✕
-    </button>
-  </header>
-  <div class="creo-drawer-body">
-    ...
-  </div>
-  <footer class="creo-drawer-footer">
-    ...
-  </footer>
-</dialog>
-
-<!-- Bottom drawer (mobile-friendly) -->
-<dialog class="creo-drawer" data-placement="bottom" data-size="l">
-  ...
-</dialog>`}</code>
-        </pre>
-      </section>
-    </>
+    </ComponentDoc>
   )
 }
 
-type DrawerPlacement = 'right' | 'left' | 'top' | 'bottom'
-type DrawerSize = 's' | 'm' | 'l' | 'xl'
-
-/**
- * Live preview の playground。editor-host の bind() で placement / size / title / body を
- * inspector panel に生やし、stage の drawer 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。overlay component なので portal / showModal() は使わず
- * inline 表示 (<dialog open> + position: static override) で stage に置く。placement 切替で
- * border 側と entrance animation が変わる。provider はページ root の 1 枚を共有。
- */
 function DrawerLivePreview() {
-  const host = useEditorHost()
-  const mode = useEditorMode()
-
   const [placement, setPlacement] = createSignal<DrawerPlacement>('right')
   const [size, setSize] = createSignal<DrawerSize>('m')
   const [title, setTitle] = createSignal('Settings')
@@ -284,50 +247,39 @@ function DrawerLivePreview() {
   ]
 
   const selectable = useEditorSelectable({ binders, id: 'drawer-live-preview' })
-
   const vertical = () => placement() === 'top' || placement() === 'bottom'
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        {/* inline 表示 (open attribute + position: static override) — modal でなく直接 view。
-            width は right/left の data-size に追従、 height は stage 用に固定 */}
-        <dialog
-          ref={selectable}
-          class="creo-drawer"
-          data-placement={placement()}
-          data-size={size()}
-          open
-          style={{
-            position: 'static',
-            margin: '0',
-            'max-width': '100%',
-            width: vertical() ? '100%' : undefined,
-            height: '240px',
-          }}
-        >
-          <header class="creo-drawer-header">
-            <h2 class="creo-drawer-title">{title()}</h2>
-          </header>
-          <div class="creo-drawer-body">
-            <p>{body()}</p>
-          </div>
-          <footer class="creo-drawer-footer">
-            <button type="button" class="creo-btn" data-variant="secondary">
-              Cancel
-            </button>
-            <button type="button" class="creo-btn" data-variant="primary">
-              Save
-            </button>
-          </footer>
-        </dialog>
-      </div>
-      <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-        <CUButton variant="ghost" size="s" pressed={mode() === 'on'} onClick={() => host.toggle()}>
-          Editor Mode: {mode() === 'on' ? 'ON' : 'OFF'}
-        </CUButton>
-      </div>
-    </>
+    <EditorPlayground>
+      <dialog
+        ref={selectable}
+        class="creo-drawer"
+        data-placement={placement()}
+        data-size={size()}
+        open
+        style={{
+          position: 'static',
+          margin: '0',
+          'max-width': '100%',
+          width: vertical() ? '100%' : undefined,
+          height: '240px',
+        }}
+      >
+        <header class="creo-drawer-header">
+          <h2 class="creo-drawer-title">{title()}</h2>
+        </header>
+        <div class="creo-drawer-body">
+          <p>{body()}</p>
+        </div>
+        <footer class="creo-drawer-footer">
+          <button type="button" class="creo-btn" data-variant="secondary">
+            Cancel
+          </button>
+          <button type="button" class="creo-btn" data-variant="primary">
+            Save
+          </button>
+        </footer>
+      </dialog>
+    </EditorPlayground>
   )
 }

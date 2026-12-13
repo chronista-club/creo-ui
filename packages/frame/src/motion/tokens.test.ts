@@ -1,9 +1,3 @@
-/**
- * Motion token bridge の sanity check (bun test)。
- *
- * Static lookup の正しさ + CSS fallback 動作を確認。
- */
-
 import { describe, expect, it } from 'bun:test'
 import { duration, durationFromCss, ease, easeFromCss } from './tokens'
 
@@ -36,7 +30,6 @@ describe('duration (static)', () => {
 })
 
 describe('easeFromCss / durationFromCss (no document)', () => {
-  // bun test は jsdom / happy-dom 無しで走るので document undefined → fallback path
   it('falls back to static when document missing', () => {
     expect(easeFromCss('spring')).toBe('cubic-bezier(0.2, 0.8, 0.2, 1)')
     expect(durationFromCss('normal')).toBe(220)

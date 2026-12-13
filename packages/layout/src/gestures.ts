@@ -1,19 +1,7 @@
-/**
- * gestures — 場と構造への純操作（LE-3/16/18/20）。
- *
- * 全関数は Layout → Layout の純関数。無変更（no-op / guard による拒否）なら
- * 同一参照を返す — 呼び手が「効かなかった」を検知できる。
- *
- * - 量子化（equalize 等の snap）はここ = UI 作法の層。場そのものは連続のまま
- * - share 指定: touched の取り分を固定し untouched は余りを比例配分（VCA と同型）
- * - 全零 guard: 場を全零にする変更は拒否（最後の 1 枚、LE-3 の 2 規則の 2 つ目）
- * - dominance = argmax（主役 = 最大面積）。keyboard focus ではない（LE-20）
- */
-
 import { appendColumn, insertIntoColumn, isMember, memberIds, removePane } from './structure'
 import type { Attention, Layout } from './types'
 
-/** 場に正の値を持つ pane id（tiled + floating） */
+/** Returns all pane IDs (tiled and floating) with `attention > 0`. */
 export function visibleIds(layout: Layout): string[] {
   return Object.keys(layout.attention).filter((id) => (layout.attention[id] ?? 0) > 0)
 }
@@ -22,14 +10,9 @@ function withAttention(layout: Layout, attention: Attention): Layout {
   return { structure: layout.structure, attention, locks: layout.locks }
 }
 
-/** share の上限（1 に漸近すると raw が発散するため） */
 const MAX_SHARE = 0.99
 
-/**
- * share 直接指定（knob / float リサイズの実体）。
- * raw_id = share / (1 - share) × Σ(他の可視 raw) — untouched の raw は不変のまま、
- * 正規化で全員の share が動く（モータライズノブが「連動して動く」の根拠）。
- */
+/** Sets `id`'s normalized share while preserving relative ratios of untouched visible panes (`<= 0` delegates to `mute`). */
 export function setShare(layout: Layout, id: string, share: number): Layout {
   if (share <= 0) return mute(layout, id)
   const s = Math.min(share, MAX_SHARE)
@@ -37,7 +20,6 @@ export function setShare(layout: Layout, id: string, share: number): Layout {
     .filter((v) => v !== id)
     .reduce((sum, v) => sum + (layout.attention[v] ?? 0), 0)
   if (others <= 0) {
-    // 他に可視が居ない = share は常に 1。可視であることだけ保証する
     const prev = layout.attention[id] ?? 0
     if (prev > 0) return layout
     return withAttention(layout, { ...layout.attention, [id]: 1 })
@@ -46,7 +28,7 @@ export function setShare(layout: Layout, id: string, share: number): Layout {
   return withAttention(layout, { ...layout.attention, [id]: raw })
 }
 
-/** 非表示（= 0）。最後の可視 1 枚は拒否（全零 guard） */
+/** Hides `id` (`attention = 0`); returns `layout` unchanged if `id` is already hidden or is the last visible pane. */
 export function mute(layout: Layout, id: string): Layout {
   if ((layout.attention[id] ?? 0) <= 0) return layout
   const visible = visibleIds(layout)
@@ -54,10 +36,7 @@ export function mute(layout: Layout, id: string): Layout {
   return withAttention(layout, { ...layout.attention, [id]: 0 })
 }
 
-/**
- * 独占（9 の残滓 = mixer の solo）。指定 pane 以外を 0 に。
- * un-solo は engine の「last settle へ復帰」で行う（一時状態の統一）。
- */
+/** Zeroes all panes except `id` (activating `id` at `1` if currently hidden). */
 export function solo(layout: Layout, id: string): Layout {
   const prev = layout.attention[id] ?? 0
   const raw = prev > 0 ? prev : 1
@@ -67,7 +46,7 @@ export function solo(layout: Layout, id: string): Layout {
   return withAttention(layout, attention)
 }
 
-/** 等分 snap（UI 作法の量子化 — 場は raw 同値で表現する） */
+/** Snaps target panes (defaults to all visible panes) to equal `1` weights. */
 export function equalize(layout: Layout, ids?: readonly string[]): Layout {
   const targets = ids ?? visibleIds(layout)
   if (targets.length === 0) return layout
@@ -78,11 +57,7 @@ export function equalize(layout: Layout, ids?: readonly string[]): Layout {
 
 export type DominanceDirection = 'left' | 'right' | 'up' | 'down'
 
-/**
- * dominance（argmax）の空間移動 — 2D cyclic（横 = 列間 / 縦 = 列内）。
- * 実装は raw 値の swap: 場の multiset を保存し、位置だけが入れ替わる。
- * dominant が floating の間は no-op（浮きは列に居ない）。
- */
+/** Cyclically swaps the highest-attention tiled pane's weight in 2D (`left`/`right` across columns, `up`/`down` within column); no-op if dominant is floating. */
 export function moveDominance(layout: Layout, dir: DominanceDirection): Layout {
   const att = layout.attention
   const members = memberIds(layout.structure)
@@ -98,7 +73,6 @@ export function moveDominance(layout: Layout, dir: DominanceDirection): Layout {
   }
   if (!memberSet.has(dominant)) return layout
 
-  // 可視 pane を持つ列だけの格子で移動する
   const visibleColumns = layout.structure.columns
     .map((col) => col.panes.filter((p) => (att[p] ?? 0) > 0))
     .filter((panes) => panes.length > 0)
@@ -132,16 +106,11 @@ export function moveDominance(layout: Layout, dir: DominanceDirection): Layout {
 }
 
 export interface AdmitOptions {
-  /** 入れる列 index（省略 = 末尾に新規列） */
   column?: number
-  /** 初期 share（省略 = 可視 pane の raw 平均で入る） */
   share?: number
 }
 
-/**
- * 入場 — 新 pane は tiled 直入り（float 入場は不採用、mako 2026-07-22）。
- * 既定 = 末尾に新規列、attention = 可視 pane の raw 平均（居なければ 1）。
- */
+/** Admits `id` into tiled structure (default: new trailing column at mean visible weight); no-op if already a member. */
 export function admit(layout: Layout, id: string, opts: AdmitOptions = {}): Layout {
   if (isMember(layout.structure, id)) return layout
   const structure =
@@ -163,14 +132,14 @@ export function admit(layout: Layout, id: string, opts: AdmitOptions = {}): Layo
   return opts.share != null ? setShare(admitted, id, opts.share) : admitted
 }
 
-/** tiled → floating（構造から抜くだけ。場は不変 = サイズが保存される。lock は休眠） */
+/** Moves `id` from tiled structure to floating while preserving its attention weight. */
 export function popOut(layout: Layout, id: string): Layout {
   const structure = removePane(layout.structure, id)
   if (structure === layout.structure) return layout
   return { structure, attention: layout.attention, locks: layout.locks }
 }
 
-/** floating → tiled（構造へ戻すだけ。場は不変、休眠 lock は復活）。既定 = 末尾に新規列 */
+/** Docks a floating pane `id` into tiled structure while preserving its attention weight and reviving any dormant lock. */
 export function popIn(layout: Layout, id: string, column?: number): Layout {
   if (isMember(layout.structure, id)) return layout
   const structure =
@@ -180,10 +149,7 @@ export function popIn(layout: Layout, id: string, column?: number): Layout {
   return { structure, attention: layout.attention, locks: layout.locks }
 }
 
-/**
- * 列幅 lock（LE-21、fader lock の幅版）。share = その pane を含む列の幅 share。
- * サイズ情報なので場の側（Layout.locks）に住む — 構造・記法には入らない（LE-4）。
- */
+/** Locks the width share of `id`'s column (`<= 0` or non-finite delegates to `unlock`). */
 export function lock(layout: Layout, id: string, share: number): Layout {
   if (!Number.isFinite(share) || share <= 0) return unlock(layout, id)
   const clamped = Math.min(share, MAX_SHARE)
@@ -194,7 +160,7 @@ export function lock(layout: Layout, id: string, share: number): Layout {
   }
 }
 
-/** lock 解除。無ければ no-op（同一参照） */
+/** Removes `id`'s column width lock; returns `layout` unchanged if unlocked. */
 export function unlock(layout: Layout, id: string): Layout {
   if (!layout.locks || !(id in layout.locks)) return layout
   const locks: Record<string, number> = { ...layout.locks }

@@ -1,8 +1,3 @@
-/**
- * drivers — time / jump driver と settleRelease（LE-7 / P3）。
- * 時計と scheduler を注入して決定的に回す（実時間には依存しない）。
- */
-
 import { describe, expect, test } from 'bun:test'
 import type { TimeCurve } from './drivers'
 import { createTimeDriver, defaultCurve, jumpDriver, settleRelease } from './drivers'
@@ -10,7 +5,6 @@ import { createLayoutEngine } from './engine'
 import { parseNotation } from './notation'
 import type { Layout } from './types'
 
-/** 手動 scheduler + 手動時計。tick(ms) で 1 frame 進める */
 function manualClock() {
   let nowMs = 0
   let pending: (() => void) | null = null
@@ -32,7 +26,6 @@ function manualClock() {
   }
 }
 
-/** 線形 curve（1 秒で 0 → 1）。spring の物理はここでは無関係なので最単純形で */
 const linear: TimeCurve = { position: (s) => s, settleTime: 1 }
 
 describe('createTimeDriver', () => {
@@ -42,15 +35,15 @@ describe('createTimeDriver', () => {
     const applied: number[] = []
     const run = driver.start((t) => applied.push(t))
 
-    expect(applied.length).toBe(0) // start は同期に apply しない
+    expect(applied.length).toBe(0)
     clock.tick(0)
     clock.tick(250)
     clock.tick(250)
-    clock.tick(600) // 累計 1100ms > settleTime
+    clock.tick(600)
     expect(applied[0]).toBeCloseTo(0)
     expect(applied[1]).toBeCloseTo(0.25)
     expect(applied[2]).toBeCloseTo(0.5)
-    expect(applied[3]).toBe(1) // 終端は正確に to
+    expect(applied[3]).toBe(1)
     expect(await run.finished).toBe(true)
     expect(clock.hasPending()).toBe(false)
   })
@@ -62,7 +55,7 @@ describe('createTimeDriver', () => {
     driver.start((t) => applied.push(t), { from: 0.8, to: 0 })
     clock.tick(500)
     clock.tick(600)
-    expect(applied[0]).toBeCloseTo(0.4) // 0.8 → 0 の中点
+    expect(applied[0]).toBeCloseTo(0.4)
     expect(applied[1]).toBe(0)
   })
 

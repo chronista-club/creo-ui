@@ -1,6 +1,3 @@
-/**
- * bun test packages/editor-host/src/export.test.ts
- */
 import { describe, expect, test } from 'bun:test'
 import { __test__, exportSnapshot } from './export'
 import { createEditorHost } from './host'
@@ -34,7 +31,7 @@ describe('yamlScalar', () => {
   })
   test('string with special chars quoted', () => {
     expect(__test__.yamlScalar('with: colon')).toMatch(/^".*"$/)
-    expect(__test__.yamlScalar('true')).toMatch(/^".*"$/) // reserved-like
+    expect(__test__.yamlScalar('true')).toMatch(/^".*"$/)
   })
 })
 
@@ -117,7 +114,7 @@ describe('exportSnapshot integration', () => {
 
   test('css-patch only changed', () => {
     const host = makeHost(fields)
-    host.setValue('a', 20) // changed
+    host.setValue('a', 20)
     const out = exportSnapshot(host, { format: 'css-patch' })
     expect(out).toContain('--a: 20')
     expect(out).not.toContain('/* b')

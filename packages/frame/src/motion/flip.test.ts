@@ -1,12 +1,3 @@
-/**
- * FLIP technique の DOM 介在 test (happy-dom)。
- *
- * el.animate を spy として置換、 keyframes / options の組み立てが正しいか
- * + reduced-motion / no-op detection の short-circuit が機能するか確認。
- * happy-dom の真の playback には依存しない (FLIP の本質は invert + animate
- * 呼び出し、 visual rendering は browser に委ねる)。
- */
-
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { flip, measureRect } from './flip'
 import { _resetReducedMotionCache } from './reduced-motion'
@@ -16,7 +7,6 @@ interface AnimateCall {
   options: KeyframeAnimationOptions | number | undefined
 }
 
-/** el.animate を spy に置換、 呼び出し引数を返す helper */
 function spyAnimate(el: HTMLElement): { calls: AnimateCall[] } {
   const calls: AnimateCall[] = []
   el.animate = ((
@@ -54,15 +44,12 @@ describe('flip — basic invert + animate', () => {
     document.body.appendChild(el)
     const { calls } = spyAnimate(el)
 
-    // happy-dom の real getBoundingClientRect は 0 を返すので、 prev に
-    // 偏差を持たせて dx/dy が計算されることを確認
     const prev = { left: 100, top: 50, width: 50, height: 50 } as DOMRect
     const result = flip(el, prev)
 
     expect(result).not.toBeNull()
     expect(calls.length).toBe(1)
     const keyframes = calls[0]!.keyframes as Keyframe[]
-    // first keyframe は inverted transform、 second は identity
     expect(String(keyframes[0]!.transform)).toContain('translate(100px, 50px)')
     expect(String(keyframes[1]!.transform)).toContain('translate(0, 0)')
   })
@@ -111,9 +98,7 @@ describe('flip — basic invert + animate', () => {
     document.body.appendChild(el)
     const { calls } = spyAnimate(el)
 
-    // happy-dom default rect は 0 / 0 / 0 / 0、 prev も同じだと no-op
     const _prev = { left: 0, top: 0, width: 0, height: 0 } as DOMRect
-    // width 0 は scale 計算で除算 guard が動くので、 ここでは width 持たせる
     const prevSame = { left: 0, top: 0, width: 100, height: 100 } as DOMRect
     Object.defineProperty(el, 'getBoundingClientRect', {
       value: () => prevSame,
@@ -137,7 +122,6 @@ describe('flip — reduced-motion short-circuit', () => {
   })
 
   it('returns null when prefers-reduced-motion: reduce', () => {
-    // matchMedia を mock して reduce を返す
     const originalMM = window.matchMedia
     Object.defineProperty(window, 'matchMedia', {
       value: (query: string) => ({
@@ -162,7 +146,6 @@ describe('flip — reduced-motion short-circuit', () => {
     expect(result).toBeNull()
     expect(calls.length).toBe(0)
 
-    // restore
     Object.defineProperty(window, 'matchMedia', {
       value: originalMM,
       configurable: true,
@@ -170,7 +153,6 @@ describe('flip — reduced-motion short-circuit', () => {
   })
 })
 
-/** getBoundingClientRect を固定値にする helper (happy-dom は 0 を返すため) */
 function withRect(el: HTMLElement, rect: Partial<DOMRect>): void {
   Object.defineProperty(el, 'getBoundingClientRect', {
     value: () => ({ left: 0, top: 0, width: 0, height: 0, ...rect }) as DOMRect,
@@ -187,7 +169,6 @@ describe('flip — scale mode と基点 (anycreative.tech の dogfood で見つ�
     document.body.innerHTML = ''
   })
 
-  // 前: 左上 (100, 50)、200 × 40 / 後: 左上 (0, 0)、100 × 20 → 中心は (200, 70) → (50, 10)
   const prev = { left: 100, top: 50, width: 200, height: 40 } as DOMRect
   const next = { left: 0, top: 0, width: 100, height: 20 }
 

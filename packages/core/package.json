@@ -1,6 +1,6 @@
 {
   "name": "@chronista-club/creo-ui",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "description": "creo-ui — Web package (design tokens + components.css + Solid shell/control primitives)",
   "type": "module",
   "main": "./dist/shells/index.js",
@@ -11,10 +11,6 @@
     "./components.css": "./dist/components.css",
     "./token-shim.css": "./dist/token-shim.css",
     "./utilities.css": "./dist/utilities.css",
-    "./tokens.js": {
-      "types": "./dist/tokens.d.ts",
-      "import": "./dist/tokens.js"
-    },
     "./shells": {
       "types": "./dist/shells/index.d.ts",
       "import": "./dist/shells/index.js"
@@ -28,6 +24,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "README.md"
   ],
   "repository": {

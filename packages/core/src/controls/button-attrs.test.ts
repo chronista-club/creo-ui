@@ -1,15 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { cuButtonAttrs } from './button-attrs'
 
-/**
- * cuButtonAttrs — CUButton の props → DOM 属性マッピングの純粋関数。
- *
- * 回帰テストの主眼 (creo-memories handoff mem_1Cc2DhGJESsC5FJUrLtX1T):
- * variant / size / pressed を「即時 1 回計算で固める」のではなく、render 毎に
- * props から属性を導出すること。CUButton は JSX 内で `data-variant={attrs().['data-variant']}`
- * のように inline で呼ぶため、この関数が呼び出し毎に最新 props を反映していれば
- * Solid の reactivity が成立する (例の buttonClass 非リアクティブ bug を構造的に回避)。
- */
 describe('cuButtonAttrs', () => {
   test('デフォルト (props 無し) — creo-btn base のみ、 data-* / aria-pressed は出さない', () => {
     const a = cuButtonAttrs({})
@@ -69,8 +60,6 @@ describe('cuButtonAttrs', () => {
   })
 
   test('reactivity 回帰: 同じ呼び出しでも変えた props は毎回新しい属性を返す (固定化しない)', () => {
-    // 即時 1 回計算 (const buttonClass = ...) だと variant 変化が固まる、 という
-    // creo-memories の bug を関数レベルで固定: 引数が変われば出力も変わる契約。
     expect(cuButtonAttrs({ variant: 'primary' })['data-variant']).toBe('primary')
     expect(cuButtonAttrs({ variant: 'ghost' })['data-variant']).toBe('ghost')
   })

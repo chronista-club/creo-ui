@@ -1,16 +1,5 @@
-/**
- * creo-ui — Table
- *
- * Spec: docs/components/table.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-table {
-  /* cell padding の size 別の素の値。 [data-size] variant は --_table-cell__pad-* だけを
-     差し替え、cell 側の padding 宣言 (density calc 込み) は 1 箇所に集約する
-     (button.css と同 pattern)。variant を .creo-table 側に置けるのは custom property の
-     継承で cell に届くため。既定値は **cell 側の使用箇所の fallback** で与える —
-     ここで宣言すると要素の値が確定し、Editor Mode の :root override が効かなくなる。 */
+  /* --_table-cell__pad-* の既定値は cell 側の var() fallback で与え :root override の遮蔽を防ぐ */
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
@@ -20,13 +9,9 @@
   background-color: var(--color-surface-surface);
   border: 1px solid var(--color-surface-border);
   border-radius: var(--_table__radius, var(--radius-m));
-  /* elevation 1 (resting)。 data surface を page bg から静かに持ち上げる。
-     glow は使わない (静かな面、 rubric の resting 段)。 */
   box-shadow: var(--elevation-1);
   overflow: hidden;
 }
-
-/* ---------- Head ---------- */
 
 .creo-table-head .creo-table-row {
   background-color: var(--surface-veil-1);
@@ -50,20 +35,14 @@
   z-index: 1;
 }
 
-/* ---------- Body cells ---------- */
-
 .creo-table-cell {
   padding: calc(var(--_table-cell__pad-y, var(--spacing-s)) * var(--density-padding-scale, 1))
     calc(var(--_table-cell__pad-x, var(--spacing-m)) * var(--density-padding-scale, 1));
   border-bottom: 1px solid var(--color-surface-border-subtle, var(--color-surface-border));
   vertical-align: middle;
-  /* th (行 header) の browser default (center + bold) を打ち消し、 td と同じ声に揃える。
-     data-align variant で center / end は明示 opt-in。 行 header の強調は下の
-     tbody th rule (weight-medium) が担う。 */
   text-align: left;
 }
 
-/* 最終 row の下線を消す (radius を曇らせない) */
 .creo-table-body > .creo-table-row:last-child > .creo-table-cell {
   border-bottom: none;
 }
@@ -75,15 +54,10 @@
   text-align: right;
 }
 
-/* 行 header (tbody 内の th) — bold (browser default) ではなく weight-medium で
-   「行の名前」 の声。 head cell (uppercase caption) とも本文 td とも別の第 3 の声。 */
 .creo-table-body th.creo-table-cell {
   font-weight: var(--typography-weight-medium);
 }
 
-/* ---------- Sizes ---------- */
-
-/* size variant は --_table-cell__pad-* の差し替えのみ (cell 側の density calc を剥がさない)。 */
 .creo-table[data-size="s"] {
   --_table-cell__pad-y: var(--spacing-xs);
   --_table-cell__pad-x: var(--spacing-s);
@@ -99,8 +73,6 @@
   font-size: var(--typography-size-l);
 }
 
-/* ---------- Variants ---------- */
-
 .creo-table[data-variant="striped"] .creo-table-body > .creo-table-row:nth-child(even) {
   background-color: var(--surface-veil-1);
 }
@@ -111,8 +83,6 @@
 .creo-table[data-variant="bordered"] .creo-table-cell:last-child {
   border-right: none;
 }
-
-/* ---------- Row states ---------- */
 
 .creo-table-body .creo-table-row:hover:not([data-selected="true"]):not([data-disabled="true"]) {
   background-color: var(--surface-veil-1);
@@ -126,8 +96,6 @@
   opacity: 0.5;
   pointer-events: none;
 }
-
-/* ---------- Sortable headers ---------- */
 
 .creo-table-sortable {
   cursor: pointer;
@@ -147,8 +115,6 @@
     transform var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing);
 }
 
-/* active sort indicator は readable brand (全 8 theme で surface/bg-subtle に対し
-   WCAG 準拠、 --color-brand-primary 直挿しは light mint で視認性が落ちる)。 */
 .creo-table-sortable[aria-sort="ascending"]::after {
   content: "▲";
   color: var(--text-brand-readable);
@@ -163,16 +129,11 @@
   color: var(--color-text-primary);
 }
 
-/* sortable cell の :focus-visible は cell 内側 (-2px offset) で articulate していたが、
-   a11y consistency のため _focus.css policy (+2px offset) に委譲 — element 周囲 ring
-   が standard、 内側 offset は anti-pattern。 */
 .creo-table-sortable:focus-visible {
   outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring-color);
   outline-offset: var(--focus-ring-offset);
   box-shadow: 0 0 0 var(--focus-ring-halo-width) var(--color-focus-ring-halo);
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-table-row,

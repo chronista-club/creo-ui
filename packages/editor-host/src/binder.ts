@@ -1,17 +1,3 @@
-/**
- * @chronista-club/creo-ui-editor-host — Binder (Target × Control の conductor)
- *
- * `bind()` は Target (データ源) と Control (UI 操作体系) と Placement (配置
- * meta) を受け取り、以下を提供する:
- *
- *  - Accessor<T> として current value を reactive read
- *  - `.set(v)` で書き込み (host.values → target.set + signal mirror が同期)
- *  - `.target` / `.control` / `.placement` / `.id` の meta exposure
- *  - `.selectable()` で `data-editor-fields` を dataset に set する ref callback
- *
- * 内部は EditorHost の register を使うが、consumer からは見えない抽象。
- */
-
 import type { Accessor } from 'solid-js'
 import { createSignal, onCleanup } from 'solid-js'
 import type { Control } from './control'
@@ -31,7 +17,7 @@ import type {
 export interface Placement {
   label: string
   semantic: EditorSemantic
-  /** 編集の射程 (D-13 3-scope)。省略時は 'instance' 扱い */
+  /** Edit target scope (defaults to `'instance'`). */
   scope?: EditorScope
   group?: string
   order?: number
@@ -43,10 +29,7 @@ export interface BindOptions<T> {
   target: Target<T>
   control: Control<T>
   placement: Placement
-  /**
-   * provider の context 外 (auto-discover / console 等、onMount owner 経由) から
-   * 呼ぶ場合に host を明示注入する。省略時は useEditorHost() で context 解決。
-   */
+  /** Explicit host when called outside `EditorHostProvider` render context. */
   host?: EditorHost
 }
 
@@ -57,16 +40,14 @@ export interface Binder<T = any> extends Accessor<T> {
   readonly target: Target<T>
   readonly control: Control<T>
   readonly placement: Placement
-  /** ref callback: el.dataset.editorFields = this.id */
+  /** Ref callback setting `el.dataset.editorFields` to this binder's id. */
   selectable(): (el: HTMLElement) => void
 }
 
-/** Control.kind は EditorFieldType と互換 — 1:1 で mapping */
 function controlKindToFieldType(kind: Control['kind']): EditorFieldType {
   return kind as EditorFieldType
 }
 
-/** Control から EditorField.constraints への projection */
 function controlToConstraints(control: Control): EditorFieldConstraints | undefined {
   if (control.kind === 'number') {
     const { min, max, step, unit } = control
@@ -81,11 +62,11 @@ function controlToConstraints(control: Control): EditorFieldConstraints | undefi
   return undefined
 }
 
+/** Bind a Target and Control into a reactive Accessor registered with `EditorHost`. */
 export function bind<T>(opts: BindOptions<T>): Binder<T> {
   const host = opts.host ?? useEditorHost()
   const { target, control, placement } = opts
 
-  // 初期値決定: target.get から読む (persistence 起源を尊重)、例外なら initial
   const initialValue = ((): T => {
     try {
       return target.get()
@@ -96,7 +77,6 @@ export function bind<T>(opts: BindOptions<T>): Binder<T> {
 
   const [sig, setSig] = createSignal<T>(() => initialValue, { ownedWrite: true })
 
-  // target → signal: target が subscribe 提供するなら直接 hook
   let unsubTarget: (() => void) | undefined
   if (target.subscribe) {
     unsubTarget = target.subscribe((v) => setSig(() => v))
@@ -114,12 +94,11 @@ export function bind<T>(opts: BindOptions<T>): Binder<T> {
     persistence: placement.persistence,
     initial: initialValue,
     constraints: controlToConstraints(control),
-    // apply: host.setValue が呼ばれた時の chain — target 実体 write + signal mirror
     apply: (v: T) => {
       try {
         target.set(v)
       } catch {
-        // target が write 失敗しても host.values は正 (D-6 非侵襲)
+        // ignore
       }
       setSig(() => v)
     },
@@ -135,7 +114,6 @@ export function bind<T>(opts: BindOptions<T>): Binder<T> {
   const binder = ((...args: unknown[]) =>
     (sig as (...a: unknown[]) => T)(...args)) as unknown as Binder<T>
   binder.set = (v: T): void => {
-    // 経路: binder.set → host.setValue → apply (target.set + signal mirror)
     host.setValue<T>(target.id, v)
   }
   Object.defineProperty(binder, 'id', { value: target.id, enumerable: true })

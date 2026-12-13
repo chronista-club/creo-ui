@@ -1,23 +1,3 @@
-/**
- * Style Dictionary config for Swift (SPM) platform.
- *
- * Generates SwiftUI Color / CGFloat extensions from W3C DTCG tokens.
- * Consumed by CreoUI SPM package (packages/swift).
- *
- * Theme policy (0.1.0+、2026-07-30 に 8 theme 対応):
- *   - Tokens.swift (flat 定数): mint-dark (= Creo Design System default) のみ。
- *     token.path が `color.themes.*` の場合は mint-dark のみ pick し、
- *     変数名は themes segment を除去する (例: colorBrandPrimary)。後方互換 API。
- *   - Themes.swift (CreoTheme struct): 8 theme 全部を static preset として emit。
- *     consumer は @Environment(\.creoTheme) / .creoTheme() modifier で注入する
- *     (ladyland consumer feedback #4)。gradient slot は CSS 文字列で SwiftUI に
- *     持ち込めないため struct から除外 (LinearGradient 対応は Phase 3、additive)。
- *
- *   color.$value は "oklch(l c h [/ a])" 文字列で保持されているので、
- *   transforms/color-utils.js の oklchStringToHex → hexToRgb01 で
- *   SwiftUI Color(red, green, blue) に変換する。
- */
-
 import { hexToRgb01, oklchStringToHex, parseOklch } from './color-utils.js'
 
 const DEFAULT_THEME_ID = 'mint-dark'
@@ -47,13 +27,11 @@ const dimensionToFloat = (value) => {
   return n
 }
 
-/** token が themed (color.themes.*) なら default theme 以外は skip */
 const shouldSkipTheme = (path) => {
   if (path[0] !== 'color' || path[1] !== 'themes') return false
   return path[2] !== DEFAULT_THEME_ID
 }
 
-/** themed token の ident 用 path (themes segment 除去) */
 const identPath = (path) => {
   if (path[0] === 'color' && path[1] === 'themes') {
     return ['color', ...path.slice(3)]
@@ -61,28 +39,21 @@ const identPath = (path) => {
   return path
 }
 
-/** "#rrggbbaa" の末尾 2 桁から alpha (0-1) を取り出す。無ければ 1 */
 const hexAlpha = (hex) => {
   const h = String(hex).replace('#', '')
   if (h.length === 8) return Number.parseInt(h.slice(6, 8), 16) / 255
   return 1
 }
 
-/** color $value ("oklch(l c h [/ a])") → { r, g, b, a } in 0-1
- *
- * alpha を必ず持ち回る — 旧実装は hexToRgb01 が alpha を捨てるため、
- * scrim (oklch(0 0 0 / 0.4)) が不透明の純黒として emit されていた
- * (ladyland consumer feedback レビューで発見した #11)。 */
 const colorStringToRgba = (raw) => {
   const str = String(raw)
   if (/^oklch\(/i.test(str)) {
     const hex = oklchStringToHex(str)
     const [r, g, b] = hexToRgb01(hex)
-    // alpha は hex 経由 (1/255 量子化で 0.5 → 0.502 になる) でなく parse 値をそのまま使う
+    // 1/255 量子化誤差を避けるため alpha は parseOklch から直接取得
     const { a } = parseOklch(str)
     return { r, g, b, a: a ?? 1 }
   }
-  // fallback: 既存の hex 直値 ("#rrggbb" / "#rrggbbaa")
   if (str.startsWith('#')) {
     const [r, g, b] = hexToRgb01(str)
     return { r, g, b, a: hexAlpha(str) }
@@ -90,14 +61,12 @@ const colorStringToRgba = (raw) => {
   throw new Error(`Unsupported color value for Swift emit: ${str}`)
 }
 
-/** color $value → SwiftUI Color literal。alpha 1 のときは opacity 引数を省略 (diff を最小に保つ) */
 const swiftColorLiteral = (raw) => {
   const { r, g, b, a } = colorStringToRgba(raw)
   const opacity = a < 1 ? `, opacity: ${a.toFixed(4)}` : ''
   return `Color(red: ${r.toFixed(4)}, green: ${g.toFixed(4)}, blue: ${b.toFixed(4)}${opacity})`
 }
 
-/** duration $value ("80ms" / "0.5s") → 秒 (TimeInterval)。解釈不能なら null */
 const durationToSeconds = (raw) => {
   const str = String(raw).trim()
   const ms = str.match(/^(-?\d*\.?\d+)ms$/)
@@ -145,7 +114,6 @@ export default {
             try {
               colors.push(`    static let ${name} = ${swiftColorLiteral(raw)}${comment}`)
             } catch (_err) {
-              // gradient 等の複合値は一旦 String として emit (Phase 3 で LinearGradient 対応)
               strings.push(
                 `    public static let ${name}: String = ${JSON.stringify(String(raw))}${comment}`,
               )
@@ -155,8 +123,6 @@ export default {
           if (type === 'duration') {
             const sec = durationToSeconds(raw)
             if (sec !== null) {
-              // SwiftUI Animation にそのまま渡せる秒単位 (旧実装は "80ms" の String で
-              // 実用不能だった — ladyland consumer feedback #8)
               durations.push(`    public static let ${name}: TimeInterval = ${sec}${comment}`)
               continue
             }
@@ -199,19 +165,10 @@ export default {
         return `${header}\n${sections}`
       },
 
-      /**
-       * 8 theme (color.themes.*) を CreoTheme struct + static preset として emit。
-       *
-       * - slot 名は themes segment 以降を camelCase (例: brandPrimary, focusRingHalo)
-       * - property は public var + memberwise init — consumer が copy-modify で
-       *   独自 theme を作れる (ladyland #10 の AV semantic 発明の受け皿)
-       * - gradient 等 Color 化できない slot は全 theme から除外 (String で入れて
-       *   後から型を変えると breaking になる。除外しておけば LinearGradient 対応は additive)
-       * - 全 theme の slot 構造が一致しない場合は生成を失敗させる (silent drop しない)
-       */
+      // Color 化できない slot (gradient 等) は全 theme から除外し、全 theme の slot 一致を検証して CreoTheme を出力する
       'swift/creo-ui-themes': ({ dictionary }) => {
-        const themes = new Map() // theme id → Map(slot ident → Color literal | null)
-        const slots = [] // default theme 由来の slot 定義順 [{ ident, comment }]
+        const themes = new Map()
+        const slots = []
 
         for (const token of dictionary.allTokens) {
           if (token.path[0] !== 'color' || token.path[1] !== 'themes') continue
@@ -223,7 +180,7 @@ export default {
           try {
             literal = swiftColorLiteral(raw)
           } catch {
-            // gradient 等の複合値 — struct から除外 (header 参照)
+            // non-Color composite value (e.g. gradient)
           }
           themes.get(id).set(ident, literal)
           if (id === DEFAULT_THEME_ID && literal !== null) {
@@ -235,7 +192,6 @@ export default {
           throw new Error(`swift/creo-ui-themes: default theme "${DEFAULT_THEME_ID}" not found`)
         }
 
-        // parity assert: 全 theme が同一 slot 構造でなければ生成を止める
         const reference = new Set(themes.get(DEFAULT_THEME_ID).keys())
         for (const [id, slotMap] of themes) {
           const own = new Set(slotMap.keys())
@@ -249,14 +205,12 @@ export default {
           }
         }
 
-        // theme id 順: default 先頭、残り alphabetical (出力を deterministic に保つ)
         const ids = [
           DEFAULT_THEME_ID,
           ...[...themes.keys()].filter((id) => id !== DEFAULT_THEME_ID).sort(),
         ]
 
-        // family 導出: id は "{family}-light" / "{family}-dark" の対で成立している前提
-        const families = new Map() // family → { light: id, dark: id }
+        const families = new Map()
         for (const id of ids) {
           const m = id.match(/^(.+)-(light|dark)$/)
           if (!m) {

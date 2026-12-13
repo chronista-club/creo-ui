@@ -1,17 +1,4 @@
-/**
- * Clip の木 — t (進み具合 0 → 1) を中心にした入れ子のアニメーションの宣言。
- *
- * - Clip は「自分の t に対して、自分の part がどう動くか」(A → B) だけを持つ。
- *   どこで使われるかは知らない (同じ Clip を何か所にでも置ける)
- * - 親は children の Placement で「子の t の始まりと終わりを、自分の t のどこに置くか」(at) を決める。
- *   調整は親にまとまる
- * - 区間は合成される: 親の絶対区間 [s, e] の中の at [a, b] は
- *   絶対区間 [s + a·(e − s), s + b·(e − s)] になる。root は全体 [0, 1]
- *
- * 時計は持たない (純関数だけ)。時計を回すのは timeline.ts の createTimeline。
- */
-
-/** 1 要素の姿勢。回転は order の順に書く ('xy' = rotateX → rotateY) */
+/** 1 要素の姿勢 (px / deg、`order: 'xy'` = rotateX → rotateY) */
 export interface Pose {
   x?: number
   y?: number
@@ -23,33 +10,33 @@ export interface Pose {
   opacity?: number
 }
 
-/** Clip の中の 1 要素の A → B。target は createTimeline の resolve に渡す名前 */
+/** Clip 内の 1 要素の A → B 遷移 (`target` は `createTimeline` の `resolve` に渡す識別子) */
 export interface ClipPart {
   target: string
   a: Pose
   b: Pose
-  /** この part だけの easing (CSS easing)。省くと timeline の easing */
+  /** CSS easing (省略時は timeline 全体の easing) */
   easing?: string
 }
 
-/** 自分の t を持つ単位。自分の動き (parts) と、子の置き場 (children) を持つ */
+/** 進行度 `t` ([0, 1]) を持つ入れ子アニメーション単位 */
 export interface Clip {
   id: string
-  /** inspector に出す名前。省くと id */
+  /** Inspector 表示名 (省略時は `id`) */
   label?: string
   parts?: readonly ClipPart[]
   children?: readonly Placement[]
 }
 
-/** 親が子を置く: 子の t の 0 → 1 を、親の t の at[0] → at[1] に合わせる ([0, 1] の中、start ≤ end) */
+/** 子の `t` [0, 1] を親の `t` 上の区間 `at` (`0 <= start <= end <= 1`) に配置 */
 export interface Placement {
   clip: Clip
   at: readonly [number, number]
-  /** 置き場の名前 (inspector の行、setPlacement の宛先)。省くと clip.id。同じ子を 2 度置くときに分ける */
+  /** 配置識別子 (省略時は `clip.id`、同一 Clip を複数配置する場合は一意指定必須) */
   key?: string
 }
 
-/** 絶対区間つきの part。key は持ち主の置き場 */
+/** 絶対区間 [0, 1] に展開された `ClipPart` */
 export interface FlatPart {
   key: string
   part: ClipPart
@@ -57,7 +44,7 @@ export interface FlatPart {
   end: number
 }
 
-/** 絶対区間つきの clip。depth は root が 0。parentStart / parentEnd は親の絶対区間 (root は 0 / 1) */
+/** 絶対区間 [0, 1] に展開された `Clip` (`depth` は root=0) */
 export interface FlatClip {
   key: string
   clip: Clip
@@ -71,7 +58,7 @@ export interface FlatClip {
 const validAt = (at: readonly [number, number]): boolean =>
   at[0] >= 0 && at[1] <= 1 && at[0] <= at[1]
 
-/** 木を、絶対区間つきの平らな一覧にする。clip は深さ優先・宣言順 */
+/** Clip の木を絶対区間 [0, 1] つきの平坦な配列に深さ優先展開 (重複 key は Error、範囲外 at は RangeError) */
 export function flattenClip(root: Clip): { parts: FlatPart[]; clips: FlatClip[] } {
   const parts: FlatPart[] = []
   const clips: FlatClip[] = []
@@ -113,7 +100,7 @@ export function flattenClip(root: Clip): { parts: FlatPart[]; clips: FlatClip[] 
   return { parts, clips }
 }
 
-/** key の置き場の at を書き換えた新しい木を返す (元の木は変えない) */
+/** 指定 `key` の `at` を更新した新しい `Clip` 木を返す (immutable、未発見時は Error) */
 export function setPlacement(root: Clip, key: string, at: readonly [number, number]): Clip {
   let found = false
   const visit = (clip: Clip): Clip => {
@@ -135,13 +122,9 @@ export function setPlacement(root: Clip, key: string, at: readonly [number, numb
   return next
 }
 
-/** 帯のどこを掴んだか: 始まりの端 / 終わりの端 / 真ん中 (平行移動) */
 export type DragHandle = 'start' | 'end' | 'move'
 
-/**
- * 帯のドラッグを at に直す。delta は親の t の上の量 (親の帯の幅を 1 とする)。
- * [0, 1] の外へは出さず、端は反対側を越えない。step を渡すとその目盛りに丸める。
- */
+/** 親の `t` 上のドラッグ量 `delta` を [0, 1] 範囲・`start <= end` を保って新しい `at` に変換 (`step` 指定時は丸め) */
 export function dragPlacement(
   handle: DragHandle,
   at: readonly [number, number],
@@ -160,7 +143,7 @@ export function dragPlacement(
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 
-/** 親 (全体) の t から、絶対区間 [start, end] の clip 自身の t へ */
+/** 全体の `t` を絶対区間 `[start, end]` のローカル `t` ([0, 1]) に正規化 */
 export function localT(t: number, start: number, end: number): number {
   if (end <= start) return t >= end ? 1 : 0
   return clamp01((t - start) / (end - start))
@@ -169,8 +152,8 @@ export function localT(t: number, start: number, end: number): number {
 const GEOMETRY = ['x', 'y', 'z', 'rx', 'ry', 'scale'] as const
 
 /**
- * A と B を、同じ property の組の keyframe にする (片方にしか無い property も両方に入れて補間させる)。
- * 幾何が無ければ transform を書かない — opacity だけの part が他の transform を上書きしないように。
+ * `Pose` A/B を同一プロパティ集合の WAAPI keyframe 対に変換。
+ * 幾何指定が無い場合は `transform` を出力しない (opacity のみの part が別 transform を上書きするのを防ぐ)。
  */
 export function poseKeyframes(a: Pose, b: Pose): [Keyframe, Keyframe] {
   const hasGeometry = GEOMETRY.some((k) => k in a || k in b)
@@ -189,10 +172,7 @@ export function poseKeyframes(a: Pose, b: Pose): [Keyframe, Keyframe] {
   return [one(a), one(b)]
 }
 
-/**
- * 絶対区間 [start, end] を keyframe の offset に焼き込む: A を start まで保ち、end で B、以後 B。
- * easing は start → end の間にかかる (WAAPI は keyframe の easing を「次の keyframe まで」に使う)。
- */
+/** 絶対区間 `[start, end]` を WAAPI keyframe の `offset` ([0, start, end, 1]) に焼き込む */
 export function bakeKeyframes(
   a: Pose,
   b: Pose,

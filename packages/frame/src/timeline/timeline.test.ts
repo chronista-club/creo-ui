@@ -1,10 +1,3 @@
-/**
- * createTimeline — 時計 1 つで Clip の木を動かす (bun test + happy-dom)。
- *
- * el.animate を偽の Animation に差し替え、作られる keyframe と、seek / play が
- * Animation にどう書くかを確かめる (happy-dom の再生そのものには頼らない)。
- */
-
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { _resetReducedMotionCache } from '../motion/reduced-motion'
 import { type Clip, setPlacement } from './clip'

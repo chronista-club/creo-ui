@@ -1,20 +1,8 @@
-/**
- * creo-ui — Accordion / Disclosure (native details/summary)
- *
- * ARIA / keyboard は browser native に任せる。CSS のみで styling + chevron rotate。
- *
- * Spec: docs/components/accordion.md
- * Token: creo-ui/tokens.css (必須)
- */
-
-/* --_accordion__* は Editor Mode / demo 用の private tweak var (public API ではない)。
-   fallback が SSOT 値。override は editor / playground が scope 内で行う。 */
 .creo-accordion {
   display: block;
   margin-bottom: var(--spacing-s);
 }
 
-/* bordered variant (default に見た目を与える) */
 .creo-accordion[data-variant="bordered"],
 .creo-accordion:not([data-variant]) {
   background-color: var(--color-surface-surface);
@@ -22,8 +10,6 @@
   border-radius: var(--_accordion__radius, var(--radius-s));
   padding: 0;
   overflow: hidden;
-  /* elevation 1 (resting)。 stack した各 disclosure が page から静かに持ち上がる。
-     subtle variant (下) は地の面と同一平面なので flat のまま。 */
   box-shadow: var(--elevation-1);
 }
 
@@ -33,14 +19,10 @@
   border-radius: var(--_accordion__radius, var(--radius-s));
 }
 
-/* ---------- Summary (clickable header) ---------- */
-
 .creo-accordion-summary {
   display: flex;
   align-items: center;
   gap: calc(var(--_accordion-summary__gap, var(--layout-gap-tight)) * var(--density-gap-scale, 1));
-  /* tight padding: dashboard 系で 5+ stack した時の縦窮屈さを抑える。
-     min-height (target-tap=44px) は desktop では過剰なので削除、 content 高さに従う。 */
   padding: calc(
       var(--_accordion-summary__pad-y, var(--spacing-xs)) *
       var(--density-padding-scale, 1)
@@ -48,12 +30,12 @@
     calc(var(--_accordion-summary__pad-x, var(--spacing-s)) * var(--density-padding-scale, 1));
   cursor: pointer;
   user-select: none;
-  list-style: none; /* default chevron を消す */
+  list-style: none;
   transition: background-color var(--motion-mapping-hover-duration)
     var(--motion-mapping-hover-easing);
 }
 
-/* Safari / Firefox の default marker を完全に消す */
+/* Safari / Firefox default disclosure marker reset */
 .creo-accordion-summary::-webkit-details-marker {
   display: none;
 }
@@ -65,19 +47,11 @@
   background-color: var(--surface-veil-1);
 }
 
-/* press = veil-2 (_elevation.css の press 語彙)。 */
 .creo-accordion-summary:active {
   background-color: var(--surface-veil-2);
   transition-duration: var(--motion-mapping-press-duration);
 }
 
-/* :focus-visible policy は _focus.css の component-agnostic articulate に委譲。 */
-
-/* Chevron (自前で挿入)
- *  - 細身の `›` (U+203A) でモダン、 ▸ より sharper な視覚
- *  - order: 99 + margin-left: auto で flex 末尾 = card 右端に配置
- *    (dashboard / Disclosure の慣習: 左 chevron は file tree、 右 chevron は state toggle)
- *  - color tertiary で薄め、 size md で視認性 */
 .creo-accordion-summary::before {
   content: "›";
   display: inline-block;
@@ -95,8 +69,6 @@
   transform: rotate(90deg);
 }
 
-/* ---------- Title ---------- */
-
 .creo-accordion-title {
   flex: 1;
   font-size: var(--typography-size-m);
@@ -104,8 +76,6 @@
   color: var(--color-text-primary);
   min-width: 0;
 }
-
-/* ---------- Content (expanded body) ---------- */
 
 .creo-accordion-content {
   padding: calc(
@@ -122,8 +92,6 @@
 .creo-accordion-content > * + * {
   margin-top: var(--spacing-s);
 }
-
-/* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-accordion-summary::before {

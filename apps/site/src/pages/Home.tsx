@@ -3,7 +3,7 @@ import { A } from '../ui/RouterLink'
 const FEATURES = [
   {
     title: 'Token SSOT',
-    body: 'W3C DTCG JSON が唯一の真実。 Style Dictionary v4 が Web (CSS + JS) / Apple (SwiftUI) / Rust (ratatui / egui / iced / dioxus) の 3 platform へ生成。',
+    body: 'W3C DTCG JSON が唯一の真実。 Style Dictionary v5 が Web (CSS) / Apple (SwiftUI) / Rust (ratatui / egui / gpui) の 3 platform へ生成。',
     href: '/foundations/color',
     cta: 'Foundations →',
   },
@@ -24,12 +24,6 @@ const FEATURES = [
     body: 'Console REPL · DOM auto-discover · URL share · Cross-tab sync · Export to CSS patch。 Designer + AI が rebuild 無しで token を編集。',
     href: '/lab/editor',
     cta: 'Playground →',
-  },
-  {
-    title: 'Markdown viewer',
-    body: 'Markdown をトークンに沿って読みやすく表示。リンク・画像・コードの描画をアプリに合わせて差し替えられます。',
-    href: '/content',
-    cta: 'Content →',
   },
   {
     title: 'Multi-platform parity',
@@ -143,7 +137,6 @@ export default function Home() {
         <h2 class="docs-section-title">Install</h2>
         <pre class="docs-code">
           <code>{`bun add @chronista-club/creo-ui solid-js
-bun add creo-ui-md-view        # Markdown renderer
 bun add @chronista-club/creo-ui-editor-host    # Editor Mode runtime`}</code>
         </pre>
         <p class="docs-quick-install-note">

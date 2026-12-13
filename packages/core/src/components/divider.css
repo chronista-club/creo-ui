@@ -1,20 +1,8 @@
-/**
- * creo-ui — Divider (visual / semantic separator)
- *
- * 区切り線 — section 間の視覚的境界。 native <hr> + class で a11y 自動。
- * orientation (horizontal / vertical)、 thickness (thin / thick)、 spacing 5-step。
- *
- * Spec: docs/components/divider.md
- * Token: creo-ui/tokens.css (必須)
- */
-
 .creo-divider {
   border: 0;
   background-color: var(--color-surface-border);
   flex-shrink: 0;
 }
-
-/* ---------- Orientation: horizontal (default) ---------- */
 
 .creo-divider:not([data-orientation]),
 .creo-divider[data-orientation="horizontal"] {
@@ -27,8 +15,6 @@
   height: 2px;
 }
 
-/* ---------- Orientation: vertical ---------- */
-
 .creo-divider[data-orientation="vertical"] {
   width: 1px;
   height: auto;
@@ -39,8 +25,6 @@
 .creo-divider[data-orientation="vertical"][data-thickness="thick"] {
   width: 2px;
 }
-
-/* ---------- Spacing override (5-step rule) ---------- */
 
 .creo-divider[data-spacing="xs"][data-orientation="horizontal"],
 .creo-divider[data-spacing="xs"]:not([data-orientation]) {
@@ -78,8 +62,6 @@
 .creo-divider[data-spacing="xl"][data-orientation="vertical"] {
   margin: 0 var(--spacing-xl);
 }
-
-/* ---------- Variant: subtle (low-emphasis) ---------- */
 
 .creo-divider[data-variant="subtle"] {
   background-color: var(--surface-veil-1);

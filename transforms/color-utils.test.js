@@ -1,6 +1,3 @@
-/**
- * bun test transforms/color-utils.test.js
- */
 import { describe, expect, test } from 'bun:test'
 import {
   contrastRatio,
@@ -17,8 +14,6 @@ import {
   relativeLuminance,
   wcagLevel,
 } from './color-utils.js'
-
-// ---------- parseOklch ----------
 
 describe('parseOklch', () => {
   test('valid without alpha', () => {
@@ -59,8 +54,6 @@ describe('parseOklch', () => {
   })
 })
 
-// ---------- oklchToOklab ----------
-
 describe('oklchToOklab', () => {
   test('h=0 → a axis only', () => {
     const lab = oklchToOklab({ l: 0.5, c: 0.2, h: 0 })
@@ -82,8 +75,6 @@ describe('oklchToOklab', () => {
   })
 })
 
-// ---------- linearToSrgb ----------
-
 describe('linearToSrgb', () => {
   test('0 → 0', () => {
     expect(linearToSrgb(0)).toBe(0)
@@ -102,12 +93,9 @@ describe('linearToSrgb', () => {
   })
 
   test('small linear uses linear-regime (12.92*x)', () => {
-    // 0.003 は threshold (0.0031308) 未満なので 12.92*x
     expect(linearToSrgb(0.003)).toBeCloseTo(12.92 * 0.003, 5)
   })
 })
-
-// ---------- oklabToLinearSrgb ----------
 
 describe('oklabToLinearSrgb', () => {
   test('L=0 → near-black', () => {
@@ -125,14 +113,10 @@ describe('oklabToLinearSrgb', () => {
   })
 })
 
-// ---------- oklchToHex ----------
-
 describe('oklchToHex', () => {
   test('mint green oklch(0.85 0.14 160) ≈ #73e7aa', () => {
-    // creo-memories preset の lightPalette.brand.primary.base のコメント通り
     const hex = oklchToHex({ l: 0.85, c: 0.14, h: 160 })
     const [r, g, b] = hexToRgb255(hex)
-    // round-trip なので若干誤差、±5 で許容
     expect(Math.abs(r - 115)).toBeLessThanOrEqual(5)
     expect(Math.abs(g - 231)).toBeLessThanOrEqual(5)
     expect(Math.abs(b - 170)).toBeLessThanOrEqual(5)
@@ -154,7 +138,7 @@ describe('oklchToHex', () => {
   })
 
   test('out-of-gamut high chroma clamps to valid hex', () => {
-    const hex = oklchToHex({ l: 0.5, c: 0.5, h: 30 }) // very saturated
+    const hex = oklchToHex({ l: 0.5, c: 0.5, h: 30 })
     expect(hex).toMatch(/^#[0-9a-f]{6}$/)
   })
 
@@ -173,8 +157,6 @@ describe('oklchToHex', () => {
   })
 })
 
-// ---------- oklchStringToHex ----------
-
 describe('oklchStringToHex', () => {
   test('converts OKLCH string', () => {
     expect(oklchStringToHex('oklch(0.85 0.14 160)')).toMatch(/^#[0-9a-f]{6}$/)
@@ -188,8 +170,6 @@ describe('oklchStringToHex', () => {
     expect(oklchStringToHex('oklch(0.5 0.1 160 / 0.5)')).toMatch(/^#[0-9a-f]{8}$/)
   })
 })
-
-// ---------- hex helpers ----------
 
 describe('hexToRgb255', () => {
   test('6-char hex', () => {
@@ -226,8 +206,6 @@ describe('hexToRgb01', () => {
     expect(b).toBeCloseTo(128 / 255, 5)
   })
 })
-
-// ---------- WCAG ----------
 
 describe('relativeLuminance', () => {
   test('black = 0', () => {
@@ -289,17 +267,10 @@ describe('wcagLevel', () => {
 
 describe('oklchStringContrastRatio', () => {
   test('Mint Dark fg/bg has acceptable contrast', () => {
-    // mint-dark の text.primary vs bg.base
-    const ratio = oklchStringContrastRatio(
-      'oklch(0.95 0.01 260)', // text.primary
-      'oklch(0.15 0.02 260)', // bg.base
-    )
-    // AA 基準 4.5 以上を期待 (deep ink × near-white)
+    const ratio = oklchStringContrastRatio('oklch(0.95 0.01 260)', 'oklch(0.15 0.02 260)')
     expect(ratio).toBeGreaterThan(4.5)
   })
 })
-
-// ---------- mixOklch ----------
 
 describe('mixOklch', () => {
   test('t=0 returns a', () => {
@@ -333,7 +304,6 @@ describe('mixOklch', () => {
     const a = { l: 0.5, c: 0.1, h: 350 }
     const b = { l: 0.5, c: 0.1, h: 10 }
     const mix = mixOklch(a, b, 0.5)
-    // shortest path は 350 → 360 → 0 → 10、midpoint = 0
     expect(mix.h).toBeCloseTo(0, 5)
   })
 

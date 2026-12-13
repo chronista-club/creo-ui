@@ -1,23 +1,10 @@
-/**
- * @chronista-club/creo-ui-editor-host — URL shareable state (F4)
- *
- * location.hash に editor state を base64-encoded JSON で書く / 読む。
- * autoSync: setValue で自動 hash 更新。autoApply: mount 時に hash から復元。
- *
- * hash 形式:
- *   #creo=<base64url-encoded JSON>                 単独
- *   #other=foo&creo=<base64url-encoded JSON>       他 fragment と共存 (& 区切り)
- */
 import type { EditorHost } from './types'
 
+/** Options for encoding/restoring editor state in `location.hash` (`#<key>=<base64url>`). */
 export interface UrlSyncOptions {
-  /** hash の segment key (default 'creo') */
   key?: string
-  /** setValue で自動 hash 更新 (default false) */
   autoSync?: boolean
-  /** onMount で hash → setValue (default false) */
   autoApply?: boolean
-  /** 変更された field だけ encode (default true) */
   onlyChanged?: boolean
 }
 
@@ -58,7 +45,6 @@ function collectPayload(host: EditorHost, onlyChanged: boolean): Record<string, 
   return out
 }
 
-/** 現 hash から segments を map として取り出す */
 function parseHash(hash: string): Map<string, string> {
   const result = new Map<string, string>()
   const body = hash.startsWith('#') ? hash.slice(1) : hash
@@ -81,7 +67,7 @@ function buildHash(segments: Map<string, string>): string {
   return parts.length ? `#${parts.join('&')}` : ''
 }
 
-/** 現 URL に encoded state を書き込み、完成 URL string を返す */
+/** Writes base64url-encoded state into `location.hash` via `replaceState` and returns the full URL. */
 export function shareUrl(host: EditorHost, opts: UrlSyncOptions = {}): string {
   const key = opts.key ?? DEFAULT_KEY
   const onlyChanged = opts.onlyChanged ?? true
@@ -96,14 +82,13 @@ export function shareUrl(host: EditorHost, opts: UrlSyncOptions = {}): string {
   const newHash = buildHash(segments)
   const { origin, pathname, search } = window.location
   const newUrl = `${origin}${pathname}${search}${newHash}`
-  // history.replaceState で reload せずに update
   if (newHash !== window.location.hash) {
     window.history.replaceState(null, '', newUrl)
   }
   return newUrl
 }
 
-/** hash から decode して host.setValue を呼ぶ。成功したら true */
+/** Decodes state from `location.hash` and applies matching registered fields; returns true if any applied. */
 export function applyFromUrl(host: EditorHost, opts: UrlSyncOptions = {}): boolean {
   const key = opts.key ?? DEFAULT_KEY
   if (typeof window === 'undefined') return false
@@ -134,10 +119,7 @@ export function applyFromUrl(host: EditorHost, opts: UrlSyncOptions = {}): boole
   return applied > 0
 }
 
-/**
- * Provider onMount で install する URL sync。autoApply=true で初回 apply、
- * autoSync=true で onAnyChange hook で hash を連動更新 (loop 防止あり)。
- */
+/** Installs `location.hash` sync/apply listeners (tracks `lastHash` to prevent hashchange loops). */
 export function installUrlSync(host: EditorHost, opts: UrlSyncOptions = {}): () => void {
   if (typeof window === 'undefined') return () => {}
   const autoApply = opts.autoApply ?? false

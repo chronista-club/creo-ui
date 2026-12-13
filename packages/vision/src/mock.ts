@@ -1,33 +1,20 @@
-/**
- * Mock VisionSource — dev / test / docs Playground 用 synthetic data。
- *
- * 実 webcam 不要。 sin/cos で円周運動 / 周期 pinch / random gesture を生成。
- * MediaPipe load 待ちなしで Frame morph + gesture binding を即実演できる。
- */
-
 import type { VisionListener, VisionSource, VisionUpdate } from './source'
 import type { GestureEvent } from './types'
 
 export type MockPattern = 'static' | 'orbit' | 'wave' | 'pinch-tap'
 
 export interface MockSourceOptions {
-  /** 動きの pattern */
+  /** default `'orbit'` */
   pattern?: MockPattern
-  /** ms — 1 cycle の長さ */
+  /** 1 周期の長さ (ms, default 2000) */
   interval?: number
-  /** ms — frame ごとの emit 間隔、 default 33ms (~30 FPS) */
+  /** emit 間隔 (ms, default 33) */
   frameInterval?: number
-  /** Pinch active を toggle する周期 (pattern: 'pinch-tap')、 default は 1500ms */
+  /** Pinch toggle 周期 (ms, default 1500) */
   pinchPeriod?: number
 }
 
-/**
- * Mock VisionSource を生成。 start() で setInterval loop 開始、 stop() で停止。
- *
- * @example
- * const source = createMockSource({ pattern: 'orbit', interval: 2000 })
- * <VisionProvider source={source}>...</VisionProvider>
- */
+/** 実カメラ不要の合成データ `VisionSource` を生成 */
 export function createMockSource(options: MockSourceOptions = {}): VisionSource {
   const pattern = options.pattern ?? 'orbit'
   const interval = options.interval ?? 2000
@@ -44,9 +31,8 @@ export function createMockSource(options: MockSourceOptions = {}): VisionSource 
 
   const tick = (): void => {
     const elapsed = Date.now() - startTime
-    const phase = (elapsed % interval) / interval // [0, 1)
+    const phase = (elapsed % interval) / interval
 
-    // Hand pinch — orbital motion + periodic active toggle
     const angle = phase * Math.PI * 2
     const x = 0.5 + Math.cos(angle) * 0.2
     const y = 0.5 + Math.sin(angle) * 0.2
@@ -66,7 +52,6 @@ export function createMockSource(options: MockSourceOptions = {}): VisionSource 
       },
     })
 
-    // Head pose — gentle sway
     const headPhase = phase * Math.PI * 2
     dispatch({
       type: 'head-pose',
@@ -78,13 +63,11 @@ export function createMockSource(options: MockSourceOptions = {}): VisionSource 
       },
     })
 
-    // Face mesh — always present, focused
     dispatch({
       type: 'face-mesh',
       data: { present: true, focused: true, confidence: 0.9 },
     })
 
-    // Wave gesture — every interval cycle (pattern: 'wave')
     if (pattern === 'wave' && phase < 0.05) {
       const event: GestureEvent = {
         type: 'wave',
@@ -106,7 +89,6 @@ export function createMockSource(options: MockSourceOptions = {}): VisionSource 
         clearInterval(timer)
         timer = null
       }
-      // Emit null for all signals so consumer can show "stopped" state
       dispatch({ type: 'hand-pinch', data: null })
       dispatch({ type: 'head-pose', data: null })
       dispatch({ type: 'face-mesh', data: null })
@@ -121,7 +103,7 @@ export function createMockSource(options: MockSourceOptions = {}): VisionSource 
   }
 }
 
-/** 何もしない source — camera 不可 / permission 拒否時の fallback */
+/** カメラ不可・権限拒否時用の no-op `VisionSource` */
 export function createDisabledSource(): VisionSource {
   return {
     async start() {

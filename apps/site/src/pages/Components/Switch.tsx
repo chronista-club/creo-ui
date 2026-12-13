@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -40,32 +38,24 @@ const TOKENS = [
   { slot: 'focus ring', token: 'color.brand.primary (2px outline)' },
 ] as const
 
+const CODE = `<label class="creo-switch">
+  <input type="checkbox" class="creo-switch-input" role="switch" />
+  <span class="creo-switch-track">
+    <span class="creo-switch-thumb"></span>
+  </span>
+  <span>通知を受け取る</span>
+</label>`
+
 export default function Switch() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Switch</h1>
-        <p class="docs-page-lead">
-          即時反映の binary toggle。 設定の ON/OFF や feature flag の即時切替に使う (form submit
-          経由でなく現場で反映)。 native checkbox を visually-hidden で残し、 track / thumb は
-          custom CSS で描画、 keyboard / a11y は native input が担保。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground switch の checked / disabled / label
-          を即時編集できる。 「画面から選ぶ」を押してから playground switch を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+    <ComponentDoc
+      title="Switch"
+      lead="即時反映の binary toggle。 設定の ON/OFF や feature flag の即時切替に使う (form submit 経由でなく現場で反映)。 native checkbox を visually-hidden で残し、 track / thumb は custom CSS で描画、 keyboard / a11y は native input が担保。"
+      playgroundHint="playground switch の checked / disabled / label を即時編集できる。"
+      preview={
+        <>
           <SwitchLivePreview />
-          <div class="docs-preview-row-label">States</div>
-          <div class="cu-row cu-gap-s cu-center docs-preview-grid">
+          <PreviewGroup label="States">
             <label class="creo-switch">
               <input type="checkbox" class="creo-switch-input" role="switch" aria-checked="false" />
               <span class="creo-switch-track">
@@ -113,72 +103,43 @@ export default function Switch() {
               </span>
               <span>Disabled on</span>
             </label>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Switch vs Checkbox</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>Switch</strong> — 即時反映、 設定 / feature flag、 ON/OFF 単独で意味あり
-          </li>
-          <li>
-            <strong>Checkbox</strong> — form submit で反映、 複数選択 list / 規約同意、 group の
-            一部
-          </li>
-          <li>"設定 page で実装" なら switch、 "form の中で多 select" なら checkbox</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <code>role="switch"</code> 必須 (screen reader が "ON / OFF" と読む)
-          </li>
-          <li>
-            label 全体 click で toggle (<code>&lt;label&gt;</code> wrapper)
-          </li>
-          <li>keyboard: Tab で focus、 Space / Enter で toggle (native checkbox 挙動)</li>
-          <li>track はあくまで visual、 真の state は隠れた input が保持 (keyboard で操作可能)</li>
-          <li>
-            <code>:focus-visible</code> で 2px outline ring (track 周り)
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<label class="creo-switch">
-  <input type="checkbox" class="creo-switch-input" role="switch" />
-  <span class="creo-switch-track">
-    <span class="creo-switch-thumb"></span>
-  </span>
-  <span>通知を受け取る</span>
-</label>`}</code>
-        </pre>
-      </section>
-    </>
+          </PreviewGroup>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="Switch vs Checkbox">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>Switch</strong> — 即時反映、 設定 / feature flag、 ON/OFF 単独で意味あり
+            </li>
+            <li>
+              <strong>Checkbox</strong> — form submit で反映、 複数選択 list / 規約同意、 group の
+              一部
+            </li>
+            <li>"設定 page で実装" なら switch、 "form の中で多 select" なら checkbox</li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          <code>role="switch"</code> 必須 (screen reader が "ON / OFF" と読む)
+        </>,
+        <>
+          label 全体 click で toggle (<code>&lt;label&gt;</code> wrapper)
+        </>,
+        'keyboard: Tab で focus、 Space / Enter で toggle (native checkbox 挙動)',
+        'track はあくまで visual、 真の state は隠れた input が保持 (keyboard で操作可能)',
+        <>
+          <code>:focus-visible</code> で 2px outline ring (track 周り)
+        </>,
+      ]}
+      code={CODE}
+    />
   )
 }
 
-/**
- * Live preview の playground。editor-host の bind() で checked / disabled / label を
- * inspector panel に生やし、stage の switch 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function SwitchLivePreview() {
   const [checked, setChecked] = createSignal(false)
   const [disabled, setDisabled] = createSignal(false)
@@ -205,25 +166,21 @@ function SwitchLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'switch-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <label ref={selectable} class="creo-switch">
-          <input
-            type="checkbox"
-            class="creo-switch-input"
-            role="switch"
-            checked={checked()}
-            disabled={disabled()}
-            aria-checked={checked() ? 'true' : 'false'}
-          />
-          <span class="creo-switch-track">
-            <span class="creo-switch-thumb" />
-          </span>
-          <span>{label()}</span>
-        </label>
-      </div>
-      <EditorModeToggle />
-    </>
+    <EditorPlayground>
+      <label ref={selectable} class="creo-switch">
+        <input
+          type="checkbox"
+          class="creo-switch-input"
+          role="switch"
+          checked={checked()}
+          disabled={disabled()}
+          aria-checked={checked() ? 'true' : 'false'}
+        />
+        <span class="creo-switch-track">
+          <span class="creo-switch-thumb" />
+        </span>
+        <span>{label()}</span>
+      </label>
+    </EditorPlayground>
   )
 }

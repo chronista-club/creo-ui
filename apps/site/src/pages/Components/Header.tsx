@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -42,29 +40,42 @@ const TOKENS = [
   { slot: 'sticky z-index', token: '50 (above page content、 below modals)' },
 ] as const
 
+const CODE = `<header class="creo-header" data-sticky="true">
+  <div class="creo-header-logo">
+    <a href="/" aria-label="creo-ui、 home へ">✨ creo-ui</a>
+  </div>
+  <nav class="creo-header-nav" aria-label="primary">
+    <a href="/docs">Docs</a>
+    <a href="/components">Components</a>
+    <a href="/blog">Blog</a>
+  </nav>
+  <div class="creo-header-actions">
+    <button type="button" class="creo-btn" data-variant="ghost">Sign in</button>
+    <button type="button" class="creo-btn" data-variant="primary">Sign up</button>
+  </div>
+</header>
+
+<!-- Marketing variant -->
+<header class="creo-header" data-variant="marketing">
+  ...
+</header>
+
+<!-- Flat (no shadow / border) -->
+<header class="creo-header" data-elevation="none">
+  ...
+</header>`
+
+type HeaderVariant = 'default' | 'marketing'
+type HeaderElevation = 'default' | 'none'
+
 export default function Header() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Header</h1>
-        <p class="docs-page-lead">
-          page 上部の navigation bar — logo / nav / actions の 3-slot ViewBuilder。 default variant
-          は product app 用 slim、 marketing variant は landing page 用 大胆 layout。 sticky で
-          scroll 中も top 固定可能、 elevation で page との視覚分離。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground header の variant / elevation / logo / CTA label
-          を即時編集できる。 「画面から選ぶ」を押してから playground を click するとその instance に
-          field が絞られる (selection)。 <A href="/concepts/editor-mode">Editor Mode protocol</A> の
-          dogfood。
-        </p>
-        <div class="docs-component-preview">
+    <ComponentDoc
+      title="Header"
+      lead="page 上部の navigation bar — logo / nav / actions の 3-slot ViewBuilder。 default variant は product app 用 slim、 marketing variant は landing page 用 大胆 layout。 sticky で scroll 中も top 固定可能、 elevation で page との視覚分離。"
+      playgroundHint="playground header の variant / elevation / logo / CTA label を即時編集できる。"
+      preview={
+        <>
           <HeaderLivePreview />
           <div class="docs-preview-row-label">Default (product app)</div>
           <header class="creo-header" style={{ position: 'static' }}>
@@ -115,92 +126,43 @@ export default function Header() {
               </button>
             </div>
           </header>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">3-slot 構造</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>logo</strong> (left) — brand identity、 home に link
-          </li>
-          <li>
-            <strong>nav</strong> (center) — primary navigation、 link 群 (3-7 項目)
-          </li>
-          <li>
-            <strong>actions</strong> (right) — sign-in / cart / search / user menu 等の CTA
-          </li>
-          <li>mobile では nav が折り畳み (hamburger button → drawer / popover で展開)</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            wrapper は <code>&lt;header&gt;</code> (page-level)、 nav 部分は{' '}
-            <code>&lt;nav aria-label="primary"&gt;</code>
-          </li>
-          <li>
-            logo link は <code>aria-label</code> ("creo-ui、 home へ" 等)
-          </li>
-          <li>sticky 時 z-index 設計 (modal / drawer の下、 page content の上)</li>
-          <li>nav 数 ≤ 7、 8+ なら "More" menu に折り畳み</li>
-          <li>mobile breakpoint で nav → hamburger menu へ転換</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<header class="creo-header" data-sticky="true">
-  <div class="creo-header-logo">
-    <a href="/" aria-label="creo-ui、 home へ">✨ creo-ui</a>
-  </div>
-  <nav class="creo-header-nav" aria-label="primary">
-    <a href="/docs">Docs</a>
-    <a href="/components">Components</a>
-    <a href="/blog">Blog</a>
-  </nav>
-  <div class="creo-header-actions">
-    <button type="button" class="creo-btn" data-variant="ghost">Sign in</button>
-    <button type="button" class="creo-btn" data-variant="primary">Sign up</button>
-  </div>
-</header>
-
-<!-- Marketing variant -->
-<header class="creo-header" data-variant="marketing">
-  ...
-</header>
-
-<!-- Flat (no shadow / border) -->
-<header class="creo-header" data-elevation="none">
-  ...
-</header>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="3-slot 構造">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>logo</strong> (left) — brand identity、 home に link
+            </li>
+            <li>
+              <strong>nav</strong> (center) — primary navigation、 link 群 (3-7 項目)
+            </li>
+            <li>
+              <strong>actions</strong> (right) — sign-in / cart / search / user menu 等の CTA
+            </li>
+            <li>mobile では nav が折り畳み (hamburger button → drawer / popover で展開)</li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          wrapper は <code>&lt;header&gt;</code> (page-level)、 nav 部分は{' '}
+          <code>&lt;nav aria-label="primary"&gt;</code>
+        </>,
+        <>
+          logo link は <code>aria-label</code> ("creo-ui、 home へ" 等)
+        </>,
+        'sticky 時 z-index 設計 (modal / drawer の下、 page content の上)',
+        'nav 数 ≤ 7、 8+ なら "More" menu に折り畳み',
+        'mobile breakpoint で nav → hamburger menu へ転換',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type HeaderVariant = 'default' | 'marketing'
-type HeaderElevation = 'default' | 'none'
-
-/**
- * Live preview の playground。editor-host の bind() で variant / elevation / logo / CTA label を
- * inspector panel に生やし、stage の header 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function HeaderLivePreview() {
   const [variant, setVariant] = createSignal<HeaderVariant>('default')
   const [elevation, setElevation] = createSignal<HeaderElevation>('default')
@@ -235,33 +197,29 @@ function HeaderLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'header-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <header
-          ref={selectable}
-          class="creo-header"
-          data-variant={variant() === 'marketing' ? 'marketing' : undefined}
-          data-elevation={elevation() === 'none' ? 'none' : undefined}
-          style={{ position: 'static', width: '100%' }}
-        >
-          <div class="creo-header-logo">{logo()}</div>
-          <nav class="creo-header-nav">
-            <a href="#home">Home</a>
-            <a href="#docs">Docs</a>
-            <a href="#blog">Blog</a>
-          </nav>
-          <div class="creo-header-actions">
-            <button type="button" class="creo-btn" data-variant="ghost" data-size="s">
-              Sign in
-            </button>
-            <button type="button" class="creo-btn" data-variant="primary" data-size="s">
-              {ctaLabel()}
-            </button>
-          </div>
-        </header>
-      </div>
-      <EditorModeToggle />
-    </>
+    <EditorPlayground>
+      <header
+        ref={selectable}
+        class="creo-header"
+        data-variant={variant() === 'marketing' ? 'marketing' : undefined}
+        data-elevation={elevation() === 'none' ? 'none' : undefined}
+        style={{ position: 'static', width: '100%' }}
+      >
+        <div class="creo-header-logo">{logo()}</div>
+        <nav class="creo-header-nav">
+          <a href="#home">Home</a>
+          <a href="#docs">Docs</a>
+          <a href="#blog">Blog</a>
+        </nav>
+        <div class="creo-header-actions">
+          <button type="button" class="creo-btn" data-variant="ghost" data-size="s">
+            Sign in
+          </button>
+          <button type="button" class="creo-btn" data-variant="primary" data-size="s">
+            {ctaLabel()}
+          </button>
+        </div>
+      </header>
+    </EditorPlayground>
   )
 }

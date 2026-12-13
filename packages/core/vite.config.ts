@@ -3,21 +3,6 @@ import solid from '@solidjs/vite-plugin'
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
 
-/**
- * creo-ui — JS bundle config (Solid component shells)
- *
- * core package (2026-10-30 まで packages/web) は元々 style-dictionary 由来の CSS-only
- * design token + components.css。
- * Phase B (CREO-84) で **shell primitives** (`<CUFacetGrid>` 等の Solid component) を
- * 追加するため vite を導入、 既存 style-dictionary build とは独立して JS bundle を生成。
- *
- * 出力:
- *   - dist/shells/index.js   (Solid components)
- *   - dist/shells/index.css  (shell CSS、 CSS modules で scope 化)
- *   - dist/shells/index.d.ts (型定義)
- *
- * 既存 dist/{tokens,components,token-shim}.css は style-dictionary が生成、 vite は触らない。
- */
 export default defineConfig({
   plugins: [
     solid(),
@@ -44,8 +29,8 @@ export default defineConfig({
     target: 'es2022',
     lib: {
       entry: {
-        'shells/index': resolve(__dirname, 'src/shells/index.ts'),
-        'controls/index': resolve(__dirname, 'src/controls/index.ts'),
+        'shells/index': resolve(import.meta.dirname, 'src/shells/index.ts'),
+        'controls/index': resolve(import.meta.dirname, 'src/controls/index.ts'),
       },
       formats: ['es'],
     },
@@ -60,9 +45,9 @@ export default defineConfig({
         },
       },
     },
-    // 既存 dist/tokens.css 等を残す
+    // Style Dictionary 生成済みの dist/*.css を消さないため false 必須
     emptyOutDir: false,
-    sourcemap: true,
+    sourcemap: false,
     cssCodeSplit: false,
   },
   css: {

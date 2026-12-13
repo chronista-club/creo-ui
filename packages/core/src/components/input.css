@@ -1,24 +1,7 @@
-/**
- * creo-ui — Input component
- *
- * `.creo-input` base + data-variant (bordered / filled) + data-size (s/m/lg) + data-state (default/error)。
- *
- * Spec: docs/components/input.md
- * Token: creo-ui/tokens.css (必須)
- *
- * Usage:
- *   <input class="creo-input" type="text">
- *   <input class="creo-input" type="email" data-variant="filled" data-size="l">
- *   <input class="creo-input" data-state="error" aria-invalid="true">
- */
-
 .creo-input {
-  /* density scale 適用 (default 1)、 ancestor [data-density] で切替 */
   display: block;
   width: 100%;
 
-  /* size 別の素の値。 [data-size] variant はこの 3 変数だけを差し替える —
-     padding / min-height の宣言 (= density calc) は下の 2 行に集約 (button.css と同 pattern)。 */
   --_input__size-min-h: var(--layout-target-tap);
   --_input__size-pad-y: var(--spacing-s);
   --_input__size-pad-x: var(--spacing-m);
@@ -49,16 +32,11 @@
   color: var(--color-text-tertiary);
 }
 
-/* ---------- Variants ---------- */
-
-/* filled = borderless の recessed well。 border が無い分、 inset shadow
-   (--elevation-well) で「沈み込んだ入力面」の depth を与える。 focus 時は
-   _focus.css の :focus-visible box-shadow halo に box-shadow を明け渡すため
-   :not(:focus-visible) で guard (override ではなく yield、 focus policy 尊守)。 */
 .creo-input[data-variant="filled"] {
   background-color: var(--surface-veil-1);
   border-color: transparent;
 }
+/* :focus-visible 時は _focus.css の halo box-shadow に譲る */
 .creo-input[data-variant="filled"]:not(:focus-visible) {
   box-shadow: var(--elevation-well);
 }
@@ -66,11 +44,6 @@
   background-color: var(--surface-veil-2);
 }
 
-/* bordered (default) は base を使う */
-
-/* ---------- Sizes ---------- */
-
-/* size variant は --_input__size-* の差し替えのみ (base 側の density calc を剥がさない)。 */
 .creo-input[data-size="s"] {
   --_input__size-min-h: var(--layout-target-focus);
   --_input__size-pad-y: var(--spacing-xs);
@@ -94,16 +67,9 @@
   border-radius: var(--radius-m);
 }
 
-/* ---------- State: focus ---------- */
-/* :focus は mouse + keyboard 両方で発火、 input 特有の "field active" feedback
-   として border-color 変化を維持。 outline + halo 表現は _focus.css の policy
-   (`:focus-visible`、 keyboard-only) が担う。 */
-
 .creo-input:focus {
   border-color: var(--color-focus-ring-color);
 }
-
-/* ---------- State: error ---------- */
 
 .creo-input[data-state="error"],
 .creo-input[aria-invalid="true"] {
@@ -115,8 +81,6 @@
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-semantic-error) 25%, transparent);
 }
 
-/* ---------- State: disabled / readonly ---------- */
-
 .creo-input:disabled {
   cursor: not-allowed;
   opacity: 0.6;
@@ -126,8 +90,6 @@
   background-color: var(--surface-veil-1);
   color: var(--color-text-secondary);
 }
-
-/* ---------- Helper text (label / error) ---------- */
 
 .creo-helper-text {
   display: block;
@@ -139,8 +101,6 @@
 .creo-helper-text--error {
   color: var(--color-semantic-error);
 }
-
-/* ---------- Reduced motion (WCAG 2.1 SC 2.3.3 / SC 2.3.1) ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .creo-input {

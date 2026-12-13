@@ -17,7 +17,7 @@ optional Lit for cross-framework primitive distribution。
 
 ## 2. Keep — 現スタック維持 (再考しても変える理由なし)
 
-### 2.1 SolidJS 1.9 (reactivity)
+### 2.1 SolidJS 2.0 (reactivity)
 
 **必然性**: Frame morph + motion capture の **60 FPS signal stream** で React VDOM だと 30-40% CPU、
 Solid signal は変更箇所だけ DOM 直更新で 5-10% で済む。 VDOM 経由は性能ボトルネック。
@@ -26,7 +26,7 @@ Solid signal は変更箇所だけ DOM 直更新で 5-10% で済む。 VDOM 経�
 
 | Lib | VDOM | bundle | Frame morph 適性 | 採用 |
 |---|---|---|---|---|
-| **SolidJS 1.9** | ❌ (signal) | ~7KB | ✅ 最良 | **✅ 採用** |
+| **SolidJS 2.0** | ❌ (signal) | ~7KB | ✅ 最良 | **✅ 採用** |
 | Svelte 5 (runes) | ❌ (compile) | ~5KB | ✅ 良好 | 候補だが既存 creo-ui-* が Solid なので継続 |
 | React 19 | ✅ | ~45KB | ⚠ 性能阻害 | ❌ |
 | Vue 3 | ✅ (proxy) | ~40KB | ⚠ 性能阻害 | ❌ |
@@ -34,14 +34,15 @@ Solid signal は変更箇所だけ DOM 直更新で 5-10% で済む。 VDOM 経�
 
 ### 2.2 周辺 toolchain
 
-- **Vite 5** — 高速 HMR + WASM 透過対応 (creo-md-wasm で検証済、 459KB WASM が dev で透過 load)
-- **Bun 1.3** — install 速、 `bun test` も使える、 workspace 自然
-- **TypeScript 5.5** — strict mode + signal 型推論
-- **Biome 1.9** — 早い lint、 docs site の dogfood ループ確立
+- **Vite 8** — 高速 HMR + Rolldown ベース ESM ビルド
+- **Bun 1.4** — 高速 install / `bun test` / workspace 統合
+- **TypeScript 7 (`tsgo` + `@typescript/typescript6` d.ts 生成)** — strict mode + signal 型推論
+- **Biome 2.5** — 高速 lint & format、 docs site の dogfood ループ確立
+- **Rust 1.100.1 + GPUI 0.3** — Tier 1 ネイティブデスクトップ GUI 部品層 (`creo-ui-gpui`, Apache-2.0)
 
 ### 2.3 design system core
 
-- **DTCG + Style Dictionary v4** — multi-platform parity の identity (creo-ui の identity)
+- **DTCG + Style Dictionary v5** — multi-platform parity の identity (creo-ui の identity)
 - **DOM + CSS Grid + CSS 3D** — a11y / SEO / form / text 自然サポート、 Frame system は CSS 3D で 80% 実現
 
 ## 3. Add — narrow self-built (creo-ui が own すべき領域)
@@ -52,7 +53,7 @@ Solid signal は変更箇所だけ DOM 直更新で 5-10% で済む。 VDOM 経�
 
 - **Motion One が 2024 年 archive 化** ([motiondivision/motionone](https://github.com/motiondivision/motionone)) — 「人気 lib でも消える」 wake-up call
 - Frame morph engine は Frame system の core 機能 → own すべき領域
-- 既存 creo-ui の所有領域 (Token SSOT / Editor Mode protocol / md-view / editor-host) と整合
+- 既存 creo-ui の所有領域 (Token SSOT / Editor Mode protocol / editor-host) と整合
 
 **実装基盤**:
 

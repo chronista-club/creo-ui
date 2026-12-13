@@ -2,14 +2,6 @@ import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 import { DimensionScale, type DimensionToken } from '../../ui/TokenList'
 
-// ============================================================
-// Operational definition — 4 axis で articulate
-// ============================================================
-// Radius は「rounded / sharp / pill」 のような subjective 形容ではなく、
-// 形状語彙 × 適用 surface × 柔らかさ × 用例 の 4 axis で operational に
-// articulate。 5 tier convention strict (xs/s/m/l/xl) + 2 special (none/full)
-// = 7 step の selection 判断が rubric ベースに shift する。
-
 type AxisRow = {
   readonly token: string
   readonly shape: string
@@ -70,10 +62,6 @@ const OPERATIONAL: readonly AxisRow[] = [
   },
 ] as const
 
-// ============================================================
-// Rubric — operational から派生する radius 選定基準
-// ============================================================
-
 type RubricItem = {
   readonly category: string
   readonly criteria: readonly string[]
@@ -120,10 +108,6 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
 ] as const
-
-// ============================================================
-// Existing 7 step swatches
-// ============================================================
 
 const RADII: readonly DimensionToken[] = [
   { name: 'radius.none', cssVar: '--radius-none', value: '0px', hint: 'Explicit reset (special)' },

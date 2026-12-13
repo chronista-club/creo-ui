@@ -1,6 +1,3 @@
-/**
- * bun test packages/editor-host/src/oklch.test.ts
- */
 import { describe, expect, test } from 'bun:test'
 import { formatOklch, OKLCH_C_MAX, oklchTrackGradient, parseOklch } from './oklch'
 
@@ -62,7 +59,6 @@ describe('oklchTrackGradient', () => {
     const g = oklchTrackGradient('h', base)
     expect(g).toContain('oklch(0.75 0.12 0) 0%')
     expect(g).toContain('oklch(0.75 0.12 180) 50%')
-    // 360 は正規化で 0 になる
     expect(g).toContain('oklch(0.75 0.12 0) 100%')
   })
   test('A track は alpha を 0→1 で振る', () => {

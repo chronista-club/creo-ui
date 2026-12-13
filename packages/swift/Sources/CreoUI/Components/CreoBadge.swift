@@ -1,13 +1,3 @@
-// CreoUI — Badge component (SwiftUI)
-//
-// CSS `.creo-badge` の SwiftUI 版。短い status / count / tag 表示。Rail activity badge
-// (CREO-107) 等で使用。
-//
-// Usage:
-//   CreoBadge("Active", variant: .success)
-//   CreoBadge("3", variant: .error, size: .s)
-//   CreoBadge("Beta", variant: .brand, shape: .square)
-
 import SwiftUI
 
 public enum CreoBadgeVariant: String, CaseIterable, Sendable {
@@ -52,7 +42,7 @@ public struct CreoBadge: View {
         Text(text)
             .font(.system(size: fontSize, weight: .medium))
             .foregroundColor(foregroundColor)
-            .padding(.horizontal, CreoUITokens.spacingXs)
+            .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
             .background(backgroundColor)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
@@ -60,14 +50,16 @@ public struct CreoBadge: View {
             .fixedSize(horizontal: true, vertical: false)
     }
 
-    // MARK: - Style resolvers
-
     private var fontSize: CGFloat {
-        size == .s ? CreoUITokens.typographySizeXs : CreoUITokens.typographySizeS
+        size == .s ? 11 : CreoUITokens.typographySizeXs
+    }
+
+    private var horizontalPadding: CGFloat {
+        size == .s ? CreoUITokens.spacingS : 12
     }
 
     private var verticalPadding: CGFloat {
-        size == .s ? 1 : 2
+        size == .s ? 2 : 3
     }
 
     private var cornerRadius: CGFloat {

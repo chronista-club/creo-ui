@@ -1,10 +1,3 @@
-/**
- * railRegistry — Rail registry pure logic の contract test (docs §5.2)
- *
- * registry は app 供給 (PL-3) なので、logic 関数は任意の registry で正しく動く
- * 必要がある。本 test は fixture registry で route SSOT (PL-4) の挙動を固定する。
- */
-
 import { describe, expect, test } from 'bun:test'
 import type { Component } from 'solid-js'
 import { type RailDef, railById, railsByOrder, selectRailId } from './railRegistry'

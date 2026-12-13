@@ -6,7 +6,6 @@ export interface ColorSwatchSpec {
   name: string
   /** CSS variable, e.g., '--color-brand-primary' */
   cssVar: string
-  /** Optional usage hint */
   hint?: string
 }
 

@@ -1,6 +1,3 @@
-/**
- * bun test packages/editor-host/src/auto-discover.test.ts
- */
 import { describe, expect, test } from 'bun:test'
 import { __test__, sliderSpecFor } from './auto-discover'
 
@@ -66,8 +63,6 @@ describe('heuristicRange', () => {
   })
 })
 
-// ---------- F2b: private tweak var ----------
-
 const { parseTweakVarRefs, resolveFallback, tweakVarToId, tweakPlacement } = __test__
 
 describe('parseTweakVarRefs', () => {
@@ -113,7 +108,6 @@ describe('resolveFallback', () => {
     expect(resolveFallback('  8px ')).toBe('8px')
   })
   test('DOM 無し環境では var() は解決不能 → 空文字', () => {
-    // bun test には getComputedStyle が無い
     expect(resolveFallback('var(--spacing-s)')).toBe('')
   })
 })
@@ -165,9 +159,6 @@ describe('sliderSpecFor', () => {
   })
 
   test('sentinel (radius.full = 9999px) は捨てずに操作可能な range へ丸める', () => {
-    // 以前はここで knob ごと落としていたため、button の丸みが panel から消えていた。
-    // CSS は border-radius を短辺の半分に clamp するので、pill 用途では 128px と
-    // 9999px の見た目は同一 — 初期値を丸めても表示は変わらない
     expect(sliderSpecFor(9999, 'px')).toEqual({ min: 0, max: 128, step: 1, initial: 128 })
   })
 

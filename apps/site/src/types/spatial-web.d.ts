@@ -1,29 +1,14 @@
-/**
- * Spatial web HTML elements — augment SolidJS JSX intrinsics for visionOS 26 features。
- *
- * `<model>` element (Apple WebKit、 visionOS 26+):
- *   https://webkit.org/blog/17118/a-step-into-the-spatial-web-the-html-model-element-in-apple-vision-pro/
- *   https://immersive-web.github.io/model-element/
- *
- * Spec が WIP なので、 ここでは Apple Safari visionOS 26 で実装されている surface のみ宣言。
- * 他 browser では子 `<img>` (子 element として書く) が graceful fallback として render される。
- */
-
+/** SolidJS JSX intrinsic augmentation for Apple WebKit `<model>` (visionOS 26+ Safari; falls back to child `<img>` elsewhere). */
 import '@solidjs/web'
 
 declare module '@solidjs/web' {
   namespace JSX {
     interface ModelElementAttributes extends HTMLAttributes<HTMLElement> {
-      /**
-       * `'orbit'` で pinch-and-drag による rotation interaction を有効化。
-       * VisionOS Safari でのみ機能、 他 browser では fallback `<img>` が表示される。
-       */
+      /** Enables pinch-and-drag orbit rotation in visionOS Safari. */
       stagemode?: 'orbit'
-      /** Boolean attribute: animation の自動再生 */
       autoplay?: boolean
-      /** Boolean attribute: animation の loop */
       loop?: boolean
-      /** Custom HDR environment map URL (equirectangular) */
+      /** Equirectangular HDR environment map URL. */
       environmentmap?: string
     }
 
@@ -33,10 +18,7 @@ declare module '@solidjs/web' {
   }
 }
 
-/**
- * HTMLModelElement runtime interface (visionOS Safari 26+ で実装)。
- * 他 browser では `'HTMLModelElement' in window === false` で feature detect 可。
- */
+/** Runtime interface exposed on `window` in visionOS 26+ Safari. */
 interface HTMLModelElement extends HTMLElement {
   readonly ready: Promise<void>
   readonly environmentMapReady: Promise<void>

@@ -1,10 +1,3 @@
-/**
- * bun test packages/editor-host/src/console.test.ts
- *
- * Console API の shape と "host に forward される" 挙動を確認。SolidJS owner
- * が null でも sugar (cssVar 系) が動くことをテスト (browser と Node で同じ
- * 実行パス)。
- */
 import { describe, expect, test } from 'bun:test'
 import { buildConsoleApi } from './console'
 import { createEditorHost } from './host'

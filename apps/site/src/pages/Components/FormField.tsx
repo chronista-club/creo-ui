@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal, Show } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -40,29 +38,41 @@ const TOKENS = [
   { slot: 'required asterisk', token: 'color.semantic.error' },
 ] as const
 
+const CODE = `<div class="creo-form-field">
+  <label class="creo-form-field-label" for="email">
+    Email <span class="creo-form-field-required">*</span>
+  </label>
+  <input class="creo-input" id="email" type="email" required
+         aria-describedby="email-help" />
+  <p class="creo-helper-text" id="email-help">
+    仕事用 email を入力してください
+  </p>
+</div>
+
+<!-- Error -->
+<div class="creo-form-field">
+  <label class="creo-form-field-label" for="pw">Password</label>
+  <input class="creo-input" id="pw" type="password" data-state="error"
+         aria-invalid="true" aria-describedby="pw-err" />
+  <p class="creo-helper-text creo-helper-text--error" id="pw-err">
+    パスワードは 8 文字以上必要です
+  </p>
+</div>`
+
 export default function FormField() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Form field</h1>
-        <p class="docs-page-lead">
+    <ComponentDoc
+      title="Form field"
+      lead={
+        <>
           label + input + helper-text の composite。 input 単体でなく、 label/必須 indicator/ 補助
           text/error message を一括管理する form の最小単位。 a11y は <code>&lt;label for&gt;</code>{' '}
           + <code>id</code> + <code>aria-describedby</code> + <code>aria-invalid</code> で確立。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground form field の required / error state / label /
-          helper text を即時編集できる。 「画面から選ぶ」を押してから playground を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+        </>
+      }
+      playgroundHint="playground form field の required / error state / label / helper text を即時編集できる。"
+      preview={
+        <>
           <FormFieldLivePreview />
           <div class="docs-preview-row-label">Default</div>
           <div class="creo-form-field">
@@ -98,72 +108,30 @@ export default function FormField() {
               パスワードは 8 文字以上必要です
             </p>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <code>&lt;label for="..."&gt;</code> + input <code>id</code> で関連付け (visible label)
-          </li>
-          <li>
-            error state は <code>aria-invalid="true"</code> +{' '}
-            <code>aria-describedby="error-id"</code> で error message を関連付け
-          </li>
-          <li>
-            必須 indicator は visual のみでなく <code>required</code> 属性 + screen reader への text
-            説明
-          </li>
-          <li>placeholder は label 代わりに使わない (focus 時に消える)</li>
-          <li>error は色だけでなく icon + text で重ね伝達 (色覚多様性配慮)</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<div class="creo-form-field">
-  <label class="creo-form-field-label" for="email">
-    Email <span class="creo-form-field-required">*</span>
-  </label>
-  <input class="creo-input" id="email" type="email" required
-         aria-describedby="email-help" />
-  <p class="creo-helper-text" id="email-help">
-    仕事用 email を入力してください
-  </p>
-</div>
-
-<!-- Error -->
-<div class="creo-form-field">
-  <label class="creo-form-field-label" for="pw">Password</label>
-  <input class="creo-input" id="pw" type="password" data-state="error"
-         aria-invalid="true" aria-describedby="pw-err" />
-  <p class="creo-helper-text creo-helper-text--error" id="pw-err">
-    パスワードは 8 文字以上必要です
-  </p>
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          <code>&lt;label for="..."&gt;</code> + input <code>id</code> で関連付け (visible label)
+        </>,
+        <>
+          error state は <code>aria-invalid="true"</code> + <code>aria-describedby="error-id"</code>{' '}
+          で error message を関連付け
+        </>,
+        <>
+          必須 indicator は visual のみでなく <code>required</code> 属性 + screen reader への text
+          説明
+        </>,
+        'placeholder は label 代わりに使わない (focus 時に消える)',
+        'error は色だけでなく icon + text で重ね伝達 (色覚多様性配慮)',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-/**
- * Live preview の playground。editor-host の bind() で required / error state / label /
- * helper text を inspector panel に生やし、stage の form field 自体を selectable にする
- * (Mode ON で click → その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function FormFieldLivePreview() {
   const [required, setRequired] = createSignal(false)
   const [error, setError] = createSignal(false)
@@ -196,35 +164,31 @@ function FormFieldLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'form-field-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <div ref={selectable} class="creo-form-field" style={{ 'min-width': '280px' }}>
-          <label class="creo-form-field-label" for="form-field-playground">
-            {label()}{' '}
-            <Show when={required()}>
-              <span class="creo-form-field-required">*</span>
-            </Show>
-          </label>
-          <input
-            class="creo-input"
-            id="form-field-playground"
-            type="email"
-            placeholder="you@example.com"
-            required={required()}
-            data-state={error() ? 'error' : undefined}
-            aria-invalid={error() ? 'true' : undefined}
-            aria-describedby="form-field-playground-helper"
-          />
-          <p
-            class={['creo-helper-text', { 'creo-helper-text--error': error() }]}
-            id="form-field-playground-helper"
-          >
-            {helper()}
-          </p>
-        </div>
+    <EditorPlayground>
+      <div ref={selectable} class="creo-form-field" style={{ 'min-width': '280px' }}>
+        <label class="creo-form-field-label" for="form-field-playground">
+          {label()}{' '}
+          <Show when={required()}>
+            <span class="creo-form-field-required">*</span>
+          </Show>
+        </label>
+        <input
+          class="creo-input"
+          id="form-field-playground"
+          type="email"
+          placeholder="you@example.com"
+          required={required()}
+          data-state={error() ? 'error' : undefined}
+          aria-invalid={error() ? 'true' : undefined}
+          aria-describedby="form-field-playground-helper"
+        />
+        <p
+          class={['creo-helper-text', { 'creo-helper-text--error': error() }]}
+          id="form-field-playground-helper"
+        >
+          {helper()}
+        </p>
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

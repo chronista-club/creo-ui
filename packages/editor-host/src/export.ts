@@ -1,18 +1,11 @@
-/**
- * @chronista-club/creo-ui-editor-host — Export (F3)
- *
- * host.values() の現 snapshot を JSON / YAML / CSS / CSS-patch に serialize。
- * clipboard 操作はせず string のみ return (consumer が copy するかは任意)。
- */
 import type { EditorField, EditorHost } from './types'
 
 export type ExportFormat = 'json' | 'yaml' | 'css' | 'css-patch'
 
 export interface ExportOptions {
   format?: ExportFormat
-  /** true なら initial と異なる field のみ (css-patch は強制 true) */
+  /** Emit only fields differing from `initial` (forced `true` for `'css-patch'`). */
   onlyChanged?: boolean
-  /** json / yaml の indent (default 2) */
   indent?: number
 }
 
@@ -43,6 +36,7 @@ function valueEquals(a: unknown, b: unknown): boolean {
   }
 }
 
+/** Serialize `EditorHost` field values as JSON, YAML, `:root` CSS, or changed-only CSS patch. */
 export function exportSnapshot(host: EditorHost, opts: ExportOptions = {}): string {
   const format = opts.format ?? 'json'
   const indent = opts.indent ?? 2
@@ -70,7 +64,6 @@ function toJson(entries: Entry[], indent: number): string {
 }
 
 function toYaml(entries: Entry[], indent: number): string {
-  // flat key-value のみ対応 (field id は dot-notation を保つ)
   const pad = ' '.repeat(indent)
   const lines: string[] = []
   for (const { field, value } of entries) {
@@ -87,7 +80,6 @@ function toYaml(entries: Entry[], indent: number): string {
 }
 
 function yamlKey(id: string): string {
-  // dot-notation を安全に quote (yaml の key として単純な場合は quote 不要)
   if (/^[A-Za-z_][\w.-]*$/.test(id)) return id
   return JSON.stringify(id)
 }
@@ -106,7 +98,6 @@ function yamlScalar(value: unknown): string {
     }
     return value
   }
-  // object / array / symbol / function 等は JSON fallback (dep なし)
   try {
     return JSON.stringify(value)
   } catch {

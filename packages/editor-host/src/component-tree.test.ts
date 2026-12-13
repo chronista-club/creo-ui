@@ -1,9 +1,3 @@
-/**
- * bun test packages/editor-host/src/component-tree.test.ts
- *
- * Discovery の DOM ツリー構築 (pure)。bun test には DOM が無いので、
- * children / classList / dataset だけを持つ最小の Element 代役で検証する。
- */
 import { describe, expect, test } from 'bun:test'
 import type { RawTweakVar } from './auto-discover'
 import { buildKnobIndex, toComponentKnobs } from './component-fields'
@@ -40,7 +34,6 @@ describe('buildComponentTree', () => {
   })
 
   test('非 creo のラッパは素通しして子を引き上げる', () => {
-    // <div class="docs-grid"><section><button class="creo-btn"/></section></div>
     const root = el([], [el(['docs-grid'], [el([], [el(['creo-btn'])])])])
     const tree = buildComponentTree(asElement(root), index)
     expect(tree.map((n) => n.componentId)).toEqual(['btn'])

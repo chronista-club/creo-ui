@@ -7,9 +7,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal, Show } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, DocSection, EditorPlayground } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -30,29 +28,37 @@ const TOKENS = [
   { slot: 'max-width', token: '480px (text wrap)' },
 ] as const
 
+const CODE = `<div class="creo-empty-state">
+  <div class="creo-empty-state-icon" aria-hidden="true">📁</div>
+  <h3 class="creo-empty-state-title">No projects yet</h3>
+  <p class="creo-empty-state-description">
+    最初の project を作って始めましょう。
+  </p>
+  <div class="creo-empty-state-actions">
+    <button type="button" class="creo-btn" data-variant="primary">
+      Create project
+    </button>
+    <button type="button" class="creo-btn" data-variant="ghost">
+      Read docs
+    </button>
+  </div>
+</div>
+
+<!-- Compact (s) for inline empty -->
+<div class="creo-empty-state" data-size="s">
+  ...
+</div>`
+
+type EmptyStateSize = 's' | 'm' | 'l'
+
 export default function EmptyState() {
   return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Empty state</h1>
-        <p class="docs-page-lead">
-          data 不在 / 検索結果 0 / 初回 onboarding 等の "何もない状態" を意味あるものに変える UI。
-          icon + title + description + action(s) の 4 part 構成。 user に「何が起きたか」 +
-          「次に何ができるか」 を一目で示す、 dead-end でなく opportunity に。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground empty state の size / actions / icon / title /
-          description を即時編集できる。 「画面から選ぶ」を押してから playground を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood。
-        </p>
-        <div class="docs-component-preview">
+    <ComponentDoc
+      title="Empty state"
+      lead='data 不在 / 検索結果 0 / 初回 onboarding 等の "何もない状態" を意味あるものに変える UI。 icon + title + description + action(s) の 4 part 構成。 user に「何が起きたか」 + 「次に何ができるか」 を一目で示す、 dead-end でなく opportunity に。'
+      playgroundHint="playground empty state の size / actions / icon / title / description を即時編集できる。"
+      preview={
+        <>
           <EmptyStateLivePreview />
           <div class="docs-preview-row-label">First-time / no items yet</div>
           <div class="creo-empty-state">
@@ -108,84 +114,40 @@ export default function EmptyState() {
               </button>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">3 use cases</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            <strong>First-time</strong> — まだ何もない、 onboarding を兼ねる "Create" CTA
-          </li>
-          <li>
-            <strong>Search no result</strong> — 検索 hit 0、 "Clear filters" or "再検索" を促す
-          </li>
-          <li>
-            <strong>Error / unauthorized</strong> — 接続失敗 / 権限なし、 retry or contact CTA
-          </li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            icon は <code>aria-hidden="true"</code>、 状態は title + description で text 伝達
-          </li>
-          <li>
-            title は <code>&lt;h3&gt;</code> 等の heading で document hierarchy 維持
-          </li>
-          <li>action は最大 2 button (primary + secondary)、 多すぎる選択肢は decision fatigue</li>
-          <li>"何もない" の state は user の current intent を理解した提案文を提示</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<div class="creo-empty-state">
-  <div class="creo-empty-state-icon" aria-hidden="true">📁</div>
-  <h3 class="creo-empty-state-title">No projects yet</h3>
-  <p class="creo-empty-state-description">
-    最初の project を作って始めましょう。
-  </p>
-  <div class="creo-empty-state-actions">
-    <button type="button" class="creo-btn" data-variant="primary">
-      Create project
-    </button>
-    <button type="button" class="creo-btn" data-variant="ghost">
-      Read docs
-    </button>
-  </div>
-</div>
-
-<!-- Compact (s) for inline empty -->
-<div class="creo-empty-state" data-size="s">
-  ...
-</div>`}</code>
-        </pre>
-      </section>
-    </>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      beforeAccessibility={
+        <DocSection title="3 use cases">
+          <ul class="docs-bullet-list">
+            <li>
+              <strong>First-time</strong> — まだ何もない、 onboarding を兼ねる "Create" CTA
+            </li>
+            <li>
+              <strong>Search no result</strong> — 検索 hit 0、 "Clear filters" or "再検索" を促す
+            </li>
+            <li>
+              <strong>Error / unauthorized</strong> — 接続失敗 / 権限なし、 retry or contact CTA
+            </li>
+          </ul>
+        </DocSection>
+      }
+      accessibility={[
+        <>
+          icon は <code>aria-hidden="true"</code>、 状態は title + description で text 伝達
+        </>,
+        <>
+          title は <code>&lt;h3&gt;</code> 等の heading で document hierarchy 維持
+        </>,
+        'action は最大 2 button (primary + secondary)、 多すぎる選択肢は decision fatigue',
+        '"何もない" の state は user の current intent を理解した提案文を提示',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-type EmptyStateSize = 's' | 'm' | 'l'
-
-/**
- * Live preview の playground。editor-host の bind() で size / actions / icon / title /
- * description を inspector panel に生やし、stage の empty state 自体を selectable にする
- * (Mode ON で click → その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function EmptyStateLivePreview() {
   const [size, setSize] = createSignal<EmptyStateSize>('m')
   const [showActions, setShowActions] = createSignal(true)
@@ -226,28 +188,24 @@ function EmptyStateLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'empty-state-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <div ref={selectable} class="creo-empty-state" data-size={size()}>
-          <div class="creo-empty-state-icon" aria-hidden="true">
-            {icon()}
-          </div>
-          <h3 class="creo-empty-state-title">{title()}</h3>
-          <p class="creo-empty-state-description">{description()}</p>
-          <Show when={showActions()}>
-            <div class="creo-empty-state-actions">
-              <button type="button" class="creo-btn" data-variant="primary">
-                Create project
-              </button>
-              <button type="button" class="creo-btn" data-variant="ghost">
-                Read docs
-              </button>
-            </div>
-          </Show>
+    <EditorPlayground>
+      <div ref={selectable} class="creo-empty-state" data-size={size()}>
+        <div class="creo-empty-state-icon" aria-hidden="true">
+          {icon()}
         </div>
+        <h3 class="creo-empty-state-title">{title()}</h3>
+        <p class="creo-empty-state-description">{description()}</p>
+        <Show when={showActions()}>
+          <div class="creo-empty-state-actions">
+            <button type="button" class="creo-btn" data-variant="primary">
+              Create project
+            </button>
+            <button type="button" class="creo-btn" data-variant="ghost">
+              Read docs
+            </button>
+          </div>
+        </Show>
       </div>
-      <EditorModeToggle />
-    </>
+    </EditorPlayground>
   )
 }

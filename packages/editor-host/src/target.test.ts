@@ -1,9 +1,3 @@
-/**
- * bun test packages/editor-host/src/target.test.ts
- *
- * Target factories の単体テスト。DOM / localStorage 依存のものは Node 環境
- * で動かす時 guard が効いて no-op なので、純粋ロジックのみテスト。
- */
 import { describe, expect, test } from 'bun:test'
 import { ephemeralTarget, localStorageTarget, signalTarget } from './target'
 
@@ -59,11 +53,9 @@ describe('signalTarget', () => {
 
 describe('localStorageTarget', () => {
   test('falls back to initial when localStorage is absent', () => {
-    // Node 環境に localStorage がある場合もあるが、SSR fallback パスを確認
     const t = localStorageTarget('test.ls', 'hello')
     expect(t.id).toBe('test.ls')
     expect(t.initial).toBe('hello')
-    // get()/set() が throw しないことを確認
     expect(() => t.set('world')).not.toThrow()
     expect(() => t.get()).not.toThrow()
   })

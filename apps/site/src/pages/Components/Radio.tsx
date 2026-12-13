@@ -6,9 +6,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
-import { PropsTable, TokensTable } from '../../ui/DocsTables'
-import EditorModeToggle from '../../ui/EditorModeToggle'
-import { A } from '../../ui/RouterLink'
+import { ComponentDoc, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
   {
@@ -45,90 +43,7 @@ const TOKENS = [
   { slot: 'focus ring', token: 'color.brand.primary (2px outline + 2px offset)' },
 ] as const
 
-export default function Radio() {
-  return (
-    <>
-      <header class="docs-page-header">
-        <p class="docs-page-eyebrow">Components</p>
-        <h1>Radio</h1>
-        <p class="docs-page-lead">
-          排他選択 (同 group で 1 つのみ) の form input。 同 <code>name</code> 属性を持つ radio が
-          group を成す。 <code>accent-color</code> で brand 色に染める。 同等代替の{' '}
-          <code>creo-segmented</code> も別途あり (toggle group の見た目)。
-        </p>
-      </header>
-
-      <section>
-        <h2 class="docs-section-title">Live preview</h2>
-        <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground radio の checked / disabled / label
-          を即時編集できる。 「画面から選ぶ」を押してから playground radio を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> の dogfood (group 全体は scope
-          大のため single radio で示す)。
-        </p>
-        <div class="docs-component-preview">
-          <RadioLivePreview />
-          <div class="docs-preview-row-label">Group (vertical)</div>
-          <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-            <label class="creo-radio">
-              <input type="radio" class="creo-radio-input" name="theme-demo" value="light" />
-              <span>Light</span>
-            </label>
-            <label class="creo-radio">
-              <input type="radio" class="creo-radio-input" name="theme-demo" value="dark" checked />
-              <span>Dark (initial)</span>
-            </label>
-            <label class="creo-radio">
-              <input type="radio" class="creo-radio-input" name="theme-demo" value="auto" />
-              <span>Auto</span>
-            </label>
-          </div>
-          <div class="docs-preview-row-label">Disabled</div>
-          <div class="cu-row cu-gap-s cu-center docs-preview-grid">
-            <label class="creo-radio">
-              <input type="radio" class="creo-radio-input" name="d-demo" disabled />
-              <span>Disabled</span>
-            </label>
-            <label class="creo-radio">
-              <input type="radio" class="creo-radio-input" name="d-demo" disabled checked />
-              <span>Disabled selected</span>
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Props</h2>
-        <PropsTable rows={PROPS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Token reference</h2>
-        <TokensTable rows={TOKENS} />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Accessibility</h2>
-        <ul class="docs-bullet-list">
-          <li>
-            同 <code>name</code> で group 化、 keyboard arrow keys で同 group 内移動 (native)
-          </li>
-          <li>
-            group 全体に <code>&lt;fieldset&gt;</code> + <code>&lt;legend&gt;</code> で見出しを
-            (推奨)
-          </li>
-          <li>Tab は group 単位 (group に入る/出る)、 group 内は arrow で navigate (native)</li>
-          <li>Space で activate (focus 中の radio が selected)</li>
-          <li>必ず 1 つは selected を default で持たせる (none = unsubmitted form)</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Code</h2>
-        <pre class="docs-code">
-          <code>{`<fieldset>
+const CODE = `<fieldset>
   <legend>Theme</legend>
 
   <label class="creo-radio">
@@ -145,18 +60,67 @@ export default function Radio() {
     <input type="radio" class="creo-radio-input" name="theme" value="auto" />
     <span>Auto</span>
   </label>
-</fieldset>`}</code>
-        </pre>
-      </section>
-    </>
+</fieldset>`
+
+export default function Radio() {
+  return (
+    <ComponentDoc
+      title="Radio"
+      lead={
+        <>
+          排他選択 (同 group で 1 つのみ) の form input。 同 <code>name</code> 属性を持つ radio が
+          group を成す。 <code>accent-color</code> で brand 色に染める。 同等代替の{' '}
+          <code>creo-segmented</code> も別途あり (toggle group の見た目)。
+        </>
+      }
+      playgroundHint="playground radio の checked / disabled / label を即時編集できる（group 全体は scope 大のため single radio で示す）。"
+      preview={
+        <>
+          <RadioLivePreview />
+          <PreviewGroup label="Group (vertical)">
+            <label class="creo-radio">
+              <input type="radio" class="creo-radio-input" name="theme-demo" value="light" />
+              <span>Light</span>
+            </label>
+            <label class="creo-radio">
+              <input type="radio" class="creo-radio-input" name="theme-demo" value="dark" checked />
+              <span>Dark (initial)</span>
+            </label>
+            <label class="creo-radio">
+              <input type="radio" class="creo-radio-input" name="theme-demo" value="auto" />
+              <span>Auto</span>
+            </label>
+          </PreviewGroup>
+          <PreviewGroup label="Disabled">
+            <label class="creo-radio">
+              <input type="radio" class="creo-radio-input" name="d-demo" disabled />
+              <span>Disabled</span>
+            </label>
+            <label class="creo-radio">
+              <input type="radio" class="creo-radio-input" name="d-demo" disabled checked />
+              <span>Disabled selected</span>
+            </label>
+          </PreviewGroup>
+        </>
+      }
+      props={PROPS}
+      tokens={TOKENS}
+      accessibility={[
+        <>
+          同 <code>name</code> で group 化、 keyboard arrow keys で同 group 内移動 (native)
+        </>,
+        <>
+          group 全体に <code>&lt;fieldset&gt;</code> + <code>&lt;legend&gt;</code> で見出しを (推奨)
+        </>,
+        'Tab は group 単位 (group に入る/出る)、 group 内は arrow で navigate (native)',
+        'Space で activate (focus 中の radio が selected)',
+        '必ず 1 つは selected を default で持たせる (none = unsubmitted form)',
+      ]}
+      code={CODE}
+    />
   )
 }
 
-/**
- * Live preview の playground。editor-host の bind() で checked / disabled / label を
- * inspector panel に生やし、stage の radio 自体を selectable にする (Mode ON で click →
- * その instance に field が絞られる)。provider はページ root の 1 枚を共有。
- */
 function RadioLivePreview() {
   const [checked, setChecked] = createSignal(true)
   const [disabled, setDisabled] = createSignal(false)
@@ -183,21 +147,17 @@ function RadioLivePreview() {
   const selectable = useEditorSelectable({ binders, id: 'radio-live-preview' })
 
   return (
-    <>
-      <div class="docs-preview-row-label">Playground (Editor Mode)</div>
-      <div class="cu-row cu-center docs-playground-stage">
-        <label ref={selectable} class="creo-radio">
-          <input
-            type="radio"
-            class="creo-radio-input"
-            name="radio-editor-demo"
-            checked={checked()}
-            disabled={disabled()}
-          />
-          <span>{label()}</span>
-        </label>
-      </div>
-      <EditorModeToggle />
-    </>
+    <EditorPlayground>
+      <label ref={selectable} class="creo-radio">
+        <input
+          type="radio"
+          class="creo-radio-input"
+          name="radio-editor-demo"
+          checked={checked()}
+          disabled={disabled()}
+        />
+        <span>{label()}</span>
+      </label>
+    </EditorPlayground>
   )
 }

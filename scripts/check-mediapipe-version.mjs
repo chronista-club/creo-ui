@@ -1,16 +1,4 @@
-/**
- * check-mediapipe-version — WASM の版と npm 依存の版が食い違っていないか検査する (CI 実行)
- *
- * `@mediapipe/tasks-vision` の WASM は **npm から読み込む JS と同じ版**でなければ
- * ならない。 食い違うと型検査も build も通るのに **実行時だけ壊れる**。
- *
- * tasks-vision は runtime に版を expose しない (`VERSION` export も `./package.json`
- * への exports も無い) ため、 動的導出ができない。 そこで
- * `packages/vision/src/mediapipe.ts` の `MEDIAPIPE_WASM_VERSION` を SSOT とし、
- * package.json の依存レンジがそれを含むかをここで照合する。
- *
- * 実行: bun scripts/check-mediapipe-version.mjs
- */
+// `@mediapipe/tasks-vision` は実行時に版を公開せず WASM/JS 版不一致が runtime でのみ壊れるため、`MEDIAPIPE_WASM_VERSION` と package.json の依存レンジを照合する
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -25,7 +13,6 @@ if (!m) {
 }
 const wasmVersion = m[1]
 
-/** `^1.0.1` / `^0.10.0 || ^1.0.0` から満たすべき major を集める */
 const majorsOf = (range) => [...range.matchAll(/(\d+)\.\d+\.\d+/g)].map((x) => x[1])
 
 const targets = [
