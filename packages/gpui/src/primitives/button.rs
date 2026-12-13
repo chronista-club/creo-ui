@@ -88,33 +88,38 @@ impl CreoButton {
     }
 }
 
+#[must_use]
+pub(crate) const fn button_metrics(size: CreoButtonSize) -> (f32, f32, f32, f32, f32) {
+    match size {
+        CreoButtonSize::S => (
+            tokens::LAYOUT_TARGET_FOCUS,
+            10.0,
+            tokens::SPACING_XS,
+            tokens::TYPOGRAPHY_SIZE_XS,
+            tokens::RADIUS_XS,
+        ),
+        CreoButtonSize::M => (
+            tokens::LAYOUT_TARGET_TAP,
+            tokens::SPACING_M,
+            tokens::SPACING_S,
+            tokens::TYPOGRAPHY_SIZE_M,
+            tokens::RADIUS_S,
+        ),
+        CreoButtonSize::L => (
+            tokens::LAYOUT_TARGET_TAP * 1.15,
+            tokens::SPACING_L,
+            tokens::SPACING_M,
+            tokens::TYPOGRAPHY_SIZE_L,
+            tokens::RADIUS_M,
+        ),
+    }
+}
+
 impl RenderOnce for CreoButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
 
-        let (min_h, pad_x, pad_y, font_px, radius) = match self.size {
-            CreoButtonSize::S => (
-                tokens::LAYOUT_TARGET_FOCUS,
-                tokens::SPACING_S,
-                tokens::SPACING_XS,
-                tokens::TYPOGRAPHY_SIZE_S,
-                tokens::RADIUS_XS,
-            ),
-            CreoButtonSize::M => (
-                tokens::LAYOUT_TARGET_TAP,
-                tokens::SPACING_M,
-                tokens::SPACING_S,
-                tokens::TYPOGRAPHY_SIZE_M,
-                tokens::RADIUS_S,
-            ),
-            CreoButtonSize::L => (
-                tokens::LAYOUT_TARGET_TAP * 1.15,
-                tokens::SPACING_L,
-                tokens::SPACING_M,
-                tokens::TYPOGRAPHY_SIZE_L,
-                tokens::RADIUS_M,
-            ),
-        };
+        let (min_h, pad_x, pad_y, font_px, radius) = button_metrics(self.size);
 
         let (bg, hover_bg, active_bg, fg, border) = match self.variant {
             CreoButtonVariant::Primary => (
@@ -197,5 +202,34 @@ impl RenderOnce for CreoButton {
         }
 
         apply_creo_ui_font(el, window, cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn button_metrics_tighten_small_typography_and_horizontal_padding() {
+        assert_eq!(
+            button_metrics(CreoButtonSize::S),
+            (
+                tokens::LAYOUT_TARGET_FOCUS,
+                10.0,
+                tokens::SPACING_XS,
+                tokens::TYPOGRAPHY_SIZE_XS,
+                tokens::RADIUS_XS,
+            )
+        );
+        assert_eq!(
+            button_metrics(CreoButtonSize::M),
+            (
+                tokens::LAYOUT_TARGET_TAP,
+                tokens::SPACING_M,
+                tokens::SPACING_S,
+                tokens::TYPOGRAPHY_SIZE_M,
+                tokens::RADIUS_S,
+            )
+        );
     }
 }

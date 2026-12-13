@@ -68,13 +68,18 @@ impl CreoPill {
     }
 }
 
+#[must_use]
+pub(crate) const fn pill_metrics(size: CreoPillSize) -> (f32, f32, f32) {
+    match size {
+        CreoPillSize::S => (11.0, tokens::SPACING_S, 2.0),
+        CreoPillSize::M => (tokens::TYPOGRAPHY_SIZE_XS, 12.0, 3.0),
+    }
+}
+
 impl RenderOnce for CreoPill {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme();
-        let (font_px, pad_x, pad_y) = match self.size {
-            CreoPillSize::S => (tokens::TYPOGRAPHY_SIZE_XS, tokens::SPACING_XS, 2.0),
-            CreoPillSize::M => (tokens::TYPOGRAPHY_SIZE_S, tokens::SPACING_S, 4.0),
-        };
+        let (font_px, pad_x, pad_y) = pill_metrics(self.size);
         let radius = match self.shape {
             CreoPillShape::Pill => tokens::RADIUS_FULL,
             CreoPillShape::Square => tokens::RADIUS_XS,
@@ -121,5 +126,22 @@ impl RenderOnce for CreoPill {
             window,
             cx,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pill_metrics_tighten_typography_and_horizontal_breathing_room() {
+        assert_eq!(
+            pill_metrics(CreoPillSize::S),
+            (11.0, tokens::SPACING_S, 2.0)
+        );
+        assert_eq!(
+            pill_metrics(CreoPillSize::M),
+            (tokens::TYPOGRAPHY_SIZE_XS, 12.0, 3.0)
+        );
     }
 }
