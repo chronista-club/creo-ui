@@ -17,11 +17,10 @@ use std::time::{Duration, Instant};
 use creo_ui_gpui::{
     CreoAppThemeExt, CreoButton, CreoButtonSize, CreoButtonVariant, CreoColorSwatch, CreoEdgeShell,
     CreoIcon, CreoIconName, CreoIconSize, CreoInput, CreoKnobBadge, CreoListGap, CreoPill,
-    CreoPillSize, CreoPillVariant, CreoScrollList, CreoSegmented, CreoSegmentedSize, CreoSelect,
-    CreoSlider, CreoSpatialExt, CreoSwitch, CreoSwitchSize, CreoThemeId, CreoTitlebar,
-    CreoTitlebarButton, DeckDirection, PeekAxis, PresenceDot, PresenceState, deck_direction,
-    logical_px, readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
-    to_rgba, tokens,
+    CreoPillSize, CreoPillVariant, CreoScrollList, CreoSelect, CreoSlider, CreoSpatialExt,
+    CreoSwitch, CreoSwitchSize, CreoThemeId, CreoTitlebar, CreoTitlebarButton, DeckDirection,
+    PeekAxis, PresenceDot, PresenceState, deck_direction, logical_px, readable_brand_text,
+    set_window_always_on_top, supports_window_always_on_top, to_rgba, tokens,
 };
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
@@ -33,10 +32,11 @@ use tokio::sync::mpsc;
 
 use crate::{
     bank::{
-        InspectorTab, SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier,
-        build_ground_key_map, build_surface_tab_descriptors, can_submit_review,
-        collect_review_changes, field_is_modified, field_number_value, format_scope_tab_labels,
-        parse_hex_rgb, slider_spec_for,
+        BreadcrumbAction, InspectorTab, ParallelScopeTabTarget, SurfaceTabDescriptor,
+        SurfaceTabStore, SurfaceTabVisualTier, build_breadcrumbs, build_ground_key_map,
+        build_parallel_scope_tabs, build_surface_tab_descriptors, can_submit_review,
+        collect_review_changes, field_is_modified, field_number_value, parse_hex_rgb,
+        slider_spec_for,
     },
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
     protocol::{
@@ -438,7 +438,7 @@ impl InspectorView {
                 }
                 ScriptAction::StepEditorTab(delta) => {
                     if let Some(id) = self.active_surface_id() {
-                        self.tabs_core.state_mut(&id).bank.step_tab(delta);
+                        self.tabs_core.state_mut(&id).step_tab(delta);
                         self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
                         self.last_deck_dir = Some(if delta >= 0 {
                             DeckDirection::Down
@@ -451,7 +451,7 @@ impl InspectorView {
                     let roto_held = self.roto_is_held();
                     if let Some(s) = self.current_surface() {
                         let state = self.tabs_core.state_mut(&s.surface);
-                        let len = state.bank.knob_fields(&s, roto_held).len();
+                        let len = state.knob_fields(&s, roto_held).len();
                         state.bank.step_bank(delta, len);
                     }
                 }
@@ -460,7 +460,7 @@ impl InspectorView {
                     if let Some(surf) = self.current_surface() {
                         let next_cmd = {
                             let state = self.tabs_core.state_mut(&surf.surface);
-                            let kf = state.bank.knob_fields(&surf, false);
+                            let kf = state.knob_fields(&surf, false);
                             let slice = state.bank.active_bank_slice(&kf);
                             slice.get(idx).and_then(|field| {
                                 let cur = surf.values.get(&field.id);
@@ -486,7 +486,7 @@ impl InspectorView {
                     if let Some(surf) = self.current_surface() {
                         let next_cmd = {
                             let state = self.tabs_core.state_mut(&surf.surface);
-                            let kf = state.bank.knob_fields(&surf, true);
+                            let kf = state.knob_fields(&surf, true);
                             state.bank.apply_roto_seat(seat_idx, value, &kf)
                         };
                         if let Some((fid, next_val)) = next_cmd {
@@ -543,7 +543,7 @@ impl InspectorView {
         let surface_opt = self.current_surface();
         let (editor_state, roto_seats, roto_targets) = if let Some(surf) = &surface_opt {
             let tab_state = self.tabs_core.state_mut(&surf.surface);
-            let kf = tab_state.bank.knob_fields(surf, roto_held);
+            let kf = tab_state.knob_fields(surf, roto_held);
             let slice = tab_state.bank.active_bank_slice(&kf);
             tab_state.bank.sync_bank_slots(&slice, surf);
             let count = tab_state.bank.bank_count(kf.len());
@@ -553,7 +553,7 @@ impl InspectorView {
             for (i, slot) in tab_state.bank.pickup.iter().enumerate() {
                 armed_slots[i] = roto_held || slot.armed;
             }
-            let roto_kf = tab_state.bank.knob_fields(surf, true);
+            let roto_kf = tab_state.knob_fields(surf, true);
             let seats = build_roto_seat_specs(&roto_kf);
             let targets = build_roto_target_norms(&roto_kf, surf);
             (
@@ -1093,12 +1093,14 @@ impl InspectorView {
                             .flex_shrink_0()
                             .child(SharedString::from(meta_text)),
                     )
-                    .on_click(move |_ev, _window, _cx| {
+                    .on_click(cx.listener(move |this, _ev, _window, cx| {
+                        this.tabs_core.state_mut(&surf).browsing_tree = false;
                         let _ = cmd_tx.send(ControllerInbound::SurfaceCmd {
                             surface: surf.clone(),
                             cmd: SurfaceInbound::SelectNode { id: nid.clone() },
                         });
-                    })
+                        cx.notify();
+                    }))
                     .into_any_element(),
             );
             if !node.children.is_empty() {
@@ -1693,14 +1695,18 @@ impl Render for InspectorView {
             local_banner,
         ) = {
             let tab_state = self.tabs_core.state_mut(&surf_id);
-            let kf = tab_state.bank.knob_fields(&surf, roto_held);
+            tab_state.sync_remote_selection(
+                surf.selection.as_ref().map(|s| s.target_id.as_str()),
+                surf.picking,
+            );
+            let kf = tab_state.knob_fields(&surf, roto_held);
             let slice = tab_state.bank.active_bank_slice(&kf);
             tab_state.bank.sync_bank_slots(&slice, &surf);
             let b_count = tab_state.bank.bank_count(kf.len());
             let b_idx = tab_state.bank.clamped_bank_index(kf.len());
 
             // Canonical ROTO LCD / Ground UI key map derived from the exact same `roto_kf` slice as `build_roto_seat_specs`.
-            let roto_kf = tab_state.bank.knob_fields(&surf, true);
+            let roto_kf = tab_state.knob_fields(&surf, true);
             let ground_keys = build_ground_key_map(&roto_kf, &surf.fields);
 
             let mut badges: HashMap<String, CreoKnobBadge> = HashMap::new();
@@ -1733,31 +1739,116 @@ impl Render for InspectorView {
             )
         };
 
-        // 1-Row Context Strip (Ground): Scope tabs (with live item counts) + Pick + Bank/Search/Reset
-        let [global_tab_label, component_tab_label] = format_scope_tab_labels(&surf);
-        let scope_labels = [
-            SharedString::from(global_tab_label),
-            SharedString::from(component_tab_label),
-        ];
-        let surf_for_scope = surf_id.clone();
-        let scope_seg =
-            CreoSegmented::new("inspector-scope-seg", scope_labels, current_scope.index())
-                .size(CreoSegmentedSize::S)
-                .on_select(cx.listener(move |this, idx: &usize, _win, cx| {
-                    let next_tab = InspectorTab::from_index(*idx);
-                    let prev_idx = this.tabs_core.state_mut(&surf_for_scope).bank.tab.index();
-                    if prev_idx != next_tab.index() {
-                        this.tabs_core
-                            .state_mut(&surf_for_scope)
-                            .bank
-                            .set_tab(next_tab);
-                        this.last_deck_dir = deck_direction(Some(prev_idx), next_tab.index());
-                        this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
-                        #[cfg(feature = "midi-io")]
-                        this.push_hardware_projection();
-                        cx.notify();
+        // Parallel Scope Tabs (`Global` + each component as 1 flat tab) + Pick + Bank/Search/Reset
+        let browsing_tree = self.tabs_core.state_mut(&surf_id).browsing_tree;
+        let parallel_tabs = build_parallel_scope_tabs(&surf, current_scope, browsing_tree);
+        let tab_hover_bg = to_rgba(theme.surface_bg_emphasis);
+        let tab_active_bg = to_rgba(theme.surface_surface);
+        let tab_active_fg = readable_brand_text(&theme, theme.surface_surface);
+        let tab_active_border = to_rgba(theme.surface_border_subtle);
+        let tab_idle_fg = to_rgba(theme.text_secondary);
+
+        let mut tabs_strip = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(logical_px(4.0))
+            .flex_1()
+            .min_w_0();
+
+        for (tab_idx, tab) in parallel_tabs.into_iter().enumerate() {
+            let surf_for_tab = surf_id.clone();
+            let tx_tab = self.hub.cmd_tx.clone();
+            let picking_now = surf.picking;
+            let is_active = tab.active;
+            let target = tab.target;
+            let mut pill = div()
+                .id(SharedString::from(format!("scope-tab-{surf_id}-{tab_idx}")))
+                .role(Role::Button)
+                .cursor_pointer()
+                .px(logical_px(10.0))
+                .py(logical_px(3.0))
+                .rounded(logical_px(tokens::RADIUS_S))
+                .border_1()
+                .border_color(if is_active {
+                    tab_active_border
+                } else {
+                    to_rgba(theme.surface_border_subtle).alpha(0.0)
+                })
+                .bg(if is_active {
+                    tab_active_bg
+                } else {
+                    to_rgba(theme.surface_bg_subtle).alpha(0.0)
+                })
+                .text_size(logical_px(12.0))
+                .font_weight(if is_active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .text_color(if is_active {
+                    tab_active_fg
+                } else {
+                    tab_idle_fg
+                })
+                .child(SharedString::from(tab.label));
+
+            if !is_active {
+                pill = pill.hover(move |s| s.bg(tab_hover_bg));
+            }
+
+            tabs_strip =
+                tabs_strip.child(pill.on_click(cx.listener(move |this, _ev, _win, cx| {
+                    match &target {
+                        ParallelScopeTabTarget::Global => {
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Global);
+                            if prev_idx != 0 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 0);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            if picking_now {
+                                let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
+                                    surface: surf_for_tab.clone(),
+                                    cmd: SurfaceInbound::Pick { active: false },
+                                });
+                            }
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                        ParallelScopeTabTarget::Node(nid) => {
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Component);
+                            st.browsing_tree = false;
+                            if prev_idx != 1 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
+                                surface: surf_for_tab.clone(),
+                                cmd: SurfaceInbound::SelectNode { id: nid.clone() },
+                            });
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                        ParallelScopeTabTarget::AllComponents => {
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Component);
+                            st.browsing_tree = true;
+                            if prev_idx != 1 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
                     }
-                }));
+                    cx.notify();
+                })));
+        }
 
         let is_picking = surf.picking;
         let surf_for_pick = surf_id.clone();
@@ -1767,12 +1858,22 @@ impl Render for InspectorView {
             .flex()
             .items_center()
             .gap(logical_px(6.0))
-            .child(scope_seg)
+            .flex_1()
+            .min_w_0()
+            .child(tabs_strip);
+
+        let mut right_ctx = div()
+            .flex()
+            .items_center()
+            .gap(logical_px(4.0))
+            .flex_shrink_0()
             .child(
                 CreoTitlebarButton::new("ctx-pick-btn", CreoIconName::Crosshair)
                     .aria_label("画面から部品を選択 (Pick)")
                     .active(is_picking)
                     .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        let st = this.tabs_core.state_mut(&surf_for_pick);
+                        st.pick_cancelled_locally = is_picking;
                         let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
                             surface: surf_for_pick.clone(),
                             cmd: SurfaceInbound::Pick {
@@ -1780,18 +1881,13 @@ impl Render for InspectorView {
                             },
                         });
                         if !is_picking {
-                            this.tabs_core
-                                .state_mut(&surf_for_pick)
-                                .bank
-                                .set_tab(InspectorTab::Component);
+                            st.set_tab(InspectorTab::Component);
                             #[cfg(feature = "midi-io")]
                             this.push_hardware_projection();
                         }
                         cx.notify();
                     })),
             );
-
-        let mut right_ctx = div().flex().items_center().gap(logical_px(4.0));
 
         if bank_count > 1 || any_gear_held {
             let surf_prev = surf_id.clone();
@@ -1817,7 +1913,7 @@ impl Render for InspectorView {
                             if let Some(s) = this.current_surface() {
                                 let rh = this.roto_is_held();
                                 let st = this.tabs_core.state_mut(&surf_prev);
-                                let len = st.bank.knob_fields(&s, rh).len();
+                                let len = st.knob_fields(&s, rh).len();
                                 st.bank.step_bank(-1, len);
                                 #[cfg(feature = "midi-io")]
                                 this.push_hardware_projection();
@@ -1833,7 +1929,7 @@ impl Render for InspectorView {
                             if let Some(s) = this.current_surface() {
                                 let rh = this.roto_is_held();
                                 let st = this.tabs_core.state_mut(&surf_next);
-                                let len = st.bank.knob_fields(&s, rh).len();
+                                let len = st.knob_fields(&s, rh).len();
                                 st.bank.step_bank(1, len);
                                 #[cfg(feature = "midi-io")]
                                 this.push_hardware_projection();
@@ -1895,6 +1991,192 @@ impl Render for InspectorView {
 
         up_stack = up_stack.child(context_bar);
 
+        // Ground Breadcrumb Strip (`App › 全体` or `App › 部品 › Ancestor › Selected`)
+        let breadcrumbs = build_breadcrumbs(&surf, current_scope, browsing_tree);
+        let effective_sel = if current_scope == InspectorTab::Component && !browsing_tree {
+            surf.selection.as_ref()
+        } else {
+            None
+        };
+        let mut crumb_trail = div()
+            .flex()
+            .items_center()
+            .gap(logical_px(3.0))
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden();
+
+        let crumb_hover_bg = to_rgba(theme.surface_bg_emphasis);
+        let crumb_hover_fg = to_rgba(theme.text_primary);
+        for (idx, item) in breadcrumbs.into_iter().enumerate() {
+            if idx > 0 {
+                crumb_trail = crumb_trail.child(
+                    CreoIcon::new(CreoIconName::ChevronRight)
+                        .size(CreoIconSize::Xs)
+                        .color(to_rgba(theme.text_tertiary)),
+                );
+            }
+            if let Some(action) = item.action {
+                let surf_for_crumb = surf_id.clone();
+                let tx_crumb = self.hub.cmd_tx.clone();
+                let picking_now = surf.picking;
+                crumb_trail = crumb_trail.child(
+                    div()
+                        .id(SharedString::from(format!("crumb-{surf_id}-{idx}")))
+                        .role(Role::Button)
+                        .cursor_pointer()
+                        .px(logical_px(5.0))
+                        .py(logical_px(1.0))
+                        .rounded(logical_px(4.0))
+                        .text_size(logical_px(11.0))
+                        .text_color(to_rgba(theme.text_secondary))
+                        .hover(move |s| s.bg(crumb_hover_bg).text_color(crumb_hover_fg))
+                        .truncate()
+                        .child(SharedString::from(item.label))
+                        .on_click(cx.listener(move |this, _ev, _win, cx| {
+                            match &action {
+                                BreadcrumbAction::SelectGlobal => {
+                                    let st = this.tabs_core.state_mut(&surf_for_crumb);
+                                    let prev_idx = st.bank.tab.index();
+                                    st.set_tab(InspectorTab::Global);
+                                    if prev_idx != 0 {
+                                        this.last_deck_dir = deck_direction(Some(prev_idx), 0);
+                                        this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                                    }
+                                    #[cfg(feature = "midi-io")]
+                                    this.push_hardware_projection();
+                                }
+                                BreadcrumbAction::ShowComponentTree => {
+                                    let st = this.tabs_core.state_mut(&surf_for_crumb);
+                                    st.set_tab(InspectorTab::Component);
+                                    st.browsing_tree = true;
+                                    if picking_now {
+                                        st.pick_cancelled_locally = true;
+                                        let _ = tx_crumb.send(ControllerInbound::SurfaceCmd {
+                                            surface: surf_for_crumb.clone(),
+                                            cmd: SurfaceInbound::Pick { active: false },
+                                        });
+                                    }
+                                    #[cfg(feature = "midi-io")]
+                                    this.push_hardware_projection();
+                                }
+                                BreadcrumbAction::SelectTreeNode(nid) => {
+                                    let st = this.tabs_core.state_mut(&surf_for_crumb);
+                                    st.set_tab(InspectorTab::Component);
+                                    st.browsing_tree = false;
+                                    let _ = tx_crumb.send(ControllerInbound::SurfaceCmd {
+                                        surface: surf_for_crumb.clone(),
+                                        cmd: SurfaceInbound::SelectNode { id: nid.clone() },
+                                    });
+                                }
+                            }
+                            cx.notify();
+                        })),
+                );
+            } else {
+                crumb_trail = crumb_trail.child(
+                    div()
+                        .px(logical_px(5.0))
+                        .py(logical_px(1.0))
+                        .text_size(logical_px(11.0))
+                        .font_weight(if item.is_current {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::NORMAL
+                        })
+                        .text_color(if item.is_current {
+                            to_rgba(theme.text_primary)
+                        } else {
+                            to_rgba(theme.text_secondary)
+                        })
+                        .truncate()
+                        .child(SharedString::from(item.label)),
+                );
+            }
+        }
+
+        let mut crumb_bar = div()
+            .w_full()
+            .px(logical_px(10.0))
+            .py(logical_px(4.0))
+            .bg(to_rgba(theme.surface_bg_subtle).alpha(0.35))
+            .border_b_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(6.0))
+            .child(crumb_trail);
+
+        if effective_sel.is_some() {
+            let surf_for_back = surf_id.clone();
+            let surf_re_pick = surf_id.clone();
+            let tx_back = self.hub.cmd_tx.clone();
+            let tx_repick = self.hub.cmd_tx.clone();
+            let picking_now = surf.picking;
+            let action_hover_bg = to_rgba(theme.surface_bg_emphasis);
+            let action_hover_fg = to_rgba(theme.text_primary);
+            crumb_bar = crumb_bar.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(4.0))
+                    .flex_shrink_0()
+                    .child(
+                        div()
+                            .id("crumb-back-to-tree")
+                            .role(Role::Button)
+                            .cursor_pointer()
+                            .px(logical_px(6.0))
+                            .py(logical_px(2.0))
+                            .rounded(logical_px(4.0))
+                            .text_size(logical_px(11.0))
+                            .text_color(to_rgba(theme.text_secondary))
+                            .hover(move |s| s.bg(action_hover_bg).text_color(action_hover_fg))
+                            .child("一覧へ戻る")
+                            .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                let st = this.tabs_core.state_mut(&surf_for_back);
+                                st.browsing_tree = true;
+                                if picking_now {
+                                    st.pick_cancelled_locally = true;
+                                    let _ = tx_back.send(ControllerInbound::SurfaceCmd {
+                                        surface: surf_for_back.clone(),
+                                        cmd: SurfaceInbound::Pick { active: false },
+                                    });
+                                }
+                                #[cfg(feature = "midi-io")]
+                                this.push_hardware_projection();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id("crumb-repick")
+                            .role(Role::Button)
+                            .cursor_pointer()
+                            .px(logical_px(6.0))
+                            .py(logical_px(2.0))
+                            .rounded(logical_px(4.0))
+                            .text_size(logical_px(11.0))
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .hover(move |s| s.bg(action_hover_bg).text_color(action_hover_fg))
+                            .child("選び直す")
+                            .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                let st = this.tabs_core.state_mut(&surf_re_pick);
+                                st.browsing_tree = true;
+                                st.pick_cancelled_locally = false;
+                                let _ = tx_repick.send(ControllerInbound::SurfaceCmd {
+                                    surface: surf_re_pick.clone(),
+                                    cmd: SurfaceInbound::Pick { active: true },
+                                });
+                                cx.notify();
+                            })),
+                    ),
+            );
+        }
+
+        up_stack = up_stack.child(crumb_bar);
+
         if search_open {
             up_stack = up_stack.child(
                 div()
@@ -1911,73 +2193,31 @@ impl Render for InspectorView {
         // Build Flat Center List Items
         let mut list_items: Vec<AnyElement> = Vec::new();
 
-        if current_scope == InspectorTab::Component {
-            if let Some(sel) = &surf.selection {
-                let surf_re_pick = surf_id.clone();
-                let tx = self.hub.cmd_tx.clone();
-                let fg_sel = readable_brand_text(&theme, theme.brand_primary_subtle);
-                list_items.push(
-                    div()
-                        .w_full()
-                        .px(logical_px(14.0))
-                        .py(logical_px(8.0))
-                        .bg(to_rgba(theme.brand_primary_subtle).alpha(0.45))
-                        .border_b_1()
-                        .border_color(to_rgba(theme.brand_primary).alpha(0.35))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(logical_px(tokens::SPACING_S))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(logical_px(6.0))
-                                .min_w_0()
-                                .child(
-                                    CreoIcon::new(CreoIconName::Crosshair)
-                                        .size(CreoIconSize::S)
-                                        .color(fg_sel),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(fg_sel)
-                                        .truncate()
-                                        .child(SharedString::from(sel.target_id.clone())),
-                                ),
-                        )
-                        .child(
-                            CreoButton::new("pick-another", "選び直す")
-                                .variant(CreoButtonVariant::Ghost)
-                                .size(CreoButtonSize::S)
-                                .on_click(move |_ev, _win, _cx| {
-                                    let _ = tx.send(ControllerInbound::SurfaceCmd {
-                                        surface: surf_re_pick.clone(),
-                                        cmd: SurfaceInbound::Pick { active: true },
-                                    });
-                                }),
-                        )
-                        .into_any_element(),
-                );
-            } else if !surf.tree.is_empty() {
-                list_items.push(
-                    div()
-                        .w_full()
-                        .px(logical_px(14.0))
-                        .py(logical_px(6.0))
-                        .bg(to_rgba(theme.surface_bg_subtle).alpha(0.5))
-                        .border_b_1()
-                        .border_color(to_rgba(theme.surface_border_subtle))
-                        .text_size(logical_px(11.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(to_rgba(theme.text_tertiary))
-                        .child("コンポーネント階層（クリックで選択）")
-                        .into_any_element(),
-                );
-                list_items.extend(self.render_tree_nodes(&surf_id, None, &surf.tree, 0, cx));
-            }
+        if current_scope == InspectorTab::Component
+            && effective_sel.is_none()
+            && !surf.tree.is_empty()
+        {
+            list_items.push(
+                div()
+                    .w_full()
+                    .px(logical_px(14.0))
+                    .py(logical_px(6.0))
+                    .bg(to_rgba(theme.surface_bg_subtle).alpha(0.5))
+                    .border_b_1()
+                    .border_color(to_rgba(theme.surface_border_subtle))
+                    .text_size(logical_px(11.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(to_rgba(theme.text_tertiary))
+                    .child("コンポーネント階層（クリックで選択）")
+                    .into_any_element(),
+            );
+            list_items.extend(self.render_tree_nodes(
+                &surf_id,
+                surf.selection.as_ref().map(|s| s.target_id.as_str()),
+                &surf.tree,
+                0,
+                cx,
+            ));
         }
 
         // Render flat parameter strips with collapsible group headers when multiple groups exist

@@ -202,18 +202,328 @@ pub struct SurfaceTabCoreState {
     pub selected_lane: Option<String>,
     pub local_banner: Option<String>,
     pub local_banner_expires_at: Option<std::time::Instant>,
+    /// When `true`, the user explicitly navigated back to the component tree list (`部品`) via
+    /// Breadcrumb, so `surf.tree` is shown even if the target surface still holds a previous `selection`.
+    pub browsing_tree: bool,
+    /// Tracks the last observed `surface.selection.target_id` so a fresh pick/selection automatically
+    /// exits `browsing_tree` mode.
+    pub last_selection_target_id: Option<String>,
+    /// Tracks whether the remote surface was in `picking` mode on the previous snapshot so finishing
+    /// a pick (even on the exact same `target_id`) cleanly exits `browsing_tree`.
+    pub was_picking: bool,
+    /// Set when Inspector itself cancels `Pick { active: false }` so the remote echo
+    /// (`picking: true -> false`) is NOT mistaken for a completed pick that exits `browsing_tree`.
+    pub pick_cancelled_locally: bool,
+}
+
+/// Target of a single parallel scope tab (`Global` or a component node in `surface.tree`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParallelScopeTabTarget {
+    Global,
+    Node(String),
+    AllComponents,
+}
+
+/// Parallel tab descriptor rendered in the Context Bar (`Global` + each component as 1 flat tab).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParallelScopeTab {
+    pub label: String,
+    pub target: ParallelScopeTabTarget,
+    pub active: bool,
+}
+
+fn collect_tree_tabs_rec(
+    nodes: &[crate::protocol::LinkTreeNode],
+    selected_id: Option<&str>,
+    out: &mut Vec<ParallelScopeTab>,
+) {
+    for node in nodes {
+        let active = selected_id.is_some_and(|sid| sid == node.id);
+        out.push(ParallelScopeTab {
+            label: node.label.clone(),
+            target: ParallelScopeTabTarget::Node(node.id.clone()),
+            active,
+        });
+        if !node.children.is_empty() {
+            collect_tree_tabs_rec(&node.children, selected_id, out);
+        }
+    }
+}
+
+/// Builds parallel 1-level scope tabs: `Global` followed by each component node in `surface.tree`.
+#[must_use]
+pub fn build_parallel_scope_tabs(
+    surface: &SurfaceSnapshot,
+    scope: InspectorTab,
+    browsing_tree: bool,
+) -> Vec<ParallelScopeTab> {
+    let mut tabs = vec![ParallelScopeTab {
+        label: "Global".to_owned(),
+        target: ParallelScopeTabTarget::Global,
+        active: scope == InspectorTab::Global,
+    }];
+
+    let selected_id = if scope == InspectorTab::Component && !browsing_tree {
+        surface.selection.as_ref().map(|s| s.target_id.as_str())
+    } else {
+        None
+    };
+
+    if !surface.tree.is_empty() {
+        collect_tree_tabs_rec(&surface.tree, selected_id, &mut tabs);
+        // If selection points to a node not present in `tree`, still expose it as a tab.
+        if let Some(sid) = selected_id
+            && !tabs
+                .iter()
+                .any(|t| matches!(&t.target, ParallelScopeTabTarget::Node(id) if id == sid))
+        {
+            tabs.push(ParallelScopeTab {
+                label: sid.to_owned(),
+                target: ParallelScopeTabTarget::Node(sid.to_owned()),
+                active: true,
+            });
+        }
+    } else if let Some(sel) = &surface.selection {
+        tabs.push(ParallelScopeTab {
+            label: sel.target_id.clone(),
+            target: ParallelScopeTabTarget::Node(sel.target_id.clone()),
+            active: scope == InspectorTab::Component && !browsing_tree,
+        });
+    } else if surface.fields.iter().any(|f| f.semantic != "global") {
+        tabs.push(ParallelScopeTab {
+            label: "部品".to_owned(),
+            target: ParallelScopeTabTarget::AllComponents,
+            active: scope == InspectorTab::Component,
+        });
+    }
+
+    tabs
+}
+
+/// Interactive action triggered when clicking a segment in the Inspector Breadcrumb bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BreadcrumbAction {
+    /// Switch to Global (`全体`) scope.
+    SelectGlobal,
+    /// Switch to Component (`部品`) scope and return to the component tree list.
+    ShowComponentTree,
+    /// Jump to an ancestor node inside `surface.tree`.
+    SelectTreeNode(String),
+}
+
+/// Single rendered segment in the Inspector Breadcrumb bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BreadcrumbItem {
+    pub label: String,
+    pub action: Option<BreadcrumbAction>,
+    pub is_current: bool,
+}
+
+fn find_tree_path_rec(
+    nodes: &[crate::protocol::LinkTreeNode],
+    target_id: &str,
+    component_id: Option<&str>,
+    match_by_component: bool,
+    out: &mut Vec<(String, String)>,
+) -> bool {
+    for node in nodes {
+        let matched = if match_by_component {
+            component_id.is_some_and(|cid| node.component_id == cid)
+        } else {
+            node.id == target_id
+        };
+        out.push((node.id.clone(), node.label.clone()));
+        if matched
+            || find_tree_path_rec(
+                &node.children,
+                target_id,
+                component_id,
+                match_by_component,
+                out,
+            )
+        {
+            return true;
+        }
+        out.pop();
+    }
+    false
+}
+
+/// Resolves the `(node_id, label)` ancestor chain from root to the selected component inside `tree`.
+#[must_use]
+pub fn resolve_tree_breadcrumb_path(
+    tree: &[crate::protocol::LinkTreeNode],
+    target_id: &str,
+    component_id: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut path = Vec::new();
+    if find_tree_path_rec(tree, target_id, component_id, false, &mut path) {
+        return path;
+    }
+    path.clear();
+    if component_id.is_some() && find_tree_path_rec(tree, target_id, component_id, true, &mut path)
+    {
+        return path;
+    }
+    Vec::new()
+}
+
+/// Builds the clickable Breadcrumb trail (`App › Global` or `App › Ancestor › Selected`).
+#[must_use]
+pub fn build_breadcrumbs(
+    surface: &SurfaceSnapshot,
+    scope: InspectorTab,
+    browsing_tree: bool,
+) -> Vec<BreadcrumbItem> {
+    let is_global = scope == InspectorTab::Global;
+    let mut items = vec![BreadcrumbItem {
+        label: surface.app.clone(),
+        action: if is_global {
+            None
+        } else {
+            Some(BreadcrumbAction::SelectGlobal)
+        },
+        is_current: false,
+    }];
+
+    match scope {
+        InspectorTab::Global => {
+            items.push(BreadcrumbItem {
+                label: "Global".to_owned(),
+                action: None,
+                is_current: true,
+            });
+        }
+        InspectorTab::Component => {
+            let effective_sel = if browsing_tree {
+                None
+            } else {
+                surface.selection.as_ref()
+            };
+            if let Some(sel) = effective_sel {
+                let path = resolve_tree_breadcrumb_path(
+                    &surface.tree,
+                    &sel.target_id,
+                    sel.component_id.as_deref(),
+                );
+                if path.is_empty() {
+                    items.push(BreadcrumbItem {
+                        label: sel.target_id.clone(),
+                        action: None,
+                        is_current: true,
+                    });
+                } else {
+                    let last_idx = path.len() - 1;
+                    for (idx, (nid, nlabel)) in path.into_iter().enumerate() {
+                        let is_last = idx == last_idx;
+                        items.push(BreadcrumbItem {
+                            label: nlabel,
+                            action: if is_last {
+                                None
+                            } else {
+                                Some(BreadcrumbAction::SelectTreeNode(nid))
+                            },
+                            is_current: is_last,
+                        });
+                    }
+                }
+            } else {
+                items.push(BreadcrumbItem {
+                    label: "一覧".to_owned(),
+                    action: None,
+                    is_current: true,
+                });
+            }
+        }
+    }
+
+    items
 }
 
 const LOCAL_BANNER_TTL: std::time::Duration = std::time::Duration::from_secs(5);
 
 impl SurfaceTabCoreState {
+    /// Switches scope tab and clears `browsing_tree` when returning to `Global`.
+    pub fn set_tab(&mut self, tab: InspectorTab) {
+        self.bank.set_tab(tab);
+        if tab == InspectorTab::Global {
+            self.browsing_tree = false;
+        }
+    }
+
+    /// Steps scope tab (`Global` <-> `Component`) and clears `browsing_tree` when returning to `Global`.
+    pub fn step_tab(&mut self, delta: i32) {
+        self.bank.step_tab(delta);
+        if self.bank.tab == InspectorTab::Global {
+            self.browsing_tree = false;
+        }
+    }
+
+    /// Syncs `last_selection_target_id` and `was_picking` with the remote surface snapshot.
+    /// Exits `browsing_tree` when a new selection arrives OR when `picking` finishes (`true -> false`)
+    /// with an active selection (including re-picking the same `target_id`).
+    pub fn sync_remote_selection(&mut self, current_target_id: Option<&str>, is_picking: bool) {
+        let next = current_target_id.map(ToOwned::to_owned);
+        let finished_pick =
+            self.was_picking && !is_picking && next.is_some() && !self.pick_cancelled_locally;
+        if next != self.last_selection_target_id {
+            if next.is_some() {
+                self.browsing_tree = false;
+            }
+            self.last_selection_target_id = next;
+        } else if finished_pick {
+            self.browsing_tree = false;
+        }
+        if !is_picking {
+            self.pick_cancelled_locally = false;
+        }
+        self.was_picking = is_picking;
+    }
+
+    /// Single source of truth for visible fields in the active scope (shared by UI list, banks, and hardware projection).
+    #[must_use]
+    pub fn visible_fields<'a>(&self, surface: &'a SurfaceSnapshot) -> Vec<&'a LinkField> {
+        if self.bank.tab == InspectorTab::Component && self.browsing_tree {
+            let mut fields: Vec<&'a LinkField> = surface
+                .fields
+                .iter()
+                .filter(|f| f.semantic != "global")
+                .collect();
+            fields.sort_by_key(|f| f.order.unwrap_or(0));
+            fields
+        } else {
+            self.bank.visible_fields(surface)
+        }
+    }
+
+    /// Single source of truth for hardware-bindable knob fields (consistent with `visible_fields`).
+    #[must_use]
+    pub fn knob_fields<'a>(
+        &self,
+        surface: &'a SurfaceSnapshot,
+        include_discrete: bool,
+    ) -> Vec<&'a LinkField> {
+        self.visible_fields(surface)
+            .into_iter()
+            .filter(|f| match f.field_type.as_str() {
+                "number" => true,
+                "boolean" if include_discrete => true,
+                "select" if include_discrete => f
+                    .constraints
+                    .as_ref()
+                    .and_then(|c| c.options.as_ref())
+                    .is_some_and(|opts| (2..=16).contains(&opts.len())),
+                _ => false,
+            })
+            .collect()
+    }
+
     /// Return fields visible in the current scope (`Global` / `Component`), filtered by `modified_only` and `search_query`.
     #[must_use]
     pub fn filtered_fields<'a>(&self, surface: &'a SurfaceSnapshot) -> Vec<&'a LinkField> {
         let query = self.search_query.trim().to_ascii_lowercase();
         let has_query = !query.is_empty();
-        self.bank
-            .visible_fields(surface)
+        self.visible_fields(surface)
             .into_iter()
             .filter(|f| {
                 if self.modified_only && !field_is_modified(f, surface.values.get(&f.id)) {
@@ -406,13 +716,18 @@ pub fn can_submit_review(changes: &[ReviewChange], note: &str) -> bool {
 
 /// 接続中 Surface の `全体` (`global`) / `部品` (`component` または選択中部品) の表示対象件数を返す。
 #[must_use]
-pub fn count_scope_fields(surface: &SurfaceSnapshot) -> (usize, usize) {
+pub fn count_scope_fields(surface: &SurfaceSnapshot, browsing_tree: bool) -> (usize, usize) {
     let global_count = surface
         .fields
         .iter()
         .filter(|f| f.semantic == "global")
         .count();
-    let component_count = if let Some(sel) = &surface.selection {
+    let effective_sel = if browsing_tree {
+        None
+    } else {
+        surface.selection.as_ref()
+    };
+    let component_count = if let Some(sel) = effective_sel {
         surface
             .fields
             .iter()
@@ -430,8 +745,8 @@ pub fn count_scope_fields(surface: &SurfaceSnapshot) -> (usize, usize) {
 
 /// コンテキストバーの `全体` / `部品` セグメント表示ラベルを件数付きで生成する。
 #[must_use]
-pub fn format_scope_tab_labels(surface: &SurfaceSnapshot) -> [String; 2] {
-    let (global_count, component_count) = count_scope_fields(surface);
+pub fn format_scope_tab_labels(surface: &SurfaceSnapshot, browsing_tree: bool) -> [String; 2] {
+    let (global_count, component_count) = count_scope_fields(surface, browsing_tree);
     [
         format!("全体 {global_count}"),
         format!("部品 {component_count}"),
@@ -1389,8 +1704,81 @@ mod tests {
         assert!(!can_submit_review(&[], "  \t "));
         assert!(can_submit_review(&[], "少し余白を詰めたい"));
 
-        assert_eq!(count_scope_fields(&snap), (2, 1));
-        assert_eq!(format_scope_tab_labels(&snap), ["全体 2", "部品 1"]);
+        assert_eq!(count_scope_fields(&snap, false), (2, 1));
+        assert_eq!(format_scope_tab_labels(&snap, false), ["全体 2", "部品 1"]);
+    }
+
+    #[test]
+    fn breadcrumbs_resolve_tree_ancestors_and_allow_returning_to_tree() {
+        let mut snap = SurfaceSnapshot::new("vp-app#0".into(), "Vantage Point".into());
+        snap.tree = vec![crate::protocol::LinkTreeNode {
+            id: "root-workspace".into(),
+            component_id: "workspace".into(),
+            label: "Workspace".into(),
+            count: 1,
+            knob_count: 1,
+            children: vec![crate::protocol::LinkTreeNode {
+                id: "chat-pane".into(),
+                component_id: "chat".into(),
+                label: "Chat Pane".into(),
+                count: 1,
+                knob_count: 3,
+                children: vec![],
+            }],
+        }];
+        snap.selection = Some(crate::protocol::LinkSelection {
+            target_id: "chat-pane".into(),
+            field_ids: vec![],
+            component_id: Some("chat".into()),
+        });
+
+        let crumbs = build_breadcrumbs(&snap, InspectorTab::Component, false);
+        assert_eq!(crumbs.len(), 3);
+        assert_eq!(crumbs[0].label, "Vantage Point");
+        assert_eq!(crumbs[0].action, Some(BreadcrumbAction::SelectGlobal));
+        assert_eq!(crumbs[1].label, "Workspace");
+        assert_eq!(
+            crumbs[1].action,
+            Some(BreadcrumbAction::SelectTreeNode("root-workspace".into()))
+        );
+        assert_eq!(crumbs[2].label, "Chat Pane");
+        assert!(crumbs[2].is_current);
+        assert_eq!(crumbs[2].action, None);
+
+        // Parallel tabs list `Global` + every component node in flat order.
+        let tabs = build_parallel_scope_tabs(&snap, InspectorTab::Component, false);
+        assert_eq!(tabs.len(), 3);
+        assert_eq!(tabs[0].label, "Global");
+        assert!(!tabs[0].active);
+        assert_eq!(tabs[1].label, "Workspace");
+        assert!(!tabs[1].active);
+        assert_eq!(tabs[2].label, "Chat Pane");
+        assert!(tabs[2].active);
+
+        // When on Global, root App crumb has action == None (no redundant click animation).
+        let global_crumbs = build_breadcrumbs(&snap, InspectorTab::Global, false);
+        assert_eq!(global_crumbs[0].action, None);
+        assert_eq!(global_crumbs[1].label, "Global");
+        assert!(global_crumbs[1].is_current);
+
+        // sync_remote_selection exits browsing_tree on new target OR pick completion on the same target.
+        let mut st = SurfaceTabCoreState::default();
+        st.sync_remote_selection(Some("chat-pane"), false);
+        st.browsing_tree = true;
+        st.sync_remote_selection(Some("chat-pane"), false);
+        assert!(st.browsing_tree);
+        // Simulate re-picking the exact same node (`picking: true -> false`)
+        st.sync_remote_selection(Some("chat-pane"), true);
+        st.sync_remote_selection(Some("chat-pane"), false);
+        assert!(!st.browsing_tree);
+
+        // Local pick cancel must NOT bounce back out of `browsing_tree`
+        st.browsing_tree = true;
+        st.sync_remote_selection(Some("chat-pane"), true);
+        st.pick_cancelled_locally = true;
+        st.sync_remote_selection(Some("chat-pane"), false);
+        assert!(st.browsing_tree);
+        assert!(!st.pick_cancelled_locally);
     }
 
     #[test]
