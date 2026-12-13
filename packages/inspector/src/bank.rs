@@ -404,6 +404,40 @@ pub fn can_submit_review(changes: &[ReviewChange], note: &str) -> bool {
     !changes.is_empty() || !note.trim().is_empty()
 }
 
+/// 接続中 Surface の `全体` (`global`) / `部品` (`component` または選択中部品) の表示対象件数を返す。
+#[must_use]
+pub fn count_scope_fields(surface: &SurfaceSnapshot) -> (usize, usize) {
+    let global_count = surface
+        .fields
+        .iter()
+        .filter(|f| f.semantic == "global")
+        .count();
+    let component_count = if let Some(sel) = &surface.selection {
+        surface
+            .fields
+            .iter()
+            .filter(|f| sel.field_ids.contains(&f.id))
+            .count()
+    } else {
+        surface
+            .fields
+            .iter()
+            .filter(|f| f.semantic != "global")
+            .count()
+    };
+    (global_count, component_count)
+}
+
+/// コンテキストバーの `全体` / `部品` セグメント表示ラベルを件数付きで生成する。
+#[must_use]
+pub fn format_scope_tab_labels(surface: &SurfaceSnapshot) -> [String; 2] {
+    let (global_count, component_count) = count_scope_fields(surface);
+    [
+        format!("全体 {global_count}"),
+        format!("部品 {component_count}"),
+    ]
+}
+
 #[derive(Debug, Clone)]
 pub struct BankController {
     pub tab: InspectorTab,
@@ -1354,6 +1388,9 @@ mod tests {
         assert!(!can_submit_review(&[], ""));
         assert!(!can_submit_review(&[], "  \t "));
         assert!(can_submit_review(&[], "少し余白を詰めたい"));
+
+        assert_eq!(count_scope_fields(&snap), (2, 1));
+        assert_eq!(format_scope_tab_labels(&snap), ["全体 2", "部品 1"]);
     }
 
     #[test]

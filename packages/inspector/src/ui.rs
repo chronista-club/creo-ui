@@ -35,8 +35,8 @@ use crate::{
     bank::{
         InspectorTab, SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier,
         build_ground_key_map, build_surface_tab_descriptors, can_submit_review,
-        collect_review_changes, field_is_modified, field_number_value, parse_hex_rgb,
-        slider_spec_for,
+        collect_review_changes, field_is_modified, field_number_value, format_scope_tab_labels,
+        parse_hex_rgb, slider_spec_for,
     },
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
     protocol::{
@@ -1426,7 +1426,7 @@ impl Render for InspectorView {
             titlebar = titlebar.left(tabs_row);
         }
 
-        // Right Titlebar Cluster: Abnormal alerts ONLY when broken (Figure) + Latent Gear/Settings trigger
+        // Right Titlebar Cluster: Abnormal alerts ONLY when broken (Figure) + Ground Status / Gear / Pin
         if let HubConnectionMode::Disconnected { reason } = &self.hub_snap.mode {
             titlebar = titlebar.right_child(
                 CreoPill::new(SharedString::from(reason.clone()))
@@ -1438,6 +1438,79 @@ impl Render for InspectorView {
                 CreoPill::new(SharedString::from(format!("Luau Error: {luau_err}")))
                     .variant(CreoPillVariant::Error)
                     .size(CreoPillSize::S),
+            );
+        }
+
+        if let Some(ref surf) = active_surface {
+            let is_live = surf.mode == EditorMode::On;
+            let surf_for_mode = surf.surface.clone();
+            let tx_mode = self.hub.cmd_tx.clone();
+            let status_bg = if is_live {
+                to_rgba(theme.surface_bg_subtle)
+            } else {
+                to_rgba(theme.surface_bg_subtle).alpha(0.0)
+            };
+            let status_fg = if is_live {
+                to_rgba(theme.text_secondary)
+            } else {
+                to_rgba(theme.text_tertiary)
+            };
+            let hover_bg = to_rgba(theme.surface_bg_emphasis);
+            titlebar = titlebar.right_child(
+                div()
+                    .id("inspector-status-toggle")
+                    .role(Role::Button)
+                    .aria_label(if is_live {
+                        "Creo Inspector 稼働中（クリックで待機へ切替）"
+                    } else {
+                        "Creo Inspector 待機中（クリックで起動）"
+                    })
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    .cursor_pointer()
+                    .h(logical_px(24.0))
+                    .px(logical_px(8.0))
+                    .rounded(logical_px(6.0))
+                    .bg(status_bg)
+                    .border_1()
+                    .border_color(to_rgba(theme.surface_border_subtle))
+                    .hover(move |s| s.bg(hover_bg))
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(5.0))
+                    .child(
+                        PresenceDot::new(
+                            "inspector-status-dot",
+                            if is_live {
+                                PresenceState::Online
+                            } else {
+                                PresenceState::Offline
+                            },
+                        )
+                        .diameter(6.0),
+                    )
+                    .child(
+                        div()
+                            .font(cx.resolve_creo_mono_font())
+                            .text_size(logical_px(11.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(status_fg)
+                            .child(if is_live { "Live" } else { "Standby" }),
+                    )
+                    .on_click(cx.listener(move |_this, _ev, _win, _cx| {
+                        let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
+                            surface: surf_for_mode.clone(),
+                            cmd: SurfaceInbound::Mode {
+                                mode: if is_live {
+                                    EditorMode::Off
+                                } else {
+                                    EditorMode::On
+                                },
+                            },
+                        });
+                    })),
             );
         }
 
@@ -1660,8 +1733,12 @@ impl Render for InspectorView {
             )
         };
 
-        // 1-Row Context Strip (Ground)
-        let scope_labels = [SharedString::from("全体"), SharedString::from("部品")];
+        // 1-Row Context Strip (Ground): Scope tabs (with live item counts) + Pick + Bank/Search/Reset
+        let [global_tab_label, component_tab_label] = format_scope_tab_labels(&surf);
+        let scope_labels = [
+            SharedString::from(global_tab_label),
+            SharedString::from(component_tab_label),
+        ];
         let surf_for_scope = surf_id.clone();
         let scope_seg =
             CreoSegmented::new("inspector-scope-seg", scope_labels, current_scope.index())
@@ -1682,12 +1759,9 @@ impl Render for InspectorView {
                     }
                 }));
 
-        let is_on = surf.mode == EditorMode::On;
         let is_picking = surf.picking;
         let surf_for_pick = surf_id.clone();
         let tx_pick = self.hub.cmd_tx.clone();
-        let surf_for_mode = surf_id.clone();
-        let tx_mode = self.hub.cmd_tx.clone();
 
         let left_ctx = div()
             .flex()
@@ -1715,22 +1789,6 @@ impl Render for InspectorView {
                         }
                         cx.notify();
                     })),
-            )
-            .child(
-                CreoSwitch::new("ctx-mode-switch", is_on)
-                    .size(CreoSwitchSize::S)
-                    .on_change(move |next, _win, _cx| {
-                        let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_for_mode.clone(),
-                            cmd: SurfaceInbound::Mode {
-                                mode: if *next {
-                                    EditorMode::On
-                                } else {
-                                    EditorMode::Off
-                                },
-                            },
-                        });
-                    }),
             );
 
         let mut right_ctx = div().flex().items_center().gap(logical_px(4.0));
