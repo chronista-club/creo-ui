@@ -75,6 +75,7 @@ pub struct InspectorView {
     consumed_hub_review_status: Option<String>,
     last_review_surface_id: Option<String>,
     latent_drawer_open: bool,
+    surface_picker_open: bool,
     always_on_top: bool,
     #[cfg(feature = "midi-io")]
     show_unplugged_gears: bool,
@@ -139,6 +140,7 @@ impl InspectorView {
             consumed_hub_review_status,
             last_review_surface_id: None,
             latent_drawer_open: false,
+            surface_picker_open: false,
             always_on_top: false,
             #[cfg(feature = "midi-io")]
             show_unplugged_gears: false,
@@ -176,6 +178,7 @@ impl InspectorView {
     }
 
     fn switch_to_surface(&mut self, surface_id: String, cx: &mut Context<Self>) {
+        self.surface_picker_open = false;
         let next_order = self
             .hub_snap
             .surfaces
@@ -1408,6 +1411,10 @@ impl Render for InspectorView {
         let tab_descriptors =
             build_surface_tab_descriptors(&self.hub_snap.surfaces, active_id.as_deref());
 
+        if tab_descriptors.len() <= 1 {
+            self.surface_picker_open = false;
+        }
+
         let mut titlebar = CreoTitlebar::new().id("inspector-titlebar");
         if tab_descriptors.is_empty() {
             let conn_state = match &self.hub_snap.mode {
@@ -1419,173 +1426,116 @@ impl Render for InspectorView {
             titlebar = titlebar
                 .title("Creo Inspector")
                 .left_child(PresenceDot::new("idle-hub-dot", conn_state).diameter(7.0));
-        } else {
-            let tabs_row = div().flex().items_center().gap(logical_px(4.0)).children(
-                tab_descriptors
-                    .iter()
-                    .map(|d| self.render_process_tab(d, cx)),
-            );
-            titlebar = titlebar.left(tabs_row);
-        }
-
-        // Right Titlebar Cluster: Abnormal alerts ONLY when broken (Figure) + Ground Status / Gear / Pin
-        if let HubConnectionMode::Disconnected { reason } = &self.hub_snap.mode {
-            titlebar = titlebar.right_child(
-                CreoPill::new(SharedString::from(reason.clone()))
-                    .variant(CreoPillVariant::Warning)
-                    .size(CreoPillSize::S),
-            );
-        } else if let Some(luau_err) = self.any_luau_error() {
-            titlebar = titlebar.right_child(
-                CreoPill::new(SharedString::from(format!("Luau Error: {luau_err}")))
-                    .variant(CreoPillVariant::Error)
-                    .size(CreoPillSize::S),
-            );
-        }
-
-        if let Some(ref surf) = active_surface {
-            let is_live = surf.mode == EditorMode::On;
-            let surf_for_mode = surf.surface.clone();
-            let tx_mode = self.hub.cmd_tx.clone();
-            let status_bg = if is_live {
-                to_rgba(theme.surface_bg_subtle)
-            } else {
-                to_rgba(theme.surface_bg_subtle).alpha(0.0)
-            };
-            let status_fg = if is_live {
-                to_rgba(theme.text_secondary)
-            } else {
-                to_rgba(theme.text_tertiary)
-            };
+        } else if let Some(active_desc) = tab_descriptors
+            .iter()
+            .find(|d| d.tier == SurfaceTabVisualTier::ActiveFigure)
+            .or_else(|| tab_descriptors.first())
+        {
+            let has_multiple = tab_descriptors.len() > 1;
+            let picker_open = self.surface_picker_open;
             let hover_bg = to_rgba(theme.surface_bg_emphasis);
-            titlebar = titlebar.right_child(
-                div()
-                    .id("inspector-status-toggle")
-                    .role(Role::Button)
-                    .aria_label(if is_live {
-                        "Creo Inspector 稼働中（クリックで待機へ切替）"
-                    } else {
-                        "Creo Inspector 待機中（クリックで起動）"
-                    })
-                    .occlude()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                        cx.stop_propagation();
-                    })
-                    .cursor_pointer()
-                    .h(logical_px(24.0))
-                    .px(logical_px(8.0))
-                    .rounded(logical_px(6.0))
-                    .bg(status_bg)
-                    .border_1()
-                    .border_color(to_rgba(theme.surface_border_subtle))
-                    .hover(move |s| s.bg(hover_bg))
-                    .flex()
-                    .items_center()
-                    .gap(logical_px(5.0))
-                    .child(
-                        PresenceDot::new(
-                            "inspector-status-dot",
-                            if is_live {
-                                PresenceState::Online
-                            } else {
-                                PresenceState::Offline
-                            },
-                        )
-                        .diameter(6.0),
-                    )
-                    .child(
-                        div()
-                            .font(cx.resolve_creo_mono_font())
-                            .text_size(logical_px(11.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(status_fg)
-                            .child(if is_live { "Live" } else { "Standby" }),
-                    )
-                    .on_click(cx.listener(move |_this, _ev, _win, _cx| {
-                        let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_for_mode.clone(),
-                            cmd: SurfaceInbound::Mode {
-                                mode: if is_live {
-                                    EditorMode::Off
-                                } else {
-                                    EditorMode::On
-                                },
-                            },
-                        });
-                    })),
-            );
-        }
+            let dot_color = if active_desc.is_mode_on {
+                to_rgba(theme.brand_primary)
+            } else {
+                to_rgba(theme.text_tertiary).alpha(0.5)
+            };
+            let mut switcher = div()
+                .id("titlebar-surface-switcher")
+                .aria_label(SharedString::from(format!(
+                    "対象アプリ: {}",
+                    active_desc.display_title
+                )))
+                .h(logical_px(25.0))
+                .px(logical_px(8.0))
+                .rounded(logical_px(6.0))
+                .bg(if picker_open {
+                    to_rgba(theme.surface_bg_emphasis)
+                } else {
+                    to_rgba(theme.surface_surface)
+                })
+                .border_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .flex()
+                .items_center()
+                .gap(logical_px(6.0))
+                .child(
+                    div()
+                        .w(logical_px(6.0))
+                        .h(logical_px(6.0))
+                        .flex_shrink_0()
+                        .rounded(logical_px(tokens::RADIUS_FULL))
+                        .bg(dot_color),
+                )
+                .child(
+                    div()
+                        .text_size(logical_px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(to_rgba(theme.text_primary))
+                        .min_w_0()
+                        .max_w(logical_px(160.0))
+                        .truncate()
+                        .child(SharedString::from(active_desc.display_title.clone())),
+                );
 
-        if let Some((gear_summary, gear_is_active)) = self.titlebar_gear_pill() {
-            let drawer_open = self.latent_drawer_open;
-            let pill_bg = if gear_is_active {
-                to_rgba(theme.brand_primary_subtle)
-            } else {
-                to_rgba(theme.surface_bg_subtle)
-            };
-            let pill_border = if gear_is_active {
-                to_rgba(theme.brand_primary).alpha(0.4)
-            } else {
-                to_rgba(theme.surface_border_subtle)
-            };
-            let pill_fg = if gear_is_active {
-                readable_brand_text(&theme, theme.brand_primary_subtle)
-            } else {
-                to_rgba(theme.text_secondary)
-            };
-            let hover_bg = to_rgba(theme.surface_bg_emphasis);
-            titlebar = titlebar.right_child(
-                div()
-                    .id("gear-active-pill-btn")
+            if has_multiple {
+                switcher = switcher
                     .role(Role::Button)
                     .occlude()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                         cx.stop_propagation();
                     })
                     .cursor_pointer()
-                    .h(logical_px(24.0))
-                    .px(logical_px(8.0))
-                    .rounded(logical_px(6.0))
-                    .bg(pill_bg)
-                    .border_1()
-                    .border_color(pill_border)
                     .hover(move |s| s.bg(hover_bg))
-                    .flex()
-                    .items_center()
-                    .gap(logical_px(5.0))
                     .child(
-                        CreoIcon::new(CreoIconName::Faders)
-                            .size(CreoIconSize::Xs)
-                            .color(pill_fg),
-                    )
-                    .child(
-                        div()
-                            .font(cx.resolve_creo_mono_font())
-                            .text_size(logical_px(11.0))
-                            .font_weight(if gear_is_active {
-                                FontWeight::SEMIBOLD
-                            } else {
-                                FontWeight::MEDIUM
-                            })
-                            .text_color(pill_fg)
-                            .child(SharedString::from(gear_summary)),
+                        CreoIcon::new(if picker_open {
+                            CreoIconName::ChevronUp
+                        } else {
+                            CreoIconName::ChevronDown
+                        })
+                        .size(CreoIconSize::Xs)
+                        .color(to_rgba(theme.text_tertiary)),
                     )
                     .on_click(cx.listener(move |this, _ev, _win, cx| {
-                        this.latent_drawer_open = !drawer_open;
+                        this.surface_picker_open = !picker_open;
+                        if this.surface_picker_open {
+                            this.latent_drawer_open = false;
+                        }
                         cx.notify();
-                    })),
-            );
-        } else {
+                    }));
+            }
+
+            titlebar = titlebar.left(switcher);
+        }
+
+        // Right Titlebar Cluster (strict 56px budget at 380px min width: 2 compact icons only)
+        let alert_banner: Option<(CreoPillVariant, String)> =
+            if let HubConnectionMode::Disconnected { reason } = &self.hub_snap.mode {
+                Some((CreoPillVariant::Warning, reason.clone()))
+            } else {
+                self.any_luau_error()
+                    .map(|luau_err| (CreoPillVariant::Error, format!("Luau Error: {luau_err}")))
+            };
+
+        {
             let drawer_open = self.latent_drawer_open;
-            titlebar = titlebar.right_child(
-                CreoTitlebarButton::new("toggle-latent-drawer", CreoIconName::Faders)
-                    .aria_label("物理機材・テーマ設定")
-                    .active(drawer_open)
-                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                        this.latent_drawer_open = !drawer_open;
-                        cx.notify();
-                    })),
-            );
+            let gear_pill = self.titlebar_gear_pill();
+            let gear_active = gear_pill.as_ref().is_some_and(|(_, active)| *active);
+            let gear_aria = match &gear_pill {
+                Some((summary, true)) => format!("物理機材・テーマ設定 ({summary} 連動中)"),
+                Some((summary, false)) => format!("物理機材・テーマ設定 ({summary})"),
+                None => "物理機材・テーマ設定".to_owned(),
+            };
+            let gear_btn = CreoTitlebarButton::new("toggle-latent-drawer", CreoIconName::Faders)
+                .aria_label(gear_aria)
+                .active(drawer_open || gear_active)
+                .on_click(cx.listener(move |this, _ev, _win, cx| {
+                    this.latent_drawer_open = !drawer_open;
+                    if this.latent_drawer_open {
+                        this.surface_picker_open = false;
+                    }
+                    cx.notify();
+                }));
+            titlebar = titlebar.right_child(gear_btn);
         }
 
         if supports_window_always_on_top() {
@@ -1612,6 +1562,44 @@ impl Render for InspectorView {
         }
 
         let mut up_stack = div().w_full().flex().flex_col().child(titlebar);
+        if let Some((variant, msg)) = alert_banner {
+            up_stack = up_stack.child(
+                div()
+                    .w_full()
+                    .px(logical_px(10.0))
+                    .py(logical_px(4.0))
+                    .bg(to_rgba(theme.surface_bg_subtle))
+                    .border_b_1()
+                    .border_color(to_rgba(theme.surface_border_subtle))
+                    .flex()
+                    .items_center()
+                    .overflow_hidden()
+                    .child(
+                        CreoPill::new(SharedString::from(msg))
+                            .variant(variant)
+                            .size(CreoPillSize::S),
+                    ),
+            );
+        }
+        if self.surface_picker_open && tab_descriptors.len() > 1 {
+            up_stack = up_stack.child(
+                div()
+                    .w_full()
+                    .px(logical_px(10.0))
+                    .py(logical_px(6.0))
+                    .bg(to_rgba(theme.surface_bg_subtle))
+                    .border_b_1()
+                    .border_color(to_rgba(theme.surface_border_subtle))
+                    .flex()
+                    .flex_col()
+                    .gap(logical_px(4.0))
+                    .children(
+                        tab_descriptors
+                            .iter()
+                            .map(|d| self.render_process_tab(d, cx)),
+                    ),
+            );
+        }
         if self.latent_drawer_open {
             up_stack = up_stack.child(self.render_latent_drawer(cx));
         }
@@ -1739,259 +1727,79 @@ impl Render for InspectorView {
             )
         };
 
-        // Parallel Scope Tabs (`Global` + each component as 1 flat tab) + Pick + Bank/Search/Reset
+        // ──────────────────────────────────────────────────────────────────────
+        // Narrow 1/3-Screen Header (2 fixed single-line strips, zero wrapping):
+        //   Row 2 (28px): [● Live/Standby] + Breadcrumb + Right Tools (Pick / Bank / Search)
+        //   Row 3 (30px): Full-width horizontal-scroll parallel tabs (Global + components)
+        // ──────────────────────────────────────────────────────────────────────
         let browsing_tree = self.tabs_core.state_mut(&surf_id).browsing_tree;
-        let parallel_tabs = build_parallel_scope_tabs(&surf, current_scope, browsing_tree);
-        let tab_hover_bg = to_rgba(theme.surface_bg_emphasis);
-        let tab_active_bg = to_rgba(theme.surface_surface);
-        let tab_active_fg = readable_brand_text(&theme, theme.surface_surface);
-        let tab_active_border = to_rgba(theme.surface_border_subtle);
-        let tab_idle_fg = to_rgba(theme.text_secondary);
+        let is_live = surf.mode == EditorMode::On;
+        let surf_for_mode = surf_id.clone();
+        let tx_mode = self.hub.cmd_tx.clone();
+        let status_bg = if is_live {
+            to_rgba(theme.surface_bg_subtle)
+        } else {
+            to_rgba(theme.surface_bg_subtle).alpha(0.0)
+        };
+        let status_fg = if is_live {
+            to_rgba(theme.text_secondary)
+        } else {
+            to_rgba(theme.text_tertiary)
+        };
+        let status_hover_bg = to_rgba(theme.surface_bg_emphasis);
 
-        let mut tabs_strip = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(logical_px(4.0))
-            .flex_1()
-            .min_w_0();
-
-        for (tab_idx, tab) in parallel_tabs.into_iter().enumerate() {
-            let surf_for_tab = surf_id.clone();
-            let tx_tab = self.hub.cmd_tx.clone();
-            let picking_now = surf.picking;
-            let is_active = tab.active;
-            let target = tab.target;
-            let mut pill = div()
-                .id(SharedString::from(format!("scope-tab-{surf_id}-{tab_idx}")))
-                .role(Role::Button)
-                .cursor_pointer()
-                .px(logical_px(10.0))
-                .py(logical_px(3.0))
-                .rounded(logical_px(tokens::RADIUS_S))
-                .border_1()
-                .border_color(if is_active {
-                    tab_active_border
-                } else {
-                    to_rgba(theme.surface_border_subtle).alpha(0.0)
-                })
-                .bg(if is_active {
-                    tab_active_bg
-                } else {
-                    to_rgba(theme.surface_bg_subtle).alpha(0.0)
-                })
-                .text_size(logical_px(12.0))
-                .font_weight(if is_active {
-                    FontWeight::SEMIBOLD
-                } else {
-                    FontWeight::MEDIUM
-                })
-                .text_color(if is_active {
-                    tab_active_fg
-                } else {
-                    tab_idle_fg
-                })
-                .child(SharedString::from(tab.label));
-
-            if !is_active {
-                pill = pill.hover(move |s| s.bg(tab_hover_bg));
-            }
-
-            tabs_strip =
-                tabs_strip.child(pill.on_click(cx.listener(move |this, _ev, _win, cx| {
-                    match &target {
-                        ParallelScopeTabTarget::Global => {
-                            let st = this.tabs_core.state_mut(&surf_for_tab);
-                            let prev_idx = st.bank.tab.index();
-                            st.set_tab(InspectorTab::Global);
-                            if prev_idx != 0 {
-                                this.last_deck_dir = deck_direction(Some(prev_idx), 0);
-                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
-                            }
-                            if picking_now {
-                                let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
-                                    surface: surf_for_tab.clone(),
-                                    cmd: SurfaceInbound::Pick { active: false },
-                                });
-                            }
-                            #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
-                        }
-                        ParallelScopeTabTarget::Node(nid) => {
-                            let st = this.tabs_core.state_mut(&surf_for_tab);
-                            let prev_idx = st.bank.tab.index();
-                            st.set_tab(InspectorTab::Component);
-                            st.browsing_tree = false;
-                            if prev_idx != 1 {
-                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
-                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
-                            }
-                            let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
-                                surface: surf_for_tab.clone(),
-                                cmd: SurfaceInbound::SelectNode { id: nid.clone() },
-                            });
-                            #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
-                        }
-                        ParallelScopeTabTarget::AllComponents => {
-                            let st = this.tabs_core.state_mut(&surf_for_tab);
-                            let prev_idx = st.bank.tab.index();
-                            st.set_tab(InspectorTab::Component);
-                            st.browsing_tree = true;
-                            if prev_idx != 1 {
-                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
-                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
-                            }
-                            #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
-                        }
-                    }
-                    cx.notify();
-                })));
-        }
-
-        let is_picking = surf.picking;
-        let surf_for_pick = surf_id.clone();
-        let tx_pick = self.hub.cmd_tx.clone();
-
-        let left_ctx = div()
-            .flex()
-            .items_center()
-            .gap(logical_px(6.0))
-            .flex_1()
-            .min_w_0()
-            .child(tabs_strip);
-
-        let mut right_ctx = div()
-            .flex()
-            .items_center()
-            .gap(logical_px(4.0))
+        let status_chip = div()
+            .id("inspector-status-toggle")
+            .role(Role::Button)
+            .aria_label(if is_live {
+                "Creo Inspector 稼働中（クリックで待機へ切替）"
+            } else {
+                "Creo Inspector 待機中（クリックで起動）"
+            })
+            .cursor_pointer()
             .flex_shrink_0()
-            .child(
-                CreoTitlebarButton::new("ctx-pick-btn", CreoIconName::Crosshair)
-                    .aria_label("画面から部品を選択 (Pick)")
-                    .active(is_picking)
-                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                        let st = this.tabs_core.state_mut(&surf_for_pick);
-                        st.pick_cancelled_locally = is_picking;
-                        let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_for_pick.clone(),
-                            cmd: SurfaceInbound::Pick {
-                                active: !is_picking,
-                            },
-                        });
-                        if !is_picking {
-                            st.set_tab(InspectorTab::Component);
-                            #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
-                        }
-                        cx.notify();
-                    })),
-            );
-
-        if bank_count > 1 || any_gear_held {
-            let surf_prev = surf_id.clone();
-            let surf_next = surf_id.clone();
-            right_ctx = right_ctx
-                .child(
-                    div()
-                        .font(cx.resolve_creo_mono_font())
-                        .text_size(logical_px(11.0))
-                        .text_color(to_rgba(theme.text_tertiary))
-                        .px(logical_px(4.0))
-                        .child(SharedString::from(format!(
-                            "{}/{}",
-                            if bank_count == 0 { 0 } else { bank_idx + 1 },
-                            bank_count
-                        ))),
-                )
-                .child(
-                    CreoTitlebarButton::new("ctx-bank-prev", CreoIconName::ChevronLeft)
-                        .aria_label("前のバンク")
-                        .disabled(bank_idx == 0)
-                        .on_click(cx.listener(move |this, _ev, _win, cx| {
-                            if let Some(s) = this.current_surface() {
-                                let rh = this.roto_is_held();
-                                let st = this.tabs_core.state_mut(&surf_prev);
-                                let len = st.knob_fields(&s, rh).len();
-                                st.bank.step_bank(-1, len);
-                                #[cfg(feature = "midi-io")]
-                                this.push_hardware_projection();
-                                cx.notify();
-                            }
-                        })),
-                )
-                .child(
-                    CreoTitlebarButton::new("ctx-bank-next", CreoIconName::ChevronRight)
-                        .aria_label("次のバンク")
-                        .disabled(bank_idx + 1 >= bank_count)
-                        .on_click(cx.listener(move |this, _ev, _win, cx| {
-                            if let Some(s) = this.current_surface() {
-                                let rh = this.roto_is_held();
-                                let st = this.tabs_core.state_mut(&surf_next);
-                                let len = st.knob_fields(&s, rh).len();
-                                st.bank.step_bank(1, len);
-                                #[cfg(feature = "midi-io")]
-                                this.push_hardware_projection();
-                                cx.notify();
-                            }
-                        })),
-                );
-        }
-
-        let surf_for_search_btn = surf_id.clone();
-        let search_input_for_clear = search_input.clone();
-        right_ctx = right_ctx.child(
-            CreoTitlebarButton::new("ctx-search-toggle", CreoIconName::Search)
-                .aria_label("絞り込み検索")
-                .active(search_open)
-                .on_click(cx.listener(move |this, _ev, win, cx| {
-                    let next_open = {
-                        let st = this.tabs_core.state_mut(&surf_for_search_btn);
-                        st.search_open = !st.search_open;
-                        if !st.search_open {
-                            st.search_query.clear();
-                        }
-                        st.search_open
-                    };
-                    if !next_open {
-                        search_input_for_clear.update(cx, |inp, cx| {
-                            inp.set_text("", win, cx);
-                        });
-                    }
-                    cx.notify();
-                })),
-        );
-
-        if change_count > 0 {
-            let surf_for_reset = surf_id.clone();
-            right_ctx = right_ctx.child(
-                CreoTitlebarButton::new("ctx-reset-all", CreoIconName::Refresh)
-                    .aria_label("すべての変更を初期値に戻す")
-                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                        this.reset_surface_all(&surf_for_reset);
-                        cx.notify();
-                    })),
-            );
-        }
-
-        let context_bar = div()
-            .w_full()
-            .px(logical_px(12.0))
-            .py(logical_px(6.0))
-            .bg(to_rgba(theme.surface_bg_base))
-            .border_b_1()
+            .h(logical_px(22.0))
+            .px(logical_px(6.0))
+            .rounded(logical_px(5.0))
+            .bg(status_bg)
+            .border_1()
             .border_color(to_rgba(theme.surface_border_subtle))
+            .hover(move |s| s.bg(status_hover_bg))
             .flex()
             .items_center()
-            .justify_between()
-            .gap(logical_px(tokens::SPACING_S))
-            .child(left_ctx)
-            .child(right_ctx);
+            .gap(logical_px(4.0))
+            .child(
+                PresenceDot::new(
+                    "inspector-status-dot",
+                    if is_live {
+                        PresenceState::Online
+                    } else {
+                        PresenceState::Offline
+                    },
+                )
+                .diameter(6.0),
+            )
+            .child(
+                div()
+                    .font(cx.resolve_creo_mono_font())
+                    .text_size(logical_px(10.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(status_fg)
+                    .child(if is_live { "Live" } else { "Standby" }),
+            )
+            .on_click(cx.listener(move |_this, _ev, _win, _cx| {
+                let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
+                    surface: surf_for_mode.clone(),
+                    cmd: SurfaceInbound::Mode {
+                        mode: if is_live {
+                            EditorMode::Off
+                        } else {
+                            EditorMode::On
+                        },
+                    },
+                });
+            }));
 
-        up_stack = up_stack.child(context_bar);
-
-        // Ground Breadcrumb Strip (`App › 全体` or `App › 部品 › Ancestor › Selected`)
         let breadcrumbs = build_breadcrumbs(&surf, current_scope, browsing_tree);
         let effective_sel = if current_scope == InspectorTab::Component && !browsing_tree {
             surf.selection.as_ref()
@@ -2001,7 +1809,7 @@ impl Render for InspectorView {
         let mut crumb_trail = div()
             .flex()
             .items_center()
-            .gap(logical_px(3.0))
+            .gap(logical_px(2.0))
             .flex_1()
             .min_w_0()
             .overflow_hidden();
@@ -2025,7 +1833,7 @@ impl Render for InspectorView {
                         .id(SharedString::from(format!("crumb-{surf_id}-{idx}")))
                         .role(Role::Button)
                         .cursor_pointer()
-                        .px(logical_px(5.0))
+                        .px(logical_px(4.0))
                         .py(logical_px(1.0))
                         .rounded(logical_px(4.0))
                         .text_size(logical_px(11.0))
@@ -2076,7 +1884,7 @@ impl Render for InspectorView {
             } else {
                 crumb_trail = crumb_trail.child(
                     div()
-                        .px(logical_px(5.0))
+                        .px(logical_px(4.0))
                         .py(logical_px(1.0))
                         .text_size(logical_px(11.0))
                         .font_weight(if item.is_current {
@@ -2095,87 +1903,256 @@ impl Render for InspectorView {
             }
         }
 
-        let mut crumb_bar = div()
+        let is_picking = surf.picking;
+        let surf_for_pick = surf_id.clone();
+        let tx_pick = self.hub.cmd_tx.clone();
+        let mut right_tools = div()
+            .flex()
+            .items_center()
+            .gap(logical_px(2.0))
+            .flex_shrink_0()
+            .child(
+                CreoTitlebarButton::new("ctx-pick-btn", CreoIconName::Crosshair)
+                    .aria_label("画面から部品を選択 (Pick)")
+                    .active(is_picking)
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        let st = this.tabs_core.state_mut(&surf_for_pick);
+                        st.pick_cancelled_locally = is_picking;
+                        let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
+                            surface: surf_for_pick.clone(),
+                            cmd: SurfaceInbound::Pick {
+                                active: !is_picking,
+                            },
+                        });
+                        if !is_picking {
+                            st.set_tab(InspectorTab::Component);
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                        cx.notify();
+                    })),
+            );
+
+        if bank_count > 1 || any_gear_held {
+            let surf_prev = surf_id.clone();
+            let surf_next = surf_id.clone();
+            right_tools = right_tools
+                .child(
+                    div()
+                        .font(cx.resolve_creo_mono_font())
+                        .text_size(logical_px(10.5))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .px(logical_px(3.0))
+                        .child(SharedString::from(format!(
+                            "{}/{}",
+                            if bank_count == 0 { 0 } else { bank_idx + 1 },
+                            bank_count
+                        ))),
+                )
+                .child(
+                    CreoTitlebarButton::new("ctx-bank-prev", CreoIconName::ChevronLeft)
+                        .aria_label("前のバンク")
+                        .disabled(bank_idx == 0)
+                        .on_click(cx.listener(move |this, _ev, _win, cx| {
+                            if let Some(s) = this.current_surface() {
+                                let rh = this.roto_is_held();
+                                let st = this.tabs_core.state_mut(&surf_prev);
+                                let len = st.knob_fields(&s, rh).len();
+                                st.bank.step_bank(-1, len);
+                                #[cfg(feature = "midi-io")]
+                                this.push_hardware_projection();
+                                cx.notify();
+                            }
+                        })),
+                )
+                .child(
+                    CreoTitlebarButton::new("ctx-bank-next", CreoIconName::ChevronRight)
+                        .aria_label("次のバンク")
+                        .disabled(bank_idx + 1 >= bank_count)
+                        .on_click(cx.listener(move |this, _ev, _win, cx| {
+                            if let Some(s) = this.current_surface() {
+                                let rh = this.roto_is_held();
+                                let st = this.tabs_core.state_mut(&surf_next);
+                                let len = st.knob_fields(&s, rh).len();
+                                st.bank.step_bank(1, len);
+                                #[cfg(feature = "midi-io")]
+                                this.push_hardware_projection();
+                                cx.notify();
+                            }
+                        })),
+                );
+        }
+
+        let surf_for_search_btn = surf_id.clone();
+        let search_input_for_clear = search_input.clone();
+        right_tools = right_tools.child(
+            CreoTitlebarButton::new("ctx-search-toggle", CreoIconName::Search)
+                .aria_label("絞り込み検索")
+                .active(search_open)
+                .on_click(cx.listener(move |this, _ev, win, cx| {
+                    let next_open = {
+                        let st = this.tabs_core.state_mut(&surf_for_search_btn);
+                        st.search_open = !st.search_open;
+                        if !st.search_open {
+                            st.search_query.clear();
+                        }
+                        st.search_open
+                    };
+                    if !next_open {
+                        search_input_for_clear.update(cx, |inp, cx| {
+                            inp.set_text("", win, cx);
+                        });
+                    }
+                    cx.notify();
+                })),
+        );
+
+        let status_crumb_bar = div()
             .w_full()
+            .h(logical_px(28.0))
             .px(logical_px(10.0))
-            .py(logical_px(4.0))
-            .bg(to_rgba(theme.surface_bg_subtle).alpha(0.35))
+            .bg(to_rgba(theme.surface_bg_base))
             .border_b_1()
             .border_color(to_rgba(theme.surface_border_subtle))
             .flex()
             .items_center()
             .justify_between()
             .gap(logical_px(6.0))
-            .child(crumb_trail);
-
-        if effective_sel.is_some() {
-            let surf_for_back = surf_id.clone();
-            let surf_re_pick = surf_id.clone();
-            let tx_back = self.hub.cmd_tx.clone();
-            let tx_repick = self.hub.cmd_tx.clone();
-            let picking_now = surf.picking;
-            let action_hover_bg = to_rgba(theme.surface_bg_emphasis);
-            let action_hover_fg = to_rgba(theme.text_primary);
-            crumb_bar = crumb_bar.child(
+            .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(logical_px(4.0))
-                    .flex_shrink_0()
-                    .child(
-                        div()
-                            .id("crumb-back-to-tree")
-                            .role(Role::Button)
-                            .cursor_pointer()
-                            .px(logical_px(6.0))
-                            .py(logical_px(2.0))
-                            .rounded(logical_px(4.0))
-                            .text_size(logical_px(11.0))
-                            .text_color(to_rgba(theme.text_secondary))
-                            .hover(move |s| s.bg(action_hover_bg).text_color(action_hover_fg))
-                            .child("一覧へ戻る")
-                            .on_click(cx.listener(move |this, _ev, _win, cx| {
-                                let st = this.tabs_core.state_mut(&surf_for_back);
-                                st.browsing_tree = true;
-                                if picking_now {
-                                    st.pick_cancelled_locally = true;
-                                    let _ = tx_back.send(ControllerInbound::SurfaceCmd {
-                                        surface: surf_for_back.clone(),
-                                        cmd: SurfaceInbound::Pick { active: false },
-                                    });
-                                }
-                                #[cfg(feature = "midi-io")]
-                                this.push_hardware_projection();
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id("crumb-repick")
-                            .role(Role::Button)
-                            .cursor_pointer()
-                            .px(logical_px(6.0))
-                            .py(logical_px(2.0))
-                            .rounded(logical_px(4.0))
-                            .text_size(logical_px(11.0))
-                            .text_color(to_rgba(theme.text_tertiary))
-                            .hover(move |s| s.bg(action_hover_bg).text_color(action_hover_fg))
-                            .child("選び直す")
-                            .on_click(cx.listener(move |this, _ev, _win, cx| {
-                                let st = this.tabs_core.state_mut(&surf_re_pick);
-                                st.browsing_tree = true;
-                                st.pick_cancelled_locally = false;
-                                let _ = tx_repick.send(ControllerInbound::SurfaceCmd {
-                                    surface: surf_re_pick.clone(),
-                                    cmd: SurfaceInbound::Pick { active: true },
+                    .gap(logical_px(6.0))
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .child(status_chip)
+                    .child(crumb_trail),
+            )
+            .child(right_tools);
+
+        up_stack = up_stack.child(status_crumb_bar);
+
+        // Row 3 (30px): Full-width single-row horizontal-scroll parallel tabs (`Global` + each component)
+        let parallel_tabs = build_parallel_scope_tabs(&surf, current_scope, browsing_tree);
+        let tab_hover_bg = to_rgba(theme.surface_bg_emphasis);
+        let tab_active_bg = to_rgba(theme.surface_surface);
+        let tab_active_fg = readable_brand_text(&theme, theme.surface_surface);
+        let tab_active_border = to_rgba(theme.surface_border_subtle);
+        let tab_idle_fg = to_rgba(theme.text_secondary);
+
+        let mut tabs_strip = div()
+            .id(SharedString::from(format!("parallel-scope-tabs-{surf_id}")))
+            .w_full()
+            .h(logical_px(30.0))
+            .px(logical_px(10.0))
+            .bg(to_rgba(theme.surface_bg_subtle).alpha(0.35))
+            .border_b_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
+            .overflow_x_scroll()
+            .flex()
+            .flex_nowrap()
+            .items_center()
+            .gap(logical_px(4.0));
+
+        for (tab_idx, tab) in parallel_tabs.into_iter().enumerate() {
+            let surf_for_tab = surf_id.clone();
+            let tx_tab = self.hub.cmd_tx.clone();
+            let picking_now = surf.picking;
+            let is_active = tab.active;
+            let target = tab.target;
+            let mut pill = div()
+                .id(SharedString::from(format!("scope-tab-{surf_id}-{tab_idx}")))
+                .role(Role::Button)
+                .cursor_pointer()
+                .flex_shrink_0()
+                .whitespace_nowrap()
+                .px(logical_px(9.0))
+                .py(logical_px(2.0))
+                .rounded(logical_px(tokens::RADIUS_S))
+                .border_1()
+                .border_color(if is_active {
+                    tab_active_border
+                } else {
+                    to_rgba(theme.surface_border_subtle).alpha(0.0)
+                })
+                .bg(if is_active {
+                    tab_active_bg
+                } else {
+                    to_rgba(theme.surface_bg_subtle).alpha(0.0)
+                })
+                .text_size(logical_px(11.5))
+                .font_weight(if is_active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .text_color(if is_active {
+                    tab_active_fg
+                } else {
+                    tab_idle_fg
+                })
+                .child(SharedString::from(tab.label));
+
+            if !is_active {
+                pill = pill.hover(move |s| s.bg(tab_hover_bg));
+            }
+
+            tabs_strip =
+                tabs_strip.child(pill.on_click(cx.listener(move |this, _ev, _win, cx| {
+                    match &target {
+                        ParallelScopeTabTarget::Global => {
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Global);
+                            if prev_idx != 0 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 0);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            if picking_now {
+                                st.pick_cancelled_locally = true;
+                                let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
+                                    surface: surf_for_tab.clone(),
+                                    cmd: SurfaceInbound::Pick { active: false },
                                 });
-                                cx.notify();
-                            })),
-                    ),
-            );
+                            }
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                        ParallelScopeTabTarget::Node(nid) => {
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Component);
+                            st.browsing_tree = false;
+                            if prev_idx != 1 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
+                                surface: surf_for_tab.clone(),
+                                cmd: SurfaceInbound::SelectNode { id: nid.clone() },
+                            });
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                        ParallelScopeTabTarget::AllComponents => {
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Component);
+                            st.browsing_tree = true;
+                            if prev_idx != 1 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                    }
+                    cx.notify();
+                })));
         }
 
-        up_stack = up_stack.child(crumb_bar);
+        up_stack = up_stack.child(tabs_strip);
 
         if search_open {
             up_stack = up_stack.child(
@@ -2365,6 +2342,7 @@ impl Render for InspectorView {
                 let meta_left = div()
                     .flex()
                     .items_center()
+                    .flex_shrink_0()
                     .gap(logical_px(8.0))
                     .child(
                         div()
@@ -2383,6 +2361,7 @@ impl Render for InspectorView {
                                     .text_size(logical_px(12.0))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(brand_fg)
+                                    .whitespace_nowrap()
                                     .child(SharedString::from(format!("{change_count} 件の変更"))),
                             ),
                     )
@@ -2391,6 +2370,8 @@ impl Render for InspectorView {
                             .id("dock-filter-modified")
                             .role(Role::Button)
                             .cursor_pointer()
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
                             .px(logical_px(7.0))
                             .py(logical_px(2.0))
                             .rounded(logical_px(tokens::RADIUS_FULL))
@@ -2409,7 +2390,16 @@ impl Render for InspectorView {
                             } else {
                                 "変更のみ絞込"
                             }),
-                    );
+                    )
+                    .child({
+                        let surf_for_reset = surf_id.clone();
+                        CreoTitlebarButton::new("dock-reset-all", CreoIconName::Refresh)
+                            .aria_label("すべての変更を初期値に戻す")
+                            .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                this.reset_surface_all(&surf_for_reset);
+                                cx.notify();
+                            }))
+                    });
 
                 // Top row inside Send Dock: N changes + filter chip + target lane (when >1 lanes on VP Hub)
                 let mut top_meta_row = div()
@@ -2425,6 +2415,7 @@ impl Render for InspectorView {
                         if let Some(single) = resolved_lane {
                             top_meta_row = top_meta_row.child(
                                 div()
+                                    .min_w_0()
                                     .font(cx.resolve_creo_mono_font())
                                     .text_size(logical_px(11.0))
                                     .text_color(to_rgba(theme.text_tertiary))

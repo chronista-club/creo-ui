@@ -368,33 +368,27 @@ pub fn resolve_tree_breadcrumb_path(
     Vec::new()
 }
 
-/// Builds the clickable Breadcrumb trail (`App › Global` or `App › Ancestor › Selected`).
+/// Builds the compact clickable Breadcrumb trail (`Global` or `Global › Ancestor › Selected`).
+/// The application name is already shown in the Titlebar switcher, so omitting it preserves
+/// horizontal breathing room at narrow (`380–450px`, 1/3-screen) widths.
 #[must_use]
 pub fn build_breadcrumbs(
     surface: &SurfaceSnapshot,
     scope: InspectorTab,
     browsing_tree: bool,
 ) -> Vec<BreadcrumbItem> {
-    let is_global = scope == InspectorTab::Global;
-    let mut items = vec![BreadcrumbItem {
-        label: surface.app.clone(),
-        action: if is_global {
-            None
-        } else {
-            Some(BreadcrumbAction::SelectGlobal)
-        },
-        is_current: false,
-    }];
-
     match scope {
-        InspectorTab::Global => {
-            items.push(BreadcrumbItem {
-                label: "Global".to_owned(),
-                action: None,
-                is_current: true,
-            });
-        }
+        InspectorTab::Global => vec![BreadcrumbItem {
+            label: "Global".to_owned(),
+            action: None,
+            is_current: true,
+        }],
         InspectorTab::Component => {
+            let mut items = vec![BreadcrumbItem {
+                label: "Global".to_owned(),
+                action: Some(BreadcrumbAction::SelectGlobal),
+                is_current: false,
+            }];
             let effective_sel = if browsing_tree {
                 None
             } else {
@@ -434,10 +428,9 @@ pub fn build_breadcrumbs(
                     is_current: true,
                 });
             }
+            items
         }
     }
-
-    items
 }
 
 const LOCAL_BANNER_TTL: std::time::Duration = std::time::Duration::from_secs(5);
@@ -1734,7 +1727,7 @@ mod tests {
 
         let crumbs = build_breadcrumbs(&snap, InspectorTab::Component, false);
         assert_eq!(crumbs.len(), 3);
-        assert_eq!(crumbs[0].label, "Vantage Point");
+        assert_eq!(crumbs[0].label, "Global");
         assert_eq!(crumbs[0].action, Some(BreadcrumbAction::SelectGlobal));
         assert_eq!(crumbs[1].label, "Workspace");
         assert_eq!(
@@ -1755,11 +1748,12 @@ mod tests {
         assert_eq!(tabs[2].label, "Chat Pane");
         assert!(tabs[2].active);
 
-        // When on Global, root App crumb has action == None (no redundant click animation).
+        // When on Global, single `Global` crumb has action == None.
         let global_crumbs = build_breadcrumbs(&snap, InspectorTab::Global, false);
+        assert_eq!(global_crumbs.len(), 1);
+        assert_eq!(global_crumbs[0].label, "Global");
         assert_eq!(global_crumbs[0].action, None);
-        assert_eq!(global_crumbs[1].label, "Global");
-        assert!(global_crumbs[1].is_current);
+        assert!(global_crumbs[0].is_current);
 
         // sync_remote_selection exits browsing_tree on new target OR pick completion on the same target.
         let mut st = SurfaceTabCoreState::default();
