@@ -90,6 +90,9 @@ flowchart TD
   - **macOS**: `creo_titlebar_options(title)` が `appears_transparent: true`（`FullSizeContentView`）と `traffic_light_position: Some(point(px(12.0), px(10.0)))` を返し、`gpui_platform_macos` の `container_height = 14px + 2 * 10px = 34px`（`CREO_TITLEBAR_HEIGHT_PX`）で信号機ボタンを垂直中央に揃える。通常ウィンドウ時は左インセット `76px` を自動確保し、フルスクリーン時は `12px` へ自動で詰める（`titlebar_left_inset_px`）。
   - **Windows / Linux**: `appears_transparent: false, traffic_light_position: None` で OS ネイティブの右上 `— □ ✕` キャプションバーを維持しつつ、下段に左右 `12px` インセットの統合トップバーを描画する。
   - **ドラッグ領域とボタンクリック分離**: バー全体に `WindowControlArea::Drag` を付与しつつ、`CreoTitlebarButton`（`26×26px`, 角丸 `6px`, `active: bool` ブランド強調）側で `.occlude()`（`HitboxBehavior::BlockMouse`）および左 `on_mouse_down` 伝播抑止を行い、ボタンクリックがウィンドウドラッグ判定に吸われない構造を保証する。
+- **並列分割ペイン (`shells::pane`: `PaneLayout` / `CreoPane` / `CreoPaneContainer`)**:
+  - `@creo-ui/layout` の `"s1 | s2/s3"` トポロジ表記と `attention: BTreeMap<String, f32>` 重みモデルを `serde::{Serialize, Deserialize}` 対応の Rust API（`PaneStructure` / `PaneColumn` / `PaneLayout`）として吸収。列幅は列内最大値・行高は列内合計正規化で解決し、`adjust_column_pair` / `adjust_row_pair` は直交軸の比率を不変に保つ。
+  - `CreoPane` は単一表示時は静かな地（Ground）に溶け込み、複数並列表示時のみ `brand_primary` 枠＋2px 上部アクセントでフォーカスを視認可能にする。`CreoPaneContainer` は `flex_basis(0)` + `flex_grow` でスプリッタ幅を含めオーバーフローせず配置し、ドラッグ開始とダブルクリック均等化を分離して通知する。
 
 ### 7. 空間モーション & 物理スプリング (`frame`: `easing` / `spring` / `spatial`)
 
@@ -123,3 +126,4 @@ flowchart TD
 - 2026-12-11: `mem_1ChuXxt9ZW244V8DZVzzRb` として、`CreoThemeGlobal` / `CreoAppThemeExt` にグローバル UI・等幅フォント設定 API（`creo_ui_font_family`, `creo_mono_font_family`, `set_creo_font_families`, `resolve_creo_mono_font` + OS 別 CJK/Symbol/Emoji `FontFallbacks`、空白正規化・冪等ガード付き）を追加し、`CreoSelectableText::with_font_family` を含む全プリミティブ・`CreoEdgeShell` へ一貫反映。
 - 2026-12-12: `mem_1ChwNCrP8fQJnFizoBuLa1` として、`CreoSlider` に高密度調整卓向け 64 セグメント隙間ゼロ連続ストリップモード `compact_strip(true)` および初期値基準線マーカー `initial_value(Option<f64>)`（「図と地」コントラスト着色）を追加。
 - 2026-12-12: `mem_1ChwU1L9qyogckqqqbd2K4` として、`CreoSlider`（`compact_strip` をサブピクセル連続座標・`PaintQuad` 描画へ刷新）・`CreoSelect`・`CreoSwitch` に物理機材トラック LCD と 1:1 対応する地（Ground）キー表示スロット `ground_key` / `ground_accent` を追加し、`EditorFieldSpec` に `.short()` / `.accent()` を追加。
+- 2026-12-13: `mem_1Chxyw3DVYC56SoWZCy1Uw` として、`packages/gpui/src/shells/pane.rs` を新設し、`@creo-ui/layout` の `"s1 | s2/s3"` 表記と `attention` 重みモデルを継承した `PaneLayout` / `PaneStructure` / `PaneColumn` および `CreoPane` / `CreoPaneContainer` / `PaneSplitter` を追加。
