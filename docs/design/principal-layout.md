@@ -156,6 +156,7 @@ doc 29 §4 / doc 30 §5-6 の Z 軸 (認知境界の積層、cross-layer / in-la
 | **P-4** | fleetstage hq/backstage が consumer 化 (B、fleetstage lead 領分) |
 | **P-1.1** ✅ | `<CURail>` の `region` (`leftEdge` / `rightEdge`)・`peekWidth`・`resizing` (2026-11-05、VP の要望 ①②)。component test 5 cases (`tests/components/shells.test.tsx`) |
 | **P-5** 🚧 | **VP の額縁が consumer 化** (VP lead 領分、VP doc 87 / PR #1260、2026-11-05 mako GO)。`<CUEdgeShell>` に左右 2 本の `<CURail>`、選択は pseudo-route (PL-4)、center の配置は `creo-ui-layout`。shells の最初の consumer |
+| **P-6 (Swift)** ✅ | **`packages/swift` (`CreoUI`) Principal Layout Shells & `CUStageLens`** (2026-12-14)。Apple 4 platform 対応 SwiftUI 対称実装 (`CURegions` / `CURailDef` / `selectRailId` / `CUEdgeShell` / `CURail` + 4兄弟共通 `CUStageLens` `Compose → Perform → Produce`)。最初の native consumer は `Ladyland` シン・Main Window |
 
 P-0〜P-1 + P-3 + P-1.1 が creo-ui primitive 本体 (creo-ui lead 領分、実装済)。P-2 / P-4 / P-5 は consumer 移行 (別 repo / 別 lead)。各 Phase は独立に出荷可能な縦スライス。
 
