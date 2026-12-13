@@ -2,10 +2,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: calc(var(--_badge__pad-y, 2px) * var(--density-padding-scale, 1))
-    calc(var(--_badge__pad-x, var(--spacing-s)) * var(--density-padding-scale, 1));
+  padding: calc(var(--_badge__pad-y, 3px) * var(--density-padding-scale, 1))
+    calc(var(--_badge__pad-x, 12px) * var(--density-padding-scale, 1));
   font-family: inherit;
-  font-size: var(--typography-size-s);
+  font-size: var(--typography-size-xs);
   font-weight: var(--typography-weight-medium);
   line-height: 1;
   border-radius: var(--_badge__radius, var(--radius-full));
@@ -36,9 +36,9 @@
 }
 
 .creo-badge[data-size="s"] {
-  font-size: var(--typography-size-xs);
-  --_badge__pad-y: 1px;
-  --_badge__pad-x: var(--spacing-xs);
+  font-size: 11px;
+  --_badge__pad-y: 2px;
+  --_badge__pad-x: var(--spacing-s);
 }
 
 .creo-badge[data-shape="square"] {

@@ -70,7 +70,7 @@ pub(crate) fn next_enabled_segment(
 #[must_use]
 pub(crate) const fn segmented_metrics(size: CreoSegmentedSize) -> (f32, f32, f32, f32) {
     match size {
-        CreoSegmentedSize::S => (24.0, tokens::SPACING_S, 2.0, tokens::TYPOGRAPHY_SIZE_S),
+        CreoSegmentedSize::S => (24.0, 10.0, 2.0, 12.0),
         CreoSegmentedSize::M => (
             tokens::LAYOUT_TARGET_FOCUS,
             tokens::SPACING_M,
@@ -298,12 +298,13 @@ mod tests {
 
     #[test]
     fn segmented_metrics_match_5_tier_and_hig_targets() {
-        let (s_h, _, _, s_font) = segmented_metrics(CreoSegmentedSize::S);
+        let (s_h, s_pad_x, _, s_font) = segmented_metrics(CreoSegmentedSize::S);
         let (m_h, _, _, m_font) = segmented_metrics(CreoSegmentedSize::M);
         let (l_h, _, _, l_font) = segmented_metrics(CreoSegmentedSize::L);
 
         assert_eq!(s_h, 24.0);
-        assert_eq!(s_font, tokens::TYPOGRAPHY_SIZE_S);
+        assert_eq!(s_pad_x, 10.0);
+        assert_eq!(s_font, 12.0);
         assert_eq!(m_h, tokens::LAYOUT_TARGET_FOCUS);
         assert_eq!(m_font, tokens::TYPOGRAPHY_SIZE_M);
         assert_eq!(l_h, tokens::LAYOUT_TARGET_TAP);
