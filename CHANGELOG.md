@@ -5,6 +5,25 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## GPUI ネイティブ層・単体 creo-inspector・コードベース大掃除 (2026-12-14) — web v0.33.0 / editor-host v0.13.0 / rust v0.10.0
+
+> **web `0.33.0`** / **editor-host `0.13.0`** / **rust `0.10.0`** を release。`layout` (`0.4.0`) / `frame` (`0.5.0`) / `icons-web` (`0.1.0`) は機能変更なしで据え置き。`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`)・`packages/swift` (`CreoUI`) もあわせて `main` へ昇格。
+
+- **rust (`creo-ui` 0.10.0)**:
+  - `transforms/config.rust.js` に 8 テーマ (`CreoTheme` / `themes.rs`: Mint・Amber・Paper・Oldschool × Light/Dark) の自動生成を追加 (#208)。
+  - 未使用トークン（`tokens/density.json` 等）の撤去に伴う生成物更新 (#210)。
+- **web (`@chronista-club/creo-ui` 0.33.0)**:
+  - 未使用トークン・旧 `tokens.js`・`CUOutliner`・死蔵レイヤーを撤去し、配布パッケージを軽量化 (#210, #211)。
+  - `.creo-badge` の左右余白拡張（`S`: 8px / `M`: 12px）と文字サイズ 1 段引き締め（`S`: 11px / `M`: 13px）を GPUI `CreoPill` / Swift `CreoBadge` と統一 (#234)。
+- **editor-host (`@chronista-club/creo-ui-editor-host` 0.13.0)**:
+  - `<EditorLayer />` を Headless 選択枠に純化し、外部ネイティブ Inspector 向けに Editor Link プロトコルを拡張 (#216)。
+  - `LinkField` に `short`（12 文字 ASCII 短縮名）および `accent`（`#RRGGBB`）を追加 (#231)。
+- **GPUI ネイティブ層 (`packages/gpui`) & 単体ネイティブ Inspector (`packages/inspector`)**:
+  - `creo-ui-gpui`（GPUI 0.3 / Apache-2.0 / `#![forbid(unsafe_code)]`）を新設。15 プリミティブ・公式 Phosphor Icons 69 種・`CreoEdgeShell` / `CreoTitlebar`（Always-on-Top 対応）/ `CreoPane` / `CreoPaneContainer` / `PaneLayout`・`frame`（物理スプリング / Easing / 2.5D 空間トランジション）・グローバルフォント設定 API・`CreoEditorHost` を実装 (#208, #217, #221〜#227, #233〜#235)。
+  - 単体ネイティブ調整卓 `creo-inspector` を新設。ハイブリッド `LinkHub`・1-Window 集約・横 1/3 幅基準の 3 段固定ヘッダー・並列タブ＋Breadcrumb・ROTO-CONTROL 14-bit (`SETUP 10 "CREO"`) & nanoKONTROL2 の LNX 協調連動（他クライアント所有機材の無断 takeover 抑止）・サンドボックス化 Luau ホットリロード・VP `wire` Review 送信を実装 (#218〜#220, #228〜#233, #236〜#239)。
+- **メンテナンス・品質基盤**:
+  - `md-view`・旧スクリプト撤去、コメント極限スリム化、`AGENTS.md` 単一正本化、`bun run health` セルフチェック新設 (#209〜#215)。
+
 ## SolidJS 2.0 移行 (2026-11-26) — web v0.32.0 / editor-host v0.12.0 / layout v0.4.0 / icons-web v0.1.0 / frame v0.5.0
 
 > **web `0.32.0`** / **editor-host `0.12.0`** / **layout `0.4.0`** / **icons-web `0.1.0`** / **frame `0.5.0`** を release。rust `0.9.0` は変更なしで据え置き。
