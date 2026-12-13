@@ -63,7 +63,7 @@ pub enum GearUiCommand {
 
 const AUTO_CLAIM_COOLDOWN: Duration = Duration::from_millis(1500);
 
-/// Pure snapshot projection of a single LNX gear used by [`AutoGearInterlock`] to decide automatic takeover.
+/// Pure snapshot projection of a single LNX gear used by [`AutoGearInterlock`] to decide automatic acquisition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoGearCandidate {
     pub gear_id: String,
@@ -71,18 +71,29 @@ pub struct AutoGearCandidate {
     pub present: bool,
     pub phase: Phase,
     pub assigned_to_us: bool,
+    /// `true` when `assignment.client_id` belongs to another LNX client (e.g. `"vp"`).
+    pub assigned_to_peer: bool,
+    /// Mirrors `assignment.expected` (whether the assigned client expects auto-reacquisition).
+    pub expected: bool,
+    /// `true` when `state.lease.is_some()` (an active session currently holds the lease).
+    pub has_lease: bool,
     pub revision: u64,
 }
 
 impl AutoGearCandidate {
     #[must_use]
     pub fn from_gear_view(g: &GearView) -> Self {
+        let assigned_to_us = is_assigned_to_inspector(g);
+        let assigned_to_peer = g.state.assignment.client_id.is_some() && !assigned_to_us;
         Self {
             gear_id: g.state.gear_id.clone(),
             profile_id: g.state.profile_id.clone(),
             present: g.state.present,
             phase: g.state.phase.clone(),
-            assigned_to_us: is_assigned_to_inspector(g),
+            assigned_to_us,
+            assigned_to_peer,
+            expected: g.state.assignment.expected,
+            has_lease: g.state.lease.is_some(),
             revision: g.state.assignment.revision,
         }
     }
@@ -91,6 +102,34 @@ impl AutoGearCandidate {
     pub fn is_primary_controller(&self) -> bool {
         matches!(self.profile_id.as_str(), "roto" | "nanokontrol")
             || matches!(self.gear_id.as_str(), "roto" | "nanokontrol")
+    }
+
+    /// Returns `true` when another LNX client actively holds or expects this gear, so automatic
+    /// interlock MUST NOT steal it on launch or focus.
+    #[must_use]
+    pub fn is_owned_or_active_by_peer(&self) -> bool {
+        if self.assigned_to_us {
+            return false;
+        }
+        self.has_lease || self.phase == Phase::Active || (self.assigned_to_peer && self.expected)
+    }
+
+    /// Returns `true` when this gear is eligible for automatic acquisition without stealing from a peer:
+    /// - unassigned (`!assigned_to_us && !assigned_to_peer`, idle/off/waiting),
+    /// - already assigned to us (`assigned_to_us` and currently `Phase::Off` with no lease), or
+    /// - completely idle peer gear (`assigned_to_peer && phase == Phase::Off && !expected && !has_lease`).
+    #[must_use]
+    pub fn is_eligible_for_auto_claim(&self) -> bool {
+        if self.is_owned_or_active_by_peer() || self.phase == Phase::Releasing {
+            return false;
+        }
+        if self.assigned_to_us {
+            return self.phase == Phase::Off && !self.has_lease;
+        }
+        if self.assigned_to_peer {
+            return self.phase == Phase::Off && !self.expected && !self.has_lease;
+        }
+        true
     }
 }
 
@@ -128,7 +167,11 @@ impl AutoGearInterlock {
         self.last_attempt.clear();
     }
 
-    /// Plan `SetEnabled` takeover requests for connected primary controllers (`roto`, `nanokontrol`).
+    /// Plan `SetEnabled` requests for idle/unassigned primary controllers (`roto`, `nanokontrol`).
+    ///
+    /// Never issues automatic `takeover: true` against a gear actively leased or `expected: true`
+    /// by another LNX client (such as `vp`). Users may still explicitly take over any gear via
+    /// the Latent drawer (`GearUiCommand::SetGearEnabled`).
     pub fn plan_acquisitions(
         &mut self,
         candidates: &[AutoGearCandidate],
@@ -139,12 +182,13 @@ impl AutoGearInterlock {
             if !c.present || !c.is_primary_controller() {
                 continue;
             }
-            if c.assigned_to_us {
+            if c.assigned_to_us
+                && (c.has_lease || c.phase == Phase::Active || c.phase == Phase::Waiting)
+            {
                 self.last_attempt.remove(&c.gear_id);
                 continue;
             }
-            // Wait until an in-flight handoff completes (`Broker::enable` rejects `Phase::Releasing` with `Pending`).
-            if c.phase == Phase::Releasing {
+            if !c.is_eligible_for_auto_claim() {
                 continue;
             }
             if self.manual_disabled.contains(&c.gear_id)
@@ -164,7 +208,9 @@ impl AutoGearInterlock {
                 gear_id: c.gear_id.clone(),
                 enabled: true,
                 expected_revision: c.revision,
-                takeover: true,
+                // Only needed when reassigning a completely idle (`Phase::Off`, `!expected`, no lease)
+                // gear whose stale `assignment.client_id` still references another client.
+                takeover: c.assigned_to_peer,
             });
         }
         out
@@ -1245,56 +1291,67 @@ mod tests {
     }
 
     #[test]
-    fn auto_interlock_takes_over_roto_and_nk2_yields_on_quiesce_and_respects_manual_off() {
+    fn auto_interlock_never_steals_peer_active_or_expected_gears_and_claims_only_idle_or_unassigned()
+     {
         let t0 = Instant::now();
         let mut interlock = AutoGearInterlock::default();
 
         let initial_candidates = vec![
-            // ROTO currently held by VP (`assigned_to_us == false`, `Phase::Active`) -> MUST auto-takeover!
+            // ROTO unassigned & idle -> MAY auto-claim with `takeover: false`
             AutoGearCandidate {
                 gear_id: "roto".into(),
                 profile_id: "roto".into(),
                 present: true,
-                phase: Phase::Active,
+                phase: Phase::Off,
                 assigned_to_us: false,
+                assigned_to_peer: false,
+                expected: false,
+                has_lease: false,
                 revision: 7,
             },
-            // nanoKONTROL2 currently held by VP -> MUST auto-takeover!
+            // nanoKONTROL2 actively leased by VP (`assigned_to_peer && Phase::Active && has_lease`) -> MUST NOT steal!
             AutoGearCandidate {
                 gear_id: "nanokontrol".into(),
                 profile_id: "nanokontrol".into(),
                 present: true,
                 phase: Phase::Active,
                 assigned_to_us: false,
+                assigned_to_peer: true,
+                expected: true,
+                has_lease: true,
                 revision: 3,
             },
-            // X-Touch present -> NOT a primary auto-interlock controller, must remain opt-in!
+            // X-Touch present & unassigned -> NOT a primary auto-interlock controller, must remain opt-in!
             AutoGearCandidate {
                 gear_id: "xtouch".into(),
                 profile_id: "xtouch".into(),
                 present: true,
-                phase: Phase::Active,
+                phase: Phase::Off,
                 assigned_to_us: false,
+                assigned_to_peer: false,
+                expected: false,
+                has_lease: false,
                 revision: 2,
             },
-            // Unplugged ROTO#2 -> must NOT attempt takeover!
+            // Unplugged ROTO#2 -> must NOT attempt claim!
             AutoGearCandidate {
                 gear_id: "roto-2".into(),
                 profile_id: "roto".into(),
                 present: false,
                 phase: Phase::Waiting,
                 assigned_to_us: false,
+                assigned_to_peer: false,
+                expected: false,
+                has_lease: false,
                 revision: 1,
             },
         ];
 
         let reqs = interlock.plan_acquisitions(&initial_candidates, t0);
-        assert_eq!(reqs.len(), 2);
+        assert_eq!(reqs.len(), 1);
         assert_eq!(reqs[0].gear_id, "roto");
-        assert!(reqs[0].enabled && reqs[0].takeover);
+        assert!(reqs[0].enabled && !reqs[0].takeover);
         assert_eq!(reqs[0].expected_revision, 7);
-        assert_eq!(reqs[1].gear_id, "nanokontrol");
-        assert!(reqs[1].enabled && reqs[1].takeover);
 
         // Cooldown prevents duplicate SetEnabled spam at the same revision within 1.5s:
         assert!(
@@ -1303,43 +1360,43 @@ mod tests {
                 .is_empty()
         );
 
-        // Once assigned to us (or during `Phase::Releasing`), no redundant requests are emitted:
-        let releasing_or_owned = vec![
-            AutoGearCandidate {
-                gear_id: "roto".into(),
-                profile_id: "roto".into(),
-                present: true,
-                phase: Phase::Active,
-                assigned_to_us: true,
-                revision: 8,
-            },
-            AutoGearCandidate {
-                gear_id: "nanokontrol".into(),
-                profile_id: "nanokontrol".into(),
-                present: true,
-                phase: Phase::Releasing,
-                assigned_to_us: false,
-                revision: 4,
-            },
-        ];
+        // Peer gear with `expected: true` (even if currently `Phase::Off`, e.g. peer restarting) MUST NOT be stolen:
+        let peer_expected_off = vec![AutoGearCandidate {
+            gear_id: "nanokontrol".into(),
+            profile_id: "nanokontrol".into(),
+            present: true,
+            phase: Phase::Off,
+            assigned_to_us: false,
+            assigned_to_peer: true,
+            expected: true,
+            has_lease: false,
+            revision: 4,
+        }];
         assert!(
             interlock
-                .plan_acquisitions(&releasing_or_owned, t0 + Duration::from_secs(3))
+                .plan_acquisitions(&peer_expected_off, t0 + Duration::from_secs(2))
+                .is_empty()
+        );
+        // Even `reclaim_on_user_focus` MUST NOT steal a peer's Active or `expected: true` gear!
+        interlock.reclaim_on_user_focus();
+        assert!(
+            interlock
+                .plan_acquisitions(&peer_expected_off, t0 + Duration::from_secs(3))
                 .is_empty()
         );
 
-        // If peer app (e.g. VP / Ladyland) takes ROTO back (`Event::Quiesce`), we yield and do NOT fight back!
-        interlock.note_quiesced("roto");
-        // And if user manually disables nanoKONTROL2 in the Faders drawer, remember manual OFF:
-        interlock.note_manual_set("nanokontrol", false);
-
-        let peer_owned_again = vec![
+        // Once peer explicitly disables it (`Phase::Off`, `expected: false`, `has_lease: false`),
+        // Inspector may politely claim the idle gear (and respects `manual_disabled` / `yielded_to_peer`):
+        let idle_peer_gear = vec![
             AutoGearCandidate {
                 gear_id: "roto".into(),
                 profile_id: "roto".into(),
                 present: true,
-                phase: Phase::Active,
+                phase: Phase::Off,
                 assigned_to_us: false,
+                assigned_to_peer: true,
+                expected: false,
+                has_lease: false,
                 revision: 9,
             },
             AutoGearCandidate {
@@ -1348,21 +1405,57 @@ mod tests {
                 present: true,
                 phase: Phase::Off,
                 assigned_to_us: false,
+                assigned_to_peer: true,
+                expected: false,
+                has_lease: false,
                 revision: 5,
+            },
+        ];
+        interlock.note_quiesced("roto");
+        interlock.note_manual_set("nanokontrol", false);
+        assert!(
+            interlock
+                .plan_acquisitions(&idle_peer_gear, t0 + Duration::from_secs(4))
+                .is_empty()
+        );
+
+        // `reclaim_on_user_focus` re-arms yielded idle ROTO while honoring manual OFF on nanoKONTROL2:
+        interlock.reclaim_on_user_focus();
+        let reclaimed = interlock.plan_acquisitions(&idle_peer_gear, t0 + Duration::from_secs(5));
+        assert_eq!(reclaimed.len(), 1);
+        assert_eq!(reclaimed[0].gear_id, "roto");
+        assert!(reclaimed[0].enabled && reclaimed[0].takeover);
+        assert_eq!(reclaimed[0].expected_revision, 9);
+
+        // Already active & assigned to us, or `Phase::Releasing`, emits no redundant requests:
+        let active_or_releasing = vec![
+            AutoGearCandidate {
+                gear_id: "roto".into(),
+                profile_id: "roto".into(),
+                present: true,
+                phase: Phase::Active,
+                assigned_to_us: true,
+                assigned_to_peer: false,
+                expected: true,
+                has_lease: true,
+                revision: 10,
+            },
+            AutoGearCandidate {
+                gear_id: "nanokontrol".into(),
+                profile_id: "nanokontrol".into(),
+                present: true,
+                phase: Phase::Releasing,
+                assigned_to_us: false,
+                assigned_to_peer: false,
+                expected: false,
+                has_lease: false,
+                revision: 6,
             },
         ];
         assert!(
             interlock
-                .plan_acquisitions(&peer_owned_again, t0 + Duration::from_secs(5))
+                .plan_acquisitions(&active_or_releasing, t0 + Duration::from_secs(7))
                 .is_empty()
         );
-
-        // Explicit user focus / IPC `ACTIVATE` (`reclaim_on_user_focus`) re-acquires peer-yielded ROTO
-        // while still honoring the user's explicit manual OFF on nanoKONTROL2!
-        interlock.reclaim_on_user_focus();
-        let reclaimed = interlock.plan_acquisitions(&peer_owned_again, t0 + Duration::from_secs(6));
-        assert_eq!(reclaimed.len(), 1);
-        assert_eq!(reclaimed[0].gear_id, "roto");
-        assert_eq!(reclaimed[0].expected_revision, 9);
     }
 }
