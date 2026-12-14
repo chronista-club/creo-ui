@@ -326,6 +326,8 @@ pub trait CreoAppThemeExt {
     fn creo_theme_id(&self) -> CreoThemeId;
     /// Switch to one of the 8 built-in `CreoThemeId` presets and refresh windows.
     fn set_creo_theme_id(&mut self, id: CreoThemeId);
+    /// Apply a runtime-derived custom `CreoTheme` (e.g. from ThemeDesigner) and refresh windows.
+    fn set_creo_custom_theme(&mut self, theme: CreoTheme);
     /// Cycle to the next preset among the 8 Creo themes.
     fn cycle_creo_theme(&mut self) -> CreoThemeId;
     /// Resolve a `CreoThemeFamily` against the OS `WindowAppearance` (Dark/VibrantDark vs Light).
@@ -403,11 +405,26 @@ impl CreoAppThemeExt for App {
             .try_global::<CreoThemeGlobal>()
             .cloned()
             .unwrap_or_default();
-        if current.theme_id == id && self.has_global::<CreoThemeGlobal>() {
+        let preset = *id.theme();
+        if current.theme_id == id && current.theme == preset && self.has_global::<CreoThemeGlobal>()
+        {
             return;
         }
         current.theme_id = id;
-        current.theme = *id.theme();
+        current.theme = preset;
+        self.set_global(current);
+        self.refresh_windows();
+    }
+
+    fn set_creo_custom_theme(&mut self, theme: CreoTheme) {
+        let mut current = self
+            .try_global::<CreoThemeGlobal>()
+            .cloned()
+            .unwrap_or_default();
+        if current.theme == theme && self.has_global::<CreoThemeGlobal>() {
+            return;
+        }
+        current.theme = theme;
         self.set_global(current);
         self.refresh_windows();
     }

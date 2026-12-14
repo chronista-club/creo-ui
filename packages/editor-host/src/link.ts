@@ -73,6 +73,8 @@ export type LinkInbound =
   | { t: 'pick'; active: boolean }
   | { t: 'reset'; id?: string }
   | { t: 'select_node'; id: string }
+  | { t: 'theme_vars'; vars: Record<string, string> }
+  | { t: 'clear_theme' }
 
 /** Handshake sent by an external Inspector controller peer to a LinkHub. */
 export interface LinkControllerHello {
@@ -155,6 +157,12 @@ export interface LinkTreeBridge {
   select?(id: string): void
 }
 
+/** Minimal style target for live ThemeDesigner CSS custom property overrides. */
+export interface LinkThemeStyleTarget {
+  setProperty(name: string, value: string): void
+  removeProperty(name: string): unknown
+}
+
 /** Options for {@link installLink}. */
 export interface LinkOptions {
   app?: string
@@ -163,6 +171,7 @@ export interface LinkOptions {
   url?: string
   picking?: LinkPickingBridge
   tree?: LinkTreeBridge
+  themeTarget?: LinkThemeStyleTarget
 }
 
 export function toLinkField(field: EditorField): LinkField {
@@ -231,6 +240,17 @@ export function parseInbound(text: string): LinkInbound | null {
     case 'select_node':
       if (typeof msg.id !== 'string' || !msg.id) return null
       return { t: 'select_node', id: msg.id }
+    case 'theme_vars': {
+      if (!msg.vars || typeof msg.vars !== 'object' || Array.isArray(msg.vars)) return null
+      const vars: Record<string, string> = {}
+      for (const [k, v] of Object.entries(msg.vars as Record<string, unknown>)) {
+        if (!k.startsWith('--color-') || typeof v !== 'string' || !v.trim()) continue
+        vars[k] = v
+      }
+      return { t: 'theme_vars', vars }
+    }
+    case 'clear_theme':
+      return { t: 'clear_theme' }
     default:
       return null
   }
@@ -257,6 +277,23 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
 
   let applyingRemote = false
   let suppressModeTree = false
+  const appliedThemeVars = new Set<string>()
+
+  function resolveThemeTarget(): LinkThemeStyleTarget | null {
+    if (opts.themeTarget) return opts.themeTarget
+    if (typeof document !== 'undefined' && document.documentElement) {
+      return document.documentElement.style
+    }
+    return null
+  }
+
+  function clearAppliedThemeVars(): void {
+    const target = resolveThemeTarget()
+    if (target) {
+      for (const k of appliedThemeVars) target.removeProperty(k)
+    }
+    appliedThemeVars.clear()
+  }
 
   function send(msg: LinkOutbound): void {
     try {
@@ -323,6 +360,24 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
         opts.tree?.select?.(msg.id)
         if (opts.tree) send({ t: 'tree', nodes: opts.tree.snapshot() })
         return
+      case 'theme_vars': {
+        const target = resolveThemeTarget()
+        if (!target) return
+        for (const prev of [...appliedThemeVars]) {
+          if (!(prev in msg.vars)) {
+            target.removeProperty(prev)
+            appliedThemeVars.delete(prev)
+          }
+        }
+        for (const [k, v] of Object.entries(msg.vars)) {
+          target.setProperty(k, v)
+          appliedThemeVars.add(k)
+        }
+        return
+      }
+      case 'clear_theme':
+        clearAppliedThemeVars()
+        return
       case 'set':
       case 'mode':
         applyingRemote = true
@@ -382,6 +437,7 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
   }
 
   return () => {
+    clearAppliedThemeVars()
     for (const un of uninstallers.reverse()) un()
     try {
       transport.close()

@@ -216,10 +216,11 @@ pub struct SurfaceTabCoreState {
     pub pick_cancelled_locally: bool,
 }
 
-/// Target of a single parallel scope tab (`Global` or a component node in `surface.tree`).
+/// Target of a single parallel scope tab (`Global`, `Theme`, or a component node in `surface.tree`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParallelScopeTabTarget {
     Global,
+    Theme,
     Node(String),
     AllComponents,
 }
@@ -250,20 +251,28 @@ fn collect_tree_tabs_rec(
     }
 }
 
-/// Builds parallel 1-level scope tabs: `Global` followed by each component node in `surface.tree`.
+/// Builds parallel 1-level scope tabs: `Global`, `Theme`, followed by each component node in `surface.tree`.
 #[must_use]
 pub fn build_parallel_scope_tabs(
     surface: &SurfaceSnapshot,
     scope: InspectorTab,
     browsing_tree: bool,
+    theme_active: bool,
 ) -> Vec<ParallelScopeTab> {
-    let mut tabs = vec![ParallelScopeTab {
-        label: "Global".to_owned(),
-        target: ParallelScopeTabTarget::Global,
-        active: scope == InspectorTab::Global,
-    }];
+    let mut tabs = vec![
+        ParallelScopeTab {
+            label: "Global".to_owned(),
+            target: ParallelScopeTabTarget::Global,
+            active: !theme_active && scope == InspectorTab::Global,
+        },
+        ParallelScopeTab {
+            label: "Theme".to_owned(),
+            target: ParallelScopeTabTarget::Theme,
+            active: theme_active,
+        },
+    ];
 
-    let selected_id = if scope == InspectorTab::Component && !browsing_tree {
+    let selected_id = if !theme_active && scope == InspectorTab::Component && !browsing_tree {
         surface.selection.as_ref().map(|s| s.target_id.as_str())
     } else {
         None
@@ -287,13 +296,13 @@ pub fn build_parallel_scope_tabs(
         tabs.push(ParallelScopeTab {
             label: sel.target_id.clone(),
             target: ParallelScopeTabTarget::Node(sel.target_id.clone()),
-            active: scope == InspectorTab::Component && !browsing_tree,
+            active: !theme_active && scope == InspectorTab::Component && !browsing_tree,
         });
     } else if surface.fields.iter().any(|f| f.semantic != "global") {
         tabs.push(ParallelScopeTab {
             label: "部品".to_owned(),
             target: ParallelScopeTabTarget::AllComponents,
-            active: scope == InspectorTab::Component,
+            active: !theme_active && scope == InspectorTab::Component,
         });
     }
 
@@ -1738,15 +1747,23 @@ mod tests {
         assert!(crumbs[2].is_current);
         assert_eq!(crumbs[2].action, None);
 
-        // Parallel tabs list `Global` + every component node in flat order.
-        let tabs = build_parallel_scope_tabs(&snap, InspectorTab::Component, false);
-        assert_eq!(tabs.len(), 3);
+        // Parallel tabs list `Global`, `Theme`, + every component node in flat order.
+        let tabs = build_parallel_scope_tabs(&snap, InspectorTab::Component, false, false);
+        assert_eq!(tabs.len(), 4);
         assert_eq!(tabs[0].label, "Global");
         assert!(!tabs[0].active);
-        assert_eq!(tabs[1].label, "Workspace");
+        assert_eq!(tabs[1].label, "Theme");
         assert!(!tabs[1].active);
-        assert_eq!(tabs[2].label, "Chat Pane");
-        assert!(tabs[2].active);
+        assert_eq!(tabs[2].label, "Workspace");
+        assert!(!tabs[2].active);
+        assert_eq!(tabs[3].label, "Chat Pane");
+        assert!(tabs[3].active);
+
+        // When Theme tab is active, only Theme is active.
+        let theme_tabs = build_parallel_scope_tabs(&snap, InspectorTab::Component, false, true);
+        assert!(!theme_tabs[0].active);
+        assert!(theme_tabs[1].active);
+        assert!(!theme_tabs[3].active);
 
         // When on Global, single `Global` crumb has action == None.
         let global_crumbs = build_breadcrumbs(&snap, InspectorTab::Global, false);
