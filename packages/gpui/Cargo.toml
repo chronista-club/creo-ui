@@ -27,10 +27,15 @@ objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSAccessibility",
     "NSApplication",
+    "NSButton",
+    "NSControl",
     "NSResponder",
+    "NSScreen",
+    "NSView",
     "NSWindow",
     "NSWorkspace",
 ] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSGeometry"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62", features = ["UI_ViewManagement"] }

@@ -4,12 +4,12 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use creo_ui::{CreoTheme, tokens};
+use creo_ui::{CreoTheme, designer::Oklch, tokens};
 use gpui::{
     App, Bounds, ContentMask, CursorStyle, Div, Element, ElementId, GlobalElementId,
     InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, RenderOnce,
-    Rgba, Role, SharedString, StatefulInteractiveElement, Style, Styled, Window, div, fill, point,
-    px, relative, size,
+    Rgba, Role, SharedString, StatefulInteractiveElement, Style, Styled, Window, div, fill,
+    linear_color_stop, linear_gradient, point, px, relative, size,
 };
 
 use crate::theme::{
@@ -30,14 +30,78 @@ pub(crate) fn ratio_from_mouse_x(mouse_x: f32, track_left: f32, track_width: f32
     (f64::from(mouse_x - track_left) / f64::from(track_width)).clamp(0.0, 1.0)
 }
 
+/// Track fill mode for `CreoSlider` when `compact_strip(true)`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum CreoSliderTrackGradient {
+    /// Tapered energy fill (`0%` subtle tint → current value vivid tip) with `+`/`-` delta gradient.
+    #[default]
+    Taper,
+    /// Full-track multi-stop OKLCH spectrum (e.g. Hue wheel, Chroma ramp, Lightness ramp).
+    OklchSpectrum(Vec<Rgba>),
+}
+
+impl CreoSliderTrackGradient {
+    /// 12-segment (13-stop) 0..360° OKLCH Hue spectrum at fixed `(l, c)`.
+    #[must_use]
+    pub fn oklch_hue(l: f64, c: f64) -> Self {
+        let stops = (0..=12)
+            .map(|i| to_rgba(Oklch::new(l, c, f64::from(i) * 30.0).to_rgb()))
+            .collect();
+        Self::OklchSpectrum(stops)
+    }
+
+    /// OKLCH Chroma ramp from `0.0` to `max_c` at fixed `(l, h)`.
+    #[must_use]
+    pub fn oklch_chroma(l: f64, h: f64, max_c: f64) -> Self {
+        let stops = (0..=4)
+            .map(|i| {
+                let c = max_c * (f64::from(i) / 4.0);
+                to_rgba(Oklch::new(l, c, h).to_rgb())
+            })
+            .collect();
+        Self::OklchSpectrum(stops)
+    }
+
+    /// OKLCH Lightness ramp from `0.0` to `1.0` at fixed `(c, h)`.
+    #[must_use]
+    pub fn oklch_lightness(c: f64, h: f64) -> Self {
+        let stops = (0..=4)
+            .map(|i| {
+                let l = f64::from(i) / 4.0;
+                to_rgba(Oklch::new(l, c, h).to_rgb())
+            })
+            .collect();
+        Self::OklchSpectrum(stops)
+    }
+}
+
+/// Hardware-aware visual cue differentiating motorized (ROTO) vs soft-takeover pickup (nK2) knobs.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum CreoSliderHardwareCue {
+    /// Pure mouse / no hardware knob bound.
+    #[default]
+    None,
+    /// Motorized knob (ROTO-Control): always synchronized; optional haptic centre detent notch at 50%.
+    Motorized { centre_indent: bool },
+    /// Non-motorized soft-takeover knob (nanoKONTROL2): shows ghost needle + bridge until `armed`.
+    Pickup {
+        armed: bool,
+        physical_norm: Option<f64>,
+    },
+}
+
 struct ContinuousStripPaintElement {
     bounds_out: Rc<Cell<Option<Bounds<Pixels>>>>,
     norm: f64,
     initial_norm: Option<f64>,
     modified: bool,
     fill_color: Rgba,
+    decrease_color: Rgba,
     thumb_tip: Rgba,
     origin_marker: Rgba,
+    pickup_color: Rgba,
+    track_gradient: CreoSliderTrackGradient,
+    hardware_cue: CreoSliderHardwareCue,
 }
 
 impl Element for ContinuousStripPaintElement {
@@ -87,39 +151,218 @@ impl Element for ContinuousStripPaintElement {
         window: &mut Window,
         _cx: &mut App,
     ) {
-        let total_w = f32::from(bounds.size.width).max(0.0);
+        let total_w = f32::from(bounds.size.width);
         let total_h = bounds.size.height;
-        if total_w <= 0.0 {
+        if !total_w.is_finite() || total_w <= 0.0 {
             return;
         }
 
         let clamped_norm = (self.norm.clamp(0.0, 1.0)) as f32;
+        let fill_x = total_w * clamped_norm;
+        let pickup_waiting = matches!(
+            self.hardware_cue,
+            CreoSliderHardwareCue::Pickup { armed: false, .. }
+        );
+        let intensity: f32 = if pickup_waiting { 0.48 } else { 1.0 };
+
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            if clamped_norm > 1e-5 {
-                let fill_w = (total_w * clamped_norm).max(2.0).min(total_w);
-                window.paint_quad(fill(
-                    Bounds::new(bounds.origin, size(px(fill_w), total_h)),
-                    self.fill_color,
-                ));
-                let tip_w = 3.0_f32.min(fill_w);
+            match &self.track_gradient {
+                CreoSliderTrackGradient::OklchSpectrum(stops) if stops.len() >= 2 => {
+                    let segs = stops.len() - 1;
+                    let seg_w = total_w / (segs as f32);
+                    for i in 0..segs {
+                        let x0 = seg_w * (i as f32);
+                        let w = if i + 1 == segs {
+                            (total_w - x0).max(0.0)
+                        } else {
+                            seg_w + 0.5
+                        };
+                        let c0 = stops[i].alpha(stops[i].a * intensity);
+                        let c1 = stops[i + 1].alpha(stops[i + 1].a * intensity);
+                        window.paint_quad(fill(
+                            Bounds::new(
+                                point(bounds.left() + px(x0), bounds.top()),
+                                size(px(w), total_h),
+                            ),
+                            linear_gradient(
+                                90.0,
+                                linear_color_stop(c0, 0.0),
+                                linear_color_stop(c1, 1.0),
+                            ),
+                        ));
+                    }
+                    // High-contrast playhead thumb over spectrum (safe even for tiny widths < 4px)
+                    let inset = 2.0_f32.min(total_w * 0.5);
+                    let playhead_x = fill_x.clamp(inset, (total_w - inset).max(inset));
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            point(bounds.left() + px((playhead_x - 2.5).max(0.0)), bounds.top()),
+                            size(px(5.0), total_h),
+                        ),
+                        Rgba {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.55,
+                        },
+                    ));
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            point(bounds.left() + px((playhead_x - 1.25).max(0.0)), bounds.top()),
+                            size(px(2.5), total_h),
+                        ),
+                        Rgba {
+                            r: 1.0,
+                            g: 1.0,
+                            b: 1.0,
+                            a: 0.96,
+                        },
+                    ));
+                }
+                _ => {
+                    // Tapered energy gradient from 0% → current value
+                    if clamped_norm > 1e-5 {
+                        let fill_w = fill_x.max(2.0).min(total_w);
+                        let start_c = self.fill_color.alpha(self.fill_color.a * 0.18 * intensity);
+                        let end_c = self.fill_color.alpha(self.fill_color.a * 0.92 * intensity);
+                        window.paint_quad(fill(
+                            Bounds::new(bounds.origin, size(px(fill_w), total_h)),
+                            linear_gradient(
+                                90.0,
+                                linear_color_stop(start_c, 0.0),
+                                linear_color_stop(end_c, 1.0),
+                            ),
+                        ));
+                    }
+
+                    // Directional +/- delta highlight relative to initial value
+                    if self.modified
+                        && let Some(init_n) = self.initial_norm.filter(|n| n.is_finite())
+                    {
+                        let origin_x = total_w * (init_n.clamp(0.0, 1.0) as f32);
+                        let delta = fill_x - origin_x;
+                        if delta > 1.5 {
+                            // Positive increase: vivid ascending brand_primary glow
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(bounds.left() + px(origin_x), bounds.top()),
+                                    size(px(delta), total_h),
+                                ),
+                                linear_gradient(
+                                    90.0,
+                                    linear_color_stop(
+                                        self.fill_color.alpha(0.32 * intensity),
+                                        0.0,
+                                    ),
+                                    linear_color_stop(
+                                        self.thumb_tip.alpha(0.98 * intensity),
+                                        1.0,
+                                    ),
+                                ),
+                            ));
+                        } else if delta < -1.5 {
+                            // Negative decrease: cool reversed brand_secondary taper
+                            let span = -delta;
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(bounds.left() + px(fill_x), bounds.top()),
+                                    size(px(span), total_h),
+                                ),
+                                linear_gradient(
+                                    90.0,
+                                    linear_color_stop(
+                                        self.decrease_color.alpha(0.92 * intensity),
+                                        0.0,
+                                    ),
+                                    linear_color_stop(
+                                        self.decrease_color.alpha(0.22 * intensity),
+                                        1.0,
+                                    ),
+                                ),
+                            ));
+                        }
+                    }
+
+                    // Glowing thumb tip at current value
+                    if clamped_norm > 1e-5 {
+                        let fill_w = fill_x.max(2.0).min(total_w);
+                        let tip_w = 2.5_f32.min(fill_w);
+                        window.paint_quad(fill(
+                            Bounds::new(
+                                point(bounds.left() + px(fill_w - tip_w), bounds.top()),
+                                size(px(tip_w), total_h),
+                            ),
+                            self.thumb_tip.alpha(self.thumb_tip.a * intensity),
+                        ));
+                    }
+                }
+            }
+
+            // ROTO-Control motorized haptic centre-indent notch (50%)
+            if matches!(
+                self.hardware_cue,
+                CreoSliderHardwareCue::Motorized {
+                    centre_indent: true
+                }
+            ) {
+                let cx = (total_w * 0.5 - 0.75).max(0.0);
                 window.paint_quad(fill(
                     Bounds::new(
-                        point(bounds.left() + px(fill_w - tip_w), bounds.top()),
-                        size(px(tip_w), total_h),
+                        point(bounds.left() + px(cx), bounds.top()),
+                        size(px(1.5), total_h),
                     ),
-                    self.thumb_tip,
+                    self.origin_marker.alpha(0.55),
                 ));
             }
 
+            // nanoKONTROL2 soft-takeover pickup ghost needle + guiding bridge gradient
+            if let CreoSliderHardwareCue::Pickup {
+                armed: false,
+                physical_norm: Some(phys),
+            } = self.hardware_cue
+                && phys.is_finite()
+            {
+                let phys_x = (total_w * (phys.clamp(0.0, 1.0) as f32))
+                    .clamp(0.0, (total_w - 2.0).max(0.0));
+                let left_x = phys_x.min(fill_x);
+                let span = (phys_x - fill_x).abs();
+                if span > 2.0 {
+                    let (c_left, c_right) = if phys_x < fill_x {
+                        (self.pickup_color.alpha(0.42), self.pickup_color.alpha(0.10))
+                    } else {
+                        (self.pickup_color.alpha(0.10), self.pickup_color.alpha(0.42))
+                    };
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            point(bounds.left() + px(left_x), bounds.top()),
+                            size(px(span), total_h),
+                        ),
+                        linear_gradient(
+                            90.0,
+                            linear_color_stop(c_left, 0.0),
+                            linear_color_stop(c_right, 1.0),
+                        ),
+                    ));
+                }
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(bounds.left() + px(phys_x), bounds.top()),
+                        size(px(2.0), total_h),
+                    ),
+                    self.pickup_color,
+                ));
+            }
+
+            // Initial baseline origin tick when modified
             if self.modified
                 && let Some(init_n) = self.initial_norm.filter(|n| n.is_finite())
             {
                 let origin_x = (total_w * (init_n.clamp(0.0, 1.0) as f32))
-                    .clamp(0.0, (total_w - 2.0).max(0.0));
+                    .clamp(0.0, (total_w - 1.5).max(0.0));
                 window.paint_quad(fill(
                     Bounds::new(
                         point(bounds.left() + px(origin_x), bounds.top()),
-                        size(px(2.0), total_h),
+                        size(px(1.5), total_h),
                     ),
                     self.origin_marker,
                 ));
@@ -340,6 +583,8 @@ pub struct CreoSlider {
     modified: bool,
     compact_strip: bool,
     disabled: bool,
+    track_gradient: CreoSliderTrackGradient,
+    hardware_cue: CreoSliderHardwareCue,
     on_change: Option<SliderChangeHandler>,
     on_reset: Option<SliderResetHandler>,
 }
@@ -364,6 +609,8 @@ impl CreoSlider {
             modified: false,
             compact_strip: false,
             disabled: false,
+            track_gradient: CreoSliderTrackGradient::Taper,
+            hardware_cue: CreoSliderHardwareCue::None,
             on_change: None,
             on_reset: None,
         }
@@ -403,6 +650,20 @@ impl CreoSlider {
     #[must_use]
     pub const fn ground_accent(mut self, accent: Option<Rgba>) -> Self {
         self.ground_accent = accent;
+        self
+    }
+
+    /// Configure the strip gradient mode (`Taper` vs full-track `OklchSpectrum`).
+    #[must_use]
+    pub fn track_gradient(mut self, gradient: CreoSliderTrackGradient) -> Self {
+        self.track_gradient = gradient;
+        self
+    }
+
+    /// Attach a hardware-aware visual cue (ROTO motorized detent vs nK2 pickup ghost needle).
+    #[must_use]
+    pub const fn hardware_cue(mut self, cue: CreoSliderHardwareCue) -> Self {
+        self.hardware_cue = cue;
         self
     }
 
@@ -553,24 +814,27 @@ impl RenderOnce for CreoSlider {
             let spec_for_strip = self.spec.clone();
             let on_change = self.on_change.clone();
             let disabled = self.disabled;
-            let track_unfilled = to_rgba(theme.surface_bg_emphasis).alpha(0.65);
-            let fill_color = if self.modified {
+            let track_unfilled = to_rgba(theme.surface_bg_emphasis).alpha(0.55);
+            let is_motorized = matches!(self.hardware_cue, CreoSliderHardwareCue::Motorized { .. });
+            let fill_color = if self.modified || is_motorized {
                 to_rgba(theme.brand_primary)
             } else {
-                to_rgba(theme.text_tertiary).alpha(0.45)
+                to_rgba(theme.text_tertiary).alpha(0.65)
             };
-            let thumb_tip = if self.modified {
+            let decrease_color = to_rgba(theme.brand_secondary);
+            let thumb_tip = if self.modified || is_motorized {
                 to_rgba(theme.brand_primary_hover)
             } else {
                 to_rgba(theme.text_secondary)
             };
-            let origin_marker = to_rgba(theme.text_primary).alpha(0.75);
+            let origin_marker = to_rgba(theme.text_primary).alpha(0.78);
+            let pickup_color = to_rgba(theme.semantic_warning);
             let strip_bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
 
             let mut strip_track = div()
                 .id((self.id.clone(), SharedString::from("strip")))
                 .w_full()
-                .h(logical_px(6.0))
+                .h(logical_px(8.0))
                 .rounded(logical_px(tokens::RADIUS_FULL))
                 .overflow_hidden()
                 .bg(track_unfilled)
@@ -580,8 +844,12 @@ impl RenderOnce for CreoSlider {
                     initial_norm,
                     modified: self.modified,
                     fill_color,
+                    decrease_color,
                     thumb_tip,
                     origin_marker,
+                    pickup_color,
+                    track_gradient: self.track_gradient,
+                    hardware_cue: self.hardware_cue,
                 });
 
             if !disabled && let Some(cb) = on_change {

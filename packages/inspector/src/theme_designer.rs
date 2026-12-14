@@ -307,6 +307,22 @@ fn resolve_default_export_dir() -> PathBuf {
     PathBuf::from("creo-themes")
 }
 
+/// Resolve the `creo-ui` repository root when `dir` is `<repo>/tokens/color/themes`
+/// and `<repo>/package.json` exists, so `bun run build` can be triggered automatically after export.
+#[must_use]
+pub fn repo_root_for_export_dir(dir: &Path) -> Option<PathBuf> {
+    if !dir.ends_with(Path::new("tokens/color/themes")) {
+        return None;
+    }
+    let root = dir.parent()?.parent()?.parent()?;
+    let resolved = if root.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        root.to_path_buf()
+    };
+    resolved.join("package.json").is_file().then_some(resolved)
+}
+
 /// Format an [`Oklch`] compactly for narrow Inspector slot rows.
 #[must_use]
 pub fn compact_oklch_label(c: Oklch) -> String {
@@ -373,5 +389,18 @@ mod tests {
         assert!(dark_val["color"]["themes"]["amber-glow-dark"]["brand"]["primary"]["$value"].is_string());
         assert!(light_val["color"]["themes"]["amber-glow-light"]["surface"]["bg-base"]["$value"].is_string());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn repo_root_detection_matches_only_creo_ui_tokens_dir() {
+        let tmp = std::env::temp_dir().join(format!("creo-repo-detect-{}", std::process::id()));
+        let themes_dir = tmp.join("tokens/color/themes");
+        std::fs::create_dir_all(&themes_dir).unwrap();
+        assert_eq!(repo_root_for_export_dir(&themes_dir), None);
+
+        std::fs::write(tmp.join("package.json"), "{}").unwrap();
+        assert_eq!(repo_root_for_export_dir(&themes_dir), Some(tmp.clone()));
+        assert_eq!(repo_root_for_export_dir(&tmp.join("other/dir")), None);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
