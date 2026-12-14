@@ -10,4 +10,5 @@ pub mod hub;
 pub mod luau;
 pub mod protocol;
 pub mod singleton;
+pub mod theme_designer;
 pub mod ui;

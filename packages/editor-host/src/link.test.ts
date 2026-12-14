@@ -468,6 +468,54 @@ describe('installLink / inbound', () => {
       },
     ])
   })
+
+  test('theme_vars applies --color-* overrides and clear_theme/cleanup removes them', () => {
+    const host = createEditorHost()
+    const fake = fakeTransport({ open: true })
+    const props = new Map<string, string>()
+    const themeTarget = {
+      setProperty(name: string, value: string) {
+        props.set(name, value)
+      },
+      removeProperty(name: string) {
+        props.delete(name)
+      },
+    }
+    const dispose = installLink(host, { transport: fake.transport, app: 'x', themeTarget })
+
+    fake.receive({
+      t: 'theme_vars',
+      vars: {
+        '--color-brand-primary': 'oklch(0.75 0.14 45)',
+        '--color-surface-bg-base': 'oklch(0.15 0.02 80)',
+        '--evil-prop': 'ignored',
+      },
+    })
+    expect(props.get('--color-brand-primary')).toBe('oklch(0.75 0.14 45)')
+    expect(props.get('--color-surface-bg-base')).toBe('oklch(0.15 0.02 80)')
+    expect(props.has('--evil-prop')).toBe(false)
+
+    // Subsequent theme_vars prunes removed vars
+    fake.receive({
+      t: 'theme_vars',
+      vars: { '--color-brand-primary': 'oklch(0.8 0.15 160)' },
+    })
+    expect(props.get('--color-brand-primary')).toBe('oklch(0.8 0.15 160)')
+    expect(props.has('--color-surface-bg-base')).toBe(false)
+
+    // clear_theme restores clean state
+    fake.receive({ t: 'clear_theme' })
+    expect(props.size).toBe(0)
+
+    // cleanup also clears active overrides
+    fake.receive({
+      t: 'theme_vars',
+      vars: { '--color-brand-primary': 'oklch(0.7 0.1 200)' },
+    })
+    expect(props.size).toBe(1)
+    dispose()
+    expect(props.size).toBe(0)
+  })
 })
 
 describe('defaults', () => {

@@ -20,6 +20,8 @@ pub mod themes {
     include!("generated/themes.rs");
 }
 
+pub mod designer;
+
 pub use themes::{CreoTheme, CreoThemeFamily, CreoThemeId};
 
 /// Display scale factor converting logical-px dimension tokens into physical pixels.
