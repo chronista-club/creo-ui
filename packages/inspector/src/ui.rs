@@ -20,15 +20,18 @@ use creo_ui::designer::{
 use creo_ui_gpui::{
     CreoAppThemeExt, CreoButton, CreoButtonSize, CreoButtonVariant, CreoColorSwatch, CreoEdgeShell,
     CreoIcon, CreoIconName, CreoIconSize, CreoInput, CreoKnobBadge, CreoListGap, CreoPill,
-    CreoPillSize, CreoPillVariant, CreoScrollList, CreoSelect, CreoSlider, CreoSpatialExt,
-    CreoSwitch, CreoSwitchSize, CreoThemeId, CreoTitlebar, CreoTitlebarButton, DeckDirection,
-    PeekAxis, PresenceDot, PresenceState, SliderSpec, deck_direction, logical_px,
-    readable_brand_text, set_window_always_on_top, supports_window_always_on_top, to_rgba, tokens,
+    CreoPillSize, CreoPillVariant, CreoScrollList, CreoSelect, CreoSlider, CreoSliderHardwareCue,
+    CreoSliderTrackGradient, CreoSpatialExt, CreoSwitch, CreoSwitchSize, CreoThemeId, CreoTitlebar,
+    CreoTitlebarButton, DeckDirection, PeekAxis, PresenceDot, PresenceState, SliderSpec,
+    WindowFloatRestore, deck_direction, enter_window_mini_float, exit_window_mini_float,
+    logical_px, readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
+    supports_window_mini_float, to_rgba, tokens,
 };
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Rgba, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div,
+    prelude::FluentBuilder,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -47,8 +50,14 @@ use crate::{
         format_review_markdown,
     },
     singleton::ActivateCommand,
-    theme_designer::{ThemeDesignerState, ThemePresetFamily, compact_oklch_label},
+    theme_designer::{
+        ThemeDesignerState, ThemePresetFamily, compact_oklch_label, repo_root_for_export_dir,
+    },
 };
+
+const MINI_FLOAT_WIDTH_PX: f64 = 320.0;
+const MINI_FLOAT_HEIGHT_PX: f64 = 118.0;
+const MINI_FLOAT_MARGIN_PX: f64 = 14.0;
 
 #[cfg(feature = "midi-io")]
 use crate::{
@@ -89,6 +98,9 @@ pub struct InspectorView {
     theme_designer: ThemeDesignerState,
     theme_id_input: Entity<CreoInput>,
     theme_scroll: ScrollHandle,
+    mini_float_saved_rect: Option<WindowFloatRestore>,
+    last_live_readout: Option<(String, String)>,
+    theme_build_in_flight: bool,
 }
 
 impl InspectorView {
@@ -168,6 +180,9 @@ impl InspectorView {
             theme_designer: ThemeDesignerState::default(),
             theme_id_input,
             theme_scroll: ScrollHandle::new(),
+            mini_float_saved_rect: None,
+            last_live_readout: None,
+            theme_build_in_flight: false,
         };
         #[cfg(feature = "midi-io")]
         view.push_hardware_projection();
@@ -221,6 +236,110 @@ impl InspectorView {
             self.always_on_top = next;
             cx.notify();
         }
+    }
+
+    fn toggle_mini_float(&mut self, cx: &mut Context<Self>) {
+        if let Some(saved) = self.mini_float_saved_rect {
+            if exit_window_mini_float(saved, self.always_on_top) {
+                self.mini_float_saved_rect = None;
+                cx.notify();
+            }
+        } else if let Some(saved) = enter_window_mini_float(
+            MINI_FLOAT_WIDTH_PX,
+            MINI_FLOAT_HEIGHT_PX,
+            MINI_FLOAT_MARGIN_PX,
+        ) {
+            self.latent_drawer_open = false;
+            self.surface_picker_open = false;
+            self.mini_float_saved_rect = Some(saved);
+            cx.notify();
+        }
+    }
+
+    fn export_theme_pair_and_build(&mut self, cx: &mut Context<Self>) {
+        let dir = self.theme_designer.export_dir.clone();
+        match self.theme_designer.export_dtcg_pair_to_dir(&dir) {
+            Ok((dark_p, light_p)) => {
+                let d_name = dark_p
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("dark.json")
+                    .to_string();
+                let l_name = light_p
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("light.json")
+                    .to_string();
+                if let Some(repo_root) = repo_root_for_export_dir(&dir) {
+                    if self.theme_build_in_flight {
+                        self.theme_designer.status_notice = Some((
+                            true,
+                            format!("✓ {d_name} & {l_name} 保存（bun run build 実行中）"),
+                        ));
+                    } else {
+                        self.theme_build_in_flight = true;
+                        self.theme_designer.status_notice = Some((
+                            true,
+                            format!("✓ {d_name} & {l_name} 保存 — bun run build 実行中…"),
+                        ));
+                        let d_done = d_name.clone();
+                        let l_done = l_name.clone();
+                        cx.spawn(async move |this, cx| {
+                            let build_res = cx
+                                .background_executor()
+                                .spawn(async move {
+                                    std::process::Command::new("bun")
+                                        .args(["run", "build"])
+                                        .current_dir(&repo_root)
+                                        .output()
+                                })
+                                .await;
+                            let _ = this.update(cx, |view, cx| {
+                                view.theme_build_in_flight = false;
+                                match build_res {
+                                    Ok(out) if out.status.success() => {
+                                        view.theme_designer.status_notice = Some((
+                                            true,
+                                            format!(
+                                                "✓ {d_done} & {l_done} 保存 & bun run build 完了"
+                                            ),
+                                        ));
+                                    }
+                                    Ok(out) => {
+                                        let stderr = String::from_utf8_lossy(&out.stderr);
+                                        let first_line =
+                                            stderr.lines().next().unwrap_or("exit non-zero");
+                                        view.theme_designer.status_notice = Some((
+                                            false,
+                                            format!(
+                                                "保存完了 / bun run build 失敗: {first_line}"
+                                            ),
+                                        ));
+                                    }
+                                    Err(err) => {
+                                        view.theme_designer.status_notice = Some((
+                                            false,
+                                            format!("保存完了 / bun 起動失敗: {err}"),
+                                        ));
+                                    }
+                                }
+                                cx.notify();
+                            });
+                        })
+                        .detach();
+                    }
+                } else {
+                    self.theme_designer.status_notice = Some((
+                        true,
+                        format!("✓ {d_name} & {l_name} を {} へ保存", dir.display()),
+                    ));
+                }
+            }
+            Err(err) => {
+                self.theme_designer.status_notice = Some((false, err));
+            }
+        }
+        cx.notify();
     }
 
     fn active_surface_id(&mut self) -> Option<String> {
@@ -530,6 +649,13 @@ impl InspectorView {
                     let idx = (slot.saturating_sub(1)) as usize;
                     if self.theme_designer.active {
                         if self.theme_designer.set_seed_param_norm(idx, value) {
+                            if let Some(spec) = ThemeSeed::PARAMS.get(idx) {
+                                let formatted = ThemeDesignerState::format_seed_value(
+                                    *spec,
+                                    self.theme_designer.seed.param(idx),
+                                );
+                                self.last_live_readout = Some((spec.label.to_string(), formatted));
+                            }
                             self.sync_theme_live_preview(cx);
                             cx.notify();
                         }
@@ -545,14 +671,19 @@ impl InspectorView {
                                 state
                                     .bank
                                     .apply_pickup_knob(idx, value, field, cur)
-                                    .map(|v| (field.id.clone(), v))
+                                    .map(|v| (field.clone(), v))
                             })
                         };
-                        if let Some((fid, next_val)) = next_cmd {
+                        if let Some((field, next_val)) = next_cmd {
+                            let val_str = next_val
+                                .as_f64()
+                                .map(|n| slider_spec_for(&field).format_value(n))
+                                .unwrap_or_else(|| next_val.to_string());
+                            self.last_live_readout = Some((field.label.clone(), val_str));
                             self.send_surface_cmd(
                                 &surf.surface,
                                 SurfaceInbound::Set {
-                                    id: fid,
+                                    id: field.id,
                                     value: next_val,
                                 },
                             );
@@ -563,6 +694,13 @@ impl InspectorView {
                     let seat_idx = (seat.saturating_sub(1)) as usize;
                     if self.theme_designer.active {
                         if self.theme_designer.set_seed_param_norm(seat_idx, value) {
+                            if let Some(spec) = ThemeSeed::PARAMS.get(seat_idx) {
+                                let formatted = ThemeDesignerState::format_seed_value(
+                                    *spec,
+                                    self.theme_designer.seed.param(seat_idx),
+                                );
+                                self.last_live_readout = Some((spec.label.to_string(), formatted));
+                            }
                             self.sync_theme_live_preview(cx);
                             cx.notify();
                         }
@@ -572,9 +710,22 @@ impl InspectorView {
                         let next_cmd = {
                             let state = self.tabs_core.state_mut(&surf.surface);
                             let kf = state.knob_fields(&surf, true);
-                            state.bank.apply_roto_seat(seat_idx, value, &kf)
+                            state.bank.apply_roto_seat(seat_idx, value, &kf).map(|(fid, v)| {
+                                let label = kf
+                                    .iter()
+                                    .find(|f| f.id == fid)
+                                    .map(|f| (*f).clone());
+                                (fid, label, v)
+                            })
                         };
-                        if let Some((fid, next_val)) = next_cmd {
+                        if let Some((fid, field_opt, next_val)) = next_cmd {
+                            if let Some(field) = field_opt {
+                                let val_str = next_val
+                                    .as_f64()
+                                    .map(|n| slider_spec_for(&field).format_value(n))
+                                    .unwrap_or_else(|| next_val.to_string());
+                                self.last_live_readout = Some((field.label, val_str));
+                            }
                             self.send_surface_cmd(
                                 &surf.surface,
                                 SurfaceInbound::Set {
@@ -1233,6 +1384,7 @@ impl InspectorView {
         surface: &SurfaceSnapshot,
         field: &LinkField,
         badge: Option<CreoKnobBadge>,
+        hardware_cue: CreoSliderHardwareCue,
         ground_key: Option<&str>,
         window: &Window,
         cx: &mut Context<Self>,
@@ -1269,6 +1421,7 @@ impl InspectorView {
                 .initial_value(init_num)
                 .compact_strip(true)
                 .knob_badge(badge)
+                .hardware_cue(hardware_cue)
                 .ground_key(ground_key_str)
                 .ground_accent(ground_accent)
                 .modified(modified)
@@ -1755,6 +1908,11 @@ impl InspectorView {
         );
 
         let default_seed = ThemeSeed::mint(current_mode);
+        let seed_now = self.theme_designer.seed;
+        #[cfg(feature = "midi-io")]
+        let roto_connected = self.roto_is_held();
+        #[cfg(not(feature = "midi-io"))]
+        let roto_connected = false;
         for spec in ThemeSeed::PARAMS {
             let idx = spec.index;
             let cur_val = self.theme_designer.seed.param(idx);
@@ -1765,6 +1923,22 @@ impl InspectorView {
                 slider_spec = slider_spec.unit(spec.unit);
             }
             let badge = CreoKnobBadge::new((idx + 1) as u8, true);
+            let track_gradient = match idx {
+                0 => CreoSliderTrackGradient::oklch_hue(0.72, seed_now.primary_chroma),
+                1 => CreoSliderTrackGradient::oklch_chroma(0.72, seed_now.primary_hue, spec.max),
+                2 => CreoSliderTrackGradient::oklch_hue(0.70, seed_now.secondary_chroma),
+                3 => CreoSliderTrackGradient::oklch_chroma(0.70, seed_now.secondary_hue, spec.max),
+                4 => CreoSliderTrackGradient::oklch_hue(0.55, 0.06),
+                5 => CreoSliderTrackGradient::oklch_chroma(0.35, seed_now.neutral_hue, spec.max),
+                _ => CreoSliderTrackGradient::Taper,
+            };
+            let hardware_cue = if roto_connected {
+                CreoSliderHardwareCue::Motorized {
+                    centre_indent: idx == 6 || idx == 7,
+                }
+            } else {
+                CreoSliderHardwareCue::None
+            };
             let weak_set = cx.weak_entity();
             let weak_rst = cx.weak_entity();
 
@@ -1777,11 +1951,15 @@ impl InspectorView {
             .initial_value(Some(init_val))
             .compact_strip(true)
             .knob_badge(badge)
+            .track_gradient(track_gradient)
+            .hardware_cue(hardware_cue)
             .ground_key(SharedString::from(spec.short))
             .modified(modified)
             .on_change(move |next, _win, cx| {
                 let _ = weak_set.update(cx, |this, cx| {
                     this.theme_designer.set_seed_param_value(idx, *next);
+                    let formatted = ThemeDesignerState::format_seed_value(spec, *next);
+                    this.last_live_readout = Some((spec.label.to_string(), formatted));
                     this.sync_theme_live_preview(cx);
                     cx.notify();
                 });
@@ -1986,6 +2164,12 @@ impl InspectorView {
                 ];
                 for (ch, label, val, min, max, step) in channels {
                     let weak_ch = cx.weak_entity();
+                    let ch_grad = match ch {
+                        0 => CreoSliderTrackGradient::oklch_lightness(col.c, col.h),
+                        1 => CreoSliderTrackGradient::oklch_chroma(col.l, col.h, max),
+                        2 => CreoSliderTrackGradient::oklch_hue(col.l, col.c.max(0.08)),
+                        _ => CreoSliderTrackGradient::Taper,
+                    };
                     editor_box = editor_box.child(
                         CreoSlider::new(
                             SharedString::from(format!("td-ov-{}-{ch}", slot.css_var())),
@@ -1994,6 +2178,7 @@ impl InspectorView {
                             SliderSpec::new(min, max).step(step),
                         )
                         .compact_strip(true)
+                        .track_gradient(ch_grad)
                         .on_change(move |next, _win, cx| {
                             let _ = weak_ch.update(cx, |this, cx| {
                                 this.theme_designer.set_slot_channel(slot, ch, *next);
@@ -2078,32 +2263,20 @@ impl InspectorView {
                             .items_center()
                             .gap(logical_px(6.0))
                             .child(
-                                CreoButton::new("td-export-pair", "Pair 書き出し")
-                                    .variant(CreoButtonVariant::Primary)
-                                    .size(CreoButtonSize::S)
-                                    .on_click(cx.listener(|this, _ev, _win, cx| {
-                                        let dir = this.theme_designer.export_dir.clone();
-                                        match this.theme_designer.export_dtcg_pair_to_dir(&dir) {
-                                            Ok((dark_p, light_p)) => {
-                                                let d_name = dark_p
-                                                    .file_name()
-                                                    .and_then(|s| s.to_str())
-                                                    .unwrap_or("dark.json");
-                                                let l_name = light_p
-                                                    .file_name()
-                                                    .and_then(|s| s.to_str())
-                                                    .unwrap_or("light.json");
-                                                this.theme_designer.status_notice = Some((
-                                                    true,
-                                                    format!("✓ {d_name} & {l_name} を {} へ保存", dir.display()),
-                                                ));
-                                            }
-                                            Err(err) => {
-                                                this.theme_designer.status_notice = Some((false, err));
-                                            }
-                                        }
-                                        cx.notify();
-                                    })),
+                                CreoButton::new(
+                                    "td-export-pair",
+                                    if self.theme_build_in_flight {
+                                        "ビルド中…"
+                                    } else {
+                                        "Pair 書き出し"
+                                    },
+                                )
+                                .variant(CreoButtonVariant::Primary)
+                                .size(CreoButtonSize::S)
+                                .disabled(self.theme_build_in_flight)
+                                .on_click(cx.listener(|this, _ev, _win, cx| {
+                                    this.export_theme_pair_and_build(cx);
+                                })),
                             )
                             .child(
                                 CreoButton::new("td-copy-json", "JSON コピー")
@@ -2165,6 +2338,449 @@ impl InspectorView {
 
         dock.into_any_element()
     }
+
+    fn render_mini_float_hud(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.creo_theme();
+        let active_surface = self.current_surface();
+        let theme_active = self.theme_designer.active;
+
+        let (app_label, is_live, scope_label, change_count, bank_idx, bank_count, surf_opt) =
+            if let Some(surf) = active_surface {
+                let surf_id = surf.surface.clone();
+                let changes = collect_review_changes(&surf).len();
+                #[cfg(feature = "midi-io")]
+                let roto_held = self.roto_is_held();
+                #[cfg(not(feature = "midi-io"))]
+                let roto_held = false;
+                let (scope, b_idx, b_cnt) = {
+                    let st = self.tabs_core.state_mut(&surf_id);
+                    let kf = st.knob_fields(&surf, roto_held);
+                    let b_cnt = st.bank.bank_count(kf.len());
+                    let b_idx = st.bank.clamped_bank_index(kf.len());
+                    let sc = if theme_active {
+                        "Theme".to_string()
+                    } else if st.bank.tab == InspectorTab::Global {
+                        "Global".to_string()
+                    } else {
+                        surf.selection
+                            .as_ref()
+                            .map(|s| s.target_id.clone())
+                            .unwrap_or_else(|| "部品".to_string())
+                    };
+                    (sc, b_idx, b_cnt)
+                };
+                (
+                    surf.app.clone(),
+                    surf.mode == EditorMode::On,
+                    scope,
+                    changes,
+                    b_idx,
+                    b_cnt,
+                    Some(surf),
+                )
+            } else {
+                (
+                    if theme_active {
+                        "ThemeDesigner".to_string()
+                    } else {
+                        "待機中".to_string()
+                    },
+                    theme_active && self.theme_designer.live_preview,
+                    if theme_active {
+                        self.theme_designer.seed.mode.label().to_string()
+                    } else {
+                        "Standby".to_string()
+                    },
+                    0,
+                    0,
+                    0,
+                    None,
+                )
+            };
+
+        // Row 1 (34px): Draggable Mini HUD header
+        let dot_state = if surf_opt.is_some() || theme_active {
+            if is_live {
+                PresenceState::Online
+            } else {
+                PresenceState::Grace
+            }
+        } else {
+            PresenceState::Offline
+        };
+
+        let mut header_left = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(logical_px(6.0))
+            .child(PresenceDot::new("mini-hud-dot", dot_state))
+            .child(
+                div()
+                    .max_w(logical_px(110.0))
+                    .truncate()
+                    .text_size(logical_px(12.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(to_rgba(theme.text_primary))
+                    .child(SharedString::from(app_label)),
+            );
+
+        if let Some(surf) = &surf_opt {
+            let surf_for_mode = surf.surface.clone();
+            let next_mode = if is_live {
+                EditorMode::Off
+            } else {
+                EditorMode::On
+            };
+            let tx_mode = self.hub.cmd_tx.clone();
+            header_left = header_left.child(
+                div()
+                    .id("mini-hud-live-toggle")
+                    .role(Role::Button)
+                    .cursor_pointer()
+                    .flex_shrink_0()
+                    .px(logical_px(6.0))
+                    .py(logical_px(1.0))
+                    .rounded(logical_px(tokens::RADIUS_FULL))
+                    .bg(if is_live {
+                        to_rgba(theme.brand_primary_subtle)
+                    } else {
+                        to_rgba(theme.surface_bg_subtle)
+                    })
+                    .text_size(logical_px(10.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if is_live {
+                        readable_brand_text(&theme, theme.brand_primary_subtle)
+                    } else {
+                        to_rgba(theme.text_tertiary)
+                    })
+                    .child(if is_live { "Live" } else { "Standby" })
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |_this, _ev, _win, _cx| {
+                        let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
+                            surface: surf_for_mode.clone(),
+                            cmd: SurfaceInbound::Mode { mode: next_mode },
+                        });
+                    })),
+            );
+        }
+
+        header_left = header_left.child(
+            div()
+                .max_w(logical_px(82.0))
+                .truncate()
+                .text_size(logical_px(10.5))
+                .text_color(to_rgba(theme.text_tertiary))
+                .child(SharedString::from(scope_label)),
+        );
+
+        let row1 = div()
+            .id("mini-hud-header")
+            .window_control_area(WindowControlArea::Drag)
+            .w_full()
+            .h(logical_px(34.0))
+            .px(logical_px(10.0))
+            .bg(to_rgba(theme.surface_surface))
+            .border_b_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(6.0))
+            .child(header_left)
+            .child(
+                CreoTitlebarButton::new("mini-hud-expand", CreoIconName::ExternalLink)
+                    .aria_label("通常サイズへ戻す")
+                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                        this.toggle_mini_float(cx);
+                    })),
+            );
+
+        // Row 2 (34px): Live knob readout / Theme status + badge
+        let (readout_text, badge_pill) = if theme_active {
+            let derived = self.theme_designer.derive_current();
+            let failing = derived.failing_check_count();
+            let text = if let Some((_, msg)) = &self.theme_designer.status_notice {
+                msg.clone()
+            } else if let Some((lbl, val)) = &self.last_live_readout {
+                format!("{lbl} · {val}")
+            } else {
+                format!("Theme · {}", self.theme_designer.current_theme_slug())
+            };
+            let pill = CreoPill::new(SharedString::from(if failing == 0 {
+                "WCAG PASS".to_string()
+            } else {
+                format!("WCAG {failing}")
+            }))
+            .variant(if failing == 0 {
+                CreoPillVariant::Success
+            } else {
+                CreoPillVariant::Warning
+            })
+            .size(CreoPillSize::S);
+            (text, Some(pill))
+        } else {
+            let text = if let Some((lbl, val)) = &self.last_live_readout {
+                format!("{lbl} · {val}")
+            } else if bank_count > 0 {
+                format!("ROTO Bank {}/{bank_count}", bank_idx + 1)
+            } else if surf_opt.is_some() {
+                "ノブまたはスライダーで調整".to_string()
+            } else {
+                "対象プロセス待機中…".to_string()
+            };
+            let pill = (change_count > 0).then(|| {
+                CreoPill::new(SharedString::from(format!("変更 {change_count}")))
+                    .variant(CreoPillVariant::Brand)
+                    .size(CreoPillSize::S)
+            });
+            (text, pill)
+        };
+
+        let mut row2 = div()
+            .w_full()
+            .h(logical_px(34.0))
+            .px(logical_px(10.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(6.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(logical_px(11.5))
+                    .font(cx.resolve_creo_mono_font())
+                    .text_color(to_rgba(theme.text_secondary))
+                    .child(SharedString::from(readout_text)),
+            );
+        if let Some(p) = badge_pill {
+            row2 = row2.child(div().flex_shrink_0().child(p));
+        }
+
+        // Row 3 (44px): Curated quick action strip
+        let mut row3 = div()
+            .w_full()
+            .flex_1()
+            .px(logical_px(10.0))
+            .pb(logical_px(6.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(6.0));
+
+        if theme_active {
+            let weak_live = cx.weak_entity();
+            let live_on = self.theme_designer.live_preview;
+            let mode_lbl = self.theme_designer.seed.mode.label();
+            row3 = row3
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(logical_px(6.0))
+                        .child(
+                            CreoButton::new("mini-hud-theme-mode", mode_lbl)
+                                .variant(CreoButtonVariant::Secondary)
+                                .size(CreoButtonSize::S)
+                                .on_click(cx.listener(|this, _ev, _win, cx| {
+                                    this.theme_designer.toggle_mode();
+                                    this.sync_theme_live_preview(cx);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            CreoSwitch::new("mini-hud-theme-live", live_on)
+                                .label("Live")
+                                .size(CreoSwitchSize::S)
+                                .on_change(move |next, _win, cx| {
+                                    let _ = weak_live.update(cx, |this, cx| {
+                                        this.theme_designer.live_preview = *next;
+                                        this.sync_theme_live_preview(cx);
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                )
+                .child(
+                    CreoButton::new(
+                        "mini-hud-export-pair",
+                        if self.theme_build_in_flight {
+                            "ビルド中…"
+                        } else {
+                            "Pair 書き出し"
+                        },
+                    )
+                    .variant(CreoButtonVariant::Primary)
+                    .size(CreoButtonSize::S)
+                    .disabled(self.theme_build_in_flight)
+                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                        this.export_theme_pair_and_build(cx);
+                    })),
+                );
+        } else if let Some(surf) = surf_opt {
+            let surf_pick = surf.surface.clone();
+            let surf_prev = surf.surface.clone();
+            let surf_next = surf.surface.clone();
+            let surf_send = surf.surface.clone();
+            let picking_now = surf.picking;
+            let tx_pick = self.hub.cmd_tx.clone();
+            let standalone = matches!(self.hub_snap.mode, HubConnectionMode::StandaloneServer { .. });
+
+            let mut left_actions = div()
+                .flex()
+                .items_center()
+                .gap(logical_px(4.0))
+                .child(
+                    CreoButton::new("mini-hud-pick", "Pick")
+                        .variant(if picking_now {
+                            CreoButtonVariant::Primary
+                        } else {
+                            CreoButtonVariant::Secondary
+                        })
+                        .size(CreoButtonSize::S)
+                        .on_click(cx.listener(move |this, _ev, _win, cx| {
+                            let st = this.tabs_core.state_mut(&surf_pick);
+                            st.pick_cancelled_locally = picking_now;
+                            let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
+                                surface: surf_pick.clone(),
+                                cmd: SurfaceInbound::Pick {
+                                    active: !picking_now,
+                                },
+                            });
+                            cx.notify();
+                        })),
+                );
+
+            if bank_count > 1 {
+                left_actions = left_actions
+                    .child(
+                        CreoTitlebarButton::new("mini-hud-bank-prev", CreoIconName::ChevronLeft)
+                            .aria_label("前のバンク")
+                            .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                #[cfg(feature = "midi-io")]
+                                let roto_held = this.roto_is_held();
+                                #[cfg(not(feature = "midi-io"))]
+                                let roto_held = false;
+                                if let Some(s) = this
+                                    .hub_snap
+                                    .surfaces
+                                    .iter()
+                                    .find(|x| x.surface == surf_prev)
+                                    .cloned()
+                                {
+                                    let st = this.tabs_core.state_mut(&surf_prev);
+                                    let len = st.knob_fields(&s, roto_held).len();
+                                    st.bank.step_bank(-1, len);
+                                }
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .font(cx.resolve_creo_mono_font())
+                            .text_size(logical_px(10.5))
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(SharedString::from(format!("{}/{bank_count}", bank_idx + 1))),
+                    )
+                    .child(
+                        CreoTitlebarButton::new("mini-hud-bank-next", CreoIconName::ChevronRight)
+                            .aria_label("次のバンク")
+                            .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                #[cfg(feature = "midi-io")]
+                                let roto_held = this.roto_is_held();
+                                #[cfg(not(feature = "midi-io"))]
+                                let roto_held = false;
+                                if let Some(s) = this
+                                    .hub_snap
+                                    .surfaces
+                                    .iter()
+                                    .find(|x| x.surface == surf_next)
+                                    .cloned()
+                                {
+                                    let st = this.tabs_core.state_mut(&surf_next);
+                                    let len = st.knob_fields(&s, roto_held).len();
+                                    st.bank.step_bank(1, len);
+                                }
+                                cx.notify();
+                            })),
+                    );
+            }
+
+            let send_btn = CreoButton::new(
+                "mini-hud-send",
+                if standalone { "コピー" } else { "送信" },
+            )
+            .variant(if change_count > 0 {
+                CreoButtonVariant::Primary
+            } else {
+                CreoButtonVariant::Ghost
+            })
+            .size(CreoButtonSize::S)
+            .disabled(change_count == 0)
+            .on_click(cx.listener(move |this, _ev, _win, cx| {
+                if standalone {
+                    if let Some(s) = this
+                        .hub_snap
+                        .surfaces
+                        .iter()
+                        .find(|x| x.surface == surf_send)
+                    {
+                        let changes = collect_review_changes(s);
+                        let md = format_review_markdown(
+                            &s.app,
+                            &s.surface,
+                            "",
+                            s.selection.as_ref(),
+                            &changes,
+                        );
+                        cx.write_to_clipboard(ClipboardItem::new_string(md));
+                        this.last_live_readout =
+                            Some(("Review".into(), "Markdown コピー済み".into()));
+                        cx.notify();
+                    }
+                } else {
+                    let _ = this.dispatch_review_headless(&surf_send, cx);
+                }
+            }));
+
+            row3 = row3.child(left_actions).child(send_btn);
+        } else {
+            row3 = row3
+                .child(
+                    CreoButton::new("mini-hud-open-theme", "ThemeDesigner")
+                        .variant(CreoButtonVariant::Secondary)
+                        .size(CreoButtonSize::S)
+                        .on_click(cx.listener(|this, _ev, _win, cx| {
+                            this.theme_designer.active = true;
+                            this.sync_theme_live_preview(cx);
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    CreoButton::new("mini-hud-restore-standby", "通常表示へ")
+                        .variant(CreoButtonVariant::Ghost)
+                        .size(CreoButtonSize::S)
+                        .on_click(cx.listener(|this, _ev, _win, cx| {
+                            this.toggle_mini_float(cx);
+                        })),
+                );
+        }
+
+        div()
+            .id("creo-inspector-mini-float-hud")
+            .size_full()
+            .bg(to_rgba(theme.surface_bg_base))
+            .flex()
+            .flex_col()
+            .child(row1)
+            .child(row2)
+            .child(row3)
+            .into_any_element()
+    }
 }
 
 #[cfg(feature = "midi-io")]
@@ -2179,6 +2795,11 @@ impl Render for InspectorView {
         if self.pending_window_activate {
             self.pending_window_activate = false;
             window.activate_window();
+        }
+        if self.mini_float_saved_rect.is_some() {
+            return CreoEdgeShell::new()
+                .id("creo-inspector-shell")
+                .center(self.render_mini_float_hud(cx));
         }
 
         let theme = cx.creo_theme();
@@ -2319,6 +2940,16 @@ impl Render for InspectorView {
                     cx.notify();
                 }));
             titlebar = titlebar.right_child(gear_btn);
+        }
+
+        if supports_window_mini_float() {
+            titlebar = titlebar.right_child(
+                CreoTitlebarButton::new("toggle-mini-float", CreoIconName::ChevronUp)
+                    .aria_label("ミニ Float HUD へ縮小（ディスプレイ右上）")
+                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                        this.toggle_mini_float(cx);
+                    })),
+            );
         }
 
         if supports_window_always_on_top() {
@@ -2528,6 +3159,7 @@ impl Render for InspectorView {
             bank_count,
             bank_idx,
             badge_by_id,
+            cue_by_id,
             ground_key_by_id,
             visible_fields,
             collapsed_groups,
@@ -2549,12 +3181,26 @@ impl Render for InspectorView {
             let ground_keys = build_ground_key_map(&roto_kf, &surf.fields);
 
             let mut badges: HashMap<String, CreoKnobBadge> = HashMap::new();
+            let mut cues: HashMap<String, CreoSliderHardwareCue> = HashMap::new();
             if any_gear_held {
                 for (slot_i, f) in slice.iter().enumerate() {
-                    let armed = roto_held || tab_state.bank.pickup[slot_i].armed;
+                    let pickup_slot = &tab_state.bank.pickup[slot_i];
+                    let armed = roto_held || pickup_slot.armed;
                     if let Some(b) = CreoKnobBadge::new((slot_i + 1) as u8, armed) {
                         badges.insert(f.id.clone(), b);
                     }
+                    let cue = if roto_held {
+                        let spec = slider_spec_for(f);
+                        let centre_indent =
+                            spec.min < 0.0 && (spec.min + spec.max).abs() < 1e-6;
+                        CreoSliderHardwareCue::Motorized { centre_indent }
+                    } else {
+                        CreoSliderHardwareCue::Pickup {
+                            armed: pickup_slot.armed,
+                            physical_norm: pickup_slot.last_knob_norm,
+                        }
+                    };
+                    cues.insert(f.id.clone(), cue);
                 }
             }
 
@@ -2571,6 +3217,7 @@ impl Render for InspectorView {
                 b_count,
                 b_idx,
                 badges,
+                cues,
                 ground_keys,
                 filtered,
                 tab_state.collapsed_groups.clone(),
@@ -3144,8 +3791,12 @@ impl Render for InspectorView {
             }
 
             let badge = badge_by_id.get(&field.id).copied();
+            let cue = cue_by_id
+                .get(&field.id)
+                .copied()
+                .unwrap_or(CreoSliderHardwareCue::None);
             let gkey = ground_key_by_id.get(&field.id).map(String::as_str);
-            let strip = self.render_field_strip(&surf, field, badge, gkey, window, cx);
+            let strip = self.render_field_strip(&surf, field, badge, cue, gkey, window, cx);
             list_items.push(strip);
         }
 

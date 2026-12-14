@@ -35,7 +35,9 @@ pub use primitives::{
     segmented::{CreoSegmentOption, CreoSegmented, CreoSegmentedSize},
     select::CreoSelect,
     selectable_text::{CreoSelectableText, SelectableBuffer, bind_creo_selectable_text_keys},
-    slider::{CreoKnobBadge, CreoSlider, SliderSpec},
+    slider::{
+        CreoKnobBadge, CreoSlider, CreoSliderHardwareCue, CreoSliderTrackGradient, SliderSpec,
+    },
     surface::{CreoSurface, SurfaceElevation, SurfacePadding},
     switch::{CreoSwitch, CreoSwitchSize},
     textarea::{CreoTextarea, TextareaBuffer, TextareaSubmitMode, bind_creo_textarea_keys},
@@ -49,7 +51,9 @@ pub use shells::{
     CreoTitlebar, CreoTitlebarButton, EdgeRegion, PaneColumn, PaneLayout, PaneNotationError,
     PaneSplitter, PaneStructure, Region, ResolvedPaneColumn, ResolvedPaneRow,
     creo_titlebar_options, creo_titlebar_options_for_os, creo_titlebar_options_with_height,
-    macos_traffic_light_y_px, set_window_always_on_top, supports_window_always_on_top,
+    WindowFloatRestore, WindowRect, compute_top_right_window_rect, enter_window_mini_float,
+    exit_window_mini_float, macos_traffic_light_y_px, set_window_always_on_top,
+    supports_window_always_on_top, supports_window_mini_float,
     titlebar_left_inset_px,
 };
 pub use theme::{

@@ -51,7 +51,12 @@
 
 - 並列タブ列（`Global | Theme | Component...`）に `Theme` タブを常駐（対象プロセス未接続の待機状態からも「ThemeDesigner を開く」で単体起動可能）。
 - `Theme` タブ選択中は ROTO-Control の Bank 1（Seat 1–8）が自動的に 8 Seed ノブへ切り替わり、物理ノブ回転で Inspector 自身と接続中アプリが同時に染まる。
-- 下部 Export Dock から以下を実行できる:
-  - **Pair 書き出し**: `{slug}-dark.json` と `{slug}-light.json` を `tokens/color/themes/`（自動検出、リポ外では `~/Desktop/creo-themes`）へ W3C DTCG JSON 形式で出力。出力後 `bun run build` で Web / Swift / Rust 全プラットフォームへ反映できる。
+- 下部 Export Dock（および Mini Float HUD）から以下を実行できる:
+  - **Pair 書き出し**: `{slug}-dark.json` と `{slug}-light.json` を `tokens/color/themes/`（自動検出、リポ外では `~/Desktop/creo-themes`）へ W3C DTCG JSON 形式で出力。`creo-ui` リポ内（`<repo>/tokens/color/themes`）への書き出し時は、バックグラウンドで自動的に `bun run build` を実行して Web / Swift / Rust 全プラットフォーム生成物へ反映し、完了・失敗をステータス行へ通知する。
   - **JSON コピー**: 現在プレビュー中バリアントの DTCG JSON をクリップボードへコピー。
   - **適用リセット**: `Live` プレビューを OFF にし、Inspector 自身のプリセットテーマ復元と接続アプリへの `clear_theme` 送信を行う。
+- **OKLCH 実スペクトル & 物理ノブ UI**:
+  - `Theme` タブの Hue / Chroma / Lightness スライダーには `CreoSliderTrackGradient::OklchSpectrum` を適用。
+  - 通常スライダーはテーパー発光グラデーション＋初期値からの増減差分ハイライト（＋=`brand_primary` / −=`brand_secondary`）を描画し、ROTO-Control 接続時は `Motorized`（`CentreIndent` ノッチ付き）、nanoKONTROL2 接続時は `Pickup`（未キャッチ時のゴースト針＋誘導ブリッジ）を自動出し分けする。
+- **Mini Float HUD（ディスプレイ右上自動移動）**:
+  - タイトルバーの縮小ボタンから `320×118px` の 3 段ミニ HUD カードへ縮小し、現在ディスプレイの `visibleFrame` 右上（余白 14px）へアニメーション移動＋自動最前面化。展開ボタンで元のウィンドウ位置・サイズとピン状態を復元する。

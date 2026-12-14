@@ -163,6 +163,211 @@ pub fn set_window_always_on_top(pinned: bool) -> bool {
     }
 }
 
+/// Platform-neutral window rectangle in screen points (`x`/`y` = AppKit bottom-left origin on macOS).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Compute a top-right anchored HUD [`WindowRect`] inside a screen's `visible` frame
+/// (AppKit bottom-left origin coordinates), clamped safely if the screen is smaller than the HUD.
+#[must_use]
+pub fn compute_top_right_window_rect(
+    visible: WindowRect,
+    width: f64,
+    height: f64,
+    margin: f64,
+) -> WindowRect {
+    let safe_margin = if margin.is_finite() { margin.max(0.0) } else { 0.0 };
+    let vis_w = if visible.width.is_finite() {
+        visible.width.max(1.0)
+    } else {
+        800.0
+    };
+    let vis_h = if visible.height.is_finite() {
+        visible.height.max(1.0)
+    } else {
+        600.0
+    };
+    let vis_x = if visible.x.is_finite() { visible.x } else { 0.0 };
+    let vis_y = if visible.y.is_finite() { visible.y } else { 0.0 };
+
+    let max_w = (vis_w - safe_margin * 2.0).max(1.0);
+    let max_h = (vis_h - safe_margin * 2.0).max(1.0);
+    let target_w = if width.is_finite() {
+        width.clamp(1.0, max_w)
+    } else {
+        320.0_f64.min(max_w)
+    };
+    let target_h = if height.is_finite() {
+        height.clamp(1.0, max_h)
+    } else {
+        116.0_f64.min(max_h)
+    };
+
+    let x = (vis_x + vis_w - target_w - safe_margin).max(vis_x);
+    let y = (vis_y + vis_h - target_h - safe_margin).max(vis_y);
+    WindowRect {
+        x,
+        y,
+        width: target_w,
+        height: target_h,
+    }
+}
+
+/// Return `true` when the current platform supports shrinking & floating the active window to the top-right corner.
+#[must_use]
+pub const fn supports_window_mini_float() -> bool {
+    cfg!(target_os = "macos")
+}
+
+/// Saved window geometry & minimum-size constraints captured before entering Mini Float.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowFloatRestore {
+    pub frame: WindowRect,
+    pub min_width: f64,
+    pub min_height: f64,
+    pub content_min_width: f64,
+    pub content_min_height: f64,
+}
+
+/// Shrink the active native window into a floating top-right Mini HUD on its current display.
+///
+/// Lowers AppKit `minSize` / `contentMinSize` so windows with larger normal minimum sizes can
+/// shrink cleanly, hides the macOS traffic-light buttons during Mini Float, and returns a
+/// [`WindowFloatRestore`] snapshot so [`exit_window_mini_float`] restores everything verbatim.
+/// Safe (`#![forbid(unsafe_code)]`) via `objc2::MainThreadMarker` + `NSWindow` / `NSScreen`.
+pub fn enter_window_mini_float(width: f64, height: f64, margin: f64) -> Option<WindowFloatRestore> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSApplication, NSFloatingWindowLevel, NSScreen, NSWindowButton};
+        use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+        let mtm = MainThreadMarker::new()?;
+        let app = NSApplication::sharedApplication(mtm);
+        let window = app
+            .keyWindow()
+            .or_else(|| app.mainWindow())
+            .or_else(|| app.windows().firstObject())?;
+
+        let prev = window.frame();
+        let prev_min = window.minSize();
+        let prev_cmin = window.contentMinSize();
+        let saved = WindowFloatRestore {
+            frame: WindowRect {
+                x: prev.origin.x,
+                y: prev.origin.y,
+                width: prev.size.width,
+                height: prev.size.height,
+            },
+            min_width: prev_min.width,
+            min_height: prev_min.height,
+            content_min_width: prev_cmin.width,
+            content_min_height: prev_cmin.height,
+        };
+
+        let screen = window.screen().or_else(|| NSScreen::mainScreen(mtm))?;
+        let vis = screen.visibleFrame();
+        let target = compute_top_right_window_rect(
+            WindowRect {
+                x: vis.origin.x,
+                y: vis.origin.y,
+                width: vis.size.width,
+                height: vis.size.height,
+            },
+            width,
+            height,
+            margin,
+        );
+        let hud_min = NSSize::new(target.width.min(240.0), target.height.min(96.0));
+        window.setMinSize(hud_min);
+        window.setContentMinSize(hud_min);
+        for btn_kind in [
+            NSWindowButton::CloseButton,
+            NSWindowButton::MiniaturizeButton,
+            NSWindowButton::ZoomButton,
+        ] {
+            if let Some(btn) = window.standardWindowButton(btn_kind) {
+                btn.setHidden(true);
+            }
+        }
+        let ns_rect = NSRect::new(
+            NSPoint::new(target.x, target.y),
+            NSSize::new(target.width, target.height),
+        );
+        window.setLevel(NSFloatingWindowLevel);
+        window.setFrame_display_animate(ns_rect, true, true);
+        Some(saved)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (width, height, margin);
+        None
+    }
+}
+
+/// Restore the active native window from Mini Float back to `restore` and `restore_always_on_top`.
+pub fn exit_window_mini_float(restore: WindowFloatRestore, restore_always_on_top: bool) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{
+            NSApplication, NSFloatingWindowLevel, NSNormalWindowLevel, NSWindowButton,
+        };
+        use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
+        let app = NSApplication::sharedApplication(mtm);
+        let Some(window) = app
+            .keyWindow()
+            .or_else(|| app.mainWindow())
+            .or_else(|| app.windows().firstObject())
+        else {
+            return false;
+        };
+        window.setMinSize(NSSize::new(restore.min_width, restore.min_height));
+        window.setContentMinSize(NSSize::new(
+            restore.content_min_width,
+            restore.content_min_height,
+        ));
+        for btn_kind in [
+            NSWindowButton::CloseButton,
+            NSWindowButton::MiniaturizeButton,
+            NSWindowButton::ZoomButton,
+        ] {
+            if let Some(btn) = window.standardWindowButton(btn_kind) {
+                btn.setHidden(false);
+            }
+        }
+        let ns_rect = NSRect::new(
+            NSPoint::new(restore.frame.x, restore.frame.y),
+            NSSize::new(
+                restore.frame.width.max(120.0),
+                restore.frame.height.max(80.0),
+            ),
+        );
+        let level = if restore_always_on_top {
+            NSFloatingWindowLevel
+        } else {
+            NSNormalWindowLevel
+        };
+        window.setLevel(level);
+        window.setFrame_display_animate(ns_rect, true, true);
+        true
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (restore, restore_always_on_top);
+        false
+    }
+}
+
 /// Unified top titlebar / toolbar strip for `CreoEdgeShell::up_edge`.
 #[derive(IntoElement)]
 pub struct CreoTitlebar {
@@ -662,5 +867,61 @@ mod tests {
                 inactive_ratio
             );
         }
+    }
+
+    #[test]
+    fn mini_float_top_right_geometry_handles_multimonitor_clamping_and_non_finite() {
+        // Primary 1440x900 display with 25px menu bar and 50px bottom dock (visible: y=50, h=825)
+        let primary = WindowRect {
+            x: 0.0,
+            y: 50.0,
+            width: 1440.0,
+            height: 825.0,
+        };
+        let hud = compute_top_right_window_rect(primary, 320.0, 116.0, 14.0);
+        assert_eq!(hud.width, 320.0);
+        assert_eq!(hud.height, 116.0);
+        assert_eq!(hud.x, 1440.0 - 320.0 - 14.0);
+        assert_eq!(hud.y, 50.0 + 825.0 - 116.0 - 14.0);
+
+        // Secondary display to the left with negative x origin
+        let left_screen = WindowRect {
+            x: -1920.0,
+            y: 0.0,
+            width: 1920.0,
+            height: 1055.0,
+        };
+        let left_hud = compute_top_right_window_rect(left_screen, 320.0, 116.0, 14.0);
+        assert_eq!(left_hud.x, -320.0 - 14.0);
+        assert_eq!(left_hud.y, 1055.0 - 116.0 - 14.0);
+
+        // Tiny screen clamps cleanly without going negative outside visible frame
+        let tiny = WindowRect {
+            x: 10.0,
+            y: 20.0,
+            width: 200.0,
+            height: 80.0,
+        };
+        let clamped = compute_top_right_window_rect(tiny, 320.0, 116.0, 14.0);
+        assert!(clamped.width <= 200.0);
+        assert!(clamped.height <= 80.0);
+        assert!(clamped.x >= 10.0);
+        assert!(clamped.y >= 20.0);
+
+        // Non-finite inputs never produce NaN/Inf
+        let safe = compute_top_right_window_rect(
+            WindowRect {
+                x: f64::NAN,
+                y: f64::INFINITY,
+                width: f64::NAN,
+                height: f64::NEG_INFINITY,
+            },
+            f64::NAN,
+            f64::INFINITY,
+            f64::NAN,
+        );
+        assert!(safe.x.is_finite() && safe.y.is_finite() && safe.width.is_finite() && safe.height.is_finite());
+
+        assert_eq!(supports_window_mini_float(), cfg!(target_os = "macos"));
     }
 }
