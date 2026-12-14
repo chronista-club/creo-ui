@@ -340,7 +340,7 @@ impl ThemeSlotCategory {
     }
 }
 
-/// All 52 color slots matching `CreoTheme` and `transforms/protocol-compiler.js`.
+/// All 52 color slots matching `CreoTheme` and `transforms/protocol-compiler.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(usize)]
 pub enum ThemeSlot {
@@ -830,7 +830,7 @@ impl Default for RoleBindings {
 impl RoleBindings {
     /// Recommend role assignments from a 5-color OKLCH palette based on lightness & chroma.
     ///
-    /// Matches `recommendRolesForPalette` in `transforms/protocol-compiler.js`.
+    /// Matches `recommendRolesForPalette` in `transforms/protocol-compiler.ts`.
     #[must_use]
     pub fn recommend(palette: &[Oklch; 5]) -> Self {
         let mut by_canvas = [0usize, 1, 2, 3, 4];
@@ -1170,7 +1170,7 @@ impl ThemeProtocolSpec {
         }
     }
 
-    /// Emit canonical KDL v2 text matching `transforms/protocol-compiler.js`.
+    /// Emit canonical KDL v2 text matching `transforms/protocol-compiler.ts`.
     #[must_use]
     pub fn to_kdl_string(&self) -> String {
         let safe_id = sanitize_theme_id(&self.id);
@@ -1416,7 +1416,7 @@ fn kdl_escape(s: &str) -> String {
 
 /// Derive all 52 color slots + hero gradient from [`ThemeProtocolSpec`] for `mode`.
 ///
-/// Kept 100% mathematically identical to `deriveThemeFromProtocol` in `transforms/protocol-compiler.js`.
+/// Kept 100% mathematically identical to `deriveThemeFromProtocol` in `transforms/protocol-compiler.ts`.
 #[must_use]
 pub fn derive_from_protocol(spec: &ThemeProtocolSpec, mode: ThemeMode) -> DerivedTheme {
     let p = &spec.palette;

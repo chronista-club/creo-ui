@@ -138,14 +138,14 @@ Chrome の CSS parser は `:root { ... }` block 内 prop 数が **150+ で block
    Array.from(document.styleSheets[0].cssRules).some(r => r.selectorText === ':root')
    ```
 3. binary search で localize (生 CSS を半分に分けて `<style>` に inject、 どちらが drop されるか観察)
-4. 結論: prop 数閾値超え → `transforms/config.web.js` の format で sub-category split を articulate
+4. 結論: prop 数閾値超え → `transforms/config.web.ts` の format で sub-category split を articulate
 
 ### Why this rule exists (実例)
 
 - v0.17 → v0.18 で 5 tier alias / typography-body / typography-title / layout-gap-* 系を追加、 :root block の prop 数が **120 → 169** に増加
 - Chrome は invalid block を **silently drop** する (parse error も warning も出さない)
 - vite / chrome 両方を 「動いている」 と誤認、 `apps/site` 自身が dogfood 装置として機能していたが **regression check が visible verify ではなく typecheck / build pass のみ** だったため 6 日間気付かず
-- 修復: `transforms/config.web.js` の `css/creo-ui-themed` format を改修、 token.path[0] (= category) で group して **category 別 :root を 12 block emit** (詳細は memory `mem_1CatH9CfXPpG3Pogx2nZjM` Atlas: creo-ui)
+- 修復: `transforms/config.web.ts` の `css/creo-ui-themed` format を改修、 token.path[0] (= category) で group して **category 別 :root を 12 block emit** (詳細は memory `mem_1CatH9CfXPpG3Pogx2nZjM` Atlas: creo-ui)
 
 ### 派生 lesson
 

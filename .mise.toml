@@ -20,20 +20,27 @@ run = "bun install"
 description = "Build all token outputs (web + swift + rust)"
 depends = ["build:web", "build:swift", "build:rust"]
 
+[tasks."build:protocol"]
+description = "Compile Creo Theme Protocol v1 KDL themes into DTCG JSON"
+run = "bun scripts/compile-protocol.ts"
+
 [tasks."build:web"]
 description = "Build web tokens (CSS) + components.css concat"
+depends = ["build:protocol"]
 run = [
-  "bun x style-dictionary build --config transforms/config.web.js",
-  "bun scripts/build-web-components.mjs",
+  "bun --bun x style-dictionary build --config transforms/config.web.ts",
+  "bun scripts/build-web-components.ts",
 ]
 
 [tasks."build:swift"]
 description = "Build Swift tokens (committed to packages/swift/Sources/CreoUI/Generated/)"
-run = "bun x style-dictionary build --config transforms/config.swift.js"
+depends = ["build:protocol"]
+run = "bun --bun x style-dictionary build --config transforms/config.swift.ts"
 
 [tasks."build:rust"]
 description = "Build Rust tokens (committed to packages/rust/src/generated/)"
-run = "bun x style-dictionary build --config transforms/config.rust.js"
+depends = ["build:protocol"]
+run = "bun --bun x style-dictionary build --config transforms/config.rust.ts"
 
 [tasks."ci:swift"]
 description = "Swift の CI 相当 (build + test)。macOS runner は高いので GitHub Actions では回さず、手元で回す"
@@ -50,7 +57,7 @@ run = [
 
 [tasks.typecheck]
 description = "TypeScript type check"
-run = "bun x tsc --noEmit"
+run = "bun run typecheck"
 
 [tasks.lint]
 description = "Biome lint"
@@ -62,4 +69,4 @@ run = "bun x biome check . --write"
 
 [tasks.health]
 description = "Fast repository self-check (<0.2s)"
-run = "bun scripts/check-health.mjs"
+run = "bun scripts/check-health.ts"

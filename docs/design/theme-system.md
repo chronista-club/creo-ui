@@ -1,7 +1,7 @@
 # Theme System — creo-ui Multi-Palette Matrix
 
 **Status**: Shipped in `creo-ui@0.1.0` (2026-04-22)
-**Scope**: `tokens/color/themes/**/*.json`、`transforms/config.{web,swift,rust}.js`、`transforms/color-utils.js`
+**Scope**: `tokens/color/themes/**/*.json`、`transforms/config.{web,swift,rust}.ts`、`transforms/color-utils.ts`
 **Related**: [editor-mode.md](./editor-mode.md)、creo-memories `mem_1CaHQrgWuQWSUSbZfV5uXm`
 
 ---
@@ -92,7 +92,7 @@ flowchart TB
 
 ### 副作用
 
-- **Swift/Rust は OKLCH 文字列を parse できない** → build 時に hex/Rgb に変換 (`transforms/color-utils.js`)
+- **Swift/Rust は OKLCH 文字列を parse できない** → build 時に hex/Rgb に変換 (`transforms/color-utils.ts`)
 - **8-bit hex output ではわずかに色が"丸まる"** → 人間の目では区別不能レベル、実用上問題なし
 - **DTCG 標準の `color` type で OKLCH は valid** (spec § 8.3) だが、Style Dictionary の一部 transform は hex 前提。**custom format を hand-roll** することで回避
 
@@ -183,7 +183,7 @@ Contrast family (id=`contrast`) の公開名を "Contrast / Paradox" に格上�
 
 ---
 
-## 7. Color utilities API (`transforms/color-utils.js`)
+## 7. Color utilities API (`transforms/color-utils.ts`)
 
 build tooling から呼べる pure JS ユーティリティ (external dep なし、50 cases の test あり)。
 

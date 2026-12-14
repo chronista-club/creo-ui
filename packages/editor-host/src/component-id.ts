@@ -1,4 +1,4 @@
-// `--_<component>__<knob>` maps 1:1 to `.creo-<component>` (enforced by check-tweak-vars.mjs).
+// `--_<component>__<knob>` maps 1:1 to `.creo-<component>` (enforced by check-tweak-vars.ts).
 export const COMPONENT_CLASS_PREFIX = 'creo-'
 export const TWEAK_SEPARATOR = '__'
 

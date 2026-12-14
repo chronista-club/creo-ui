@@ -1,11 +1,51 @@
 import { parse as parseKdl } from '@bgotink/kdl'
-import { parseOklch } from './color-utils.js'
+import { type OklchColor, parseOklch } from './color-utils.ts'
+
+export type ThemeMode = 'dark' | 'light'
+
+export interface NormalizedOklch extends OklchColor {
+  a: number
+}
+
+export interface RoleBindings {
+  canvas: number
+  ink: number
+  primary: number
+  secondary: number
+  tertiary: number
+}
+
+export interface ThemeTuning {
+  contrast: number
+  surfaceDepth: number
+}
+
+export interface ThemeOverrides {
+  dark: Record<string, string>
+  light: Record<string, string>
+}
+
+export interface ThemeProtocolSpec {
+  id: string
+  name: string
+  flavor: string
+  palette: NormalizedOklch[]
+  roles: RoleBindings
+  tuning: ThemeTuning
+  overrides: ThemeOverrides
+}
+
+export interface DerivedTheme {
+  mode: ThemeMode
+  slots: Map<string, string>
+  heroGradient: string
+}
 
 /**
  * Canonical 52 color slot definitions (`color.themes.{id}.{group}.{key}`)
  * in exact deterministic order matching Rust `creo_ui::designer::ThemeSlot`.
  */
-export const PROTOCOL_SLOTS = [
+export const PROTOCOL_SLOTS: ReadonlyArray<readonly [string, string, string]> = [
   // Palette (5 foundational pillars: c1..c5)
   ['palette', 'c1', 'Theme palette pillar 1'],
   ['palette', 'c2', 'Theme palette pillar 2'],
@@ -67,25 +107,25 @@ export const PROTOCOL_SLOTS = [
   ['focus-ring', 'halo', 'Focus halo — inner 4px subtle bg tint'],
 ]
 
-export const PROTOCOL_SLOT_KEY_SET = new Set(
+export const PROTOCOL_SLOT_KEY_SET: ReadonlySet<string> = new Set(
   PROTOCOL_SLOTS.map(([group, key]) => `${group}.${key}`),
 )
 
-export function isValidThemeSlug(id) {
+export function isValidThemeSlug(id: unknown): id is string {
   return typeof id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)
 }
 
-export function clamp(v, min, max, fallback = min) {
+export function clamp(v: number, min: number, max: number, fallback = min): number {
   return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
 }
 
-export function normalizeHue(h) {
+export function normalizeHue(h: number): number {
   if (!Number.isFinite(h)) return 0
   const rem = ((h % 360) + 360) % 360
   return Math.abs(rem - 360) < 1e-9 || Math.abs(rem) < 1e-9 ? 0 : rem
 }
 
-export function fmtNum(v, decimals) {
+export function fmtNum(v: number, decimals: number): string {
   if (!Number.isFinite(v)) return '0'
   const rounded = Math.abs(v) < 1e-9 ? 0 : v
   const s = rounded.toFixed(decimals)
@@ -94,7 +134,7 @@ export function fmtNum(v, decimals) {
   return trimmed === '-0' || trimmed === '' ? '0' : trimmed
 }
 
-export function formatOklch({ l, c, h, a = 1 }) {
+export function formatOklch({ l, c, h, a = 1 }: OklchColor): string {
   const ls = fmtNum(clamp(l, 0, 1, 0), 3)
   const cs = fmtNum(Math.max(0, Number.isFinite(c) ? c : 0), 3)
   const hs = fmtNum(normalizeHue(h), 1)
@@ -105,7 +145,7 @@ export function formatOklch({ l, c, h, a = 1 }) {
   return `oklch(${ls} ${cs} ${hs})`
 }
 
-export function mkOklch(l, c, h, a = 1) {
+export function mkOklch(l: number, c: number, h: number, a = 1): NormalizedOklch {
   return {
     l: clamp(l, 0, 1, 0),
     c: Math.max(0, Number.isFinite(c) ? c : 0),
@@ -114,7 +154,7 @@ export function mkOklch(l, c, h, a = 1) {
   }
 }
 
-export function parseOklchStrict(str, ctx = 'color') {
+export function parseOklchStrict(str: unknown, ctx = 'color'): NormalizedOklch {
   const p = parseOklch(str)
   if (!p) throw new Error(`Invalid OKLCH in ${ctx}: ${JSON.stringify(str)}`)
   return mkOklch(p.l, p.c, p.h, p.a ?? 1)
@@ -124,7 +164,7 @@ export function parseOklchStrict(str, ctx = 'color') {
  * Recommend `{ canvas, ink, primary, secondary, tertiary }` (0-based indices 0..4)
  * from a 5-color OKLCH palette based on lightness & chroma.
  */
-export function recommendRolesForPalette(palette) {
+export function recommendRolesForPalette(palette: ReadonlyArray<OklchColor>): RoleBindings {
   const idx = [0, 1, 2, 3, 4]
   // Lowest chroma + darkest lightness makes the most natural dark-anchor canvas
   const byCanvasScore = [...idx].sort(
@@ -156,7 +196,7 @@ export function recommendRolesForPalette(palette) {
 /**
  * Parse a `protocol/themes/{id}.kdl` document into a normalized `ThemeProtocolSpec`.
  */
-export function parseThemeProtocolKdl(kdlSource) {
+export function parseThemeProtocolKdl(kdlSource: string): ThemeProtocolSpec {
   const doc = parseKdl(kdlSource)
   const themeNode = doc.nodes.find((n) => n.getName() === 'theme')
   if (!themeNode) throw new Error('KDL missing root `theme "<id>"` node')
@@ -184,12 +224,12 @@ export function parseThemeProtocolKdl(kdlSource) {
   const rolesNode = children.find((n) => n.getName() === 'roles')
   let roles = recommendRolesForPalette(palette)
   if (rolesNode) {
-    const readRole = (key, fallback) => {
+    const readRole = (key: keyof RoleBindings, fallback: number): number => {
       const raw = rolesNode.getProperty(key)
       if (raw === undefined) return fallback
       const n = Number(raw)
       if (!Number.isInteger(n) || n < 1 || n > 5) {
-        throw new Error(`Theme "${id}" roles.${key} must be 1..5 (got ${raw})`)
+        throw new Error(`Theme "${id}" roles.${key} must be 1..5 (got ${String(raw)})`)
       }
       return n - 1
     }
@@ -210,7 +250,7 @@ export function parseThemeProtocolKdl(kdlSource) {
     ? clamp(Number(tuningNode.getProperty('surface-depth') ?? 1), 0.75, 1.25, 1)
     : 1
 
-  const overrides = { dark: {}, light: {} }
+  const overrides: ThemeOverrides = { dark: {}, light: {} }
   for (const ovNode of children.filter((n) => n.getName() === 'overrides')) {
     const mode = String(ovNode.getProperty('mode') ?? '')
     if (mode !== 'dark' && mode !== 'light') {
@@ -243,10 +283,10 @@ export function parseThemeProtocolKdl(kdlSource) {
   }
 }
 
-function kdlEscape(s) {
+function kdlEscape(s: string): string {
   let out = ''
   for (const ch of String(s)) {
-    const code = ch.codePointAt(0)
+    const code = ch.codePointAt(0) ?? 0
     if (ch === '\\') out += '\\\\'
     else if (ch === '"') out += '\\"'
     else if (ch === '\n') out += '\\n'
@@ -263,7 +303,7 @@ function kdlEscape(s) {
 /**
  * Emit canonical KDL v2 text for a `ThemeProtocolSpec`.
  */
-export function formatThemeProtocolKdl(spec) {
+export function formatThemeProtocolKdl(spec: ThemeProtocolSpec): string {
   if (!isValidThemeSlug(spec.id)) {
     throw new Error(`Invalid theme slug: ${JSON.stringify(spec.id)}`)
   }
@@ -289,7 +329,7 @@ export function formatThemeProtocolKdl(spec) {
     `  tuning contrast=${fmtNum(spec.tuning.contrast, 2)} surface-depth=${fmtNum(spec.tuning.surfaceDepth, 2)}`,
   )
 
-  for (const mode of ['dark', 'light']) {
+  for (const mode of ['dark', 'light'] as const) {
     const entries = Object.entries(spec.overrides?.[mode] ?? {})
     if (entries.length === 0) {
       lines.push(`  overrides mode="${mode}" {}`)
@@ -313,7 +353,7 @@ export function formatThemeProtocolKdl(spec) {
  *
  * Kept 100% mathematically identical to `creo_ui::designer::derive_from_protocol`.
  */
-export function deriveThemeFromProtocol(spec, mode) {
+export function deriveThemeFromProtocol(spec: ThemeProtocolSpec, mode: ThemeMode): DerivedTheme {
   const p = spec.palette
   const canvas = p[spec.roles.canvas] ?? p[0]
   const ink = p[spec.roles.ink] ?? p[1]
@@ -328,12 +368,14 @@ export function deriveThemeFromProtocol(spec, mode) {
   const nc = clamp(canvas.c, 0, 0.08, 0.02)
   const inkH = ink.c > 0.005 ? normalizeHue(ink.h) : nh
 
-  const slots = new Map()
+  const slots = new Map<string, string>()
   for (let i = 0; i < 5; i++) {
     slots.set(`palette.c${i + 1}`, formatOklch(p[i]))
   }
 
-  const put = (key, l, c, h, a = 1) => slots.set(key, formatOklch(mkOklch(l, c, h, a)))
+  const put = (key: string, l: number, c: number, h: number, a = 1): void => {
+    slots.set(key, formatOklch(mkOklch(l, c, h, a)))
+  }
 
   if (mode === 'dark') {
     const baseDarkL = canvas.l <= 0.35 ? clamp(canvas.l, 0.08, 0.25, 0.15) : 0.15
@@ -351,7 +393,7 @@ export function deriveThemeFromProtocol(spec, mode) {
     const textDisL = clamp(textPriL - 0.5, 0.34, 0.58, 0.45)
     const textC = clamp(ink.c, 0, 0.02, 0.01)
 
-    const putBrandDark = (prefix, col) => {
+    const putBrandDark = (prefix: string, col: OklchColor): void => {
       const l = clamp(clamp(col.l, 0.58, 0.84, 0.72) + (cf - 1) * 0.06, 0.58, 0.88, 0.72)
       const c = clamp(col.c, 0.02, 0.26, 0.12)
       const h = normalizeHue(col.h)
@@ -364,7 +406,14 @@ export function deriveThemeFromProtocol(spec, mode) {
     putBrandDark('secondary', sec)
     putBrandDark('tertiary', ter)
 
-    const putSemDark = (name, baseL, baseC, hue, textL, textC2) => {
+    const putSemDark = (
+      name: string,
+      baseL: number,
+      baseC: number,
+      hue: number,
+      textL: number,
+      textC2: number,
+    ): void => {
       const l = clamp(baseL + (cf - 1) * 0.06, 0.6, 0.85, baseL)
       const tl = clamp(textL + (cf - 1) * 0.06, 0.75, 0.94, textL)
       put(`semantic.${name}`, l, baseC, hue)
@@ -417,7 +466,7 @@ export function deriveThemeFromProtocol(spec, mode) {
     const textTerL = clamp(0.55 - (cf - 1) * 0.1, 0.42, 0.66, 0.55)
     const textDisL = clamp(0.7 - (cf - 1) * 0.06, 0.58, 0.78, 0.7)
 
-    const putBrandLight = (prefix, col) => {
+    const putBrandLight = (prefix: string, col: OklchColor): void => {
       const baseTarget = clamp(col.l - 0.12, 0.48, 0.72, 0.58)
       const l = clamp(baseTarget - (cf - 1) * 0.06, 0.44, 0.75, 0.58)
       const c = clamp(col.c + 0.02, 0.03, 0.26, 0.14)
@@ -431,7 +480,14 @@ export function deriveThemeFromProtocol(spec, mode) {
     putBrandLight('secondary', sec)
     putBrandLight('tertiary', ter)
 
-    const putSemLight = (name, baseL, baseC, hue, textL, textC2) => {
+    const putSemLight = (
+      name: string,
+      baseL: number,
+      baseC: number,
+      hue: number,
+      textL: number,
+      textC2: number,
+    ): void => {
       const l = clamp(baseL - (cf - 1) * 0.05, 0.45, 0.78, baseL)
       const tl = clamp(textL - (cf - 1) * 0.06, 0.25, 0.48, textL)
       put(`semantic.${name}`, l, baseC, hue)
@@ -488,14 +544,20 @@ export function deriveThemeFromProtocol(spec, mode) {
   return { mode, slots, heroGradient }
 }
 
+interface DtcgLeaf {
+  $value: string | undefined
+  $type: 'color'
+  $description: string
+}
+
 /**
  * Emit W3C DTCG JSON (`tokens/color/themes/{themeId}.json`) from a derived theme.
  */
-export function toDtcgThemeJson(themeId, derived) {
+export function toDtcgThemeJson(themeId: string, derived: DerivedTheme): string {
   if (!isValidThemeSlug(themeId)) {
     throw new Error(`Invalid DTCG themeId: ${JSON.stringify(themeId)}`)
   }
-  const themeObj = {}
+  const themeObj: Record<string, Record<string, DtcgLeaf>> = {}
   for (const [group, key, desc] of PROTOCOL_SLOTS) {
     if (!themeObj[group]) themeObj[group] = {}
     themeObj[group][key] = {

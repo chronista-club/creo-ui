@@ -8,7 +8,7 @@ import {
   parseThemeProtocolKdl,
   recommendRolesForPalette,
   toDtcgThemeJson,
-} from './protocol-compiler.js'
+} from './protocol-compiler.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -23,7 +23,7 @@ describe('Creo Theme Protocol v1 (KDL SSOT)', () => {
       const reparsed = parseThemeProtocolKdl(formatThemeProtocolKdl(spec))
       expect(reparsed).toEqual(spec)
 
-      for (const mode of ['dark', 'light']) {
+      for (const mode of ['dark', 'light'] as const) {
         const derived = deriveThemeFromProtocol(spec, mode)
         expect(derived.slots.size).toBe(PROTOCOL_SLOTS.length)
         expect(derived.slots.get('palette.c1')).toMatch(/^oklch\(/)

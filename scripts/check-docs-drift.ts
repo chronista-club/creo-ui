@@ -2,8 +2,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-const ROOT = path.resolve(import.meta.dir, '..')
-const rel = (p) => path.relative(ROOT, p)
+const ROOT = path.resolve(import.meta.dirname, '..')
+const rel = (p: string): string => path.relative(ROOT, p)
 
 const distCss = path.join(ROOT, 'packages/core/dist/tokens.css')
 if (!existsSync(distCss)) {
@@ -13,18 +13,21 @@ if (!existsSync(distCss)) {
   process.exit(2)
 }
 
-const walk = (dir) =>
+const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = path.join(dir, e.name)
     return e.isDirectory() ? walk(full) : [full]
   })
 
-const validSpecifiers = new Set()
+const validSpecifiers = new Set<string>()
 for (const dir of readdirSync(path.join(ROOT, 'packages'), { withFileTypes: true })) {
   if (!dir.isDirectory()) continue
   const pkgPath = path.join(ROOT, 'packages', dir.name, 'package.json')
   if (!existsSync(pkgPath)) continue
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as {
+    name?: string
+    exports?: Record<string, unknown>
+  }
   if (!pkg.name) continue
   validSpecifiers.add(pkg.name)
   for (const key of Object.keys(pkg.exports ?? {})) {
@@ -51,11 +54,12 @@ const cssDataAttrs = new Set([...componentCss.matchAll(/\[data-([a-z0-9-]+)/g)].
 const cssDataPairs = new Set(
   [...componentCss.matchAll(/\[data-([a-z0-9-]+)\s*=\s*"([^"]*)"/g)].map((m) => `${m[1]}=${m[2]}`),
 )
-const bareAttr = (attr) => new RegExp(`\\[data-${attr}\\](?!\\s*=)`).test(componentCss)
+const bareAttr = (attr: string): boolean =>
+  new RegExp(`\\[data-${attr}\\](?!\\s*=)`).test(componentCss)
 
 const ATTR_IGNORE = new Set(['editor-fields', 'editor-mode', 'theme', 'delay', 'testid'])
 
-const findings = []
+const findings: string[] = []
 const files = walk(path.join(ROOT, 'apps/site/src')).filter((f) => /\.tsx?$/.test(f))
 
 for (const file of files) {
