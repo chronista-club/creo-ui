@@ -1,8 +1,9 @@
-import { hexToRgb01, oklchStringToHex, parseOklch } from './color-utils.js'
+import type { Config, FormatFnArguments } from 'style-dictionary/types'
+import { hexToRgb01, oklchStringToHex, parseOklch } from './color-utils.ts'
 
 const DEFAULT_THEME_ID = 'mint-dark'
 
-const camelCase = (path) =>
+const camelCase = (path: string[]): string =>
   path
     .map((seg, i) => {
       const parts = seg.split(/[-_]/g)
@@ -15,9 +16,9 @@ const camelCase = (path) =>
     })
     .join('')
 
-const sanitizeIdent = (name) => (/^[0-9]/.test(name) ? `_${name}` : name)
+const sanitizeIdent = (name: string): string => (/^[0-9]/.test(name) ? `_${name}` : name)
 
-const dimensionToFloat = (value) => {
+const dimensionToFloat = (value: unknown): number | null => {
   if (typeof value === 'number') return value
   const match = String(value).match(/^(-?\d*\.?\d+)(px|pt|rem)?$/)
   if (!match) return null
@@ -27,32 +28,39 @@ const dimensionToFloat = (value) => {
   return n
 }
 
-const shouldSkipTheme = (path) => {
+const shouldSkipTheme = (path: string[]): boolean => {
   if (path[0] !== 'color' || path[1] !== 'themes') return false
   return path[2] !== DEFAULT_THEME_ID
 }
 
-const identPath = (path) => {
+const identPath = (path: string[]): string[] => {
   if (path[0] === 'color' && path[1] === 'themes') {
     return ['color', ...path.slice(3)]
   }
   return path
 }
 
-const hexAlpha = (hex) => {
+const hexAlpha = (hex: string): number => {
   const h = String(hex).replace('#', '')
   if (h.length === 8) return Number.parseInt(h.slice(6, 8), 16) / 255
   return 1
 }
 
-const colorStringToRgba = (raw) => {
+interface Rgba01 {
+  r: number
+  g: number
+  b: number
+  a: number
+}
+
+const colorStringToRgba = (raw: unknown): Rgba01 => {
   const str = String(raw)
   if (/^oklch\(/i.test(str)) {
     const hex = oklchStringToHex(str)
     const [r, g, b] = hexToRgb01(hex)
     // 1/255 量子化誤差を避けるため alpha は parseOklch から直接取得
-    const { a } = parseOklch(str)
-    return { r, g, b, a: a ?? 1 }
+    const parsed = parseOklch(str)
+    return { r, g, b, a: parsed?.a ?? 1 }
   }
   if (str.startsWith('#')) {
     const [r, g, b] = hexToRgb01(str)
@@ -61,13 +69,13 @@ const colorStringToRgba = (raw) => {
   throw new Error(`Unsupported color value for Swift emit: ${str}`)
 }
 
-const swiftColorLiteral = (raw) => {
+const swiftColorLiteral = (raw: unknown): string => {
   const { r, g, b, a } = colorStringToRgba(raw)
   const opacity = a < 1 ? `, opacity: ${a.toFixed(4)}` : ''
   return `Color(red: ${r.toFixed(4)}, green: ${g.toFixed(4)}, blue: ${b.toFixed(4)}${opacity})`
 }
 
-const durationToSeconds = (raw) => {
+const durationToSeconds = (raw: unknown): number | null => {
   const str = String(raw).trim()
   const ms = str.match(/^(-?\d*\.?\d+)ms$/)
   if (ms) return Number.parseFloat(ms[1]) / 1000
@@ -76,11 +84,21 @@ const durationToSeconds = (raw) => {
   return null
 }
 
-export default {
+interface ThemePair {
+  light?: string
+  dark?: string
+}
+
+interface SlotDoc {
+  ident: string
+  comment: string
+}
+
+const config: Config = {
   source: ['tokens/**/*.json'],
   hooks: {
     formats: {
-      'swift/creo-ui': ({ dictionary }) => {
+      'swift/creo-ui': ({ dictionary }: FormatFnArguments): string => {
         const header = [
           '//',
           '// Tokens.swift',
@@ -96,11 +114,11 @@ export default {
           '',
         ].join('\n')
 
-        const colors = []
-        const dimensions = []
-        const numbers = []
-        const durations = []
-        const strings = []
+        const colors: string[] = []
+        const dimensions: string[] = []
+        const numbers: string[] = []
+        const durations: string[] = []
+        const strings: string[] = []
 
         for (const token of dictionary.allTokens) {
           if (shouldSkipTheme(token.path)) continue
@@ -166,33 +184,38 @@ export default {
       },
 
       // Color 化できない slot (gradient 等) は全 theme から除外し、全 theme の slot 一致を検証して CreoTheme を出力する
-      'swift/creo-ui-themes': ({ dictionary }) => {
-        const themes = new Map()
-        const slots = []
+      'swift/creo-ui-themes': ({ dictionary }: FormatFnArguments): string => {
+        const themes = new Map<string, Map<string, string | null>>()
+        const slots: SlotDoc[] = []
 
         for (const token of dictionary.allTokens) {
           if (token.path[0] !== 'color' || token.path[1] !== 'themes') continue
           const id = token.path[2]
           const ident = sanitizeIdent(camelCase(token.path.slice(3)))
           const raw = token.$value ?? token.value
-          if (!themes.has(id)) themes.set(id, new Map())
-          let literal = null
+          let slotMap = themes.get(id)
+          if (!slotMap) {
+            slotMap = new Map()
+            themes.set(id, slotMap)
+          }
+          let literal: string | null = null
           try {
             literal = swiftColorLiteral(raw)
           } catch {
             // non-Color composite value (e.g. gradient)
           }
-          themes.get(id).set(ident, literal)
+          slotMap.set(ident, literal)
           if (id === DEFAULT_THEME_ID && literal !== null) {
             slots.push({ ident, comment: token.$description ?? '' })
           }
         }
 
-        if (!themes.has(DEFAULT_THEME_ID)) {
+        const defaultThemeSlots = themes.get(DEFAULT_THEME_ID)
+        if (!defaultThemeSlots) {
           throw new Error(`swift/creo-ui-themes: default theme "${DEFAULT_THEME_ID}" not found`)
         }
 
-        const reference = new Set(themes.get(DEFAULT_THEME_ID).keys())
+        const reference = new Set(defaultThemeSlots.keys())
         for (const [id, slotMap] of themes) {
           const own = new Set(slotMap.keys())
           const diff = [...new Set([...reference, ...own])].filter(
@@ -210,7 +233,7 @@ export default {
           ...[...themes.keys()].filter((id) => id !== DEFAULT_THEME_ID).sort(),
         ]
 
-        const families = new Map()
+        const families = new Map<string, ThemePair>()
         for (const id of ids) {
           const m = id.match(/^(.+)-(light|dark)$/)
           if (!m) {
@@ -218,8 +241,14 @@ export default {
               `swift/creo-ui-themes: theme id "${id}" must end with -light/-dark (CreoThemeFamily 導出)`,
             )
           }
-          if (!families.has(m[1])) families.set(m[1], {})
-          families.get(m[1])[m[2]] = id
+          const family = m[1]
+          const variant = m[2] as 'light' | 'dark'
+          let pair = families.get(family)
+          if (!pair) {
+            pair = {}
+            families.set(family, pair)
+          }
+          pair[variant] = id
         }
         for (const [family, pair] of families) {
           if (!pair.light || !pair.dark) {
@@ -227,8 +256,8 @@ export default {
           }
         }
 
-        const swiftName = (id) => sanitizeIdent(camelCase([id]))
-        const familyCase = (family) => sanitizeIdent(camelCase([family]))
+        const swiftName = (id: string): string => sanitizeIdent(camelCase([id]))
+        const familyCase = (family: string): string => sanitizeIdent(camelCase([family]))
 
         const header = [
           '//',
@@ -271,12 +300,13 @@ export default {
         const presetLines = ['public extension CreoTheme {']
         for (const id of ids) {
           const slotMap = themes.get(id)
+          if (!slotMap) continue
           presetLines.push(`    /// ${id}`)
           presetLines.push(`    static let ${swiftName(id)} = CreoTheme(`)
           presetLines.push(`        id: ${JSON.stringify(id)},`)
           slots.forEach(({ ident }, i) => {
             const literal = slotMap.get(ident)
-            if (literal === null) {
+            if (!literal) {
               throw new Error(
                 `swift/creo-ui-themes: theme "${id}" slot "${ident}" is not Color-representable`,
               )
@@ -312,7 +342,8 @@ export default {
           '    public var light: CreoTheme {',
           '        switch self {',
           ...familyOrder.map(
-            (f) => `        case .${familyCase(f)}: return .${swiftName(families.get(f).light)}`,
+            (f) =>
+              `        case .${familyCase(f)}: return .${swiftName(families.get(f)?.light ?? '')}`,
           ),
           '        }',
           '    }',
@@ -321,7 +352,8 @@ export default {
           '    public var dark: CreoTheme {',
           '        switch self {',
           ...familyOrder.map(
-            (f) => `        case .${familyCase(f)}: return .${swiftName(families.get(f).dark)}`,
+            (f) =>
+              `        case .${familyCase(f)}: return .${swiftName(families.get(f)?.dark ?? '')}`,
           ),
           '        }',
           '    }',
@@ -349,3 +381,5 @@ export default {
     },
   },
 }
+
+export default config

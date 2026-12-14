@@ -16,8 +16,9 @@ import path from 'node:path'
 import {
   deriveThemeFromProtocol,
   parseThemeProtocolKdl,
+  type ThemeProtocolSpec,
   toDtcgThemeJson,
-} from '../transforms/protocol-compiler.js'
+} from '../transforms/protocol-compiler.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const PROTOCOL_DIR = path.join(ROOT, 'protocol/themes')
@@ -40,14 +41,15 @@ if (kdlFiles.length === 0) {
 }
 
 // Phase 1: Parse & validate all KDL manifests before touching disk
-const plannedWrites = new Map()
+const plannedWrites = new Map<string, string>()
 for (const file of kdlFiles) {
   const full = path.join(PROTOCOL_DIR, file)
-  let spec
+  let spec: ThemeProtocolSpec
   try {
     spec = parseThemeProtocolKdl(readFileSync(full, 'utf8'))
   } catch (err) {
-    console.error(`✗ Failed to parse protocol/themes/${file}: ${err.message ?? err}`)
+    const msg = err instanceof Error ? err.message : String(err)
+    console.error(`✗ Failed to parse protocol/themes/${file}: ${msg}`)
     process.exit(1)
   }
   if (`${spec.id}.kdl` !== file) {
@@ -56,7 +58,7 @@ for (const file of kdlFiles) {
     )
     process.exit(1)
   }
-  for (const mode of ['dark', 'light']) {
+  for (const mode of ['dark', 'light'] as const) {
     const themeId = `${spec.id}-${mode}`
     const derived = deriveThemeFromProtocol(spec, mode)
     plannedWrites.set(`${themeId}.json`, toDtcgThemeJson(themeId, derived))
@@ -64,7 +66,7 @@ for (const file of kdlFiles) {
 }
 
 // Phase 2: Check or write outputs & prune orphaned JSON files
-const drift = []
+const drift: string[] = []
 const existingJsons = readdirSync(OUT_DIR).filter((f) => f.endsWith('.json'))
 
 for (const [outFile, json] of plannedWrites.entries()) {

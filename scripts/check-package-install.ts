@@ -3,34 +3,54 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, resolve } from 'node:path'
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+type ExportTarget = string | { [key: string]: ExportTarget }
+
+interface PackageManifest {
+  name: string
+  version: string
+  private?: boolean
+  exports: Record<string, ExportTarget>
+}
+
+interface NpmPackResult {
+  filename: string
+  files: Array<{ path: string }>
+}
+
+const root = resolve(import.meta.dirname, '..')
 const scratch = mkdtempSync(join(tmpdir(), 'creo-package-install-'))
 const archives = join(scratch, 'tarballs')
 const consumer = join(scratch, 'consumer')
 mkdirSync(archives)
 mkdirSync(consumer)
-const env = { ...process.env, npm_config_cache: join(scratch, 'npm-cache') }
+const env: NodeJS.ProcessEnv = { ...process.env, npm_config_cache: join(scratch, 'npm-cache') }
 delete env.NODE_PATH
-const json = (file) => JSON.parse(readFileSync(file, 'utf8'))
-const writeJson = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`)
-const run = (command, args, cwd, capture = false) =>
-  execFileSync(command, args, { cwd, env, encoding: 'utf8', stdio: capture ? 'pipe' : 'inherit' })
+
+const json = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
+const writeJson = (file: string, value: unknown): void =>
+  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`)
+const run = (command: string, args: string[], cwd: string, capture = false): string =>
+  execFileSync(command, args, {
+    cwd,
+    env,
+    encoding: 'utf8',
+    stdio: capture ? 'pipe' : 'inherit',
+  }) ?? ''
 
 console.log(`Package consumer: ${scratch}`)
-const dependencies = {}
-const imports = []
-const namespaces = []
+const dependencies: Record<string, string> = {}
+const imports: string[] = []
+const namespaces: string[] = []
 let exportsChecked = 0
 for (const directory of readdirSync(join(root, 'packages'))) {
   const packageRoot = join(root, 'packages', directory)
-  let manifest
+  let manifest: PackageManifest
   try {
-    manifest = json(join(packageRoot, 'package.json'))
+    manifest = json<PackageManifest>(join(packageRoot, 'package.json'))
   } catch (error) {
-    if (error.code === 'ENOENT') continue
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
     throw error
   }
   if (manifest.private) continue
@@ -41,10 +61,10 @@ for (const directory of readdirSync(join(root, 'packages'))) {
       packageRoot,
       true,
     ),
-  )
+  ) as NpmPackResult[]
   dependencies[manifest.name] = `file:../tarballs/${packed.filename}`
   const files = new Set(packed.files.map((file) => file.path))
-  const checkTarget = (target) => {
+  const checkTarget = (target: ExportTarget): void => {
     if (typeof target === 'string') {
       assert.ok(
         files.has(target.replace(/^\.\//, '')),
@@ -70,7 +90,9 @@ for (const directory of readdirSync(join(root, 'packages'))) {
 }
 assert.ok(namespaces.length > 0, 'No public JS exports found')
 for (const tool of ['typescript', 'vite', 'solid-js', '@solidjs/web']) {
-  dependencies[tool] = json(join(root, 'node_modules', tool, 'package.json')).version
+  dependencies[tool] = json<{ version: string }>(
+    join(root, 'node_modules', tool, 'package.json'),
+  ).version
 }
 writeJson(join(consumer, 'package.json'), {
   name: 'creo-package-consumer',
@@ -117,7 +139,8 @@ for (const file of [
 ]) {
   cpSync(join(consumer, file), join(locked, file))
 }
-const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
+const digest = (file: string): string =>
+  createHash('sha256').update(readFileSync(file)).digest('hex')
 const lockHash = digest(join(locked, 'package-lock.json'))
 run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], locked)
 assert.equal(digest(join(locked, 'package-lock.json')), lockHash, 'npm ci changed the lockfile')

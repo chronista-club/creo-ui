@@ -13,16 +13,17 @@ import path from 'node:path'
 import {
   deriveThemeFromProtocol,
   parseThemeProtocolKdl,
+  type ThemeProtocolSpec,
   toDtcgThemeJson,
-} from '../transforms/protocol-compiler.js'
+} from '../transforms/protocol-compiler.ts'
 
 const t0 = performance.now()
 const ROOT = path.resolve(import.meta.dirname, '..')
-const errors = []
-const notes = []
+const errors: string[] = []
+const notes: string[] = []
 
-const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8')
-const walk = (dir) =>
+const read = (rel: string): string => readFileSync(path.join(ROOT, rel), 'utf8')
+const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = path.join(dir, e.name)
     return e.isDirectory() ? walk(full) : [full]
@@ -138,19 +139,20 @@ if (!existsSync(protocolDir)) {
   const kdlFiles = readdirSync(protocolDir)
     .filter((f) => f.endsWith('.kdl'))
     .sort()
-  const expectedJsonFiles = new Set()
+  const expectedJsonFiles = new Set<string>()
   for (const file of kdlFiles) {
-    let spec
+    let spec: ThemeProtocolSpec
     try {
       spec = parseThemeProtocolKdl(readFileSync(path.join(protocolDir, file), 'utf8'))
     } catch (err) {
-      errors.push(`protocol/themes/${file}: KDL パースエラー (${err.message ?? err})`)
+      const msg = err instanceof Error ? err.message : String(err)
+      errors.push(`protocol/themes/${file}: KDL パースエラー (${msg})`)
       continue
     }
     if (`${spec.id}.kdl` !== file) {
       errors.push(`protocol/themes/${file}: theme id "${spec.id}" がファイル名と一致しません`)
     }
-    for (const mode of ['dark', 'light']) {
+    for (const mode of ['dark', 'light'] as const) {
       const tid = `${spec.id}-${mode}`
       expectedJsonFiles.add(`${tid}.json`)
       const expected = toDtcgThemeJson(tid, deriveThemeFromProtocol(spec, mode))

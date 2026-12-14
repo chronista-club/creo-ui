@@ -1,6 +1,6 @@
 # ThemeDesigner & Creo Theme Protocol v1 (`protocol/themes/*.kdl`)
 
-**Status**: Shipped (`protocol/themes/*.kdl`, `transforms/protocol-compiler.js`, `packages/rust/src/designer.rs`, `packages/inspector/src/theme_designer.rs`)
+**Status**: Shipped (`protocol/themes/*.kdl`, `transforms/protocol-compiler.ts`, `packages/rust/src/designer.rs`, `packages/inspector/src/theme_designer.rs`)
 **Related**: [theme-system.md](./theme-system.md), [05-creo-inspector.md](./05-creo-inspector.md), [editor-link.md](./editor-link.md)
 
 ---
@@ -31,7 +31,7 @@ theme "mint" name="Creo" {
 
 ### 1.1 コンパイルパイプライン
 1. `protocol/themes/{id}.kdl`（真の SSOT、無損失で再読込・再編集可能）
-2. `bun run build:protocol`（`scripts/compile-protocol.mjs` / `transforms/protocol-compiler.js`、`bun run build` の先頭で自動実行）
+2. `bun run build:protocol`（`scripts/compile-protocol.ts` / `transforms/protocol-compiler.ts`、`bun run build` の先頭で自動実行）
 3. `tokens/color/themes/{id}-{dark,light}.json`（自動生成される W3C DTCG 互換中間層・52 色スロット + `gradient.hero` = 53 トークン。`bun run health` で鮮度検証）
 4. Style Dictionary により Web (`tokens.css`)・Swift (`Themes.swift` / `Tokens.swift`)・Rust (`themes.rs` / `tokens.rs`) を一括生成。
 
@@ -39,7 +39,7 @@ theme "mint" name="Creo" {
 すべてのテーマは最低 spec として以下を持つ:
 - **5 原色パレット**: `palette.c1`〜`palette.c5`（CSS: `--color-palette-c1`..`c5` / Swift: `paletteC1`..`C5` / Rust: `palette_c1`..`c5`）
 - **3 段ブランドアクセント**: `brand.primary*`, `brand.secondary*`, `brand.tertiary*`（各 `base / hover / active / subtle`）
-- Rust `creo_ui::designer`（`#![forbid(unsafe_code)]`、ベースゼロ依存 + optional `kdl` feature）と JS `transforms/protocol-compiler.js` は同一導出式を持ち、全 8 テーマ × 53 トークン = 424 トークンのバイト一致を単体テストで保証する。
+- Rust `creo_ui::designer`（`#![forbid(unsafe_code)]`、ベースゼロ依存 + optional `kdl` feature）と TypeScript `transforms/protocol-compiler.ts` は同一導出式を持ち、全 8 テーマ × 53 トークン = 424 トークンのバイト一致を単体テストで保証する。
 
 ---
 

@@ -283,7 +283,7 @@ Mode ON で該当要素を選ぶと、LEFT に "Original content"、RIGHT に "P
   に効く)。consumer 側: `config.discoverComponents` (F2c、default true) または
   `config.discoverTweaks: true` (F2b eager) / `creoEditor.discoverTweaks()` (REPL)
 
-規約は **CI が守る** (`scripts/check-tweak-vars.mjs` / `bun run check:tweak-vars`)。
+規約は **CI が守る** (`scripts/check-tweak-vars.ts` / `bun run check:tweak-vars`)。
 `__` の欠落と、対応する `.creo-*` が存在しない component 名を弾く。命名規約は
 検査が無いと数ヶ月で腐るので、抽出をそれに依存させるならセットで入れる。
 

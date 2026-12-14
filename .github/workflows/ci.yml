@@ -57,7 +57,7 @@ jobs:
       - name: Packed consumer install / types / browser build / locked reinstall
         run: bun run test:packages
 
-      - name: Token pipeline invariants (transforms/pipeline.test.js + color-utils)
+      - name: Token pipeline invariants (transforms/pipeline.test.ts + color-utils)
         run: bun run test:transforms
 
       - name: Docs drift check (site の class / data 属性 / var / specifier を実物と照合)
