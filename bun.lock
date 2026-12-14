@@ -5,6 +5,7 @@
     "": {
       "name": "@creo/ui",
       "devDependencies": {
+        "@bgotink/kdl": "^0.4.2",
         "@biomejs/biome": "^2.5.11",
         "@solidjs/vite-plugin": "^3.0.1",
         "@solidjs/web": "^2.0.4",
@@ -42,7 +43,7 @@
     },
     "packages/core": {
       "name": "@chronista-club/creo-ui",
-      "version": "0.32.0",
+      "version": "0.33.0",
       "devDependencies": {
         "@solidjs/vite-plugin": "^3.0.1",
         "@solidjs/web": "^2.0.4",
@@ -59,7 +60,7 @@
     },
     "packages/editor-host": {
       "name": "@chronista-club/creo-ui-editor-host",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "devDependencies": {
         "@solidjs/vite-plugin": "^3.0.1",
         "@solidjs/web": "^2.0.4",
@@ -154,6 +155,8 @@
   },
   "packages": {
     "@ampproject/remapping": ["@ampproject/remapping@2.3.0", "", { "dependencies": { "@jridgewell/gen-mapping": "^0.3.5", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-30iZtAPgz+LTIYoeivqYo853f02jBYSd5uGnGpkFV0M3xOt9aN73erkgYAmZU43x4VfqcnLxW9Kpg3R5LC4YYw=="],
+
+    "@bgotink/kdl": ["@bgotink/kdl@0.4.2", "", {}, "sha512-g0Atx31WrqePx0PMyBQ+GWTKRzrZpfj7K+wrcmGRpeNpsgz/U1iQIYIkGsZdCM9+zEQ7ADzOuQBcPiQKQoRCVw=="],
 
     "@biomejs/biome": ["@biomejs/biome@2.5.11", "", { "optionalDependencies": { "@biomejs/cli-darwin-arm64": "2.5.11", "@biomejs/cli-darwin-x64": "2.5.11", "@biomejs/cli-linux-arm64": "2.5.11", "@biomejs/cli-linux-arm64-musl": "2.5.11", "@biomejs/cli-linux-x64": "2.5.11", "@biomejs/cli-linux-x64-musl": "2.5.11", "@biomejs/cli-win32-arm64": "2.5.11", "@biomejs/cli-win32-x64": "2.5.11" }, "bin": { "biome": "bin/biome" } }, "sha512-Tj0dnkLPdW0ASjHfj2D/ZkkvPU2wrFmnE1jWTD2xzV1ycapV1DutbYXk4NDnR3rYTi1ZCbNFD4G2gRMEY65WaA=="],
 

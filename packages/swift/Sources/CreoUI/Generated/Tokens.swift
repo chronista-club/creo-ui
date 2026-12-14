@@ -13,6 +13,11 @@ import Foundation
 public extension Color {
     static let colorSurfaceScrim = Color(red: 0.0000, green: 0.0000, blue: 0.0000, opacity: 0.4000) // Drawer / side sheet backdrop scrim — theme-agnostic 40% black overlay。 dark theme でも light theme でも統一して暗 backdrop を使う UX 慣習に従う。 中央 modal (dialog) はより重い注意を引くため `scrim-modal` (50%) を使う。
     static let colorSurfaceScrimModal = Color(red: 0.0000, green: 0.0000, blue: 0.0000, opacity: 0.5000) // Dialog (中央 modal) backdrop scrim — 50% black overlay。 drawer (40%) より強く content を後退させ、 user の注意を modal に集中させる。 dark/light theme 共通。
+    static let colorPaletteC1 = Color(red: 0.0275, green: 0.0431, blue: 0.0784) // Theme palette pillar 1
+    static let colorPaletteC2 = Color(red: 0.9216, green: 0.9373, blue: 0.9608) // Theme palette pillar 2
+    static let colorPaletteC3 = Color(red: 0.3804, green: 0.7725, blue: 0.5804) // Theme palette pillar 3
+    static let colorPaletteC4 = Color(red: 0.6667, green: 0.5529, blue: 0.8706) // Theme palette pillar 4
+    static let colorPaletteC5 = Color(red: 0.2627, green: 0.7647, blue: 0.7647) // Theme palette pillar 5
     static let colorBrandPrimary = Color(red: 0.3804, green: 0.7725, blue: 0.5804) // Brand primary (base)
     static let colorBrandPrimaryHover = Color(red: 0.4078, green: 0.8431, blue: 0.6314) // Brand primary — hover
     static let colorBrandPrimaryActive = Color(red: 0.3490, green: 0.7020, blue: 0.5294) // Brand primary — active / pressed
@@ -21,6 +26,10 @@ public extension Color {
     static let colorBrandSecondaryHover = Color(red: 0.7333, green: 0.6039, blue: 0.9569) // Brand secondary — hover
     static let colorBrandSecondaryActive = Color(red: 0.6039, green: 0.4980, blue: 0.7843) // Brand secondary — active / pressed
     static let colorBrandSecondarySubtle = Color(red: 0.1451, green: 0.1098, blue: 0.2118) // Brand secondary — subtle tint surface
+    static let colorBrandTertiary = Color(red: 0.2627, green: 0.7647, blue: 0.7647) // Brand tertiary (base)
+    static let colorBrandTertiaryHover = Color(red: 0.2667, green: 0.8392, blue: 0.8392) // Brand tertiary — hover
+    static let colorBrandTertiaryActive = Color(red: 0.2549, green: 0.6980, blue: 0.6980) // Brand tertiary — active / pressed
+    static let colorBrandTertiarySubtle = Color(red: 0.0000, green: 0.1569, blue: 0.1569) // Brand tertiary — subtle tint surface
     static let colorSemanticSuccess = Color(red: 0.3569, green: 0.7137, blue: 0.3804) // Semantic success (base)
     static let colorSemanticSuccessHover = Color(red: 0.3961, green: 0.7843, blue: 0.4196) // Semantic success — hover
     static let colorSemanticSuccessActive = Color(red: 0.3176, green: 0.6471, blue: 0.3373) // Semantic success — active
@@ -54,8 +63,8 @@ public extension Color {
     static let colorTextInverse = Color(red: 0.0275, green: 0.0431, blue: 0.0784) // Inverse text — on dark surfaces
     static let colorShadowBase = Color(red: 0.0000, green: 0.0000, blue: 0.0000, opacity: 0.3000) // Shadow tint — default
     static let colorShadowStrong = Color(red: 0.0000, green: 0.0000, blue: 0.0000, opacity: 0.5000) // Shadow tint — strong
-    static let colorFocusRingColor = Color(red: 0.4353, green: 0.9176, blue: 0.6824) // Focus ring color — outer 2px solid ring (mint-dark、 brand 同 hue + luminance UP で AAA contrast 確保)
-    static let colorFocusRingHalo = Color(red: 0.4353, green: 0.9176, blue: 0.6824, opacity: 0.1800) // Focus halo — inner 4px subtle bg tint、 ring を 「包む glow」 として演出
+    static let colorFocusRingColor = Color(red: 0.4353, green: 0.9176, blue: 0.6824) // Focus ring color — outer 2px solid ring
+    static let colorFocusRingHalo = Color(red: 0.4353, green: 0.9176, blue: 0.6824, opacity: 0.1800) // Focus halo — inner 4px subtle bg tint
 }
 
 public enum CreoUITokens {

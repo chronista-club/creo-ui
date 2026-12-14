@@ -10,7 +10,13 @@ export function parseOklch(str) {
     c: Number.parseFloat(m[2]),
     h: Number.parseFloat(m[3]),
   }
-  if (m[4] !== undefined) result.a = Number.parseFloat(m[4])
+  if (!Number.isFinite(result.l) || !Number.isFinite(result.c) || !Number.isFinite(result.h)) {
+    return null
+  }
+  if (m[4] !== undefined) {
+    result.a = Number.parseFloat(m[4])
+    if (!Number.isFinite(result.a)) return null
+  }
   return result
 }
 

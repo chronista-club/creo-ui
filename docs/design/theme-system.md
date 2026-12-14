@@ -50,7 +50,7 @@ flowchart TB
 | **T-7** | **system preference 逆転** | `:root` default が dark なので、`prefers-color-scheme: light` で `[data-theme]` 未指定時は mint-light に逆転 |
 | **T-8** | **flat 定数は Mint Dark、Swift / Rust の multi-theme は `CreoTheme` 注入** | Swift は 2026-07-30 に 8 theme 対応 (`Generated/Themes.swift` の `CreoTheme` struct を `@Environment(\.creoTheme)` で注入)。Rust も 2026-12-10 に `generated/themes.rs` (`CreoTheme` / `CreoThemeId` / `CreoThemeFamily`) で 8 theme 全対応し、`creo-ui-gpui` の `CreoThemeGlobal` 等から利用可能。flat 定数 (`Color.colorBrandPrimary` / `tokens::COLOR_BRAND_PRIMARY`) は mint-dark 焼き込みの後方互換 API |
 | **T-9** | **editor-mode は theme 追従** | `tokens/editor-mode/*` の color は `var(--color-*)` literal で宣言、active theme に自動追従 |
-| **T-10** | **新 theme 追加は DTCG JSON のみで完結** | 新 family を足したいときは `tokens/color/themes/{id}.json` を 1 ファイル追加し `bun run build` を回すだけ |
+| **T-10** | **新 theme 追加は `protocol/themes/{id}.kdl` のみで完結** | 新 family を足すときは `protocol/themes/{id}.kdl`（または `creo-inspector` の `Theme` タブ保存）で 5 色 `palette` と `roles` を定義し `bun run build` を回すだけ（`tokens/color/themes/{id}-{dark,light}.json`・Web・Swift・Rust が一括生成される、[theme-designer.md](./theme-designer.md)） |
 
 ---
 
@@ -263,8 +263,8 @@ mixOklch(a, b, t)                  // OKLCH 空間で 2 色を補間 (hue は sh
 
 ## 9. 新 theme の追加手順
 
-1. `tokens/color/themes/{new-id}.json` を追加する（既存 theme JSON の構造をコピーして OKLCH 値を編集するのが最速。path は `color.themes.{new-id}.brand.primary` 等）。
-2. `bun run build` で Web / Swift / Rust 全 platform の生成物に反映する。
+1. `protocol/themes/{new-id}.kdl` を追加する（または `creo-inspector` の `Theme` タブで `1. Palette` → `2. Roles & Tune` を作成し **KDL 保存 & Build** を押す）。詳細スキーマは [theme-designer.md](./theme-designer.md) を参照。
+2. `bun run build` で `tokens/color/themes/{new-id}-{dark,light}.json`（DTCG 中間層）および Web / Swift / Rust 全 platform の生成物に反映する。
 
 ---
 
@@ -277,7 +277,7 @@ mixOklch(a, b, t)                  // OKLCH 空間で 2 色を補間 (hue は sh
 | 2b | Swift (`CreoUI`) で multi-theme — `CreoTheme` struct + `@Environment(\.creoTheme)` 注入 (`dynamicProvider` 案は 2 値制約のため不採用) | ✅ **2026-07-30 完了** |
 | 2c | Rust (`creo-ui` crate) で multi-theme — `generated/themes.rs` (`CreoTheme` 8 preset + `CreoThemeId` + `CreoThemeFamily`) & `creo-ui-gpui` 統合 | ✅ **2026-12-10 完了** |
 | 3 | Figma sync (tokens.studio 連携) — GUI で OKLCH を編集してリポジトリに反映 | Planned |
-| 4 | **Theme authoring pipeline** — ユーザーが独自 theme を登録できる runtime API (Editor Mode 経由で mix / 新規作成) | Planned |
+| 4 | **Theme authoring pipeline & KDL Protocol SSOT** — `protocol/themes/*.kdl`（5 色 `palette` + `roles`）を真の SSOT とし、`creo-inspector` + ROTO 2 ステップ制作フローから一気通貫生成（[theme-designer.md](./theme-designer.md)） | ✅ **2026-12-14 完了** |
 
 ---
 

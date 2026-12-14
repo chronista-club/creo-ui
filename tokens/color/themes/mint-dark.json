@@ -2,6 +2,33 @@
   "color": {
     "themes": {
       "mint-dark": {
+        "palette": {
+          "c1": {
+            "$value": "oklch(0.15 0.02 260)",
+            "$type": "color",
+            "$description": "Theme palette pillar 1"
+          },
+          "c2": {
+            "$value": "oklch(0.95 0.01 260)",
+            "$type": "color",
+            "$description": "Theme palette pillar 2"
+          },
+          "c3": {
+            "$value": "oklch(0.75 0.12 160)",
+            "$type": "color",
+            "$description": "Theme palette pillar 3"
+          },
+          "c4": {
+            "$value": "oklch(0.7 0.12 300)",
+            "$type": "color",
+            "$description": "Theme palette pillar 4"
+          },
+          "c5": {
+            "$value": "oklch(0.75 0.11 195)",
+            "$type": "color",
+            "$description": "Theme palette pillar 5"
+          }
+        },
         "brand": {
           "primary": {
             "$value": "oklch(0.75 0.12 160)",
@@ -42,6 +69,26 @@
             "$value": "oklch(0.25 0.05 300)",
             "$type": "color",
             "$description": "Brand secondary — subtle tint surface"
+          },
+          "tertiary": {
+            "$value": "oklch(0.75 0.11 195)",
+            "$type": "color",
+            "$description": "Brand tertiary (base)"
+          },
+          "tertiary-hover": {
+            "$value": "oklch(0.8 0.12 195)",
+            "$type": "color",
+            "$description": "Brand tertiary — hover"
+          },
+          "tertiary-active": {
+            "$value": "oklch(0.7 0.1 195)",
+            "$type": "color",
+            "$description": "Brand tertiary — active / pressed"
+          },
+          "tertiary-subtle": {
+            "$value": "oklch(0.25 0.046 195)",
+            "$type": "color",
+            "$description": "Brand tertiary — subtle tint surface"
           }
         },
         "semantic": {
@@ -217,23 +264,23 @@
             "$description": "Shadow tint — strong"
           }
         },
+        "focus-ring": {
+          "color": {
+            "$value": "oklch(0.85 0.14 160)",
+            "$type": "color",
+            "$description": "Focus ring color — outer 2px solid ring"
+          },
+          "halo": {
+            "$value": "oklch(0.85 0.14 160 / 0.18)",
+            "$type": "color",
+            "$description": "Focus halo — inner 4px subtle bg tint"
+          }
+        },
         "gradient": {
           "hero": {
             "$value": "linear-gradient(135deg, oklch(0.2 0.04 160) 0%, oklch(0.18 0.03 175) 50%, oklch(0.22 0.05 165) 100%)",
             "$type": "color",
             "$description": "Hero gradient — marketing / splash surfaces"
-          }
-        },
-        "focus-ring": {
-          "color": {
-            "$value": "oklch(0.85 0.14 160)",
-            "$type": "color",
-            "$description": "Focus ring color — outer 2px solid ring (mint-dark、 brand 同 hue + luminance UP で AAA contrast 確保)"
-          },
-          "halo": {
-            "$value": "oklch(0.85 0.14 160 / 0.18)",
-            "$type": "color",
-            "$description": "Focus halo — inner 4px subtle bg tint、 ring を 「包む glow」 として演出"
           }
         }
       }

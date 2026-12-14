@@ -17,8 +17,8 @@
 | `packages/inspector` | `creo-ui-inspector` | 単体 GPUI Inspector `creo-inspector`（`docs/design/05-creo-inspector.md`） |
 
 ## 2. 生成物・下流互換の不変条件
-- **SSOT は `tokens/**/*.json` のみ**（3 階層まで、5-tier `xs/s/m/l/xl`）。生成物は手編集禁止。
-- **生成物コミット非対称**: Swift (`packages/swift/Sources/CreoUI/Generated/`) と Rust (`packages/rust/src/generated/`) は **git commit 必須**。`tokens/` 変更時は必ず **repo root** で `bun run build` を回して差分を commit する。Web `packages/*/dist/` は gitignore。
+- **SSOT**: テーマは **`protocol/themes/*.kdl`**（Creo Theme Protocol v1: 5 色パレット `c1..c5` + `roles` → `bun run build` 先頭で `tokens/color/themes/*.json` へ自動コンパイル、`docs/design/theme-designer.md`）、それ以外の定数トークンは **`tokens/**/*.json`**（3 階層まで、5-tier `xs/s/m/l/xl`）。生成物は手編集禁止。
+- **生成物コミット非対称**: `tokens/color/themes/*.json`・Swift (`packages/swift/Sources/CreoUI/Generated/`)・Rust (`packages/rust/src/generated/`) は **git commit 必須**。`protocol/` または `tokens/` 変更時は必ず **repo root** で `bun run build` を回して差分を commit する。Web `packages/*/dist/` は gitignore。
 - **Rust `include!()` / Chrome `:root` 制約**: `packages/rust/src/generated/*.rs` に `#![...]` や `//!` を出すと構文エラーになる（`transforms/config.rust.js`）。`tokens.css` の単一 `:root` は Chrome ~150 prop 黙殺閾値を避けるためカテゴリ分割を維持する（`transforms/config.web.js`）。
 - **下流保護境界**: `packages/core/src/token-shim.css`（現役 47 変数）、`tokens.css` の `.dark` alias（`fleetstage`）、`controls` の `type OutlinerNode`（VP）、`editor-host` の `ws-link.ts`（VP daemon）は下流横断確認なしに削除・改名しない。
 
