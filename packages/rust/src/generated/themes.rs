@@ -9,6 +9,16 @@
 pub struct CreoTheme {
     /// Theme id (`tokens/color/themes/{id}.json`)。例: `"mint-dark"`
     pub id: &'static str,
+    /// Theme palette pillar 1
+    pub palette_c1: Rgb,
+    /// Theme palette pillar 2
+    pub palette_c2: Rgb,
+    /// Theme palette pillar 3
+    pub palette_c3: Rgb,
+    /// Theme palette pillar 4
+    pub palette_c4: Rgb,
+    /// Theme palette pillar 5
+    pub palette_c5: Rgb,
     /// Brand primary (base)
     pub brand_primary: Rgb,
     /// Brand primary — hover
@@ -25,6 +35,14 @@ pub struct CreoTheme {
     pub brand_secondary_active: Rgb,
     /// Brand secondary — subtle tint surface
     pub brand_secondary_subtle: Rgb,
+    /// Brand tertiary (base)
+    pub brand_tertiary: Rgb,
+    /// Brand tertiary — hover
+    pub brand_tertiary_hover: Rgb,
+    /// Brand tertiary — active / pressed
+    pub brand_tertiary_active: Rgb,
+    /// Brand tertiary — subtle tint surface
+    pub brand_tertiary_subtle: Rgb,
     /// Semantic success (base)
     pub semantic_success: Rgb,
     /// Semantic success — hover
@@ -91,9 +109,9 @@ pub struct CreoTheme {
     pub shadow_base: Rgb,
     /// Shadow tint — strong
     pub shadow_strong: Rgb,
-    /// Focus ring color — outer 2px solid ring (mint-dark、 brand 同 hue + luminance UP で AAA contrast 確保)
+    /// Focus ring color — outer 2px solid ring
     pub focus_ring_color: Rgb,
-    /// Focus halo — inner 4px subtle bg tint、 ring を 「包む glow」 として演出
+    /// Focus halo — inner 4px subtle bg tint
     pub focus_ring_halo: Rgb,
 }
 
@@ -107,6 +125,11 @@ impl CreoTheme {
     /// `mint-dark`
     pub const MINT_DARK: Self = Self {
         id: "mint-dark",
+        palette_c1: Rgb::new(7, 11, 20),
+        palette_c2: Rgb::new(235, 239, 245),
+        palette_c3: Rgb::new(97, 197, 148),
+        palette_c4: Rgb::new(170, 141, 222),
+        palette_c5: Rgb::new(67, 195, 195),
         brand_primary: Rgb::new(97, 197, 148),
         brand_primary_hover: Rgb::new(104, 215, 161),
         brand_primary_active: Rgb::new(89, 179, 135),
@@ -115,6 +138,10 @@ impl CreoTheme {
         brand_secondary_hover: Rgb::new(187, 154, 244),
         brand_secondary_active: Rgb::new(154, 127, 200),
         brand_secondary_subtle: Rgb::new(37, 28, 54),
+        brand_tertiary: Rgb::new(67, 195, 195),
+        brand_tertiary_hover: Rgb::new(68, 214, 214),
+        brand_tertiary_active: Rgb::new(65, 178, 178),
+        brand_tertiary_subtle: Rgb::new(0, 40, 40),
         semantic_success: Rgb::new(91, 182, 97),
         semantic_success_hover: Rgb::new(101, 200, 107),
         semantic_success_active: Rgb::new(81, 165, 86),
@@ -155,6 +182,11 @@ impl CreoTheme {
     /// `contrast-dark`
     pub const CONTRAST_DARK: Self = Self {
         id: "contrast-dark",
+        palette_c1: Rgb::new(10, 8, 38),
+        palette_c2: Rgb::new(237, 238, 245),
+        palette_c3: Rgb::new(97, 125, 230),
+        palette_c4: Rgb::new(231, 115, 209),
+        palette_c5: Rgb::new(0, 205, 206),
         brand_primary: Rgb::new(97, 125, 230),
         brand_primary_hover: Rgb::new(109, 140, 253),
         brand_primary_active: Rgb::new(86, 111, 207),
@@ -163,6 +195,10 @@ impl CreoTheme {
         brand_secondary_hover: Rgb::new(251, 128, 228),
         brand_secondary_active: Rgb::new(210, 103, 190),
         brand_secondary_subtle: Rgb::new(48, 19, 42),
+        brand_tertiary: Rgb::new(0, 205, 206),
+        brand_tertiary_hover: Rgb::new(0, 224, 225),
+        brand_tertiary_active: Rgb::new(0, 187, 188),
+        brand_tertiary_subtle: Rgb::new(0, 45, 45),
         semantic_success: Rgb::new(55, 184, 128),
         semantic_success_hover: Rgb::new(61, 202, 141),
         semantic_success_active: Rgb::new(49, 167, 115),
@@ -203,6 +239,11 @@ impl CreoTheme {
     /// `contrast-light`
     pub const CONTRAST_LIGHT: Self = Self {
         id: "contrast-light",
+        palette_c1: Rgb::new(10, 8, 38),
+        palette_c2: Rgb::new(237, 238, 245),
+        palette_c3: Rgb::new(97, 125, 230),
+        palette_c4: Rgb::new(231, 115, 209),
+        palette_c5: Rgb::new(0, 205, 206),
         brand_primary: Rgb::new(67, 91, 207),
         brand_primary_hover: Rgb::new(53, 73, 195),
         brand_primary_active: Rgb::new(41, 54, 183),
@@ -211,6 +252,10 @@ impl CreoTheme {
         brand_secondary_hover: Rgb::new(188, 52, 167),
         brand_secondary_active: Rgb::new(174, 21, 153),
         brand_secondary_subtle: Rgb::new(255, 227, 252),
+        brand_tertiary: Rgb::new(0, 169, 172),
+        brand_tertiary_hover: Rgb::new(0, 155, 158),
+        brand_tertiary_active: Rgb::new(0, 140, 145),
+        brand_tertiary_subtle: Rgb::new(201, 250, 249),
         semantic_success: Rgb::new(0, 156, 94),
         semantic_success_hover: Rgb::new(0, 141, 77),
         semantic_success_active: Rgb::new(0, 127, 60),
@@ -251,6 +296,11 @@ impl CreoTheme {
     /// `mint-light`
     pub const MINT_LIGHT: Self = Self {
         id: "mint-light",
+        palette_c1: Rgb::new(7, 11, 20),
+        palette_c2: Rgb::new(235, 239, 245),
+        palette_c3: Rgb::new(97, 197, 148),
+        palette_c4: Rgb::new(170, 141, 222),
+        palette_c5: Rgb::new(67, 195, 195),
         brand_primary: Rgb::new(111, 234, 174),
         brand_primary_hover: Rgb::new(82, 219, 156),
         brand_primary_active: Rgb::new(42, 204, 138),
@@ -259,6 +309,10 @@ impl CreoTheme {
         brand_secondary_hover: Rgb::new(144, 101, 208),
         brand_secondary_active: Rgb::new(130, 84, 196),
         brand_secondary_subtle: Rgb::new(243, 232, 255),
+        brand_tertiary: Rgb::new(0, 160, 161),
+        brand_tertiary_hover: Rgb::new(0, 146, 148),
+        brand_tertiary_active: Rgb::new(0, 132, 134),
+        brand_tertiary_subtle: Rgb::new(201, 250, 249),
         semantic_success: Rgb::new(87, 203, 96),
         semantic_success_hover: Rgb::new(59, 188, 74),
         semantic_success_active: Rgb::new(17, 173, 50),
@@ -299,6 +353,11 @@ impl CreoTheme {
     /// `oldschool-dark`
     pub const OLDSCHOOL_DARK: Self = Self {
         id: "oldschool-dark",
+        palette_c1: Rgb::new(18, 12, 4),
+        palette_c2: Rgb::new(232, 228, 221),
+        palette_c3: Rgb::new(102, 172, 105),
+        palette_c4: Rgb::new(249, 143, 58),
+        palette_c5: Rgb::new(179, 166, 89),
         brand_primary: Rgb::new(102, 172, 105),
         brand_primary_hover: Rgb::new(112, 189, 115),
         brand_primary_active: Rgb::new(92, 155, 94),
@@ -307,6 +366,10 @@ impl CreoTheme {
         brand_secondary_hover: Rgb::new(255, 156, 65),
         brand_secondary_active: Rgb::new(228, 130, 51),
         brand_secondary_subtle: Rgb::new(49, 24, 5),
+        brand_tertiary: Rgb::new(179, 166, 89),
+        brand_tertiary_hover: Rgb::new(196, 182, 95),
+        brand_tertiary_active: Rgb::new(162, 151, 83),
+        brand_tertiary_subtle: Rgb::new(41, 36, 10),
         semantic_success: Rgb::new(111, 170, 98),
         semantic_success_hover: Rgb::new(122, 188, 107),
         semantic_success_active: Rgb::new(100, 153, 88),
@@ -347,6 +410,11 @@ impl CreoTheme {
     /// `oldschool-light`
     pub const OLDSCHOOL_LIGHT: Self = Self {
         id: "oldschool-light",
+        palette_c1: Rgb::new(18, 12, 4),
+        palette_c2: Rgb::new(232, 228, 221),
+        palette_c3: Rgb::new(102, 172, 105),
+        palette_c4: Rgb::new(249, 143, 58),
+        palette_c5: Rgb::new(179, 166, 89),
         brand_primary: Rgb::new(48, 134, 57),
         brand_primary_hover: Rgb::new(16, 120, 35),
         brand_primary_active: Rgb::new(0, 106, 4),
@@ -355,6 +423,10 @@ impl CreoTheme {
         brand_secondary_hover: Rgb::new(226, 102, 0),
         brand_secondary_active: Rgb::new(213, 82, 0),
         brand_secondary_subtle: Rgb::new(255, 230, 207),
+        brand_tertiary: Rgb::new(145, 129, 18),
+        brand_tertiary_hover: Rgb::new(132, 114, 0),
+        brand_tertiary_active: Rgb::new(119, 99, 0),
+        brand_tertiary_subtle: Rgb::new(246, 240, 202),
         semantic_success: Rgb::new(78, 148, 62),
         semantic_success_hover: Rgb::new(57, 133, 38),
         semantic_success_active: Rgb::new(34, 119, 2),
@@ -395,6 +467,11 @@ impl CreoTheme {
     /// `sora-dark`
     pub const SORA_DARK: Self = Self {
         id: "sora-dark",
+        palette_c1: Rgb::new(0, 7, 14),
+        palette_c2: Rgb::new(229, 236, 241),
+        palette_c3: Rgb::new(84, 170, 209),
+        palette_c4: Rgb::new(224, 141, 93),
+        palette_c5: Rgb::new(71, 199, 199),
         brand_primary: Rgb::new(84, 170, 209),
         brand_primary_hover: Rgb::new(90, 187, 230),
         brand_primary_active: Rgb::new(79, 153, 188),
@@ -403,6 +480,10 @@ impl CreoTheme {
         brand_secondary_hover: Rgb::new(246, 154, 101),
         brand_secondary_active: Rgb::new(203, 128, 85),
         brand_secondary_subtle: Rgb::new(41, 21, 8),
+        brand_tertiary: Rgb::new(71, 199, 199),
+        brand_tertiary_hover: Rgb::new(73, 217, 217),
+        brand_tertiary_active: Rgb::new(69, 181, 181),
+        brand_tertiary_subtle: Rgb::new(0, 33, 33),
         semantic_success: Rgb::new(63, 177, 113),
         semantic_success_hover: Rgb::new(71, 195, 125),
         semantic_success_active: Rgb::new(56, 160, 101),
@@ -443,6 +524,11 @@ impl CreoTheme {
     /// `sora-light`
     pub const SORA_LIGHT: Self = Self {
         id: "sora-light",
+        palette_c1: Rgb::new(0, 7, 14),
+        palette_c2: Rgb::new(229, 236, 241),
+        palette_c3: Rgb::new(84, 170, 209),
+        palette_c4: Rgb::new(224, 141, 93),
+        palette_c5: Rgb::new(71, 199, 199),
         brand_primary: Rgb::new(78, 188, 235),
         brand_primary_hover: Rgb::new(40, 172, 223),
         brand_primary_active: Rgb::new(0, 157, 211),
@@ -451,6 +537,10 @@ impl CreoTheme {
         brand_secondary_hover: Rgb::new(235, 124, 51),
         brand_secondary_active: Rgb::new(222, 105, 7),
         brand_secondary_subtle: Rgb::new(255, 230, 209),
+        brand_tertiary: Rgb::new(0, 164, 164),
+        brand_tertiary_hover: Rgb::new(0, 149, 151),
+        brand_tertiary_active: Rgb::new(0, 135, 137),
+        brand_tertiary_subtle: Rgb::new(201, 250, 249),
         semantic_success: Rgb::new(53, 193, 119),
         semantic_success_hover: Rgb::new(0, 178, 100),
         semantic_success_active: Rgb::new(0, 164, 82),

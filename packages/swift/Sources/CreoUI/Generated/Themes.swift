@@ -15,6 +15,16 @@ import SwiftUI
 public struct CreoTheme: Equatable, Sendable {
     /// Theme id (tokens/color/themes/{id}.json)。例: "mint-dark"
     public let id: String
+    /// Theme palette pillar 1
+    public var paletteC1: Color
+    /// Theme palette pillar 2
+    public var paletteC2: Color
+    /// Theme palette pillar 3
+    public var paletteC3: Color
+    /// Theme palette pillar 4
+    public var paletteC4: Color
+    /// Theme palette pillar 5
+    public var paletteC5: Color
     /// Brand primary (base)
     public var brandPrimary: Color
     /// Brand primary — hover
@@ -31,6 +41,14 @@ public struct CreoTheme: Equatable, Sendable {
     public var brandSecondaryActive: Color
     /// Brand secondary — subtle tint surface
     public var brandSecondarySubtle: Color
+    /// Brand tertiary (base)
+    public var brandTertiary: Color
+    /// Brand tertiary — hover
+    public var brandTertiaryHover: Color
+    /// Brand tertiary — active / pressed
+    public var brandTertiaryActive: Color
+    /// Brand tertiary — subtle tint surface
+    public var brandTertiarySubtle: Color
     /// Semantic success (base)
     public var semanticSuccess: Color
     /// Semantic success — hover
@@ -97,13 +115,18 @@ public struct CreoTheme: Equatable, Sendable {
     public var shadowBase: Color
     /// Shadow tint — strong
     public var shadowStrong: Color
-    /// Focus ring color — outer 2px solid ring (mint-dark、 brand 同 hue + luminance UP で AAA contrast 確保)
+    /// Focus ring color — outer 2px solid ring
     public var focusRingColor: Color
-    /// Focus halo — inner 4px subtle bg tint、 ring を 「包む glow」 として演出
+    /// Focus halo — inner 4px subtle bg tint
     public var focusRingHalo: Color
 
     public init(
         id: String,
+        paletteC1: Color,
+        paletteC2: Color,
+        paletteC3: Color,
+        paletteC4: Color,
+        paletteC5: Color,
         brandPrimary: Color,
         brandPrimaryHover: Color,
         brandPrimaryActive: Color,
@@ -112,6 +135,10 @@ public struct CreoTheme: Equatable, Sendable {
         brandSecondaryHover: Color,
         brandSecondaryActive: Color,
         brandSecondarySubtle: Color,
+        brandTertiary: Color,
+        brandTertiaryHover: Color,
+        brandTertiaryActive: Color,
+        brandTertiarySubtle: Color,
         semanticSuccess: Color,
         semanticSuccessHover: Color,
         semanticSuccessActive: Color,
@@ -149,6 +176,11 @@ public struct CreoTheme: Equatable, Sendable {
         focusRingHalo: Color
     ) {
         self.id = id
+        self.paletteC1 = paletteC1
+        self.paletteC2 = paletteC2
+        self.paletteC3 = paletteC3
+        self.paletteC4 = paletteC4
+        self.paletteC5 = paletteC5
         self.brandPrimary = brandPrimary
         self.brandPrimaryHover = brandPrimaryHover
         self.brandPrimaryActive = brandPrimaryActive
@@ -157,6 +189,10 @@ public struct CreoTheme: Equatable, Sendable {
         self.brandSecondaryHover = brandSecondaryHover
         self.brandSecondaryActive = brandSecondaryActive
         self.brandSecondarySubtle = brandSecondarySubtle
+        self.brandTertiary = brandTertiary
+        self.brandTertiaryHover = brandTertiaryHover
+        self.brandTertiaryActive = brandTertiaryActive
+        self.brandTertiarySubtle = brandTertiarySubtle
         self.semanticSuccess = semanticSuccess
         self.semanticSuccessHover = semanticSuccessHover
         self.semanticSuccessActive = semanticSuccessActive
@@ -199,6 +235,11 @@ public extension CreoTheme {
     /// mint-dark
     static let mintDark = CreoTheme(
         id: "mint-dark",
+        paletteC1: Color(red: 0.0275, green: 0.0431, blue: 0.0784),
+        paletteC2: Color(red: 0.9216, green: 0.9373, blue: 0.9608),
+        paletteC3: Color(red: 0.3804, green: 0.7725, blue: 0.5804),
+        paletteC4: Color(red: 0.6667, green: 0.5529, blue: 0.8706),
+        paletteC5: Color(red: 0.2627, green: 0.7647, blue: 0.7647),
         brandPrimary: Color(red: 0.3804, green: 0.7725, blue: 0.5804),
         brandPrimaryHover: Color(red: 0.4078, green: 0.8431, blue: 0.6314),
         brandPrimaryActive: Color(red: 0.3490, green: 0.7020, blue: 0.5294),
@@ -207,6 +248,10 @@ public extension CreoTheme {
         brandSecondaryHover: Color(red: 0.7333, green: 0.6039, blue: 0.9569),
         brandSecondaryActive: Color(red: 0.6039, green: 0.4980, blue: 0.7843),
         brandSecondarySubtle: Color(red: 0.1451, green: 0.1098, blue: 0.2118),
+        brandTertiary: Color(red: 0.2627, green: 0.7647, blue: 0.7647),
+        brandTertiaryHover: Color(red: 0.2667, green: 0.8392, blue: 0.8392),
+        brandTertiaryActive: Color(red: 0.2549, green: 0.6980, blue: 0.6980),
+        brandTertiarySubtle: Color(red: 0.0000, green: 0.1569, blue: 0.1569),
         semanticSuccess: Color(red: 0.3569, green: 0.7137, blue: 0.3804),
         semanticSuccessHover: Color(red: 0.3961, green: 0.7843, blue: 0.4196),
         semanticSuccessActive: Color(red: 0.3176, green: 0.6471, blue: 0.3373),
@@ -247,6 +292,11 @@ public extension CreoTheme {
     /// contrast-dark
     static let contrastDark = CreoTheme(
         id: "contrast-dark",
+        paletteC1: Color(red: 0.0392, green: 0.0314, blue: 0.1490),
+        paletteC2: Color(red: 0.9294, green: 0.9333, blue: 0.9608),
+        paletteC3: Color(red: 0.3804, green: 0.4902, blue: 0.9020),
+        paletteC4: Color(red: 0.9059, green: 0.4510, blue: 0.8196),
+        paletteC5: Color(red: 0.0000, green: 0.8039, blue: 0.8078),
         brandPrimary: Color(red: 0.3804, green: 0.4902, blue: 0.9020),
         brandPrimaryHover: Color(red: 0.4275, green: 0.5490, blue: 0.9922),
         brandPrimaryActive: Color(red: 0.3373, green: 0.4353, blue: 0.8118),
@@ -255,6 +305,10 @@ public extension CreoTheme {
         brandSecondaryHover: Color(red: 0.9843, green: 0.5020, blue: 0.8941),
         brandSecondaryActive: Color(red: 0.8235, green: 0.4039, blue: 0.7451),
         brandSecondarySubtle: Color(red: 0.1882, green: 0.0745, blue: 0.1647),
+        brandTertiary: Color(red: 0.0000, green: 0.8039, blue: 0.8078),
+        brandTertiaryHover: Color(red: 0.0000, green: 0.8784, blue: 0.8824),
+        brandTertiaryActive: Color(red: 0.0000, green: 0.7333, blue: 0.7373),
+        brandTertiarySubtle: Color(red: 0.0000, green: 0.1765, blue: 0.1765),
         semanticSuccess: Color(red: 0.2157, green: 0.7216, blue: 0.5020),
         semanticSuccessHover: Color(red: 0.2392, green: 0.7922, blue: 0.5529),
         semanticSuccessActive: Color(red: 0.1922, green: 0.6549, blue: 0.4510),
@@ -295,6 +349,11 @@ public extension CreoTheme {
     /// contrast-light
     static let contrastLight = CreoTheme(
         id: "contrast-light",
+        paletteC1: Color(red: 0.0392, green: 0.0314, blue: 0.1490),
+        paletteC2: Color(red: 0.9294, green: 0.9333, blue: 0.9608),
+        paletteC3: Color(red: 0.3804, green: 0.4902, blue: 0.9020),
+        paletteC4: Color(red: 0.9059, green: 0.4510, blue: 0.8196),
+        paletteC5: Color(red: 0.0000, green: 0.8039, blue: 0.8078),
         brandPrimary: Color(red: 0.2627, green: 0.3569, blue: 0.8118),
         brandPrimaryHover: Color(red: 0.2078, green: 0.2863, blue: 0.7647),
         brandPrimaryActive: Color(red: 0.1608, green: 0.2118, blue: 0.7176),
@@ -303,6 +362,10 @@ public extension CreoTheme {
         brandSecondaryHover: Color(red: 0.7373, green: 0.2039, blue: 0.6549),
         brandSecondaryActive: Color(red: 0.6824, green: 0.0824, blue: 0.6000),
         brandSecondarySubtle: Color(red: 1.0000, green: 0.8902, blue: 0.9882),
+        brandTertiary: Color(red: 0.0000, green: 0.6627, blue: 0.6745),
+        brandTertiaryHover: Color(red: 0.0000, green: 0.6078, blue: 0.6196),
+        brandTertiaryActive: Color(red: 0.0000, green: 0.5490, blue: 0.5686),
+        brandTertiarySubtle: Color(red: 0.7882, green: 0.9804, blue: 0.9765),
         semanticSuccess: Color(red: 0.0000, green: 0.6118, blue: 0.3686),
         semanticSuccessHover: Color(red: 0.0000, green: 0.5529, blue: 0.3020),
         semanticSuccessActive: Color(red: 0.0000, green: 0.4980, blue: 0.2353),
@@ -343,6 +406,11 @@ public extension CreoTheme {
     /// mint-light
     static let mintLight = CreoTheme(
         id: "mint-light",
+        paletteC1: Color(red: 0.0275, green: 0.0431, blue: 0.0784),
+        paletteC2: Color(red: 0.9216, green: 0.9373, blue: 0.9608),
+        paletteC3: Color(red: 0.3804, green: 0.7725, blue: 0.5804),
+        paletteC4: Color(red: 0.6667, green: 0.5529, blue: 0.8706),
+        paletteC5: Color(red: 0.2627, green: 0.7647, blue: 0.7647),
         brandPrimary: Color(red: 0.4353, green: 0.9176, blue: 0.6824),
         brandPrimaryHover: Color(red: 0.3216, green: 0.8588, blue: 0.6118),
         brandPrimaryActive: Color(red: 0.1647, green: 0.8000, blue: 0.5412),
@@ -351,6 +419,10 @@ public extension CreoTheme {
         brandSecondaryHover: Color(red: 0.5647, green: 0.3961, blue: 0.8157),
         brandSecondaryActive: Color(red: 0.5098, green: 0.3294, blue: 0.7686),
         brandSecondarySubtle: Color(red: 0.9529, green: 0.9098, blue: 1.0000),
+        brandTertiary: Color(red: 0.0000, green: 0.6275, blue: 0.6314),
+        brandTertiaryHover: Color(red: 0.0000, green: 0.5725, blue: 0.5804),
+        brandTertiaryActive: Color(red: 0.0000, green: 0.5176, blue: 0.5255),
+        brandTertiarySubtle: Color(red: 0.7882, green: 0.9804, blue: 0.9765),
         semanticSuccess: Color(red: 0.3412, green: 0.7961, blue: 0.3765),
         semanticSuccessHover: Color(red: 0.2314, green: 0.7373, blue: 0.2902),
         semanticSuccessActive: Color(red: 0.0667, green: 0.6784, blue: 0.1961),
@@ -391,6 +463,11 @@ public extension CreoTheme {
     /// oldschool-dark
     static let oldschoolDark = CreoTheme(
         id: "oldschool-dark",
+        paletteC1: Color(red: 0.0706, green: 0.0471, blue: 0.0157),
+        paletteC2: Color(red: 0.9098, green: 0.8941, blue: 0.8667),
+        paletteC3: Color(red: 0.4000, green: 0.6745, blue: 0.4118),
+        paletteC4: Color(red: 0.9765, green: 0.5608, blue: 0.2275),
+        paletteC5: Color(red: 0.7020, green: 0.6510, blue: 0.3490),
         brandPrimary: Color(red: 0.4000, green: 0.6745, blue: 0.4118),
         brandPrimaryHover: Color(red: 0.4392, green: 0.7412, blue: 0.4510),
         brandPrimaryActive: Color(red: 0.3608, green: 0.6078, blue: 0.3686),
@@ -399,6 +476,10 @@ public extension CreoTheme {
         brandSecondaryHover: Color(red: 1.0000, green: 0.6118, blue: 0.2549),
         brandSecondaryActive: Color(red: 0.8941, green: 0.5098, blue: 0.2000),
         brandSecondarySubtle: Color(red: 0.1922, green: 0.0941, blue: 0.0196),
+        brandTertiary: Color(red: 0.7020, green: 0.6510, blue: 0.3490),
+        brandTertiaryHover: Color(red: 0.7686, green: 0.7137, blue: 0.3725),
+        brandTertiaryActive: Color(red: 0.6353, green: 0.5922, blue: 0.3255),
+        brandTertiarySubtle: Color(red: 0.1608, green: 0.1412, blue: 0.0392),
         semanticSuccess: Color(red: 0.4353, green: 0.6667, blue: 0.3843),
         semanticSuccessHover: Color(red: 0.4784, green: 0.7373, blue: 0.4196),
         semanticSuccessActive: Color(red: 0.3922, green: 0.6000, blue: 0.3451),
@@ -439,6 +520,11 @@ public extension CreoTheme {
     /// oldschool-light
     static let oldschoolLight = CreoTheme(
         id: "oldschool-light",
+        paletteC1: Color(red: 0.0706, green: 0.0471, blue: 0.0157),
+        paletteC2: Color(red: 0.9098, green: 0.8941, blue: 0.8667),
+        paletteC3: Color(red: 0.4000, green: 0.6745, blue: 0.4118),
+        paletteC4: Color(red: 0.9765, green: 0.5608, blue: 0.2275),
+        paletteC5: Color(red: 0.7020, green: 0.6510, blue: 0.3490),
         brandPrimary: Color(red: 0.1882, green: 0.5255, blue: 0.2235),
         brandPrimaryHover: Color(red: 0.0627, green: 0.4706, blue: 0.1373),
         brandPrimaryActive: Color(red: 0.0000, green: 0.4157, blue: 0.0157),
@@ -447,6 +533,10 @@ public extension CreoTheme {
         brandSecondaryHover: Color(red: 0.8863, green: 0.4000, blue: 0.0000),
         brandSecondaryActive: Color(red: 0.8353, green: 0.3216, blue: 0.0000),
         brandSecondarySubtle: Color(red: 1.0000, green: 0.9020, blue: 0.8118),
+        brandTertiary: Color(red: 0.5686, green: 0.5059, blue: 0.0706),
+        brandTertiaryHover: Color(red: 0.5176, green: 0.4471, blue: 0.0000),
+        brandTertiaryActive: Color(red: 0.4667, green: 0.3882, blue: 0.0000),
+        brandTertiarySubtle: Color(red: 0.9647, green: 0.9412, blue: 0.7922),
         semanticSuccess: Color(red: 0.3059, green: 0.5804, blue: 0.2431),
         semanticSuccessHover: Color(red: 0.2235, green: 0.5216, blue: 0.1490),
         semanticSuccessActive: Color(red: 0.1333, green: 0.4667, blue: 0.0078),
@@ -487,6 +577,11 @@ public extension CreoTheme {
     /// sora-dark
     static let soraDark = CreoTheme(
         id: "sora-dark",
+        paletteC1: Color(red: 0.0000, green: 0.0275, blue: 0.0549),
+        paletteC2: Color(red: 0.8980, green: 0.9255, blue: 0.9451),
+        paletteC3: Color(red: 0.3294, green: 0.6667, blue: 0.8196),
+        paletteC4: Color(red: 0.8784, green: 0.5529, blue: 0.3647),
+        paletteC5: Color(red: 0.2784, green: 0.7804, blue: 0.7804),
         brandPrimary: Color(red: 0.3294, green: 0.6667, blue: 0.8196),
         brandPrimaryHover: Color(red: 0.3529, green: 0.7333, blue: 0.9020),
         brandPrimaryActive: Color(red: 0.3098, green: 0.6000, blue: 0.7373),
@@ -495,6 +590,10 @@ public extension CreoTheme {
         brandSecondaryHover: Color(red: 0.9647, green: 0.6039, blue: 0.3961),
         brandSecondaryActive: Color(red: 0.7961, green: 0.5020, blue: 0.3333),
         brandSecondarySubtle: Color(red: 0.1608, green: 0.0824, blue: 0.0314),
+        brandTertiary: Color(red: 0.2784, green: 0.7804, blue: 0.7804),
+        brandTertiaryHover: Color(red: 0.2863, green: 0.8510, blue: 0.8510),
+        brandTertiaryActive: Color(red: 0.2706, green: 0.7098, blue: 0.7098),
+        brandTertiarySubtle: Color(red: 0.0000, green: 0.1294, blue: 0.1294),
         semanticSuccess: Color(red: 0.2471, green: 0.6941, blue: 0.4431),
         semanticSuccessHover: Color(red: 0.2784, green: 0.7647, blue: 0.4902),
         semanticSuccessActive: Color(red: 0.2196, green: 0.6275, blue: 0.3961),
@@ -535,6 +634,11 @@ public extension CreoTheme {
     /// sora-light
     static let soraLight = CreoTheme(
         id: "sora-light",
+        paletteC1: Color(red: 0.0000, green: 0.0275, blue: 0.0549),
+        paletteC2: Color(red: 0.8980, green: 0.9255, blue: 0.9451),
+        paletteC3: Color(red: 0.3294, green: 0.6667, blue: 0.8196),
+        paletteC4: Color(red: 0.8784, green: 0.5529, blue: 0.3647),
+        paletteC5: Color(red: 0.2784, green: 0.7804, blue: 0.7804),
         brandPrimary: Color(red: 0.3059, green: 0.7373, blue: 0.9216),
         brandPrimaryHover: Color(red: 0.1569, green: 0.6745, blue: 0.8745),
         brandPrimaryActive: Color(red: 0.0000, green: 0.6157, blue: 0.8275),
@@ -543,6 +647,10 @@ public extension CreoTheme {
         brandSecondaryHover: Color(red: 0.9216, green: 0.4863, blue: 0.2000),
         brandSecondaryActive: Color(red: 0.8706, green: 0.4118, blue: 0.0275),
         brandSecondarySubtle: Color(red: 1.0000, green: 0.9020, blue: 0.8196),
+        brandTertiary: Color(red: 0.0000, green: 0.6431, blue: 0.6431),
+        brandTertiaryHover: Color(red: 0.0000, green: 0.5843, blue: 0.5922),
+        brandTertiaryActive: Color(red: 0.0000, green: 0.5294, blue: 0.5373),
+        brandTertiarySubtle: Color(red: 0.7882, green: 0.9804, blue: 0.9765),
         semanticSuccess: Color(red: 0.2078, green: 0.7569, blue: 0.4667),
         semanticSuccessHover: Color(red: 0.0000, green: 0.6980, blue: 0.3922),
         semanticSuccessActive: Color(red: 0.0000, green: 0.6431, blue: 0.3216),

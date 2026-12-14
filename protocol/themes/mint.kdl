@@ -1,0 +1,55 @@
+// Creo Theme Protocol v1 — Single Source of Truth
+theme "mint" name="Creo" {
+  flavor "Default mint green accent — 萌芽、創造の原色"
+
+  palette {
+    c1 "oklch(0.15 0.02 260)"
+    c2 "oklch(0.95 0.01 260)"
+    c3 "oklch(0.75 0.12 160)"
+    c4 "oklch(0.7 0.12 300)"
+    c5 "oklch(0.75 0.11 195)"
+  }
+
+  roles canvas=1 ink=2 primary=3 secondary=4 tertiary=5
+  tuning contrast=1 surface-depth=1
+
+  overrides mode="dark" {
+    slot "semantic.success-subtle" "oklch(0.25 0.06 145)"
+    slot "semantic.warning-subtle" "oklch(0.25 0.06 85)"
+    slot "semantic.info-subtle" "oklch(0.25 0.05 240)"
+    slot "gradient.hero" "linear-gradient(135deg, oklch(0.2 0.04 160) 0%, oklch(0.18 0.03 175) 50%, oklch(0.22 0.05 165) 100%)"
+  }
+
+  overrides mode="light" {
+    slot "brand.primary" "oklch(0.85 0.14 160)"
+    slot "brand.primary-hover" "oklch(0.8 0.15 160)"
+    slot "brand.primary-active" "oklch(0.75 0.16 160)"
+    slot "brand.secondary" "oklch(0.65 0.15 300)"
+    slot "brand.secondary-hover" "oklch(0.6 0.16 300)"
+    slot "brand.secondary-active" "oklch(0.55 0.17 300)"
+    slot "semantic.success" "oklch(0.75 0.18 145)"
+    slot "semantic.success-hover" "oklch(0.7 0.19 145)"
+    slot "semantic.success-active" "oklch(0.65 0.2 145)"
+    slot "semantic.warning" "oklch(0.8 0.16 85)"
+    slot "semantic.warning-hover" "oklch(0.75 0.17 85)"
+    slot "semantic.warning-active" "oklch(0.7 0.18 85)"
+    slot "semantic.warning-subtle" "oklch(0.95 0.06 85)"
+    slot "semantic.error" "oklch(0.65 0.2 25)"
+    slot "semantic.error-hover" "oklch(0.6 0.21 25)"
+    slot "semantic.error-active" "oklch(0.55 0.22 25)"
+    slot "semantic.error-text" "oklch(0.4 0.15 25)"
+    slot "semantic.info" "oklch(0.7 0.15 240)"
+    slot "semantic.info-hover" "oklch(0.65 0.16 240)"
+    slot "semantic.info-active" "oklch(0.6 0.17 240)"
+    slot "semantic.info-subtle" "oklch(0.95 0.04 240)"
+    slot "semantic.info-text" "oklch(0.4 0.12 240)"
+    slot "surface.bg-base" "oklch(0.99 0 0)"
+    slot "surface.surface" "oklch(1 0 0)"
+    slot "text.primary" "oklch(0.2 0.02 260)"
+    slot "text.secondary" "oklch(0.4 0.02 260)"
+    slot "text.inverse" "oklch(0.98 0 0)"
+    slot "shadow.base" "oklch(0.2 0.02 260 / 0.08)"
+    slot "shadow.strong" "oklch(0.2 0.02 260 / 0.15)"
+    slot "gradient.hero" "linear-gradient(135deg, oklch(0.92 0.08 160) 0%, oklch(0.94 0.06 175) 50%, oklch(0.9 0.1 165) 100%)"
+  }
+}

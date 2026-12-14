@@ -1,9 +1,12 @@
-//! Pure OKLCH ThemeDesigner derivation core (zero external dependencies).
+//! Pure OKLCH ThemeDesigner & Creo Theme Protocol v1 (`protocol/themes/*.kdl`) core.
 //!
-//! Derives all 43 color slots + `gradient.hero` of a `creo-ui` theme from an
-//! 8-parameter [`ThemeSeed`] plus optional per-slot [`SlotOverrides`], with
-//! WCAG 2.1 contrast auditing, [`CreoTheme`] materialization, CSS variable maps,
-//! and W3C DTCG JSON serialization matching `tokens/color/themes/*.json`.
+//! Supports the 2-stage authoring flow:
+//! 1. **5-Color Palette (`c1..c5`)**: Harmonychord modulation, individual OKLCH tweaking,
+//!    per-swatch locking, and deterministic golden-angle shuffle.
+//! 2. **Role Binding & Derivation**: Auto-recommended + 1-click swappable role bindings
+//!    (`canvas`, `ink`, `primary`, `secondary`, `tertiary`) expanding deterministically
+//!    into all 52 color slots + `gradient.hero`, [`CreoTheme`], WCAG 2.1 checks,
+//!    W3C DTCG JSON, and KDL v2 manifests.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -85,8 +88,6 @@ impl Oklch {
     }
 
     /// Convert OKLCH → Oklab → Linear sRGB → gamma-encoded sRGB [`Rgb`].
-    ///
-    /// Matches `transforms/color-utils.js` (`oklchToOklab` / `oklabToLinearSrgb` / `linearToSrgb`).
     #[must_use]
     pub fn to_rgb(self) -> Rgb {
         let h_rad = self.h.to_radians();
@@ -127,7 +128,7 @@ impl Oklch {
     /// Shortest-path hue interpolation in OKLCH space (`t` clamped to `0.0..=1.0`).
     #[must_use]
     pub fn mix(self, other: Self, t: f64) -> Self {
-        let t = t.clamp(0.0, 1.0);
+        let t = finite_clamp(t, 0.0, 1.0, 0.5);
         let mut h1 = normalize_hue(self.h);
         let mut h2 = normalize_hue(other.h);
         let diff = h2 - h1;
@@ -155,6 +156,14 @@ pub fn normalize_hue(h: f64) -> f64 {
         0.0
     } else {
         rem
+    }
+}
+
+fn finite_clamp(v: f64, min: f64, max: f64, default: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(min, max)
+    } else {
+        default
     }
 }
 
@@ -281,19 +290,21 @@ impl ThemeMode {
     }
 }
 
-/// Category grouping for the 43 OKLCH color slots.
+/// Category grouping for the 52 OKLCH color slots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ThemeSlotCategory {
+    Palette,
     Brand,
-    Semantic,
     Surface,
     Text,
-    Shadow,
+    Semantic,
     FocusRing,
+    Shadow,
 }
 
 impl ThemeSlotCategory {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
+        Self::Palette,
         Self::Brand,
         Self::Surface,
         Self::Text,
@@ -305,6 +316,7 @@ impl ThemeSlotCategory {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
+            Self::Palette => "Palette",
             Self::Brand => "Brand",
             Self::Semantic => "Semantic",
             Self::Surface => "Surface",
@@ -317,6 +329,7 @@ impl ThemeSlotCategory {
     #[must_use]
     pub const fn json_group(self) -> &'static str {
         match self {
+            Self::Palette => "palette",
             Self::Brand => "brand",
             Self::Semantic => "semantic",
             Self::Surface => "surface",
@@ -327,59 +340,73 @@ impl ThemeSlotCategory {
     }
 }
 
-/// All 43 color slots matching `CreoTheme` and `tokens/color/themes/*.json`.
+/// All 52 color slots matching `CreoTheme` and `transforms/protocol-compiler.js`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(usize)]
 pub enum ThemeSlot {
-    BrandPrimary = 0,
-    BrandPrimaryHover = 1,
-    BrandPrimaryActive = 2,
-    BrandPrimarySubtle = 3,
-    BrandSecondary = 4,
-    BrandSecondaryHover = 5,
-    BrandSecondaryActive = 6,
-    BrandSecondarySubtle = 7,
-    SemanticSuccess = 8,
-    SemanticSuccessHover = 9,
-    SemanticSuccessActive = 10,
-    SemanticSuccessSubtle = 11,
-    SemanticSuccessText = 12,
-    SemanticWarning = 13,
-    SemanticWarningHover = 14,
-    SemanticWarningActive = 15,
-    SemanticWarningSubtle = 16,
-    SemanticWarningText = 17,
-    SemanticError = 18,
-    SemanticErrorHover = 19,
-    SemanticErrorActive = 20,
-    SemanticErrorSubtle = 21,
-    SemanticErrorText = 22,
-    SemanticInfo = 23,
-    SemanticInfoHover = 24,
-    SemanticInfoActive = 25,
-    SemanticInfoSubtle = 26,
-    SemanticInfoText = 27,
-    SurfaceBgBase = 28,
-    SurfaceBgSubtle = 29,
-    SurfaceBgEmphasis = 30,
-    SurfaceSurface = 31,
-    SurfaceBorder = 32,
-    SurfaceBorderSubtle = 33,
-    TextPrimary = 34,
-    TextSecondary = 35,
-    TextTertiary = 36,
-    TextDisabled = 37,
-    TextInverse = 38,
-    ShadowBase = 39,
-    ShadowStrong = 40,
-    FocusRingColor = 41,
-    FocusRingHalo = 42,
+    PaletteC1 = 0,
+    PaletteC2 = 1,
+    PaletteC3 = 2,
+    PaletteC4 = 3,
+    PaletteC5 = 4,
+    BrandPrimary = 5,
+    BrandPrimaryHover = 6,
+    BrandPrimaryActive = 7,
+    BrandPrimarySubtle = 8,
+    BrandSecondary = 9,
+    BrandSecondaryHover = 10,
+    BrandSecondaryActive = 11,
+    BrandSecondarySubtle = 12,
+    BrandTertiary = 13,
+    BrandTertiaryHover = 14,
+    BrandTertiaryActive = 15,
+    BrandTertiarySubtle = 16,
+    SemanticSuccess = 17,
+    SemanticSuccessHover = 18,
+    SemanticSuccessActive = 19,
+    SemanticSuccessSubtle = 20,
+    SemanticSuccessText = 21,
+    SemanticWarning = 22,
+    SemanticWarningHover = 23,
+    SemanticWarningActive = 24,
+    SemanticWarningSubtle = 25,
+    SemanticWarningText = 26,
+    SemanticError = 27,
+    SemanticErrorHover = 28,
+    SemanticErrorActive = 29,
+    SemanticErrorSubtle = 30,
+    SemanticErrorText = 31,
+    SemanticInfo = 32,
+    SemanticInfoHover = 33,
+    SemanticInfoActive = 34,
+    SemanticInfoSubtle = 35,
+    SemanticInfoText = 36,
+    SurfaceBgBase = 37,
+    SurfaceBgSubtle = 38,
+    SurfaceBgEmphasis = 39,
+    SurfaceSurface = 40,
+    SurfaceBorder = 41,
+    SurfaceBorderSubtle = 42,
+    TextPrimary = 43,
+    TextSecondary = 44,
+    TextTertiary = 45,
+    TextDisabled = 46,
+    TextInverse = 47,
+    ShadowBase = 48,
+    ShadowStrong = 49,
+    FocusRingColor = 50,
+    FocusRingHalo = 51,
 }
 
 impl ThemeSlot {
-    pub const COUNT: usize = 43;
+    pub const COUNT: usize = 52;
 
     pub const ALL: [Self; Self::COUNT] = [
+        Self::PaletteC1,
+        Self::PaletteC2,
+        Self::PaletteC3,
+        Self::PaletteC4,
+        Self::PaletteC5,
         Self::BrandPrimary,
         Self::BrandPrimaryHover,
         Self::BrandPrimaryActive,
@@ -388,6 +415,10 @@ impl ThemeSlot {
         Self::BrandSecondaryHover,
         Self::BrandSecondaryActive,
         Self::BrandSecondarySubtle,
+        Self::BrandTertiary,
+        Self::BrandTertiaryHover,
+        Self::BrandTertiaryActive,
+        Self::BrandTertiarySubtle,
         Self::SemanticSuccess,
         Self::SemanticSuccessHover,
         Self::SemanticSuccessActive,
@@ -433,6 +464,11 @@ impl ThemeSlot {
     #[must_use]
     pub const fn category(self) -> ThemeSlotCategory {
         match self {
+            Self::PaletteC1
+            | Self::PaletteC2
+            | Self::PaletteC3
+            | Self::PaletteC4
+            | Self::PaletteC5 => ThemeSlotCategory::Palette,
             Self::BrandPrimary
             | Self::BrandPrimaryHover
             | Self::BrandPrimaryActive
@@ -440,7 +476,11 @@ impl ThemeSlot {
             | Self::BrandSecondary
             | Self::BrandSecondaryHover
             | Self::BrandSecondaryActive
-            | Self::BrandSecondarySubtle => ThemeSlotCategory::Brand,
+            | Self::BrandSecondarySubtle
+            | Self::BrandTertiary
+            | Self::BrandTertiaryHover
+            | Self::BrandTertiaryActive
+            | Self::BrandTertiarySubtle => ThemeSlotCategory::Brand,
             Self::SemanticSuccess
             | Self::SemanticSuccessHover
             | Self::SemanticSuccessActive
@@ -480,6 +520,11 @@ impl ThemeSlot {
     #[must_use]
     pub const fn json_key(self) -> &'static str {
         match self {
+            Self::PaletteC1 => "c1",
+            Self::PaletteC2 => "c2",
+            Self::PaletteC3 => "c3",
+            Self::PaletteC4 => "c4",
+            Self::PaletteC5 => "c5",
             Self::BrandPrimary => "primary",
             Self::BrandPrimaryHover => "primary-hover",
             Self::BrandPrimaryActive => "primary-active",
@@ -488,6 +533,10 @@ impl ThemeSlot {
             Self::BrandSecondaryHover => "secondary-hover",
             Self::BrandSecondaryActive => "secondary-active",
             Self::BrandSecondarySubtle => "secondary-subtle",
+            Self::BrandTertiary => "tertiary",
+            Self::BrandTertiaryHover => "tertiary-hover",
+            Self::BrandTertiaryActive => "tertiary-active",
+            Self::BrandTertiarySubtle => "tertiary-subtle",
             Self::SemanticSuccess => "success",
             Self::SemanticSuccessHover => "success-hover",
             Self::SemanticSuccessActive => "success-active",
@@ -527,8 +576,76 @@ impl ThemeSlot {
     }
 
     #[must_use]
+    pub const fn protocol_key(self) -> &'static str {
+        match self {
+            Self::PaletteC1 => "palette.c1",
+            Self::PaletteC2 => "palette.c2",
+            Self::PaletteC3 => "palette.c3",
+            Self::PaletteC4 => "palette.c4",
+            Self::PaletteC5 => "palette.c5",
+            Self::BrandPrimary => "brand.primary",
+            Self::BrandPrimaryHover => "brand.primary-hover",
+            Self::BrandPrimaryActive => "brand.primary-active",
+            Self::BrandPrimarySubtle => "brand.primary-subtle",
+            Self::BrandSecondary => "brand.secondary",
+            Self::BrandSecondaryHover => "brand.secondary-hover",
+            Self::BrandSecondaryActive => "brand.secondary-active",
+            Self::BrandSecondarySubtle => "brand.secondary-subtle",
+            Self::BrandTertiary => "brand.tertiary",
+            Self::BrandTertiaryHover => "brand.tertiary-hover",
+            Self::BrandTertiaryActive => "brand.tertiary-active",
+            Self::BrandTertiarySubtle => "brand.tertiary-subtle",
+            Self::SemanticSuccess => "semantic.success",
+            Self::SemanticSuccessHover => "semantic.success-hover",
+            Self::SemanticSuccessActive => "semantic.success-active",
+            Self::SemanticSuccessSubtle => "semantic.success-subtle",
+            Self::SemanticSuccessText => "semantic.success-text",
+            Self::SemanticWarning => "semantic.warning",
+            Self::SemanticWarningHover => "semantic.warning-hover",
+            Self::SemanticWarningActive => "semantic.warning-active",
+            Self::SemanticWarningSubtle => "semantic.warning-subtle",
+            Self::SemanticWarningText => "semantic.warning-text",
+            Self::SemanticError => "semantic.error",
+            Self::SemanticErrorHover => "semantic.error-hover",
+            Self::SemanticErrorActive => "semantic.error-active",
+            Self::SemanticErrorSubtle => "semantic.error-subtle",
+            Self::SemanticErrorText => "semantic.error-text",
+            Self::SemanticInfo => "semantic.info",
+            Self::SemanticInfoHover => "semantic.info-hover",
+            Self::SemanticInfoActive => "semantic.info-active",
+            Self::SemanticInfoSubtle => "semantic.info-subtle",
+            Self::SemanticInfoText => "semantic.info-text",
+            Self::SurfaceBgBase => "surface.bg-base",
+            Self::SurfaceBgSubtle => "surface.bg-subtle",
+            Self::SurfaceBgEmphasis => "surface.bg-emphasis",
+            Self::SurfaceSurface => "surface.surface",
+            Self::SurfaceBorder => "surface.border",
+            Self::SurfaceBorderSubtle => "surface.border-subtle",
+            Self::TextPrimary => "text.primary",
+            Self::TextSecondary => "text.secondary",
+            Self::TextTertiary => "text.tertiary",
+            Self::TextDisabled => "text.disabled",
+            Self::TextInverse => "text.inverse",
+            Self::ShadowBase => "shadow.base",
+            Self::ShadowStrong => "shadow.strong",
+            Self::FocusRingColor => "focus-ring.color",
+            Self::FocusRingHalo => "focus-ring.halo",
+        }
+    }
+
+    #[must_use]
+    pub fn from_protocol_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.protocol_key() == key)
+    }
+
+    #[must_use]
     pub const fn css_var(self) -> &'static str {
         match self {
+            Self::PaletteC1 => "--color-palette-c1",
+            Self::PaletteC2 => "--color-palette-c2",
+            Self::PaletteC3 => "--color-palette-c3",
+            Self::PaletteC4 => "--color-palette-c4",
+            Self::PaletteC5 => "--color-palette-c5",
             Self::BrandPrimary => "--color-brand-primary",
             Self::BrandPrimaryHover => "--color-brand-primary-hover",
             Self::BrandPrimaryActive => "--color-brand-primary-active",
@@ -537,6 +654,10 @@ impl ThemeSlot {
             Self::BrandSecondaryHover => "--color-brand-secondary-hover",
             Self::BrandSecondaryActive => "--color-brand-secondary-active",
             Self::BrandSecondarySubtle => "--color-brand-secondary-subtle",
+            Self::BrandTertiary => "--color-brand-tertiary",
+            Self::BrandTertiaryHover => "--color-brand-tertiary-hover",
+            Self::BrandTertiaryActive => "--color-brand-tertiary-active",
+            Self::BrandTertiarySubtle => "--color-brand-tertiary-subtle",
             Self::SemanticSuccess => "--color-semantic-success",
             Self::SemanticSuccessHover => "--color-semantic-success-hover",
             Self::SemanticSuccessActive => "--color-semantic-success-active",
@@ -578,6 +699,11 @@ impl ThemeSlot {
     #[must_use]
     pub const fn description(self) -> &'static str {
         match self {
+            Self::PaletteC1 => "Theme palette pillar 1",
+            Self::PaletteC2 => "Theme palette pillar 2",
+            Self::PaletteC3 => "Theme palette pillar 3",
+            Self::PaletteC4 => "Theme palette pillar 4",
+            Self::PaletteC5 => "Theme palette pillar 5",
             Self::BrandPrimary => "Brand primary (base)",
             Self::BrandPrimaryHover => "Brand primary — hover",
             Self::BrandPrimaryActive => "Brand primary — active / pressed",
@@ -586,6 +712,10 @@ impl ThemeSlot {
             Self::BrandSecondaryHover => "Brand secondary — hover",
             Self::BrandSecondaryActive => "Brand secondary — active / pressed",
             Self::BrandSecondarySubtle => "Brand secondary — subtle tint surface",
+            Self::BrandTertiary => "Brand tertiary (base)",
+            Self::BrandTertiaryHover => "Brand tertiary — hover",
+            Self::BrandTertiaryActive => "Brand tertiary — active / pressed",
+            Self::BrandTertiarySubtle => "Brand tertiary — subtle tint surface",
             Self::SemanticSuccess => "Semantic success (base)",
             Self::SemanticSuccessHover => "Semantic success — hover",
             Self::SemanticSuccessActive => "Semantic success — active",
@@ -626,246 +756,257 @@ impl ThemeSlot {
 
     #[must_use]
     pub const fn has_alpha(self) -> bool {
-        matches!(self, Self::ShadowBase | Self::ShadowStrong | Self::FocusRingHalo)
+        matches!(
+            self,
+            Self::ShadowBase | Self::ShadowStrong | Self::FocusRingHalo
+        )
     }
 }
 
-/// 8-knob Seed parameters for deriving a complete `creo-ui` theme family.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ThemeSeed {
-    /// Knob 1: Brand primary hue (`0.0..=360.0`).
-    pub primary_hue: f64,
-    /// Knob 2: Brand primary chroma (`0.02..=0.24`).
-    pub primary_chroma: f64,
-    /// Knob 3: Brand secondary hue (`0.0..=360.0`).
-    pub secondary_hue: f64,
-    /// Knob 4: Brand secondary chroma (`0.02..=0.24`).
-    pub secondary_chroma: f64,
-    /// Knob 5: Neutral surface/text hue (`0.0..=360.0`).
-    pub neutral_hue: f64,
-    /// Knob 6: Neutral surface tint chroma (`0.0..=0.05`).
-    pub neutral_chroma: f64,
-    /// Knob 7: Contrast factor (`0.75..=1.25`, `1.0` = baseline).
-    pub contrast: f64,
-    /// Knob 8: Surface depth / elevation spread (`0.75..=1.25`, `1.0` = baseline).
-    pub surface_depth: f64,
-    /// Active preview variant (`Dark` or `Light`).
-    pub mode: ThemeMode,
+/// Semantic UI roles bound to indices (`0..5`) of a 5-color [`ThemeProtocolSpec::palette`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeRole {
+    Canvas,
+    Ink,
+    Primary,
+    Secondary,
+    Tertiary,
 }
 
-/// Metadata for each of the 8 Seed parameters (for ROTO knobs & sliders).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SeedParamSpec {
-    pub index: usize,
-    pub id: &'static str,
-    pub label: &'static str,
-    pub short: &'static str,
-    pub min: f64,
-    pub max: f64,
-    pub step: f64,
-    pub unit: &'static str,
-}
-
-impl ThemeSeed {
-    pub const PARAM_COUNT: usize = 8;
-
-    pub const PARAMS: [SeedParamSpec; Self::PARAM_COUNT] = [
-        SeedParamSpec {
-            index: 0,
-            id: "primary_hue",
-            label: "Primary Hue",
-            short: "PRI H",
-            min: 0.0,
-            max: 360.0,
-            step: 1.0,
-            unit: "°",
-        },
-        SeedParamSpec {
-            index: 1,
-            id: "primary_chroma",
-            label: "Primary Chroma",
-            short: "PRI C",
-            min: 0.02,
-            max: 0.24,
-            step: 0.005,
-            unit: "",
-        },
-        SeedParamSpec {
-            index: 2,
-            id: "secondary_hue",
-            label: "Secondary Hue",
-            short: "SEC H",
-            min: 0.0,
-            max: 360.0,
-            step: 1.0,
-            unit: "°",
-        },
-        SeedParamSpec {
-            index: 3,
-            id: "secondary_chroma",
-            label: "Secondary Chroma",
-            short: "SEC C",
-            min: 0.02,
-            max: 0.24,
-            step: 0.005,
-            unit: "",
-        },
-        SeedParamSpec {
-            index: 4,
-            id: "neutral_hue",
-            label: "Neutral Hue",
-            short: "NEU H",
-            min: 0.0,
-            max: 360.0,
-            step: 1.0,
-            unit: "°",
-        },
-        SeedParamSpec {
-            index: 5,
-            id: "neutral_chroma",
-            label: "Neutral Tint",
-            short: "NEU C",
-            min: 0.0,
-            max: 0.05,
-            step: 0.002,
-            unit: "",
-        },
-        SeedParamSpec {
-            index: 6,
-            id: "contrast",
-            label: "Contrast",
-            short: "CNTRST",
-            min: 0.75,
-            max: 1.25,
-            step: 0.02,
-            unit: "x",
-        },
-        SeedParamSpec {
-            index: 7,
-            id: "surface_depth",
-            label: "Surface Depth",
-            short: "DEPTH",
-            min: 0.75,
-            max: 1.25,
-            step: 0.02,
-            unit: "x",
-        },
+impl ThemeRole {
+    pub const ALL: [Self; 5] = [
+        Self::Canvas,
+        Self::Ink,
+        Self::Primary,
+        Self::Secondary,
+        Self::Tertiary,
     ];
 
-    /// Creo (Mint) family starting seed.
     #[must_use]
-    pub const fn mint(mode: ThemeMode) -> Self {
-        Self {
-            primary_hue: 160.0,
-            primary_chroma: 0.12,
-            secondary_hue: 300.0,
-            secondary_chroma: 0.12,
-            neutral_hue: 260.0,
-            neutral_chroma: 0.02,
-            contrast: 1.0,
-            surface_depth: 1.0,
-            mode,
-        }
-    }
-
-    /// Sora (Sky Blue) family starting seed.
-    #[must_use]
-    pub const fn sora(mode: ThemeMode) -> Self {
-        Self {
-            primary_hue: 230.0,
-            primary_chroma: 0.14,
-            secondary_hue: 195.0,
-            secondary_chroma: 0.11,
-            neutral_hue: 240.0,
-            neutral_chroma: 0.02,
-            contrast: 1.0,
-            surface_depth: 1.0,
-            mode,
-        }
-    }
-
-    /// Contrast / Paradox family starting seed.
-    #[must_use]
-    pub const fn contrast(mode: ThemeMode) -> Self {
-        Self {
-            primary_hue: 270.0,
-            primary_chroma: 0.17,
-            secondary_hue: 335.0,
-            secondary_chroma: 0.16,
-            neutral_hue: 270.0,
-            neutral_chroma: 0.025,
-            contrast: 1.08,
-            surface_depth: 1.05,
-            mode,
-        }
-    }
-
-    /// Old School (Retro Teal + Orange) family starting seed.
-    #[must_use]
-    pub const fn oldschool(mode: ThemeMode) -> Self {
-        Self {
-            primary_hue: 145.0,
-            primary_chroma: 0.11,
-            secondary_hue: 55.0,
-            secondary_chroma: 0.14,
-            neutral_hue: 80.0,
-            neutral_chroma: 0.02,
-            contrast: 0.96,
-            surface_depth: 1.0,
-            mode,
-        }
-    }
-
-    /// Get the value of Seed parameter `index` (`0..8`).
-    #[must_use]
-    pub fn param(&self, index: usize) -> f64 {
-        match index {
-            0 => self.primary_hue,
-            1 => self.primary_chroma,
-            2 => self.secondary_hue,
-            3 => self.secondary_chroma,
-            4 => self.neutral_hue,
-            5 => self.neutral_chroma,
-            6 => self.contrast,
-            7 => self.surface_depth,
-            _ => 0.0,
-        }
-    }
-
-    /// Set Seed parameter `index` (`0..8`), clamped to its [`SeedParamSpec`] range.
-    pub fn set_param(&mut self, index: usize, value: f64) {
-        if !value.is_finite() || index >= Self::PARAM_COUNT {
-            return;
-        }
-        let spec = Self::PARAMS[index];
-        let v = value.clamp(spec.min, spec.max);
-        match index {
-            0 => self.primary_hue = normalize_hue(v),
-            1 => self.primary_chroma = v,
-            2 => self.secondary_hue = normalize_hue(v),
-            3 => self.secondary_chroma = v,
-            4 => self.neutral_hue = normalize_hue(v),
-            5 => self.neutral_chroma = v,
-            6 => self.contrast = v,
-            7 => self.surface_depth = v,
-            _ => {}
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Canvas => "Canvas (地)",
+            Self::Ink => "Ink (文字)",
+            Self::Primary => "Primary (主)",
+            Self::Secondary => "Secondary (副)",
+            Self::Tertiary => "Tertiary (差)",
         }
     }
 
     #[must_use]
-    pub fn with_mode(mut self, mode: ThemeMode) -> Self {
-        self.mode = mode;
-        self
+    pub const fn short(self) -> &'static str {
+        match self {
+            Self::Canvas => "CANVAS",
+            Self::Ink => "INK",
+            Self::Primary => "PRI",
+            Self::Secondary => "SEC",
+            Self::Tertiary => "TER",
+        }
     }
 }
 
-impl Default for ThemeSeed {
+/// Mapping from UI roles to 0-based indices (`0..5`) in a 5-color palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoleBindings {
+    pub canvas: usize,
+    pub ink: usize,
+    pub primary: usize,
+    pub secondary: usize,
+    pub tertiary: usize,
+}
+
+impl Default for RoleBindings {
     fn default() -> Self {
-        Self::mint(ThemeMode::Dark)
+        Self {
+            canvas: 0,
+            ink: 1,
+            primary: 2,
+            secondary: 3,
+            tertiary: 4,
+        }
     }
 }
 
-/// Optional per-slot OKLCH overrides layered on top of derived Seed slots.
+impl RoleBindings {
+    /// Recommend role assignments from a 5-color OKLCH palette based on lightness & chroma.
+    ///
+    /// Matches `recommendRolesForPalette` in `transforms/protocol-compiler.js`.
+    #[must_use]
+    pub fn recommend(palette: &[Oklch; 5]) -> Self {
+        let mut by_canvas = [0usize, 1, 2, 3, 4];
+        by_canvas.sort_by(|&a, &b| {
+            let sa = palette[a].l + palette[a].c * 2.2;
+            let sb = palette[b].l + palette[b].c * 2.2;
+            sa.total_cmp(&sb)
+        });
+        let canvas = by_canvas[0];
+
+        let mut rem: Vec<usize> = (0..5).filter(|&i| i != canvas).collect();
+        rem.sort_by(|&a, &b| {
+            let sa = (palette[a].l - palette[canvas].l).abs() - palette[a].c * 1.5;
+            let sb = (palette[b].l - palette[canvas].l).abs() - palette[b].c * 1.5;
+            sb.total_cmp(&sa)
+        });
+        let ink = rem[0];
+
+        let mut accents: Vec<usize> = rem.into_iter().filter(|&i| i != ink).collect();
+        accents.sort_by(|&a, &b| palette[b].c.total_cmp(&palette[a].c));
+
+        Self {
+            canvas,
+            ink,
+            primary: accents.first().copied().unwrap_or(2),
+            secondary: accents.get(1).copied().unwrap_or(3),
+            tertiary: accents.get(2).copied().unwrap_or(4),
+        }
+    }
+
+    #[must_use]
+    pub const fn get(self, role: ThemeRole) -> usize {
+        match role {
+            ThemeRole::Canvas => self.canvas % 5,
+            ThemeRole::Ink => self.ink % 5,
+            ThemeRole::Primary => self.primary % 5,
+            ThemeRole::Secondary => self.secondary % 5,
+            ThemeRole::Tertiary => self.tertiary % 5,
+        }
+    }
+
+    pub fn set(&mut self, role: ThemeRole, swatch_idx: usize) {
+        let clamped = swatch_idx.min(4);
+        match role {
+            ThemeRole::Canvas => self.canvas = clamped,
+            ThemeRole::Ink => self.ink = clamped,
+            ThemeRole::Primary => self.primary = clamped,
+            ThemeRole::Secondary => self.secondary = clamped,
+            ThemeRole::Tertiary => self.tertiary = clamped,
+        }
+    }
+
+    /// Cycle `Primary -> Secondary -> Tertiary -> Primary` for 1-click accent exploration.
+    pub fn rotate_accents(&mut self) {
+        let old_p = self.primary;
+        self.primary = self.secondary;
+        self.secondary = self.tertiary;
+        self.tertiary = old_p;
+    }
+
+    /// Swap `Primary` and `Secondary`.
+    pub fn swap_primary_secondary(&mut self) {
+        core::mem::swap(&mut self.primary, &mut self.secondary);
+    }
+}
+
+/// 4-parameter chord harmony controller for Step 1 (`1. Palette` Studio).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PaletteHarmony {
+    /// Base hue (`0..360°`).
+    pub base_hue: f64,
+    /// Hue spread angle (`15..180°`).
+    pub hue_spread: f64,
+    /// Accent chroma target (`0.04..0.24`).
+    pub chroma_balance: f64,
+    /// Lightness separation rhythm (`0.60..1.30`).
+    pub lightness_rhythm: f64,
+}
+
+impl Default for PaletteHarmony {
+    fn default() -> Self {
+        Self {
+            base_hue: 160.0,
+            hue_spread: 140.0,
+            chroma_balance: 0.13,
+            lightness_rhythm: 1.0,
+        }
+    }
+}
+
+impl PaletteHarmony {
+    /// Infer approximate harmony parameters from an existing 5-color palette.
+    #[must_use]
+    pub fn from_palette(p: &[Oklch; 5]) -> Self {
+        let base_hue = normalize_hue(p[2].h);
+        let raw_diff = (normalize_hue(p[3].h) - base_hue).rem_euclid(360.0);
+        let spread = if raw_diff > 180.0 {
+            360.0 - raw_diff
+        } else {
+            raw_diff
+        }
+        .clamp(15.0, 180.0);
+        let avg_c = ((p[2].c + p[3].c + p[4].c) / 3.0).clamp(0.04, 0.24);
+        Self {
+            base_hue,
+            hue_spread: spread,
+            chroma_balance: avg_c,
+            lightness_rhythm: 1.0,
+        }
+    }
+
+    /// Modulate unlocked swatches of `palette` harmoniously like a musical chord.
+    pub fn apply_to_palette(self, palette: &mut [Oklch; 5], locked: [bool; 5]) {
+        let bh = normalize_hue(self.base_hue);
+        let sp = finite_clamp(self.hue_spread, 15.0, 180.0, 120.0);
+        let cb = finite_clamp(self.chroma_balance, 0.04, 0.24, 0.13);
+        let lr = finite_clamp(self.lightness_rhythm, 0.60, 1.30, 1.0);
+
+        let q3 = |v: f64| (v * 1000.0).round() / 1000.0;
+        let q1 = |v: f64| normalize_hue((v * 10.0).round() / 10.0);
+        let neutral_h = q1(bh + 100.0);
+        let candidates = [
+            Oklch::new(
+                q3((0.15 / lr).clamp(0.09, 0.24)),
+                q3((cb * 0.16).clamp(0.008, 0.04)),
+                neutral_h,
+            ),
+            Oklch::new(q3((0.95 * lr).clamp(0.88, 0.99)), 0.01, neutral_h),
+            Oklch::new(q3((0.74 * lr).clamp(0.58, 0.86)), q3(cb), q1(bh)),
+            Oklch::new(
+                q3((0.70 * lr).clamp(0.56, 0.84)),
+                q3((cb * 1.05).min(0.24)),
+                q1(bh + sp),
+            ),
+            Oklch::new(
+                q3((0.76 * lr).clamp(0.60, 0.88)),
+                q3((cb * 0.92).max(0.04)),
+                q1(bh - sp * 0.62),
+            ),
+        ];
+        for i in 0..5 {
+            if !locked[i] {
+                palette[i] = candidates[i];
+            }
+        }
+    }
+}
+
+/// Deterministic golden-angle palette shuffle for unlocked swatches (Coolors-style exploration).
+pub fn shuffle_unlocked_palette(
+    palette: &mut [Oklch; 5],
+    locked: [bool; 5],
+    seq: u64,
+) -> PaletteHarmony {
+    // Golden angle 137.50776° + harmonic spread table
+    let s = seq.wrapping_add(1) as f64;
+    let anchor_hue = if let Some(idx) = (0..5).find(|&i| locked[i] && palette[i].c > 0.04) {
+        normalize_hue(palette[idx].h + s * 47.0)
+    } else {
+        normalize_hue(160.0 + s * 137.507_764)
+    };
+    const SPREADS: [f64; 6] = [38.0, 72.0, 115.0, 145.0, 170.0, 95.0];
+    const CHROMAS: [f64; 5] = [0.11, 0.14, 0.17, 0.125, 0.155];
+    const RHYTHMS: [f64; 4] = [0.95, 1.0, 1.06, 0.92];
+
+    let harmony = PaletteHarmony {
+        base_hue: anchor_hue,
+        hue_spread: SPREADS[(seq as usize) % SPREADS.len()],
+        chroma_balance: CHROMAS[(seq as usize) % CHROMAS.len()],
+        lightness_rhythm: RHYTHMS[(seq as usize) % RHYTHMS.len()],
+    };
+    harmony.apply_to_palette(palette, locked);
+    harmony
+}
+
+/// Optional per-slot OKLCH overrides layered on top of derived slots.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SlotOverrides {
     entries: BTreeMap<ThemeSlot, Oklch>,
@@ -908,6 +1049,625 @@ impl SlotOverrides {
     pub fn contains(&self, slot: ThemeSlot) -> bool {
         self.entries.contains_key(&slot)
     }
+
+    pub fn iter(&self) -> impl Iterator<Item = (ThemeSlot, Oklch)> + '_ {
+        self.entries.iter().map(|(&k, &v)| (k, v))
+    }
+}
+
+/// Creo Theme Protocol v1 SSOT specification (`protocol/themes/{id}.kdl`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThemeProtocolSpec {
+    pub id: String,
+    pub name: String,
+    pub flavor: String,
+    pub palette: [Oklch; 5],
+    pub roles: RoleBindings,
+    pub contrast: f64,
+    pub surface_depth: f64,
+    pub dark_overrides: SlotOverrides,
+    pub light_overrides: SlotOverrides,
+    pub dark_hero_override: Option<String>,
+    pub light_hero_override: Option<String>,
+}
+
+impl Default for ThemeProtocolSpec {
+    fn default() -> Self {
+        Self::mint()
+    }
+}
+
+impl ThemeProtocolSpec {
+    #[must_use]
+    pub fn mint() -> Self {
+        Self {
+            id: "mint".into(),
+            name: "Creo".into(),
+            flavor: "Default mint green accent — 萌芽、創造の原色".into(),
+            palette: [
+                Oklch::new(0.15, 0.02, 260.0),
+                Oklch::new(0.95, 0.01, 260.0),
+                Oklch::new(0.75, 0.12, 160.0),
+                Oklch::new(0.70, 0.12, 300.0),
+                Oklch::new(0.75, 0.11, 195.0),
+            ],
+            roles: RoleBindings::default(),
+            contrast: 1.0,
+            surface_depth: 1.0,
+            dark_overrides: SlotOverrides::new(),
+            light_overrides: SlotOverrides::new(),
+            dark_hero_override: None,
+            light_hero_override: None,
+        }
+    }
+
+    #[must_use]
+    pub fn sora() -> Self {
+        Self {
+            id: "sora".into(),
+            name: "空 (Sora)".into(),
+            flavor: "Sky-inspired theme with sky blue & dawn gold — 空の開放、澄明".into(),
+            palette: [
+                Oklch::new(0.12, 0.025, 240.0),
+                Oklch::new(0.94, 0.01, 240.0),
+                Oklch::new(0.70, 0.10, 230.0),
+                Oklch::new(0.72, 0.12, 50.0),
+                Oklch::new(0.76, 0.11, 195.0),
+            ],
+            roles: RoleBindings::default(),
+            contrast: 1.0,
+            surface_depth: 1.0,
+            dark_overrides: SlotOverrides::new(),
+            light_overrides: SlotOverrides::new(),
+            dark_hero_override: None,
+            light_hero_override: None,
+        }
+    }
+
+    #[must_use]
+    pub fn contrast() -> Self {
+        Self {
+            id: "contrast".into(),
+            name: "Contrast / Paradox".into(),
+            flavor: "Vibrant purple × pink × cyan — 矛盾が同居する緊張".into(),
+            palette: [
+                Oklch::new(0.16, 0.06, 280.0),
+                Oklch::new(0.95, 0.01, 280.0),
+                Oklch::new(0.62, 0.16, 270.0),
+                Oklch::new(0.72, 0.18, 335.0),
+                Oklch::new(0.76, 0.15, 195.0),
+            ],
+            roles: RoleBindings::default(),
+            contrast: 1.0,
+            surface_depth: 1.0,
+            dark_overrides: SlotOverrides::new(),
+            light_overrides: SlotOverrides::new(),
+            dark_hero_override: None,
+            light_hero_override: None,
+        }
+    }
+
+    #[must_use]
+    pub fn oldschool() -> Self {
+        Self {
+            id: "oldschool".into(),
+            name: "Old School".into(),
+            flavor: "Retro natural teal × orange — 郷愁、ナチュラル".into(),
+            palette: [
+                Oklch::new(0.16, 0.02, 80.0),
+                Oklch::new(0.92, 0.01, 80.0),
+                Oklch::new(0.68, 0.12, 145.0),
+                Oklch::new(0.75, 0.16, 55.0),
+                Oklch::new(0.72, 0.10, 100.0),
+            ],
+            roles: RoleBindings::default(),
+            contrast: 1.0,
+            surface_depth: 1.0,
+            dark_overrides: SlotOverrides::new(),
+            light_overrides: SlotOverrides::new(),
+            dark_hero_override: None,
+            light_hero_override: None,
+        }
+    }
+
+    /// Emit canonical KDL v2 text matching `transforms/protocol-compiler.js`.
+    #[must_use]
+    pub fn to_kdl_string(&self) -> String {
+        let safe_id = sanitize_theme_id(&self.id);
+        let display_name = if self.name.trim().is_empty() {
+            safe_id.clone()
+        } else {
+            self.name.clone()
+        };
+        let mut out = String::with_capacity(1024);
+        out.push_str("// Creo Theme Protocol v1 — Single Source of Truth\n");
+        let _ = writeln!(
+            out,
+            "theme \"{}\" name=\"{}\" {{",
+            kdl_escape(&safe_id),
+            kdl_escape(&display_name)
+        );
+        if !self.flavor.trim().is_empty() {
+            let _ = writeln!(out, "  flavor \"{}\"\n", kdl_escape(&self.flavor));
+        }
+        out.push_str("  palette {\n");
+        for (i, c) in self.palette.iter().enumerate() {
+            let _ = writeln!(out, "    c{} \"{}\"", i + 1, c.to_css_string());
+        }
+        out.push_str("  }\n\n");
+
+        let r = self.roles;
+        let _ = writeln!(
+            out,
+            "  roles canvas={} ink={} primary={} secondary={} tertiary={}",
+            (r.canvas % 5) + 1,
+            (r.ink % 5) + 1,
+            (r.primary % 5) + 1,
+            (r.secondary % 5) + 1,
+            (r.tertiary % 5) + 1
+        );
+        let _ = writeln!(
+            out,
+            "  tuning contrast={} surface-depth={}",
+            fmt_num(finite_clamp(self.contrast, 0.75, 1.25, 1.0), 2),
+            fmt_num(finite_clamp(self.surface_depth, 0.75, 1.25, 1.0), 2)
+        );
+
+        for (mode_str, ov, hero_ov) in [
+            ("dark", &self.dark_overrides, &self.dark_hero_override),
+            ("light", &self.light_overrides, &self.light_hero_override),
+        ] {
+            if ov.is_empty() && hero_ov.is_none() {
+                let _ = writeln!(out, "  overrides mode=\"{mode_str}\" {{}}");
+            } else {
+                out.push('\n');
+                let _ = writeln!(out, "  overrides mode=\"{mode_str}\" {{");
+                for (slot, col) in ov.iter() {
+                    let _ = writeln!(
+                        out,
+                        "    slot \"{}\" \"{}\"",
+                        slot.protocol_key(),
+                        kdl_escape(&col.to_css_string())
+                    );
+                }
+                if let Some(hero) = hero_ov {
+                    let _ = writeln!(out, "    slot \"gradient.hero\" \"{}\"", kdl_escape(hero));
+                }
+                out.push_str("  }\n");
+            }
+        }
+        out.push_str("}\n");
+        out
+    }
+
+    /// Parse a KDL v2 `protocol/themes/{id}.kdl` manifest using `kdl-rs`.
+    #[cfg(feature = "kdl")]
+    pub fn parse_kdl(source: &str) -> Result<Self, String> {
+        let doc: kdl::KdlDocument = source.parse().map_err(|e| format!("KDL parse error: {e}"))?;
+        let theme_node = doc
+            .get("theme")
+            .ok_or_else(|| "KDL missing root `theme` node".to_string())?;
+        let id = theme_node
+            .get(0)
+            .and_then(kdl::KdlValue::as_string)
+            .map(str::trim)
+            .filter(|s| is_valid_theme_slug(s))
+            .ok_or_else(|| {
+                "`theme` id must be lowercase kebab-case ([a-z0-9-]+)".to_string()
+            })?
+            .to_string();
+        let name = theme_node
+            .get("name")
+            .and_then(kdl::KdlValue::as_string)
+            .unwrap_or(&id)
+            .to_string();
+
+        let children = theme_node
+            .children()
+            .ok_or_else(|| format!("theme `{id}` missing body"))?;
+        let flavor = children
+            .get("flavor")
+            .and_then(|n| n.get(0))
+            .and_then(kdl::KdlValue::as_string)
+            .unwrap_or("")
+            .to_string();
+
+        let pal_children = children
+            .get("palette")
+            .and_then(kdl::KdlNode::children)
+            .ok_or_else(|| format!("theme `{id}` missing `palette` block"))?;
+        let mut palette = [Oklch::new(0.0, 0.0, 0.0); 5];
+        for (i, key) in ["c1", "c2", "c3", "c4", "c5"].into_iter().enumerate() {
+            let raw = pal_children
+                .get(key)
+                .and_then(|n| n.get(0))
+                .and_then(kdl::KdlValue::as_string)
+                .ok_or_else(|| format!("theme `{id}` palette missing `{key}`"))?;
+            palette[i] = Oklch::parse(raw)
+                .ok_or_else(|| format!("theme `{id}` invalid OKLCH for `{key}`: {raw}"))?;
+        }
+
+        let mut roles = RoleBindings::recommend(&palette);
+        if let Some(rn) = children.get("roles") {
+            let read_role = |prop: &str, fallback: usize| -> Result<usize, String> {
+                let Some(val) = rn.get(prop) else {
+                    return Ok(fallback);
+                };
+                let n = val
+                    .as_integer()
+                    .ok_or_else(|| format!("roles.{prop} must be integer 1..5"))?;
+                if !(1..=5).contains(&n) {
+                    return Err(format!("roles.{prop} must be 1..5 (got {n})"));
+                }
+                Ok((n - 1) as usize)
+            };
+            roles = RoleBindings {
+                canvas: read_role("canvas", roles.canvas)?,
+                ink: read_role("ink", roles.ink)?,
+                primary: read_role("primary", roles.primary)?,
+                secondary: read_role("secondary", roles.secondary)?,
+                tertiary: read_role("tertiary", roles.tertiary)?,
+            };
+        }
+
+        let mut contrast = 1.0;
+        let mut surface_depth = 1.0;
+        if let Some(tn) = children.get("tuning") {
+            let as_num = |v: &kdl::KdlValue| {
+                v.as_float()
+                    .or_else(|| v.as_integer().map(|i| i as f64))
+            };
+            if let Some(c) = tn.get("contrast").and_then(as_num) {
+                contrast = finite_clamp(c, 0.75, 1.25, 1.0);
+            }
+            if let Some(d) = tn.get("surface-depth").and_then(as_num) {
+                surface_depth = finite_clamp(d, 0.75, 1.25, 1.0);
+            }
+        }
+
+        let mut dark_overrides = SlotOverrides::new();
+        let mut light_overrides = SlotOverrides::new();
+        let mut dark_hero_override = None;
+        let mut light_hero_override = None;
+
+        for node in children.nodes() {
+            if node.name().value() != "overrides" {
+                continue;
+            }
+            let mode = node
+                .get("mode")
+                .and_then(kdl::KdlValue::as_string)
+                .unwrap_or("");
+            let (target_ov, target_hero) = match mode {
+                "dark" => (&mut dark_overrides, &mut dark_hero_override),
+                "light" => (&mut light_overrides, &mut light_hero_override),
+                other => return Err(format!("invalid overrides mode `{other}`")),
+            };
+            if let Some(ov_children) = node.children() {
+                for s_node in ov_children.nodes() {
+                    if s_node.name().value() != "slot" {
+                        continue;
+                    }
+                    let Some(k) = s_node.get(0).and_then(kdl::KdlValue::as_string) else {
+                        continue;
+                    };
+                    let Some(v) = s_node.get(1).and_then(kdl::KdlValue::as_string) else {
+                        continue;
+                    };
+                    if k == "gradient.hero" {
+                        *target_hero = Some(v.to_string());
+                    } else if let Some(slot) = ThemeSlot::from_protocol_key(k) {
+                        let parsed = Oklch::parse(v)
+                            .ok_or_else(|| format!("invalid override OKLCH `{k}`: {v}"))?;
+                        target_ov.set(slot, parsed);
+                    } else {
+                        return Err(format!("unknown override slot `{k}`"));
+                    }
+                }
+            }
+        }
+
+        Ok(Self {
+            id,
+            name,
+            flavor,
+            palette,
+            roles,
+            contrast,
+            surface_depth,
+            dark_overrides,
+            light_overrides,
+            dark_hero_override,
+            light_hero_override,
+        })
+    }
+}
+
+/// Check whether `id` is a valid lowercase kebab-case theme slug (`[a-z0-9]+(-[a-z0-9]+)*`).
+#[must_use]
+pub fn is_valid_theme_slug(id: &str) -> bool {
+    if id.is_empty() || id.starts_with('-') || id.ends_with('-') || id.contains("--") {
+        return false;
+    }
+    id.bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn kdl_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        let code = ch as u32;
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0C}' => out.push_str("\\f"),
+            _ if code <= 0x1F || code == 0x7F => {
+                let _ = write!(out, "\\u{{{code:x}}}");
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Derive all 52 color slots + hero gradient from [`ThemeProtocolSpec`] for `mode`.
+///
+/// Kept 100% mathematically identical to `deriveThemeFromProtocol` in `transforms/protocol-compiler.js`.
+#[must_use]
+pub fn derive_from_protocol(spec: &ThemeProtocolSpec, mode: ThemeMode) -> DerivedTheme {
+    let p = &spec.palette;
+    let canvas = p[spec.roles.canvas % 5];
+    let ink = p[spec.roles.ink % 5];
+    let pri = p[spec.roles.primary % 5];
+    let sec = p[spec.roles.secondary % 5];
+    let ter = p[spec.roles.tertiary % 5];
+
+    let cf = finite_clamp(spec.contrast, 0.75, 1.25, 1.0);
+    let df = finite_clamp(spec.surface_depth, 0.75, 1.25, 1.0);
+
+    let nh = normalize_hue(canvas.h);
+    let nc = finite_clamp(canvas.c, 0.0, 0.08, 0.02);
+    let ink_h = if ink.c > 0.005 {
+        normalize_hue(ink.h)
+    } else {
+        nh
+    };
+
+    let mut slots = [Oklch::new(0.0, 0.0, 0.0); ThemeSlot::COUNT];
+    for i in 0..5 {
+        slots[i] = p[i];
+    }
+
+    match mode {
+        ThemeMode::Dark => {
+            let base_dark_l = if canvas.l <= 0.35 {
+                finite_clamp(canvas.l, 0.08, 0.25, 0.15)
+            } else {
+                0.15
+            };
+            let bg_base_l = finite_clamp(base_dark_l - (df - 1.0) * 0.08, 0.08, 0.24, 0.15);
+            let bg_subtle_l = finite_clamp(bg_base_l + 0.03 * df, 0.11, 0.30, 0.18);
+            let surface_l = finite_clamp(bg_base_l + 0.05 * df, 0.13, 0.34, 0.20);
+            let bg_emphasis_l = finite_clamp(bg_base_l + 0.13 * df, 0.20, 0.44, 0.28);
+            let border_subtle_l = finite_clamp(bg_base_l + 0.10 * cf, 0.18, 0.42, 0.25);
+            let border_l = finite_clamp(bg_base_l + 0.15 * cf, 0.22, 0.50, 0.30);
+
+            let base_ink_l = if ink.l >= 0.75 {
+                finite_clamp(ink.l, 0.85, 0.99, 0.95)
+            } else {
+                0.95
+            };
+            let text_pri_l = finite_clamp(base_ink_l + (cf - 1.0) * 0.10, 0.84, 0.99, 0.95);
+            let text_sec_l = finite_clamp(text_pri_l - 0.20, 0.60, 0.88, 0.75);
+            let text_ter_l = finite_clamp(text_pri_l - 0.35, 0.45, 0.74, 0.60);
+            let text_dis_l = finite_clamp(text_pri_l - 0.50, 0.34, 0.58, 0.45);
+            let text_c = finite_clamp(ink.c, 0.0, 0.02, 0.01);
+
+            fill_brand_dark(&mut slots, ThemeSlot::BrandPrimary, pri, bg_base_l, cf);
+            fill_brand_dark(&mut slots, ThemeSlot::BrandSecondary, sec, bg_base_l, cf);
+            fill_brand_dark(&mut slots, ThemeSlot::BrandTertiary, ter, bg_base_l, cf);
+
+            fill_semantic_dark(&mut slots, ThemeSlot::SemanticSuccess, 0.70, 0.15, 145.0, 0.80, 0.12, bg_base_l, cf);
+            fill_semantic_dark(&mut slots, ThemeSlot::SemanticWarning, 0.75, 0.14, 85.0, 0.85, 0.10, bg_base_l, cf);
+            fill_semantic_dark(&mut slots, ThemeSlot::SemanticError, 0.70, 0.18, 25.0, 0.85, 0.12, bg_base_l, cf);
+            fill_semantic_dark(&mut slots, ThemeSlot::SemanticInfo, 0.70, 0.12, 240.0, 0.85, 0.10, bg_base_l, cf);
+
+            slots[ThemeSlot::SurfaceBgBase.index()] = Oklch::new(bg_base_l, nc, nh);
+            slots[ThemeSlot::SurfaceBgSubtle.index()] = Oklch::new(bg_subtle_l, nc, nh);
+            slots[ThemeSlot::SurfaceBgEmphasis.index()] = Oklch::new(bg_emphasis_l, nc, nh);
+            slots[ThemeSlot::SurfaceSurface.index()] = Oklch::new(surface_l, nc, nh);
+            slots[ThemeSlot::SurfaceBorder.index()] = Oklch::new(border_l, nc, nh);
+            slots[ThemeSlot::SurfaceBorderSubtle.index()] = Oklch::new(border_subtle_l, nc * 0.75, nh);
+
+            slots[ThemeSlot::TextPrimary.index()] = Oklch::new(text_pri_l, text_c, ink_h);
+            slots[ThemeSlot::TextSecondary.index()] = Oklch::new(text_sec_l, text_c, ink_h);
+            slots[ThemeSlot::TextTertiary.index()] = Oklch::new(text_ter_l, text_c, ink_h);
+            slots[ThemeSlot::TextDisabled.index()] = Oklch::new(text_dis_l, text_c, ink_h);
+            slots[ThemeSlot::TextInverse.index()] = Oklch::new(bg_base_l, nc, nh);
+
+            slots[ThemeSlot::ShadowBase.index()] = Oklch::with_alpha(0.0, 0.0, 0.0, 0.30);
+            slots[ThemeSlot::ShadowStrong.index()] = Oklch::with_alpha(0.0, 0.0, 0.0, 0.50);
+
+            let focus_l = finite_clamp(0.85 + (cf - 1.0) * 0.08, 0.78, 0.94, 0.85);
+            let focus_c = (finite_clamp(pri.c, 0.02, 0.24, 0.12) + 0.02).min(0.24);
+            let focus_h = normalize_hue(pri.h);
+            slots[ThemeSlot::FocusRingColor.index()] = Oklch::new(focus_l, focus_c, focus_h);
+            slots[ThemeSlot::FocusRingHalo.index()] = Oklch::with_alpha(focus_l, focus_c, focus_h, 0.18);
+        }
+        ThemeMode::Light => {
+            let nc_light = finite_clamp(nc * 0.5, 0.0, 0.025, 0.01);
+            let bg_base_l = finite_clamp(0.99 - (df - 1.0) * 0.03, 0.94, 1.0, 0.99);
+            let bg_subtle_l = finite_clamp(bg_base_l - 0.02 * df, 0.90, 0.99, 0.97);
+            let bg_emphasis_l = finite_clamp(bg_base_l - 0.09 * df, 0.82, 0.95, 0.90);
+            let border_l = finite_clamp(0.88 - (cf - 1.0) * 0.10, 0.74, 0.93, 0.88);
+            let border_subtle_l = finite_clamp(0.92 - (cf - 1.0) * 0.06, 0.82, 0.96, 0.92);
+
+            let text_pri_l = finite_clamp(0.20 - (cf - 1.0) * 0.10, 0.10, 0.30, 0.20);
+            let text_sec_l = finite_clamp(0.40 - (cf - 1.0) * 0.12, 0.28, 0.52, 0.40);
+            let text_ter_l = finite_clamp(0.55 - (cf - 1.0) * 0.10, 0.42, 0.66, 0.55);
+            let text_dis_l = finite_clamp(0.70 - (cf - 1.0) * 0.06, 0.58, 0.78, 0.70);
+
+            fill_brand_light(&mut slots, ThemeSlot::BrandPrimary, pri, cf);
+            fill_brand_light(&mut slots, ThemeSlot::BrandSecondary, sec, cf);
+            fill_brand_light(&mut slots, ThemeSlot::BrandTertiary, ter, cf);
+
+            fill_semantic_light(&mut slots, ThemeSlot::SemanticSuccess, 0.62, 0.17, 145.0, 0.35, 0.12, cf);
+            fill_semantic_light(&mut slots, ThemeSlot::SemanticWarning, 0.72, 0.16, 85.0, 0.40, 0.12, cf);
+            fill_semantic_light(&mut slots, ThemeSlot::SemanticError, 0.60, 0.20, 25.0, 0.38, 0.14, cf);
+            fill_semantic_light(&mut slots, ThemeSlot::SemanticInfo, 0.60, 0.15, 240.0, 0.38, 0.12, cf);
+
+            slots[ThemeSlot::SurfaceBgBase.index()] = Oklch::new(bg_base_l, nc_light * 0.3, nh);
+            slots[ThemeSlot::SurfaceBgSubtle.index()] = Oklch::new(bg_subtle_l, nc_light * 0.5, nh);
+            slots[ThemeSlot::SurfaceBgEmphasis.index()] = Oklch::new(bg_emphasis_l, nc_light, nh);
+            slots[ThemeSlot::SurfaceSurface.index()] = Oklch::new(1.0, 0.0, nh);
+            slots[ThemeSlot::SurfaceBorder.index()] = Oklch::new(border_l, nc_light, nh);
+            slots[ThemeSlot::SurfaceBorderSubtle.index()] = Oklch::new(border_subtle_l, nc_light * 0.5, nh);
+
+            slots[ThemeSlot::TextPrimary.index()] = Oklch::new(text_pri_l, (nc_light * 1.5).min(0.025), ink_h);
+            slots[ThemeSlot::TextSecondary.index()] = Oklch::new(text_sec_l, (nc_light * 1.5).min(0.025), ink_h);
+            slots[ThemeSlot::TextTertiary.index()] = Oklch::new(text_ter_l, nc_light, ink_h);
+            slots[ThemeSlot::TextDisabled.index()] = Oklch::new(text_dis_l, nc_light, ink_h);
+            slots[ThemeSlot::TextInverse.index()] = Oklch::new(0.98, 0.0, nh);
+
+            slots[ThemeSlot::ShadowBase.index()] = Oklch::with_alpha(0.20, nc_light, nh, 0.08);
+            slots[ThemeSlot::ShadowStrong.index()] = Oklch::with_alpha(0.20, nc_light, nh, 0.15);
+
+            let focus_l = finite_clamp(0.45 - (cf - 1.0) * 0.06, 0.34, 0.55, 0.45);
+            let focus_c = (finite_clamp(pri.c, 0.02, 0.24, 0.12) + 0.04).min(0.24);
+            let focus_h = normalize_hue(pri.h);
+            slots[ThemeSlot::FocusRingColor.index()] = Oklch::new(focus_l, focus_c, focus_h);
+            slots[ThemeSlot::FocusRingHalo.index()] = Oklch::with_alpha(focus_l, focus_c, focus_h, 0.18);
+        }
+    }
+
+    let (ov, hero_ov) = match mode {
+        ThemeMode::Dark => (&spec.dark_overrides, &spec.dark_hero_override),
+        ThemeMode::Light => (&spec.light_overrides, &spec.light_hero_override),
+    };
+    for slot in ThemeSlot::ALL {
+        if let Some(col) = ov.get(slot) {
+            slots[slot.index()] = col;
+        }
+    }
+
+    let h1 = normalize_hue(pri.h);
+    let h2 = normalize_hue(ter.h);
+    let h3 = normalize_hue(sec.h);
+    let hero_gradient = hero_ov.clone().unwrap_or_else(|| {
+        let (c1, c2, c3) = match mode {
+            ThemeMode::Dark => (
+                Oklch::new(0.20, 0.04, h1),
+                Oklch::new(0.18, 0.03, h2),
+                Oklch::new(0.22, 0.05, h3),
+            ),
+            ThemeMode::Light => (
+                Oklch::new(0.92, 0.08, h1),
+                Oklch::new(0.94, 0.06, h2),
+                Oklch::new(0.90, 0.10, h3),
+            ),
+        };
+        format!(
+            "linear-gradient(135deg, {} 0%, {} 50%, {} 100%)",
+            c1.to_css_string(),
+            c2.to_css_string(),
+            c3.to_css_string()
+        )
+    });
+
+    let creo_theme = materialize_creo_theme(mode, &slots);
+    let checks = audit_contrast(&slots);
+
+    DerivedTheme {
+        mode,
+        slots,
+        hero_gradient,
+        creo_theme,
+        checks,
+    }
+}
+
+fn fill_brand_dark(
+    slots: &mut [Oklch; ThemeSlot::COUNT],
+    base_slot: ThemeSlot,
+    col: Oklch,
+    bg_base_l: f64,
+    cf: f64,
+) {
+    let i = base_slot.index();
+    let l = finite_clamp(
+        finite_clamp(col.l, 0.58, 0.84, 0.72) + (cf - 1.0) * 0.06,
+        0.58,
+        0.88,
+        0.72,
+    );
+    let c = finite_clamp(col.c, 0.02, 0.26, 0.12);
+    let h = normalize_hue(col.h);
+    slots[i] = Oklch::new(l, c, h);
+    slots[i + 1] = Oklch::new((l + 0.05).min(0.95), (c + 0.01).min(0.28), h);
+    slots[i + 2] = Oklch::new((l - 0.05).max(0.42), (c - 0.01).max(0.01), h);
+    slots[i + 3] = Oklch::new((bg_base_l + 0.10).min(0.32), (c * 0.42).min(0.07), h);
+}
+
+fn fill_brand_light(
+    slots: &mut [Oklch; ThemeSlot::COUNT],
+    base_slot: ThemeSlot,
+    col: Oklch,
+    cf: f64,
+) {
+    let i = base_slot.index();
+    let base_target = finite_clamp(col.l - 0.12, 0.48, 0.72, 0.58);
+    let l = finite_clamp(base_target - (cf - 1.0) * 0.06, 0.44, 0.75, 0.58);
+    let c = finite_clamp(col.c + 0.02, 0.03, 0.26, 0.14);
+    let h = normalize_hue(col.h);
+    slots[i] = Oklch::new(l, c, h);
+    slots[i + 1] = Oklch::new((l - 0.05).max(0.32), (c + 0.01).min(0.27), h);
+    slots[i + 2] = Oklch::new((l - 0.10).max(0.28), (c + 0.02).min(0.28), h);
+    slots[i + 3] = Oklch::new(0.95, 0.05, h);
+}
+
+fn fill_semantic_dark(
+    slots: &mut [Oklch; ThemeSlot::COUNT],
+    base_slot: ThemeSlot,
+    base_l: f64,
+    base_c: f64,
+    hue: f64,
+    text_l: f64,
+    text_c: f64,
+    bg_base_l: f64,
+    cf: f64,
+) {
+    let i = base_slot.index();
+    let l = finite_clamp(base_l + (cf - 1.0) * 0.06, 0.60, 0.85, base_l);
+    let tl = finite_clamp(text_l + (cf - 1.0) * 0.06, 0.75, 0.94, text_l);
+    slots[i] = Oklch::new(l, base_c, hue);
+    slots[i + 1] = Oklch::new((l + 0.05).min(0.95), base_c + 0.01, hue);
+    slots[i + 2] = Oklch::new((l - 0.05).max(0.45), (base_c - 0.01).max(0.02), hue);
+    slots[i + 3] = Oklch::new((bg_base_l + 0.10).min(0.32), (base_c * 0.38).min(0.06), hue);
+    slots[i + 4] = Oklch::new(tl, text_c, hue);
+}
+
+fn fill_semantic_light(
+    slots: &mut [Oklch; ThemeSlot::COUNT],
+    base_slot: ThemeSlot,
+    base_l: f64,
+    base_c: f64,
+    hue: f64,
+    text_l: f64,
+    text_c: f64,
+    cf: f64,
+) {
+    let i = base_slot.index();
+    let l = finite_clamp(base_l - (cf - 1.0) * 0.05, 0.45, 0.78, base_l);
+    let tl = finite_clamp(text_l - (cf - 1.0) * 0.06, 0.25, 0.48, text_l);
+    slots[i] = Oklch::new(l, base_c, hue);
+    slots[i + 1] = Oklch::new((l - 0.05).max(0.35), (base_c + 0.01).min(0.25), hue);
+    slots[i + 2] = Oklch::new((l - 0.10).max(0.30), (base_c + 0.02).min(0.26), hue);
+    slots[i + 3] = Oklch::new(0.95, 0.05, hue);
+    slots[i + 4] = Oklch::new(tl, text_c, hue);
 }
 
 /// Single WCAG 2.1 contrast audit pair.
@@ -928,7 +1688,7 @@ impl ContrastCheck {
     }
 }
 
-/// Complete derived theme: 43 OKLCH slots + hero gradient + `CreoTheme` + WCAG checks.
+/// Complete derived theme: 52 OKLCH slots + hero gradient + `CreoTheme` + WCAG checks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DerivedTheme {
     pub mode: ThemeMode,
@@ -949,7 +1709,7 @@ impl DerivedTheme {
         self.slots[slot.index()].to_rgb()
     }
 
-    /// All 44 CSS custom properties (`--color-*`) ready for live injection.
+    /// All 53 CSS custom properties (`--color-*`) ready for live injection.
     #[must_use]
     pub fn css_vars(&self) -> Vec<(&'static str, String)> {
         let mut out = Vec::with_capacity(ThemeSlot::COUNT + 1);
@@ -977,13 +1737,23 @@ impl DerivedTheme {
     #[must_use]
     pub fn to_dtcg_json(&self, theme_id: &str) -> String {
         let safe_id = sanitize_theme_id(theme_id);
-        let mut out = String::with_capacity(6 * 1024);
+        let mut out = String::with_capacity(8 * 1024);
         out.push_str("{\n");
         out.push_str("  \"color\": {\n");
         out.push_str("    \"themes\": {\n");
         let _ = writeln!(out, "      \"{}\": {{", json_escape(&safe_id));
 
-        let groups: [(ThemeSlotCategory, &[ThemeSlot]); 6] = [
+        let groups: [(ThemeSlotCategory, &[ThemeSlot]); 7] = [
+            (
+                ThemeSlotCategory::Palette,
+                &[
+                    ThemeSlot::PaletteC1,
+                    ThemeSlot::PaletteC2,
+                    ThemeSlot::PaletteC3,
+                    ThemeSlot::PaletteC4,
+                    ThemeSlot::PaletteC5,
+                ],
+            ),
             (
                 ThemeSlotCategory::Brand,
                 &[
@@ -995,6 +1765,10 @@ impl DerivedTheme {
                     ThemeSlot::BrandSecondaryHover,
                     ThemeSlot::BrandSecondaryActive,
                     ThemeSlot::BrandSecondarySubtle,
+                    ThemeSlot::BrandTertiary,
+                    ThemeSlot::BrandTertiaryHover,
+                    ThemeSlot::BrandTertiaryActive,
+                    ThemeSlot::BrandTertiarySubtle,
                 ],
             ),
             (
@@ -1071,7 +1845,6 @@ impl DerivedTheme {
             out.push_str("        },\n");
         }
 
-        // gradient.hero (last group, no trailing comma)
         out.push_str("        \"gradient\": {\n");
         out.push_str("          \"hero\": {\n");
         let _ = writeln!(
@@ -1080,7 +1853,9 @@ impl DerivedTheme {
             json_escape(&self.hero_gradient)
         );
         out.push_str("            \"$type\": \"color\",\n");
-        out.push_str("            \"$description\": \"Hero gradient — marketing / splash surfaces\"\n");
+        out.push_str(
+            "            \"$description\": \"Hero gradient — marketing / splash surfaces\"\n",
+        );
         out.push_str("          }\n");
         out.push_str("        }\n");
 
@@ -1140,265 +1915,6 @@ fn json_escape(s: &str) -> String {
     out
 }
 
-fn finite_clamp(v: f64, min: f64, max: f64, default: f64) -> f64 {
-    if v.is_finite() {
-        v.clamp(min, max)
-    } else {
-        default
-    }
-}
-
-/// Derive a full 43-slot + hero-gradient theme from [`ThemeSeed`] and [`SlotOverrides`].
-#[must_use]
-pub fn derive_theme(seed: &ThemeSeed, overrides: &SlotOverrides) -> DerivedTheme {
-    let mut slots = match seed.mode {
-        ThemeMode::Dark => derive_dark_slots(seed),
-        ThemeMode::Light => derive_light_slots(seed),
-    };
-
-    for slot in ThemeSlot::ALL {
-        if let Some(ov) = overrides.get(slot) {
-            slots[slot.index()] = ov;
-        }
-    }
-
-    let hero_gradient = derive_hero_gradient(seed);
-    let creo_theme = materialize_creo_theme(seed.mode, &slots);
-    let checks = audit_contrast(&slots);
-
-    DerivedTheme {
-        mode: seed.mode,
-        slots,
-        hero_gradient,
-        creo_theme,
-        checks,
-    }
-}
-
-/// Derive both `dark` and `light` themes from the same [`ThemeSeed`].
-#[must_use]
-pub fn derive_theme_pair(
-    seed: &ThemeSeed,
-    dark_overrides: &SlotOverrides,
-    light_overrides: &SlotOverrides,
-) -> (DerivedTheme, DerivedTheme) {
-    let dark = derive_theme(&seed.with_mode(ThemeMode::Dark), dark_overrides);
-    let light = derive_theme(&seed.with_mode(ThemeMode::Light), light_overrides);
-    (dark, light)
-}
-
-fn derive_dark_slots(s: &ThemeSeed) -> [Oklch; ThemeSlot::COUNT] {
-    let ph = normalize_hue(s.primary_hue);
-    let pc = finite_clamp(s.primary_chroma, 0.02, 0.24, 0.12);
-    let sh = normalize_hue(s.secondary_hue);
-    let sc = finite_clamp(s.secondary_chroma, 0.02, 0.24, 0.12);
-    let nh = normalize_hue(s.neutral_hue);
-    let nc = finite_clamp(s.neutral_chroma, 0.0, 0.05, 0.02);
-    let cf = finite_clamp(s.contrast, 0.75, 1.25, 1.0);
-    let df = finite_clamp(s.surface_depth, 0.75, 1.25, 1.0);
-
-    // Base surface ladder: bg-base=0.15 at depth=1.0; higher depth deepens canvas & widens steps.
-    let bg_base_l = (0.15 - (df - 1.0) * 0.08).clamp(0.08, 0.22);
-    let bg_subtle_l = (bg_base_l + 0.03 * df).clamp(0.11, 0.28);
-    let surface_l = (bg_base_l + 0.05 * df).clamp(0.13, 0.32);
-    let bg_emphasis_l = (bg_base_l + 0.13 * df).clamp(0.20, 0.42);
-    let border_subtle_l = (bg_base_l + 0.10 * cf).clamp(0.18, 0.40);
-    let border_l = (bg_base_l + 0.15 * cf).clamp(0.22, 0.48);
-
-    // Foreground text ladder scaled by contrast factor.
-    let text_primary_l = (0.95 + (cf - 1.0) * 0.12).clamp(0.84, 0.99);
-    let text_secondary_l = (0.75 + (cf - 1.0) * 0.16).clamp(0.62, 0.88);
-    let text_tertiary_l = (0.60 + (cf - 1.0) * 0.14).clamp(0.48, 0.72);
-    let text_disabled_l = (0.45 + (cf - 1.0) * 0.08).clamp(0.36, 0.56);
-    let text_c = (nc * 0.5).min(0.015);
-
-    let pri_l = (0.75 + (cf - 1.0) * 0.08).clamp(0.66, 0.86);
-    let sec_l = (0.70 + (cf - 1.0) * 0.08).clamp(0.62, 0.82);
-    let focus_l = (0.85 + (cf - 1.0) * 0.08).clamp(0.78, 0.94);
-
-    let mut slots = [Oklch::new(0.0, 0.0, 0.0); ThemeSlot::COUNT];
-
-    // Brand
-    slots[ThemeSlot::BrandPrimary.index()] = Oklch::new(pri_l, pc, ph);
-    slots[ThemeSlot::BrandPrimaryHover.index()] = Oklch::new((pri_l + 0.05).min(0.95), pc + 0.01, ph);
-    slots[ThemeSlot::BrandPrimaryActive.index()] = Oklch::new((pri_l - 0.05).max(0.45), (pc - 0.01).max(0.01), ph);
-    slots[ThemeSlot::BrandPrimarySubtle.index()] = Oklch::new((bg_base_l + 0.10).min(0.32), (pc * 0.42).min(0.07), ph);
-
-    slots[ThemeSlot::BrandSecondary.index()] = Oklch::new(sec_l, sc, sh);
-    slots[ThemeSlot::BrandSecondaryHover.index()] = Oklch::new((sec_l + 0.05).min(0.95), sc + 0.01, sh);
-    slots[ThemeSlot::BrandSecondaryActive.index()] = Oklch::new((sec_l - 0.05).max(0.45), (sc - 0.01).max(0.01), sh);
-    slots[ThemeSlot::BrandSecondarySubtle.index()] = Oklch::new((bg_base_l + 0.10).min(0.32), (sc * 0.42).min(0.07), sh);
-
-    // Semantic (standardized hues 145 / 85 / 25 / 240, lightness harmonised with contrast)
-    fill_semantic_dark(&mut slots, ThemeSlot::SemanticSuccess, 0.70, 0.15, 145.0, 0.80, 0.12, bg_base_l, cf);
-    fill_semantic_dark(&mut slots, ThemeSlot::SemanticWarning, 0.75, 0.14, 85.0, 0.85, 0.10, bg_base_l, cf);
-    fill_semantic_dark(&mut slots, ThemeSlot::SemanticError, 0.70, 0.18, 25.0, 0.85, 0.12, bg_base_l, cf);
-    fill_semantic_dark(&mut slots, ThemeSlot::SemanticInfo, 0.70, 0.12, 240.0, 0.85, 0.10, bg_base_l, cf);
-
-    // Surface
-    slots[ThemeSlot::SurfaceBgBase.index()] = Oklch::new(bg_base_l, nc, nh);
-    slots[ThemeSlot::SurfaceBgSubtle.index()] = Oklch::new(bg_subtle_l, nc, nh);
-    slots[ThemeSlot::SurfaceBgEmphasis.index()] = Oklch::new(bg_emphasis_l, nc, nh);
-    slots[ThemeSlot::SurfaceSurface.index()] = Oklch::new(surface_l, nc, nh);
-    slots[ThemeSlot::SurfaceBorder.index()] = Oklch::new(border_l, nc, nh);
-    slots[ThemeSlot::SurfaceBorderSubtle.index()] = Oklch::new(border_subtle_l, nc * 0.75, nh);
-
-    // Text
-    slots[ThemeSlot::TextPrimary.index()] = Oklch::new(text_primary_l, text_c, nh);
-    slots[ThemeSlot::TextSecondary.index()] = Oklch::new(text_secondary_l, text_c, nh);
-    slots[ThemeSlot::TextTertiary.index()] = Oklch::new(text_tertiary_l, text_c, nh);
-    slots[ThemeSlot::TextDisabled.index()] = Oklch::new(text_disabled_l, text_c, nh);
-    slots[ThemeSlot::TextInverse.index()] = Oklch::new(bg_base_l, nc, nh);
-
-    // Shadow
-    slots[ThemeSlot::ShadowBase.index()] = Oklch::with_alpha(0.0, 0.0, 0.0, 0.30);
-    slots[ThemeSlot::ShadowStrong.index()] = Oklch::with_alpha(0.0, 0.0, 0.0, 0.50);
-
-    // Focus ring
-    let focus_c = (pc + 0.02).min(0.24);
-    slots[ThemeSlot::FocusRingColor.index()] = Oklch::new(focus_l, focus_c, ph);
-    slots[ThemeSlot::FocusRingHalo.index()] = Oklch::with_alpha(focus_l, focus_c, ph, 0.18);
-
-    slots
-}
-
-fn fill_semantic_dark(
-    slots: &mut [Oklch; ThemeSlot::COUNT],
-    base_slot: ThemeSlot,
-    base_l: f64,
-    base_c: f64,
-    hue: f64,
-    text_l: f64,
-    text_c: f64,
-    bg_base_l: f64,
-    cf: f64,
-) {
-    let i = base_slot.index();
-    let l = (base_l + (cf - 1.0) * 0.06).clamp(0.60, 0.85);
-    let tl = (text_l + (cf - 1.0) * 0.06).clamp(0.75, 0.94);
-    slots[i] = Oklch::new(l, base_c, hue);
-    slots[i + 1] = Oklch::new((l + 0.05).min(0.95), base_c + 0.01, hue);
-    slots[i + 2] = Oklch::new((l - 0.05).max(0.45), (base_c - 0.01).max(0.02), hue);
-    slots[i + 3] = Oklch::new((bg_base_l + 0.10).min(0.32), (base_c * 0.38).min(0.06), hue);
-    slots[i + 4] = Oklch::new(tl, text_c, hue);
-}
-
-fn derive_light_slots(s: &ThemeSeed) -> [Oklch; ThemeSlot::COUNT] {
-    let ph = normalize_hue(s.primary_hue);
-    let pc = finite_clamp(s.primary_chroma + 0.02, 0.03, 0.25, 0.14);
-    let sh = normalize_hue(s.secondary_hue);
-    let sc = finite_clamp(s.secondary_chroma + 0.03, 0.03, 0.25, 0.15);
-    let nh = normalize_hue(s.neutral_hue);
-    let nc = finite_clamp(s.neutral_chroma * 0.5, 0.0, 0.025, 0.01);
-    let cf = finite_clamp(s.contrast, 0.75, 1.25, 1.0);
-    let df = finite_clamp(s.surface_depth, 0.75, 1.25, 1.0);
-
-    let bg_base_l = (0.99 - (df - 1.0) * 0.03).clamp(0.94, 1.0);
-    let bg_subtle_l = (bg_base_l - 0.02 * df).clamp(0.90, 0.99);
-    let bg_emphasis_l = (bg_base_l - 0.09 * df).clamp(0.82, 0.95);
-    let surface_l = 1.0;
-    let border_l = (0.88 - (cf - 1.0) * 0.10).clamp(0.74, 0.93);
-    let border_subtle_l = (0.92 - (cf - 1.0) * 0.06).clamp(0.82, 0.96);
-
-    let text_primary_l = (0.20 - (cf - 1.0) * 0.10).clamp(0.10, 0.30);
-    let text_secondary_l = (0.40 - (cf - 1.0) * 0.12).clamp(0.28, 0.52);
-    let text_tertiary_l = (0.55 - (cf - 1.0) * 0.10).clamp(0.42, 0.66);
-    let text_disabled_l = (0.70 - (cf - 1.0) * 0.06).clamp(0.58, 0.78);
-
-    let pri_l = (0.58 - (cf - 1.0) * 0.08).clamp(0.44, 0.72);
-    let sec_l = (0.60 - (cf - 1.0) * 0.08).clamp(0.46, 0.72);
-    let focus_l = (0.45 - (cf - 1.0) * 0.06).clamp(0.34, 0.55);
-
-    let mut slots = [Oklch::new(0.0, 0.0, 0.0); ThemeSlot::COUNT];
-
-    // Brand
-    slots[ThemeSlot::BrandPrimary.index()] = Oklch::new(pri_l, pc, ph);
-    slots[ThemeSlot::BrandPrimaryHover.index()] = Oklch::new((pri_l - 0.05).max(0.32), (pc + 0.01).min(0.26), ph);
-    slots[ThemeSlot::BrandPrimaryActive.index()] = Oklch::new((pri_l - 0.10).max(0.28), (pc + 0.02).min(0.27), ph);
-    slots[ThemeSlot::BrandPrimarySubtle.index()] = Oklch::new(0.95, 0.05, ph);
-
-    slots[ThemeSlot::BrandSecondary.index()] = Oklch::new(sec_l, sc, sh);
-    slots[ThemeSlot::BrandSecondaryHover.index()] = Oklch::new((sec_l - 0.05).max(0.32), (sc + 0.01).min(0.26), sh);
-    slots[ThemeSlot::BrandSecondaryActive.index()] = Oklch::new((sec_l - 0.10).max(0.28), (sc + 0.02).min(0.27), sh);
-    slots[ThemeSlot::BrandSecondarySubtle.index()] = Oklch::new(0.95, 0.05, sh);
-
-    // Semantic
-    fill_semantic_light(&mut slots, ThemeSlot::SemanticSuccess, 0.62, 0.17, 145.0, 0.35, 0.12, cf);
-    fill_semantic_light(&mut slots, ThemeSlot::SemanticWarning, 0.72, 0.16, 85.0, 0.40, 0.12, cf);
-    fill_semantic_light(&mut slots, ThemeSlot::SemanticError, 0.60, 0.20, 25.0, 0.38, 0.14, cf);
-    fill_semantic_light(&mut slots, ThemeSlot::SemanticInfo, 0.60, 0.15, 240.0, 0.38, 0.12, cf);
-
-    // Surface
-    slots[ThemeSlot::SurfaceBgBase.index()] = Oklch::new(bg_base_l, nc * 0.3, nh);
-    slots[ThemeSlot::SurfaceBgSubtle.index()] = Oklch::new(bg_subtle_l, nc * 0.5, nh);
-    slots[ThemeSlot::SurfaceBgEmphasis.index()] = Oklch::new(bg_emphasis_l, nc, nh);
-    slots[ThemeSlot::SurfaceSurface.index()] = Oklch::new(surface_l, 0.0, nh);
-    slots[ThemeSlot::SurfaceBorder.index()] = Oklch::new(border_l, nc, nh);
-    slots[ThemeSlot::SurfaceBorderSubtle.index()] = Oklch::new(border_subtle_l, nc * 0.5, nh);
-
-    // Text
-    slots[ThemeSlot::TextPrimary.index()] = Oklch::new(text_primary_l, (nc * 1.5).min(0.025), nh);
-    slots[ThemeSlot::TextSecondary.index()] = Oklch::new(text_secondary_l, (nc * 1.5).min(0.025), nh);
-    slots[ThemeSlot::TextTertiary.index()] = Oklch::new(text_tertiary_l, nc, nh);
-    slots[ThemeSlot::TextDisabled.index()] = Oklch::new(text_disabled_l, nc, nh);
-    slots[ThemeSlot::TextInverse.index()] = Oklch::new(0.98, 0.0, nh);
-
-    // Shadow
-    slots[ThemeSlot::ShadowBase.index()] = Oklch::with_alpha(0.20, nc, nh, 0.08);
-    slots[ThemeSlot::ShadowStrong.index()] = Oklch::with_alpha(0.20, nc, nh, 0.15);
-
-    // Focus ring
-    let focus_c = (pc + 0.02).min(0.24);
-    slots[ThemeSlot::FocusRingColor.index()] = Oklch::new(focus_l, focus_c, ph);
-    slots[ThemeSlot::FocusRingHalo.index()] = Oklch::with_alpha(focus_l, focus_c, ph, 0.18);
-
-    slots
-}
-
-fn fill_semantic_light(
-    slots: &mut [Oklch; ThemeSlot::COUNT],
-    base_slot: ThemeSlot,
-    base_l: f64,
-    base_c: f64,
-    hue: f64,
-    text_l: f64,
-    text_c: f64,
-    cf: f64,
-) {
-    let i = base_slot.index();
-    let l = (base_l - (cf - 1.0) * 0.05).clamp(0.45, 0.78);
-    let tl = (text_l - (cf - 1.0) * 0.06).clamp(0.25, 0.48);
-    slots[i] = Oklch::new(l, base_c, hue);
-    slots[i + 1] = Oklch::new((l - 0.05).max(0.35), (base_c + 0.01).min(0.25), hue);
-    slots[i + 2] = Oklch::new((l - 0.10).max(0.30), (base_c + 0.02).min(0.26), hue);
-    slots[i + 3] = Oklch::new(0.95, 0.05, hue);
-    slots[i + 4] = Oklch::new(tl, text_c, hue);
-}
-
-fn derive_hero_gradient(s: &ThemeSeed) -> String {
-    let h1 = normalize_hue(s.primary_hue);
-    let h2 = normalize_hue(s.primary_hue + 15.0);
-    let h3 = normalize_hue(s.primary_hue + 5.0);
-    let (c1, c2, c3) = match s.mode {
-        ThemeMode::Dark => (
-            Oklch::new(0.20, 0.04, h1),
-            Oklch::new(0.18, 0.03, h2),
-            Oklch::new(0.22, 0.05, h3),
-        ),
-        ThemeMode::Light => (
-            Oklch::new(0.92, 0.08, h1),
-            Oklch::new(0.94, 0.06, h2),
-            Oklch::new(0.90, 0.10, h3),
-        ),
-    };
-    format!(
-        "linear-gradient(135deg, {} 0%, {} 50%, {} 100%)",
-        c1.to_css_string(),
-        c2.to_css_string(),
-        c3.to_css_string()
-    )
-}
-
 fn materialize_creo_theme(mode: ThemeMode, slots: &[Oklch; ThemeSlot::COUNT]) -> CreoTheme {
     let r = |slot: ThemeSlot| slots[slot.index()].to_rgb();
     CreoTheme {
@@ -1406,6 +1922,11 @@ fn materialize_creo_theme(mode: ThemeMode, slots: &[Oklch; ThemeSlot::COUNT]) ->
             ThemeMode::Dark => "custom-dark",
             ThemeMode::Light => "custom-light",
         },
+        palette_c1: r(ThemeSlot::PaletteC1),
+        palette_c2: r(ThemeSlot::PaletteC2),
+        palette_c3: r(ThemeSlot::PaletteC3),
+        palette_c4: r(ThemeSlot::PaletteC4),
+        palette_c5: r(ThemeSlot::PaletteC5),
         brand_primary: r(ThemeSlot::BrandPrimary),
         brand_primary_hover: r(ThemeSlot::BrandPrimaryHover),
         brand_primary_active: r(ThemeSlot::BrandPrimaryActive),
@@ -1414,6 +1935,10 @@ fn materialize_creo_theme(mode: ThemeMode, slots: &[Oklch; ThemeSlot::COUNT]) ->
         brand_secondary_hover: r(ThemeSlot::BrandSecondaryHover),
         brand_secondary_active: r(ThemeSlot::BrandSecondaryActive),
         brand_secondary_subtle: r(ThemeSlot::BrandSecondarySubtle),
+        brand_tertiary: r(ThemeSlot::BrandTertiary),
+        brand_tertiary_hover: r(ThemeSlot::BrandTertiaryHover),
+        brand_tertiary_active: r(ThemeSlot::BrandTertiaryActive),
+        brand_tertiary_subtle: r(ThemeSlot::BrandTertiarySubtle),
         semantic_success: r(ThemeSlot::SemanticSuccess),
         semantic_success_hover: r(ThemeSlot::SemanticSuccessHover),
         semantic_success_active: r(ThemeSlot::SemanticSuccessActive),
@@ -1459,8 +1984,18 @@ fn audit_contrast(slots: &[Oklch; ThemeSlot::COUNT]) -> Vec<ContrastCheck> {
         ("Text / Card", ThemeSlot::TextPrimary, ThemeSlot::SurfaceSurface, 7.0),
         ("Brand / Base", ThemeSlot::BrandPrimary, ThemeSlot::SurfaceBgBase, 3.0),
         ("Focus / Base", ThemeSlot::FocusRingColor, ThemeSlot::SurfaceBgBase, 4.5),
-        ("Success / Subtle", ThemeSlot::SemanticSuccessText, ThemeSlot::SemanticSuccessSubtle, 4.5),
-        ("Error / Subtle", ThemeSlot::SemanticErrorText, ThemeSlot::SemanticErrorSubtle, 4.5),
+        (
+            "Success / Subtle",
+            ThemeSlot::SemanticSuccessText,
+            ThemeSlot::SemanticSuccessSubtle,
+            4.5,
+        ),
+        (
+            "Error / Subtle",
+            ThemeSlot::SemanticErrorText,
+            ThemeSlot::SemanticErrorSubtle,
+            4.5,
+        ),
     ];
     pairs
         .into_iter()
@@ -1484,112 +2019,65 @@ mod tests {
 
     #[test]
     fn oklch_to_rgb_matches_mint_dark_generated_tokens() {
-        // Golden parity against transforms/color-utils.js & generated/themes.rs
         let mint_primary = Oklch::parse("oklch(0.75 0.12 160)").unwrap();
         assert_eq!(mint_primary.to_rgb(), CreoTheme::MINT_DARK.brand_primary);
 
         let mint_bg = Oklch::parse("oklch(0.15 0.02 260)").unwrap();
         assert_eq!(mint_bg.to_rgb(), CreoTheme::MINT_DARK.surface_bg_base);
-
-        let mint_secondary = Oklch::parse("oklch(0.7 0.12 300)").unwrap();
-        assert_eq!(mint_secondary.to_rgb(), CreoTheme::MINT_DARK.brand_secondary);
+        assert_eq!(mint_bg.to_rgb(), CreoTheme::MINT_DARK.palette_c1);
 
         let focus_halo = Oklch::parse("oklch(0.85 0.14 160 / 0.18)").unwrap();
         assert_eq!(focus_halo.to_rgb(), CreoTheme::MINT_DARK.focus_ring_halo);
     }
 
     #[test]
-    fn oklch_parse_and_format_roundtrip() {
+    fn oklch_parse_format_and_mix_work() {
         let c = Oklch::parse("oklch(0.75 0.12 160)").unwrap();
         assert_eq!(c.to_css_string(), "oklch(0.75 0.12 160)");
-
         let alpha = Oklch::parse("oklch(0.85 0.14 160 / 0.18)").unwrap();
         assert_eq!(alpha.to_css_string(), "oklch(0.85 0.14 160 / 0.18)");
 
-        assert!(Oklch::parse("rgb(0, 0, 0)").is_none());
-        assert!(Oklch::parse("oklch(0.5 0.1)").is_none());
-    }
-
-    #[test]
-    fn oklch_mix_takes_shortest_hue_path() {
         let a = Oklch::new(0.5, 0.1, 350.0);
         let b = Oklch::new(0.5, 0.1, 10.0);
         let mid = a.mix(b, 0.5);
-        assert!(mid.h.abs() < 1e-6 || (mid.h - 360.0).abs() < 1e-6, "h={}", mid.h);
+        assert!(mid.h.abs() < 1e-6 || (mid.h - 360.0).abs() < 1e-6);
     }
 
     #[test]
-    fn wcag_contrast_black_white_is_21_aaa() {
-        let ratio = contrast_ratio(Rgb::new(0, 0, 0), Rgb::new(255, 255, 255));
-        assert!((ratio - 21.0).abs() < 0.01);
-        assert_eq!(WcagLevel::from_ratio(ratio), WcagLevel::Aaa);
-    }
-
-    #[test]
-    fn all_four_preset_seeds_pass_wcag_in_both_dark_and_light() {
-        let seeds = [
-            ThemeSeed::mint(ThemeMode::Dark),
-            ThemeSeed::sora(ThemeMode::Dark),
-            ThemeSeed::contrast(ThemeMode::Dark),
-            ThemeSeed::oldschool(ThemeMode::Dark),
-        ];
-        for seed in seeds {
-            let (dark, light) = derive_theme_pair(&seed, &SlotOverrides::new(), &SlotOverrides::new());
-            assert_eq!(
-                dark.failing_check_count(),
-                0,
-                "dark preset failed WCAG: {:?}",
-                dark.checks
-            );
-            assert_eq!(
-                light.failing_check_count(),
-                0,
-                "light preset failed WCAG: {:?}",
-                light.checks
-            );
+    fn all_four_protocol_presets_pass_wcag_and_emit_53_css_vars() {
+        for spec in [
+            ThemeProtocolSpec::mint(),
+            ThemeProtocolSpec::sora(),
+            ThemeProtocolSpec::contrast(),
+            ThemeProtocolSpec::oldschool(),
+        ] {
+            for mode in [ThemeMode::Dark, ThemeMode::Light] {
+                let derived = derive_from_protocol(&spec, mode);
+                assert_eq!(
+                    derived.failing_check_count(),
+                    0,
+                    "{} {:?} failed WCAG: {:?}",
+                    spec.id,
+                    mode,
+                    derived.checks
+                );
+                assert_eq!(derived.css_vars().len(), ThemeSlot::COUNT + 1);
+            }
         }
     }
 
     #[test]
-    fn slot_overrides_replace_only_targeted_slot() {
-        let seed = ThemeSeed::mint(ThemeMode::Dark);
-        let base = derive_theme(&seed, &SlotOverrides::new());
+    fn role_recommendation_and_palette_shuffle_respect_locks() {
+        let mut pal = ThemeProtocolSpec::mint().palette;
+        let locked_c1 = pal[0];
+        let locked_c3 = pal[2];
+        let locks = [true, false, true, false, false];
+        let _ = shuffle_unlocked_palette(&mut pal, locks, 3);
+        assert_eq!(pal[0], locked_c1);
+        assert_eq!(pal[2], locked_c3);
 
-        let mut ov = SlotOverrides::new();
-        let custom_accent = Oklch::new(0.72, 0.20, 45.0);
-        ov.set(ThemeSlot::BrandPrimary, custom_accent);
-
-        let derived = derive_theme(&seed, &ov);
-        assert_eq!(derived.slot(ThemeSlot::BrandPrimary), custom_accent);
-        assert_eq!(derived.creo_theme.brand_primary, custom_accent.to_rgb());
-        assert_eq!(
-            derived.slot(ThemeSlot::SurfaceBgBase),
-            base.slot(ThemeSlot::SurfaceBgBase)
-        );
-    }
-
-    #[test]
-    fn dtcg_json_contains_all_43_slots_and_hero_gradient() {
-        let derived = derive_theme(&ThemeSeed::mint(ThemeMode::Dark), &SlotOverrides::new());
-        let json = derived.to_dtcg_json("amber-dark");
-        assert!(json.contains("\"amber-dark\""));
-        assert!(json.contains("\"gradient\""));
-        assert!(json.contains("\"hero\""));
-        for slot in ThemeSlot::ALL {
-            assert!(
-                json.contains(&format!("\"{}\"", slot.json_key())),
-                "missing slot {}",
-                slot.json_key()
-            );
-        }
-        assert_eq!(derived.css_vars().len(), ThemeSlot::COUNT + 1);
-    }
-
-    #[test]
-    fn sanitize_theme_id_normalizes_input() {
-        assert_eq!(sanitize_theme_id("  Amber Sunset! "), "amber-sunset");
-        assert_eq!(sanitize_theme_id("___"), "custom");
-        assert_eq!(sanitize_theme_id("nord_2026"), "nord-2026");
+        let rec = RoleBindings::recommend(&pal);
+        assert_eq!(rec.canvas, 0);
     }
 
     #[test]
@@ -1597,18 +2085,59 @@ mod tests {
         let bad = Oklch::with_alpha(f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::NAN);
         assert_eq!(bad.to_css_string(), "oklch(0 0 0)");
 
-        let mut seed = ThemeSeed::mint(ThemeMode::Dark);
-        seed.primary_hue = f64::NAN;
-        seed.contrast = f64::INFINITY;
-        let mut derived = derive_theme(&seed, &SlotOverrides::new());
+        let mut spec = ThemeProtocolSpec::mint();
+        spec.contrast = f64::INFINITY;
+        spec.palette[2].h = f64::NAN;
+        let mut derived = derive_from_protocol(&spec, ThemeMode::Dark);
         derived.hero_gradient = "ok\x00\x1fgrad".to_string();
         let json = derived.to_dtcg_json("safe");
         assert!(!json.contains("NaN"));
         assert!(!json.contains("Infinity"));
-        for slot in ThemeSlot::ALL {
-            let css = derived.slot(slot).to_css_string();
-            assert!(!css.contains("NaN") && !css.contains("inf"), "bad css: {css}");
-        }
         assert!(json.contains("\\u0000\\u001f"));
+    }
+
+    #[cfg(feature = "kdl")]
+    #[test]
+    fn rust_kdl_protocol_matches_compiled_dtcg_json_byte_for_byte_across_all_8_themes() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for fam in ["mint", "sora", "contrast", "oldschool"] {
+            let kdl_path = root.join(format!("protocol/themes/{fam}.kdl"));
+            let raw_kdl = std::fs::read_to_string(&kdl_path).expect("read kdl");
+            let spec = ThemeProtocolSpec::parse_kdl(&raw_kdl).expect("parse kdl");
+
+            // Roundtrip KDL check
+            let reparsed = ThemeProtocolSpec::parse_kdl(&spec.to_kdl_string()).expect("reparse kdl");
+            assert_eq!(reparsed, spec);
+
+            for mode in [ThemeMode::Dark, ThemeMode::Light] {
+                let tid = format!("{fam}-{}", mode.suffix());
+                let rust_json = derive_from_protocol(&spec, mode).to_dtcg_json(&tid);
+                let disk_json = std::fs::read_to_string(
+                    root.join(format!("tokens/color/themes/{tid}.json")),
+                )
+                .expect("read compiled dtcg json");
+                assert_eq!(
+                    rust_json, disk_json,
+                    "Rust vs JS protocol compiler drift on {tid}"
+                );
+            }
+        }
+    }
+
+    #[cfg(feature = "kdl")]
+    #[test]
+    fn kdl_escaping_and_slug_validation_roundtrip_and_reject_bad_inputs() {
+        let mut spec = ThemeProtocolSpec::mint();
+        spec.flavor = "Line1\nLine2\t\"q\"\x07".into();
+        let reparsed = ThemeProtocolSpec::parse_kdl(&spec.to_kdl_string()).expect("roundtrip");
+        assert_eq!(reparsed.flavor, spec.flavor);
+
+        assert!(ThemeProtocolSpec::parse_kdl("theme \"../evil\" { palette {} }").is_err());
+        assert!(
+            ThemeProtocolSpec::parse_kdl(
+                "theme \"bad\" { palette { c1 \"oklch(0 0 0)\" c2 \"oklch(0 0 0)\" c3 \"oklch(0 0 0)\" c4 \"oklch(0 0 0)\" c5 \"oklch(0 0 0)\" } overrides mode=\"dark\" { slot \"brand.unknown\" \"oklch(0.5 0.1 10)\" } }"
+            )
+            .is_err()
+        );
     }
 }

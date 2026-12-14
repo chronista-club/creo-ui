@@ -24,7 +24,7 @@ required-features = ["desktop"]
 
 [dependencies]
 anyhow = "1"
-creo-ui = { path = "../rust" }
+creo-ui = { path = "../rust", features = ["kdl"] }
 creo-ui-gpui = { path = "../gpui" }
 futures-util = "0.3"
 gpui = { version = "0.3.0", default-features = false }

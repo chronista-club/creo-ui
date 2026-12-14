@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use creo_ui::designer::{
-    ThemeMode, ThemeSeed, ThemeSlot, ThemeSlotCategory, WcagLevel,
+    ThemeRole, ThemeSlot, ThemeSlotCategory, WcagLevel,
 };
 use creo_ui_gpui::{
     CreoAppThemeExt, CreoButton, CreoButtonSize, CreoButtonVariant, CreoColorSwatch, CreoEdgeShell,
@@ -23,9 +23,9 @@ use creo_ui_gpui::{
     CreoPillSize, CreoPillVariant, CreoScrollList, CreoSelect, CreoSlider, CreoSliderHardwareCue,
     CreoSliderTrackGradient, CreoSpatialExt, CreoSwitch, CreoSwitchSize, CreoThemeId, CreoTitlebar,
     CreoTitlebarButton, DeckDirection, PeekAxis, PresenceDot, PresenceState, SliderSpec,
-    WindowFloatRestore, deck_direction, enter_window_mini_float, exit_window_mini_float,
-    logical_px, readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
-    supports_window_mini_float, to_rgba, tokens,
+    SurfacePadding, WindowFloatRestore, deck_direction, enter_window_mini_float,
+    exit_window_mini_float, logical_px, readable_brand_text, set_window_always_on_top,
+    supports_window_always_on_top, supports_window_mini_float, to_rgba, tokens,
 };
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
@@ -51,7 +51,7 @@ use crate::{
     },
     singleton::ActivateCommand,
     theme_designer::{
-        ThemeDesignerState, ThemePresetFamily, compact_oklch_label, repo_root_for_export_dir,
+        ThemeDesignerState, ThemeStudioStep, compact_oklch_label, repo_root_for_protocol_dir,
     },
 };
 
@@ -143,13 +143,14 @@ impl InspectorView {
         })
         .detach();
 
+        let initial_slug = ThemeDesignerState::default().family_base_slug();
         let theme_id_input = cx.new(|cx| {
             let mut input = CreoInput::new("テーマ名（例: amber）", cx);
-            input.set_text("custom", window, cx);
+            input.set_text(initial_slug, window, cx);
             input
         });
         cx.observe(&theme_id_input, |this, input, cx| {
-            this.theme_designer.theme_id = input.read(cx).text().to_owned();
+            this.theme_designer.set_theme_id(input.read(cx).text().to_owned());
             cx.notify();
         })
         .detach();
@@ -256,34 +257,28 @@ impl InspectorView {
         }
     }
 
-    fn export_theme_pair_and_build(&mut self, cx: &mut Context<Self>) {
-        let dir = self.theme_designer.export_dir.clone();
-        match self.theme_designer.export_dtcg_pair_to_dir(&dir) {
-            Ok((dark_p, light_p)) => {
-                let d_name = dark_p
+    fn save_protocol_kdl_and_build(&mut self, cx: &mut Context<Self>) {
+        let dir = self.theme_designer.protocol_dir.clone();
+        match self.theme_designer.save_protocol_kdl_to_dir(&dir) {
+            Ok(kdl_path) => {
+                let f_name = kdl_path
                     .file_name()
                     .and_then(|s| s.to_str())
-                    .unwrap_or("dark.json")
+                    .unwrap_or("theme.kdl")
                     .to_string();
-                let l_name = light_p
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("light.json")
-                    .to_string();
-                if let Some(repo_root) = repo_root_for_export_dir(&dir) {
+                if let Some(repo_root) = repo_root_for_protocol_dir(&dir) {
                     if self.theme_build_in_flight {
                         self.theme_designer.status_notice = Some((
                             true,
-                            format!("✓ {d_name} & {l_name} 保存（bun run build 実行中）"),
+                            format!("✓ {f_name} 保存（bun run build 実行中）"),
                         ));
                     } else {
                         self.theme_build_in_flight = true;
                         self.theme_designer.status_notice = Some((
                             true,
-                            format!("✓ {d_name} & {l_name} 保存 — bun run build 実行中…"),
+                            format!("✓ {f_name} 保存 — bun run build 実行中…"),
                         ));
-                        let d_done = d_name.clone();
-                        let l_done = l_name.clone();
+                        let f_done = f_name.clone();
                         cx.spawn(async move |this, cx| {
                             let build_res = cx
                                 .background_executor()
@@ -301,7 +296,7 @@ impl InspectorView {
                                         view.theme_designer.status_notice = Some((
                                             true,
                                             format!(
-                                                "✓ {d_done} & {l_done} 保存 & bun run build 完了"
+                                                "✓ {f_done} 保存 & DTCG/Web/Swift/Rust ビルド完了"
                                             ),
                                         ));
                                     }
@@ -312,14 +307,14 @@ impl InspectorView {
                                         view.theme_designer.status_notice = Some((
                                             false,
                                             format!(
-                                                "保存完了 / bun run build 失敗: {first_line}"
+                                                "{f_done} 保存 / bun run build 失敗: {first_line}"
                                             ),
                                         ));
                                     }
                                     Err(err) => {
                                         view.theme_designer.status_notice = Some((
                                             false,
-                                            format!("保存完了 / bun 起動失敗: {err}"),
+                                            format!("{f_done} 保存 / bun 起動失敗: {err}"),
                                         ));
                                     }
                                 }
@@ -331,7 +326,7 @@ impl InspectorView {
                 } else {
                     self.theme_designer.status_notice = Some((
                         true,
-                        format!("✓ {d_name} & {l_name} を {} へ保存", dir.display()),
+                        format!("✓ {f_name} を {} へ保存", dir.display()),
                     ));
                 }
             }
@@ -648,14 +643,10 @@ impl InspectorView {
                 ScriptAction::SetEditorKnob { slot, value } => {
                     let idx = (slot.saturating_sub(1)) as usize;
                     if self.theme_designer.active {
-                        if self.theme_designer.set_seed_param_norm(idx, value) {
-                            if let Some(spec) = ThemeSeed::PARAMS.get(idx) {
-                                let formatted = ThemeDesignerState::format_seed_value(
-                                    *spec,
-                                    self.theme_designer.seed.param(idx),
-                                );
-                                self.last_live_readout = Some((spec.label.to_string(), formatted));
-                            }
+                        if let Some(readout) =
+                            self.theme_designer.apply_hardware_knob_norm(idx, value)
+                        {
+                            self.last_live_readout = Some(readout);
                             self.sync_theme_live_preview(cx);
                             cx.notify();
                         }
@@ -693,14 +684,10 @@ impl InspectorView {
                 ScriptAction::SetRotoKnob { seat, value } => {
                     let seat_idx = (seat.saturating_sub(1)) as usize;
                     if self.theme_designer.active {
-                        if self.theme_designer.set_seed_param_norm(seat_idx, value) {
-                            if let Some(spec) = ThemeSeed::PARAMS.get(seat_idx) {
-                                let formatted = ThemeDesignerState::format_seed_value(
-                                    *spec,
-                                    self.theme_designer.seed.param(seat_idx),
-                                );
-                                self.last_live_readout = Some((spec.label.to_string(), formatted));
-                            }
+                        if let Some(readout) =
+                            self.theme_designer.apply_hardware_knob_norm(seat_idx, value)
+                        {
+                            self.last_live_readout = Some(readout);
                             self.sync_theme_live_preview(cx);
                             cx.notify();
                         }
@@ -1649,40 +1636,52 @@ impl InspectorView {
         let theme = cx.creo_theme();
         let derived = self.theme_designer.derive_current();
         let preview = derived.creo_theme;
-        let current_mode = self.theme_designer.seed.mode;
+        let current_mode = self.theme_designer.mode;
+        let current_step = self.theme_designer.step;
         let live_on = self.theme_designer.live_preview;
         let active_cat = self.theme_designer.active_category;
         let selected_slot = self.theme_designer.selected_slot;
         let override_count = self.theme_designer.current_overrides().len();
+        #[cfg(feature = "midi-io")]
+        let roto_connected = self.roto_is_held();
+        #[cfg(not(feature = "midi-io"))]
+        let roto_connected = false;
 
         let mut list_items: Vec<AnyElement> = Vec::new();
 
-        // 1. Preset + Mode + Live Preview Strip
-        let mut preset_row = div()
-            .w_full()
+        // 0. 2-Step Studio Header (`1. Palette` | `2. Roles & Tune`) + Mode & Live toggle
+        let step_tabs = div()
             .flex()
-            .flex_wrap()
             .items_center()
-            .justify_between()
-            .gap(logical_px(6.0))
-            .py(logical_px(4.0));
-
-        let mut preset_pills = div().flex().flex_wrap().items_center().gap(logical_px(4.0));
-        for family in ThemePresetFamily::ALL {
-            preset_pills = preset_pills.child(
-                CreoButton::new(
-                    SharedString::from(format!("td-preset-{}", family.slug())),
-                    family.label(),
-                )
-                .variant(CreoButtonVariant::Ghost)
-                .size(CreoButtonSize::S)
-                .on_click(cx.listener(move |this, _ev, _win, cx| {
-                    this.theme_designer.apply_preset(family);
-                    this.sync_theme_live_preview(cx);
-                    cx.notify();
-                })),
+            .gap(logical_px(4.0))
+            .child(
+                CreoButton::new("td-step-palette", "1. Palette")
+                    .variant(if current_step == ThemeStudioStep::Palette {
+                        CreoButtonVariant::Primary
+                    } else {
+                        CreoButtonVariant::Secondary
+                    })
+                    .size(CreoButtonSize::S)
+                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                        this.theme_designer.set_step(ThemeStudioStep::Palette);
+                        this.sync_theme_live_preview(cx);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                CreoButton::new("td-step-roles", "2. Roles & Tune")
+                    .variant(if current_step == ThemeStudioStep::RolesAndTune {
+                        CreoButtonVariant::Primary
+                    } else {
+                        CreoButtonVariant::Secondary
+                    })
+                    .size(CreoButtonSize::S)
+                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                        this.theme_designer.set_step(ThemeStudioStep::RolesAndTune);
+                        this.sync_theme_live_preview(cx);
+                        cx.notify();
+                    })),
             );
-        }
 
         let weak_live = cx.weak_entity();
         let mode_live_controls = div()
@@ -1690,20 +1689,14 @@ impl InspectorView {
             .items_center()
             .gap(logical_px(6.0))
             .child(
-                CreoButton::new(
-                    "td-mode-toggle",
-                    match current_mode {
-                        ThemeMode::Dark => "Dark",
-                        ThemeMode::Light => "Light",
-                    },
-                )
-                .variant(CreoButtonVariant::Secondary)
-                .size(CreoButtonSize::S)
-                .on_click(cx.listener(|this, _ev, _win, cx| {
-                    this.theme_designer.toggle_mode();
-                    this.sync_theme_live_preview(cx);
-                    cx.notify();
-                })),
+                CreoButton::new("td-mode-toggle", current_mode.label())
+                    .variant(CreoButtonVariant::Secondary)
+                    .size(CreoButtonSize::S)
+                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                        this.theme_designer.toggle_mode();
+                        this.sync_theme_live_preview(cx);
+                        cx.notify();
+                    })),
             )
             .child(
                 CreoSwitch::new("td-live-preview", live_on)
@@ -1718,10 +1711,648 @@ impl InspectorView {
                     }),
             );
 
-        preset_row = preset_row.child(preset_pills).child(mode_live_controls);
-        list_items.push(preset_row.into_any_element());
+        list_items.push(
+            div()
+                .w_full()
+                .py(logical_px(4.0))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(logical_px(6.0))
+                .child(step_tabs)
+                .child(mode_live_controls)
+                .into_any_element(),
+        );
 
-        // 2. Live Component & Elevation Preview Card + WCAG Audit Badges
+        // Load existing KDL SSOT manifests (`protocol/themes/*.kdl`)
+        let available_kdls = self.theme_designer.available_kdl_themes();
+        let cur_slug = self.theme_designer.family_base_slug();
+        let mut kdl_strip = div()
+            .w_full()
+            .pb(logical_px(4.0))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(logical_px(4.0))
+            .child(
+                div()
+                    .text_size(logical_px(10.0))
+                    .font(cx.resolve_creo_mono_font())
+                    .text_color(to_rgba(theme.text_tertiary))
+                    .child("KDL:"),
+            );
+        for kdl_id in available_kdls {
+            let is_cur = kdl_id == cur_slug;
+            let id_for_load = kdl_id.clone();
+            kdl_strip = kdl_strip.child(
+                CreoButton::new(
+                    SharedString::from(format!("td-load-kdl-{kdl_id}")),
+                    SharedString::from(kdl_id),
+                )
+                .variant(if is_cur {
+                    CreoButtonVariant::Secondary
+                } else {
+                    CreoButtonVariant::Ghost
+                })
+                .size(CreoButtonSize::S)
+                .on_click(cx.listener(move |this, _ev, win, cx| {
+                    let target_id = id_for_load.clone();
+                    if let Err(err) = this.theme_designer.load_kdl_theme(&target_id) {
+                        this.theme_designer.status_notice = Some((false, err));
+                    } else {
+                        this.theme_id_input.update(cx, |inp, cx| {
+                            inp.set_text(target_id, win, cx);
+                        });
+                        this.sync_theme_live_preview(cx);
+                    }
+                    cx.notify();
+                })),
+            );
+        }
+        list_items.push(kdl_strip.into_any_element());
+
+        // ══════════════════════════════════════════════════════════════════════
+        // STEP 1: 5-Color Palette Studio (Focus 100% on crafting C1..C5)
+        // ══════════════════════════════════════════════════════════════════════
+        if current_step == ThemeStudioStep::Palette {
+            let sel_sw = self.theme_designer.selected_swatch % 5;
+            let locks = self.theme_designer.locked_swatches;
+            let any_locked = locks.iter().any(|&b| b);
+
+            let mut swatch_columns = div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(logical_px(5.0));
+
+            for idx in 0..5 {
+                let col = self.theme_designer.spec.palette[idx];
+                let rgb = col.to_rgb();
+                let is_sel = idx == sel_sw;
+                let is_locked = locks[idx];
+                let fg_on_swatch = if col.l > 0.60 {
+                    to_rgba(tokens::Rgb::new(18, 20, 24))
+                } else {
+                    to_rgba(tokens::Rgb::new(246, 247, 250))
+                };
+                let border_c = if is_sel {
+                    to_rgba(theme.focus_ring_color)
+                } else {
+                    to_rgba(theme.surface_border)
+                };
+
+                let lock_chip = div()
+                    .id(SharedString::from(format!("td-sw-lock-{idx}")))
+                    .role(Role::Button)
+                    .cursor_pointer()
+                    .px(logical_px(4.0))
+                    .py(logical_px(1.0))
+                    .rounded(logical_px(tokens::RADIUS_XS))
+                    .bg(if is_locked {
+                        Rgba {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.58,
+                        }
+                    } else {
+                        Rgba {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.22,
+                        }
+                    })
+                    .text_size(logical_px(9.0))
+                    .font(cx.resolve_creo_mono_font())
+                    .text_color(Rgba {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: if is_locked { 0.98 } else { 0.72 },
+                    })
+                    .child(if is_locked { "LOCK" } else { "FREE" })
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.theme_designer.toggle_swatch_lock(idx);
+                        cx.notify();
+                    }));
+
+                // Stacked vertical layout so 5 swatches fit cleanly at narrow 380px width
+                let col_card = div()
+                    .id(SharedString::from(format!("td-sw-card-{idx}")))
+                    .role(Role::Button)
+                    .cursor_pointer()
+                    .flex_1()
+                    .min_w_0()
+                    .h(logical_px(82.0))
+                    .p(logical_px(5.0))
+                    .rounded(logical_px(tokens::RADIUS_M))
+                    .bg(to_rgba(rgb))
+                    .border_2()
+                    .border_color(border_c)
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .justify_between()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .text_size(logical_px(11.0))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(fg_on_swatch)
+                            .child(SharedString::from(if is_sel {
+                                format!("●C{}", idx + 1)
+                            } else {
+                                format!("C{}", idx + 1)
+                            })),
+                    )
+                    .child(lock_chip)
+                    .child(
+                        div()
+                            .w_full()
+                            .truncate()
+                            .font(cx.resolve_creo_mono_font())
+                            .text_size(logical_px(9.0))
+                            .text_color(fg_on_swatch.alpha(0.88))
+                            .child(SharedString::from(col.to_hex())),
+                    )
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.theme_designer.selected_swatch = idx;
+                        #[cfg(feature = "midi-io")]
+                        this.push_hardware_projection();
+                        cx.notify();
+                    }));
+
+                swatch_columns = swatch_columns.child(col_card);
+            }
+
+            let shuffle_bar = div()
+                .w_full()
+                .pt(logical_px(4.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(logical_px(6.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(logical_px(6.0))
+                        .child(
+                            CreoButton::new("td-shuffle-palette", "Shuffle (再提案)")
+                                .variant(CreoButtonVariant::Secondary)
+                                .size(CreoButtonSize::S)
+                                .on_click(cx.listener(|this, _ev, _win, cx| {
+                                    this.theme_designer.shuffle_palette();
+                                    this.sync_theme_live_preview(cx);
+                                    cx.notify();
+                                })),
+                        )
+                        .when(any_locked, |el| {
+                            el.child(
+                                CreoButton::new("td-unlock-all", "全ロック解除")
+                                    .variant(CreoButtonVariant::Ghost)
+                                    .size(CreoButtonSize::S)
+                                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                                        this.theme_designer.locked_swatches = [false; 5];
+                                        cx.notify();
+                                    })),
+                            )
+                        }),
+                )
+                .child(
+                    CreoButton::new("td-goto-roles", "役割紐付けへ →")
+                        .variant(CreoButtonVariant::Primary)
+                        .size(CreoButtonSize::S)
+                        .on_click(cx.listener(|this, _ev, _win, cx| {
+                            this.theme_designer.set_step(ThemeStudioStep::RolesAndTune);
+                            this.sync_theme_live_preview(cx);
+                            cx.notify();
+                        })),
+                );
+
+            list_items.push(
+                div()
+                    .w_full()
+                    .p(logical_px(8.0))
+                    .rounded(logical_px(tokens::RADIUS_M))
+                    .bg(to_rgba(theme.surface_bg_subtle))
+                    .border_1()
+                    .border_color(to_rgba(theme.surface_border_subtle))
+                    .flex()
+                    .flex_col()
+                    .gap(logical_px(4.0))
+                    .child(swatch_columns)
+                    .child(shuffle_bar)
+                    .into_any_element(),
+            );
+
+            // Harmony Chord Knobs (ROTO Knobs 1..4)
+            list_items.push(
+                div()
+                    .w_full()
+                    .pt(logical_px(6.0))
+                    .pb(logical_px(2.0))
+                    .text_size(logical_px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(to_rgba(theme.text_tertiary))
+                    .child("HARMONY CHORD · ロック外連動 (KNOB 1–4)")
+                    .into_any_element(),
+            );
+
+            let h_now = self.theme_designer.harmony;
+            let harmony_specs: [(
+                usize,
+                &'static str,
+                &'static str,
+                &'static str,
+                f64,
+                f64,
+                f64,
+                f64,
+                &'static str,
+                CreoSliderTrackGradient,
+                bool,
+            ); 4] = [
+                (
+                    0,
+                    "base_hue",
+                    "Base Hue",
+                    "BASE H",
+                    h_now.base_hue,
+                    0.0,
+                    359.0,
+                    1.0,
+                    "°",
+                    CreoSliderTrackGradient::oklch_hue(0.72, h_now.chroma_balance),
+                    false,
+                ),
+                (
+                    1,
+                    "hue_spread",
+                    "Hue Spread (色相の開き)",
+                    "SPREAD",
+                    h_now.hue_spread,
+                    15.0,
+                    180.0,
+                    1.0,
+                    "°",
+                    CreoSliderTrackGradient::Taper,
+                    false,
+                ),
+                (
+                    2,
+                    "chroma_balance",
+                    "Chroma Balance",
+                    "CHROMA",
+                    h_now.chroma_balance,
+                    0.04,
+                    0.24,
+                    0.005,
+                    "",
+                    CreoSliderTrackGradient::oklch_chroma(0.72, h_now.base_hue, 0.24),
+                    false,
+                ),
+                (
+                    3,
+                    "lightness_rhythm",
+                    "Lightness Rhythm",
+                    "RHYTHM",
+                    h_now.lightness_rhythm,
+                    0.60,
+                    1.30,
+                    0.02,
+                    "x",
+                    CreoSliderTrackGradient::Taper,
+                    true,
+                ),
+            ];
+
+            for (h_idx, hid, h_lbl, h_short, h_val, min, max, step, unit, grad, detent) in
+                harmony_specs
+            {
+                let mut sp = SliderSpec::new(min, max).step(step);
+                if !unit.is_empty() {
+                    sp = sp.unit(unit);
+                }
+                let cue = if roto_connected {
+                    CreoSliderHardwareCue::Motorized {
+                        centre_indent: detent,
+                    }
+                } else {
+                    CreoSliderHardwareCue::None
+                };
+                let weak_h = cx.weak_entity();
+                list_items.push(
+                    CreoSlider::new(
+                        SharedString::from(format!("td-harm-{hid}")),
+                        h_lbl,
+                        h_val,
+                        sp,
+                    )
+                    .compact_strip(true)
+                    .knob_badge(CreoKnobBadge::new((h_idx + 1) as u8, true))
+                    .ground_key(h_short)
+                    .track_gradient(grad)
+                    .hardware_cue(cue)
+                    .on_change(move |next, _win, cx| {
+                        let _ = weak_h.update(cx, |this, cx| {
+                            this.theme_designer.set_harmony_field(h_idx, *next);
+                            this.sync_theme_live_preview(cx);
+                            cx.notify();
+                        });
+                    })
+                    .into_any_element(),
+                );
+            }
+
+            // Selected Swatch C{sel_sw+1} Solo OKLCH Editor (ROTO Knobs 5..7, Knob 8 selects C1..C5)
+            let sw_col = self.theme_designer.spec.palette[sel_sw];
+            list_items.push(
+                div()
+                    .w_full()
+                    .pt(logical_px(8.0))
+                    .pb(logical_px(2.0))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(logical_px(10.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(SharedString::from(format!(
+                                "SOLO SWATCH C{} · {} (KNOB 5–7 / 8=選択)",
+                                sel_sw + 1,
+                                sw_col.to_css_string()
+                            ))),
+                    )
+                    .into_any_element(),
+            );
+
+            let solo_channels: [(
+                u8,
+                u8,
+                &'static str,
+                String,
+                f64,
+                f64,
+                f64,
+                f64,
+                &'static str,
+                CreoSliderTrackGradient,
+            ); 3] = [
+                (
+                    0,
+                    5,
+                    "Lightness (L)",
+                    format!("C{} L", sel_sw + 1),
+                    sw_col.l,
+                    0.0,
+                    1.0,
+                    0.01,
+                    "",
+                    CreoSliderTrackGradient::oklch_lightness(sw_col.c, sw_col.h),
+                ),
+                (
+                    1,
+                    6,
+                    "Chroma (C)",
+                    format!("C{} C", sel_sw + 1),
+                    sw_col.c,
+                    0.0,
+                    0.30,
+                    0.005,
+                    "",
+                    CreoSliderTrackGradient::oklch_chroma(sw_col.l, sw_col.h, 0.30),
+                ),
+                (
+                    2,
+                    7,
+                    "Hue (H)",
+                    format!("C{} H", sel_sw + 1),
+                    sw_col.h,
+                    0.0,
+                    359.0,
+                    1.0,
+                    "°",
+                    CreoSliderTrackGradient::oklch_hue(sw_col.l, sw_col.c.max(0.08)),
+                ),
+            ];
+
+            for (ch, knob_num, lbl, short_k, val, min, max, step, unit, grad) in solo_channels {
+                let mut sp = SliderSpec::new(min, max).step(step);
+                if !unit.is_empty() {
+                    sp = sp.unit(unit);
+                }
+                let cue = if roto_connected {
+                    CreoSliderHardwareCue::Motorized {
+                        centre_indent: false,
+                    }
+                } else {
+                    CreoSliderHardwareCue::None
+                };
+                let weak_sw = cx.weak_entity();
+                list_items.push(
+                    CreoSlider::new(
+                        SharedString::from(format!("td-sw-solo-{sel_sw}-{ch}")),
+                        lbl,
+                        val,
+                        sp,
+                    )
+                    .compact_strip(true)
+                    .knob_badge(CreoKnobBadge::new(knob_num, true))
+                    .ground_key(SharedString::from(short_k))
+                    .track_gradient(grad)
+                    .hardware_cue(cue)
+                    .on_change(move |next, _win, cx| {
+                        let _ = weak_sw.update(cx, |this, cx| {
+                            this.theme_designer.set_swatch_channel(sel_sw, ch, *next);
+                            this.sync_theme_live_preview(cx);
+                            cx.notify();
+                        });
+                    })
+                    .into_any_element(),
+                );
+            }
+
+            return CreoScrollList::new("theme-designer-scroll")
+                .track_scroll(&self.theme_scroll)
+                .padding(SurfacePadding::S)
+                .gap(CreoListGap::Xs)
+                .children(list_items)
+                .into_any_element();
+        }
+
+        // ══════════════════════════════════════════════════════════════════════
+        // STEP 2: Role Binding (`C1..C5` -> UI Concepts) + Fine-Tune
+        // ══════════════════════════════════════════════════════════════════════
+        let roles_toolbar = div()
+            .w_full()
+            .py(logical_px(2.0))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(4.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(logical_px(4.0))
+                    .child(
+                        CreoButton::new("td-roles-recommend", "自動おすすめ")
+                            .variant(CreoButtonVariant::Secondary)
+                            .size(CreoButtonSize::S)
+                            .on_click(cx.listener(|this, _ev, _win, cx| {
+                                this.theme_designer.recommend_roles_now();
+                                this.sync_theme_live_preview(cx);
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        CreoButton::new("td-roles-rotate", "主/副/差 ローテート")
+                            .variant(CreoButtonVariant::Ghost)
+                            .size(CreoButtonSize::S)
+                            .on_click(cx.listener(|this, _ev, _win, cx| {
+                                this.theme_designer.rotate_accents();
+                                this.sync_theme_live_preview(cx);
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        CreoButton::new("td-roles-swap", "主⇄副 入替")
+                            .variant(CreoButtonVariant::Ghost)
+                            .size(CreoButtonSize::S)
+                            .on_click(cx.listener(|this, _ev, _win, cx| {
+                                this.theme_designer.swap_primary_secondary();
+                                this.sync_theme_live_preview(cx);
+                                cx.notify();
+                            })),
+                    ),
+            );
+        list_items.push(roles_toolbar.into_any_element());
+
+        // 5 Role Binding Rows (ROTO Knobs 1..5)
+        let mut roles_card = div()
+            .w_full()
+            .p(logical_px(8.0))
+            .rounded(logical_px(tokens::RADIUS_M))
+            .bg(to_rgba(theme.surface_bg_subtle))
+            .border_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
+            .flex()
+            .flex_col()
+            .gap(logical_px(5.0));
+
+        for (r_idx, role) in ThemeRole::ALL.into_iter().enumerate() {
+            let assigned = self.theme_designer.spec.roles.get(role);
+            let assigned_rgb = self.theme_designer.spec.palette[assigned].to_rgb();
+            let mut pills = div().flex().flex_shrink_0().items_center().gap(logical_px(2.5));
+
+            for sw_i in 0..5 {
+                let sw_rgb = self.theme_designer.spec.palette[sw_i].to_rgb();
+                let is_on = sw_i == assigned;
+                let pill = div()
+                    .id(SharedString::from(format!(
+                        "td-bind-{}-{sw_i}",
+                        role.short()
+                    )))
+                    .role(Role::Button)
+                    .cursor_pointer()
+                    .flex_shrink_0()
+                    .px(logical_px(4.5))
+                    .py(logical_px(2.0))
+                    .rounded(logical_px(tokens::RADIUS_XS))
+                    .border_1()
+                    .border_color(if is_on {
+                        to_rgba(theme.focus_ring_color)
+                    } else {
+                        to_rgba(theme.surface_border)
+                    })
+                    .bg(if is_on {
+                        to_rgba(theme.surface_surface)
+                    } else {
+                        to_rgba(theme.surface_bg_base).alpha(0.35)
+                    })
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(3.0))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .w(logical_px(7.0))
+                            .h(logical_px(7.0))
+                            .rounded(logical_px(2.0))
+                            .bg(to_rgba(sw_rgb)),
+                    )
+                    .child(
+                        div()
+                            .font(cx.resolve_creo_mono_font())
+                            .text_size(logical_px(9.5))
+                            .font_weight(if is_on {
+                                FontWeight::BOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .text_color(if is_on {
+                                to_rgba(theme.text_primary)
+                            } else {
+                                to_rgba(theme.text_tertiary)
+                            })
+                            .child(SharedString::from(format!("C{}", sw_i + 1))),
+                    )
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.theme_designer.set_role(role, sw_i);
+                        this.sync_theme_live_preview(cx);
+                        cx.notify();
+                    }));
+                pills = pills.child(pill);
+            }
+
+            let mut left_lbl = div().flex().items_center().gap(logical_px(5.0)).min_w_0();
+            if let Some(b) = CreoKnobBadge::new((r_idx + 1) as u8, true) {
+                left_lbl = left_lbl.child(b.render_badge(&theme));
+            }
+            left_lbl = left_lbl
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .w(logical_px(11.0))
+                        .h(logical_px(11.0))
+                        .rounded(logical_px(3.0))
+                        .bg(to_rgba(assigned_rgb))
+                        .border_1()
+                        .border_color(to_rgba(theme.surface_border)),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(logical_px(11.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(to_rgba(theme.text_primary))
+                        .child(role.label()),
+                );
+
+            roles_card = roles_card.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(logical_px(6.0))
+                    .child(left_lbl)
+                    .child(pills),
+            );
+        }
+        list_items.push(roles_card.into_any_element());
+
+        // Live Component & 3-Accent Preview Card + WCAG Audit Badges
         let failing = derived.failing_check_count();
         let mut wcag_strip = div().flex().flex_wrap().items_center().gap(logical_px(4.0));
         for check in &derived.checks {
@@ -1785,7 +2416,6 @@ impl InspectorView {
                         .size(CreoPillSize::S),
                     ),
             )
-            // Surface ladder preview
             .child(
                 div()
                     .w_full()
@@ -1800,13 +2430,15 @@ impl InspectorView {
                     .child(
                         div()
                             .flex()
+                            .flex_wrap()
                             .items_center()
                             .justify_between()
+                            .gap(logical_px(4.0))
                             .child(
                                 div()
-                                    .text_size(logical_px(11.5))
+                                    .text_size(logical_px(11.0))
                                     .text_color(to_rgba(preview.text_secondary))
-                                    .child("Surface / Secondary text"),
+                                    .child("Surface / 3 Accents"),
                             )
                             .child(
                                 div()
@@ -1815,25 +2447,36 @@ impl InspectorView {
                                     .gap(logical_px(4.0))
                                     .child(
                                         div()
-                                            .px(logical_px(8.0))
+                                            .px(logical_px(7.0))
                                             .py(logical_px(2.0))
                                             .rounded(logical_px(tokens::RADIUS_S))
                                             .bg(to_rgba(preview.brand_primary))
-                                            .text_size(logical_px(11.0))
+                                            .text_size(logical_px(10.5))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(to_rgba(preview.text_inverse))
                                             .child("Primary"),
                                     )
                                     .child(
                                         div()
-                                            .px(logical_px(8.0))
+                                            .px(logical_px(7.0))
                                             .py(logical_px(2.0))
                                             .rounded(logical_px(tokens::RADIUS_S))
                                             .bg(to_rgba(preview.brand_secondary))
-                                            .text_size(logical_px(11.0))
+                                            .text_size(logical_px(10.5))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(to_rgba(preview.text_inverse))
                                             .child("Secondary"),
+                                    )
+                                    .child(
+                                        div()
+                                            .px(logical_px(7.0))
+                                            .py(logical_px(2.0))
+                                            .rounded(logical_px(tokens::RADIUS_S))
+                                            .bg(to_rgba(preview.brand_tertiary))
+                                            .text_size(logical_px(10.5))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(to_rgba(preview.text_inverse))
+                                            .child("Tertiary"),
                                     ),
                             ),
                     )
@@ -1888,95 +2531,81 @@ impl InspectorView {
 
         list_items.push(preview_card.into_any_element());
 
-        // 3. Seed 8-Knob Bank (ROTO Bank 1)
-        list_items.push(
-            div()
-                .w_full()
-                .pt(logical_px(6.0))
-                .pb(logical_px(2.0))
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_size(logical_px(11.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(to_rgba(theme.text_tertiary))
-                        .child("SEED · ROTO BANK 1 (8 KNOBS)"),
-                )
-                .into_any_element(),
-        );
-
-        let default_seed = ThemeSeed::mint(current_mode);
-        let seed_now = self.theme_designer.seed;
-        #[cfg(feature = "midi-io")]
-        let roto_connected = self.roto_is_held();
-        #[cfg(not(feature = "midi-io"))]
-        let roto_connected = false;
-        for spec in ThemeSeed::PARAMS {
-            let idx = spec.index;
-            let cur_val = self.theme_designer.seed.param(idx);
-            let init_val = default_seed.param(idx);
-            let modified = (cur_val - init_val).abs() > 1e-6;
-            let mut slider_spec = SliderSpec::new(spec.min, spec.max).step(spec.step);
-            if !spec.unit.is_empty() {
-                slider_spec = slider_spec.unit(spec.unit);
+        // Tuning Factors (ROTO Knobs 6 & 7)
+        let cue_factor = if roto_connected {
+            CreoSliderHardwareCue::Motorized {
+                centre_indent: true,
             }
-            let badge = CreoKnobBadge::new((idx + 1) as u8, true);
-            let track_gradient = match idx {
-                0 => CreoSliderTrackGradient::oklch_hue(0.72, seed_now.primary_chroma),
-                1 => CreoSliderTrackGradient::oklch_chroma(0.72, seed_now.primary_hue, spec.max),
-                2 => CreoSliderTrackGradient::oklch_hue(0.70, seed_now.secondary_chroma),
-                3 => CreoSliderTrackGradient::oklch_chroma(0.70, seed_now.secondary_hue, spec.max),
-                4 => CreoSliderTrackGradient::oklch_hue(0.55, 0.06),
-                5 => CreoSliderTrackGradient::oklch_chroma(0.35, seed_now.neutral_hue, spec.max),
-                _ => CreoSliderTrackGradient::Taper,
-            };
-            let hardware_cue = if roto_connected {
-                CreoSliderHardwareCue::Motorized {
-                    centre_indent: idx == 6 || idx == 7,
-                }
-            } else {
-                CreoSliderHardwareCue::None
-            };
-            let weak_set = cx.weak_entity();
-            let weak_rst = cx.weak_entity();
-
-            let slider = CreoSlider::new(
-                SharedString::from(format!("td-seed-{}", spec.id)),
-                SharedString::from(spec.label),
-                cur_val,
-                slider_spec,
+        } else {
+            CreoSliderHardwareCue::None
+        };
+        let weak_cf = cx.weak_entity();
+        let weak_cf_rst = cx.weak_entity();
+        let cf_val = self.theme_designer.spec.contrast;
+        list_items.push(
+            CreoSlider::new(
+                "td-tune-contrast",
+                "Contrast",
+                cf_val,
+                SliderSpec::new(0.75, 1.25).step(0.02).unit("x"),
             )
-            .initial_value(Some(init_val))
+            .initial_value(Some(1.0))
             .compact_strip(true)
-            .knob_badge(badge)
-            .track_gradient(track_gradient)
-            .hardware_cue(hardware_cue)
-            .ground_key(SharedString::from(spec.short))
-            .modified(modified)
+            .knob_badge(CreoKnobBadge::new(6, true))
+            .ground_key("CNTRST")
+            .hardware_cue(cue_factor)
+            .modified((cf_val - 1.0).abs() > 1e-6)
             .on_change(move |next, _win, cx| {
-                let _ = weak_set.update(cx, |this, cx| {
-                    this.theme_designer.set_seed_param_value(idx, *next);
-                    let formatted = ThemeDesignerState::format_seed_value(spec, *next);
-                    this.last_live_readout = Some((spec.label.to_string(), formatted));
+                let _ = weak_cf.update(cx, |this, cx| {
+                    this.theme_designer.spec.contrast = next.clamp(0.75, 1.25);
                     this.sync_theme_live_preview(cx);
                     cx.notify();
                 });
             })
             .on_reset(move |_win, cx| {
-                let _ = weak_rst.update(cx, |this, cx| {
-                    let base = ThemeSeed::mint(this.theme_designer.seed.mode).param(idx);
-                    this.theme_designer.set_seed_param_value(idx, base);
+                let _ = weak_cf_rst.update(cx, |this, cx| {
+                    this.theme_designer.spec.contrast = 1.0;
                     this.sync_theme_live_preview(cx);
                     cx.notify();
                 });
-            });
+            })
+            .into_any_element(),
+        );
 
-            list_items.push(slider.into_any_element());
-        }
+        let weak_df = cx.weak_entity();
+        let weak_df_rst = cx.weak_entity();
+        let df_val = self.theme_designer.spec.surface_depth;
+        list_items.push(
+            CreoSlider::new(
+                "td-tune-depth",
+                "Surface Depth",
+                df_val,
+                SliderSpec::new(0.75, 1.25).step(0.02).unit("x"),
+            )
+            .initial_value(Some(1.0))
+            .compact_strip(true)
+            .knob_badge(CreoKnobBadge::new(7, true))
+            .ground_key("DEPTH")
+            .hardware_cue(cue_factor)
+            .modified((df_val - 1.0).abs() > 1e-6)
+            .on_change(move |next, _win, cx| {
+                let _ = weak_df.update(cx, |this, cx| {
+                    this.theme_designer.spec.surface_depth = next.clamp(0.75, 1.25);
+                    this.sync_theme_live_preview(cx);
+                    cx.notify();
+                });
+            })
+            .on_reset(move |_win, cx| {
+                let _ = weak_df_rst.update(cx, |this, cx| {
+                    this.theme_designer.spec.surface_depth = 1.0;
+                    this.sync_theme_live_preview(cx);
+                    cx.notify();
+                });
+            })
+            .into_any_element(),
+        );
 
-        // 4. 43-Slot Individual Overrides
+        // 52-Slot Individual Overrides
         let mut slot_header = div()
             .w_full()
             .pt(logical_px(10.0))
@@ -1990,9 +2619,9 @@ impl InspectorView {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(to_rgba(theme.text_tertiary))
                     .child(SharedString::from(if override_count > 0 {
-                        format!("SLOTS (43) · OVERRIDES ({override_count})")
+                        format!("SLOTS (52) · OVERRIDES ({override_count})")
                     } else {
-                        "SLOTS (43) · 個別微調整".to_string()
+                        "SLOTS (52) · 個別微調整".to_string()
                     })),
             );
         if override_count > 0 {
@@ -2160,7 +2789,7 @@ impl InspectorView {
                 let channels: [(u8, &'static str, f64, f64, f64, f64); 3] = [
                     (0, "Lightness (L)", col.l, 0.0, 1.0, 0.01),
                     (1, "Chroma (C)", col.c, 0.0, 0.30, 0.005),
-                    (2, "Hue (H)", col.h, 0.0, 360.0, 1.0),
+                    (2, "Hue (H)", col.h, 0.0, 359.0, 1.0),
                 ];
                 for (ch, label, val, min, max, step) in channels {
                     let weak_ch = cx.weak_entity();
@@ -2214,7 +2843,8 @@ impl InspectorView {
 
         CreoScrollList::new("theme-designer-scroll")
             .track_scroll(&self.theme_scroll)
-            .gap(CreoListGap::None)
+            .padding(SurfacePadding::S)
+            .gap(CreoListGap::Xs)
             .children(list_items)
             .into_any_element()
     }
@@ -2247,7 +2877,7 @@ impl InspectorView {
                             .truncate()
                             .text_size(logical_px(10.5))
                             .text_color(to_rgba(theme.text_tertiary))
-                            .child(SharedString::from(format!("{base_slug}-{{dark,light}}.json"))),
+                            .child(SharedString::from(format!("protocol/themes/{base_slug}.kdl"))),
                     ),
             )
             .child(
@@ -2264,31 +2894,31 @@ impl InspectorView {
                             .gap(logical_px(6.0))
                             .child(
                                 CreoButton::new(
-                                    "td-export-pair",
+                                    "td-save-kdl",
                                     if self.theme_build_in_flight {
                                         "ビルド中…"
                                     } else {
-                                        "Pair 書き出し"
+                                        "KDL 保存 & Build"
                                     },
                                 )
                                 .variant(CreoButtonVariant::Primary)
                                 .size(CreoButtonSize::S)
                                 .disabled(self.theme_build_in_flight)
                                 .on_click(cx.listener(|this, _ev, _win, cx| {
-                                    this.export_theme_pair_and_build(cx);
+                                    this.save_protocol_kdl_and_build(cx);
                                 })),
                             )
                             .child(
-                                CreoButton::new("td-copy-json", "JSON コピー")
+                                CreoButton::new("td-copy-kdl", "KDL コピー")
                                     .variant(CreoButtonVariant::Secondary)
                                     .size(CreoButtonSize::S)
                                     .on_click(cx.listener(|this, _ev, _win, cx| {
-                                        let slug = this.theme_designer.current_theme_slug();
-                                        let json = this.theme_designer.derive_current().to_dtcg_json(&slug);
-                                        cx.write_to_clipboard(ClipboardItem::new_string(json));
+                                        let slug = this.theme_designer.family_base_slug();
+                                        let kdl = this.theme_designer.spec.to_kdl_string();
+                                        cx.write_to_clipboard(ClipboardItem::new_string(kdl));
                                         this.theme_designer.status_notice = Some((
                                             true,
-                                            format!("✓ {slug}.json をコピーしました"),
+                                            format!("✓ {slug}.kdl をコピーしました"),
                                         ));
                                         cx.notify();
                                     })),
@@ -2387,7 +3017,7 @@ impl InspectorView {
                     },
                     theme_active && self.theme_designer.live_preview,
                     if theme_active {
-                        self.theme_designer.seed.mode.label().to_string()
+                        self.theme_designer.mode.label().to_string()
                     } else {
                         "Standby".to_string()
                     },
@@ -2575,7 +3205,7 @@ impl InspectorView {
         if theme_active {
             let weak_live = cx.weak_entity();
             let live_on = self.theme_designer.live_preview;
-            let mode_lbl = self.theme_designer.seed.mode.label();
+            let mode_lbl = self.theme_designer.mode.label();
             row3 = row3
                 .child(
                     div()
@@ -2607,18 +3237,18 @@ impl InspectorView {
                 )
                 .child(
                     CreoButton::new(
-                        "mini-hud-export-pair",
+                        "mini-hud-save-kdl",
                         if self.theme_build_in_flight {
                             "ビルド中…"
                         } else {
-                            "Pair 書き出し"
+                            "KDL 保存"
                         },
                     )
                     .variant(CreoButtonVariant::Primary)
                     .size(CreoButtonSize::S)
                     .disabled(self.theme_build_in_flight)
                     .on_click(cx.listener(|this, _ev, _win, cx| {
-                        this.export_theme_pair_and_build(cx);
+                        this.save_protocol_kdl_and_build(cx);
                     })),
                 );
         } else if let Some(surf) = surf_opt {

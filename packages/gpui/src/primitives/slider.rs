@@ -389,7 +389,7 @@ impl CreoKnobBadge {
         }
     }
 
-    pub(crate) fn render_badge(self, theme: &CreoTheme) -> Div {
+    pub fn render_badge(self, theme: &CreoTheme) -> Div {
         let (bg, fg, border) = if self.armed {
             (
                 to_rgba(theme.brand_primary),

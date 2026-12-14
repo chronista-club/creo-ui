@@ -1,62 +1,60 @@
-# ThemeDesigner — OKLCH テーマ導出コア & `creo-inspector` Theme タブ
+# ThemeDesigner & Creo Theme Protocol v1 (`protocol/themes/*.kdl`)
 
-**Status**: Phase 1 Shipped (`packages/rust/src/designer.rs`, `packages/inspector/src/theme_designer.rs`, `packages/editor-host/src/link.ts`)
+**Status**: Shipped (`protocol/themes/*.kdl`, `transforms/protocol-compiler.js`, `packages/rust/src/designer.rs`, `packages/inspector/src/theme_designer.rs`)
 **Related**: [theme-system.md](./theme-system.md), [05-creo-inspector.md](./05-creo-inspector.md), [editor-link.md](./editor-link.md)
 
 ---
 
-## 1. 目的と位置づけ
+## 1. 真の Root (SSOT): Creo Theme Protocol v1 (`protocol/themes/*.kdl`)
 
-`creo-ui` の公式テーマ（`tokens/color/themes/{id}-{dark,light}.json`）を **物理ノブ（ROTO-Control）または GUI スライダーでライブに探り、そのまま W3C DTCG JSON ペアとして書き出す** 制作ツール（[theme-system.md](./theme-system.md) Roadmap Phase 4）。
+テーマの真の Single Source of Truth はフラット展開後の DTCG JSON ではなく、**5 色スウォッチ（`c1`〜`c5`）と UI 役割マッピングを保持する KDL v2 マニフェスト `protocol/themes/{id}.kdl`** とする。
 
-- **案 C（共有コア構成）**: 純粋な OKLCH 導出・WCAG 監査・DTCG JSON 生成ロジックを `packages/rust/src/designer.rs`（`#![forbid(unsafe_code)]`・外部依存ゼロ）に閉じ込め、Phase 1 では `creo-inspector`（GPUI + ROTO）から駆動し、Phase 2 で Web `apps/site` Lab へ同一数式・ゴールデンテストで展開する。
+```kdl
+// Creo Theme Protocol v1 — Single Source of Truth
+theme "mint" name="Creo" {
+  flavor "Default mint green accent — 萌芽、創造の原色"
 
----
+  palette {
+    c1 "oklch(0.15 0.02 260)"
+    c2 "oklch(0.95 0.01 260)"
+    c3 "oklch(0.75 0.12 160)"
+    c4 "oklch(0.7 0.12 300)"
+    c5 "oklch(0.75 0.11 195)"
+  }
 
-## 2. Pure Derivation Core (`creo_ui::designer`)
+  roles canvas=1 ink=2 primary=3 secondary=4 tertiary=5
+  tuning contrast=1 surface-depth=1
+  overrides mode="dark" {}
+  overrides mode="light" {}
+}
+```
 
-### 2.1 8 Seed パラメータ（ROTO Bank 1 = 8 ノブ）
+### 1.1 コンパイルパイプライン
+1. `protocol/themes/{id}.kdl`（真の SSOT、無損失で再読込・再編集可能）
+2. `bun run build:protocol`（`scripts/compile-protocol.mjs` / `transforms/protocol-compiler.js`、`bun run build` の先頭で自動実行）
+3. `tokens/color/themes/{id}-{dark,light}.json`（自動生成される W3C DTCG 互換中間層・52 色スロット + `gradient.hero` = 53 トークン。`bun run health` で鮮度検証）
+4. Style Dictionary により Web (`tokens.css`)・Swift (`Themes.swift` / `Tokens.swift`)・Rust (`themes.rs` / `tokens.rs`) を一括生成。
 
-| Seat | ID | Label | ROTO LCD | Range / Step | Haptics |
-|---:|---|---|---|---|---|
-| 1 | `primary_hue` | Primary Hue | `PRI H` | `0..360°` / `1` | Smooth |
-| 2 | `primary_chroma` | Primary Chroma | `PRI C` | `0.02..0.24` / `0.005` | Smooth |
-| 3 | `secondary_hue` | Secondary Hue | `SEC H` | `0..360°` / `1` | Smooth |
-| 4 | `secondary_chroma` | Secondary Chroma | `SEC C` | `0.02..0.24` / `0.005` | Smooth |
-| 5 | `neutral_hue` | Neutral Hue | `NEU H` | `0..360°` / `1` | Smooth |
-| 6 | `neutral_chroma` | Neutral Tint | `NEU C` | `0.00..0.05` / `0.002` | Smooth |
-| 7 | `contrast` | Contrast | `CNTRST` | `0.75..1.25x` / `0.02` | CentreIndent (`1.0x`) |
-| 8 | `surface_depth` | Surface Depth | `DEPTH` | `0.75..1.25x` / `0.02` | CentreIndent (`1.0x`) |
-
-- 既存 4 ファミリー（`Mint` / `Sora` / `Paradox` / `Oldschool`）を出発点プリセットとして読込可能。
-- `SlotOverrides` により、導出した 43 色スロットのうち任意の項目を `L / C / H (/ A)` で個別上書きできる（Dark / Light 独立保持）。
-- OKLCH → Oklab → Linear sRGB → `Rgb` 変換は `transforms/color-utils.js` と同一係数を使用し、`CreoTheme::MINT_DARK` とのバイト一致を単体テストで保証する。
-- WCAG 2.1 §1.4.3 の 7 ペア（`Text/Base`, `Subtext/Base`, `Text/Card`, `Brand/Base`, `Focus/Base`, `Success/Subtle`, `Error/Subtle`）をリアルタイム計算する。
-
----
-
-## 3. ライブ反映ブリッジ（Editor Link `theme_vars` / `clear_theme`）
-
-`SurfaceInbound` / `LinkInbound` に後方互換の 2 コマンドを追加した:
-
-- `{"t": "theme_vars", "vars": {"--color-brand-primary": "oklch(...)", ...}}`
-  - `packages/editor-host/src/link.ts` は `--color-*` プレフィックスの文字列のみを受理し、`document.documentElement.style` へ即時適用する（非 `--color-*` キーは無視）。
-- `{"t": "clear_theme"}`
-  - 適用済みのインライン `--color-*` 上書きのみを撤去し、アプリ本来の `[data-theme]` へ戻す（`installLink` の cleanup 時にも自動撤去）。
-- `creo-inspector` 自身は `CreoAppThemeExt::set_creo_custom_theme(derived.creo_theme)` で自身の GPUI ウィンドウへ即時反映する。
+### 1.2 最低保証トークン（5 種パレット & 3 段ブランド色）
+すべてのテーマは最低 spec として以下を持つ:
+- **5 原色パレット**: `palette.c1`〜`palette.c5`（CSS: `--color-palette-c1`..`c5` / Swift: `paletteC1`..`C5` / Rust: `palette_c1`..`c5`）
+- **3 段ブランドアクセント**: `brand.primary*`, `brand.secondary*`, `brand.tertiary*`（各 `base / hover / active / subtle`）
+- Rust `creo_ui::designer`（`#![forbid(unsafe_code)]`、ベースゼロ依存 + optional `kdl` feature）と JS `transforms/protocol-compiler.js` は同一導出式を持ち、全 8 テーマ × 53 トークン = 424 トークンのバイト一致を単体テストで保証する。
 
 ---
 
-## 4. `creo-inspector` の `Theme` タブ & 書き出し
+## 2. `creo-inspector` の 2 ステップ制作フロー（`Theme` タブ）
 
-- 並列タブ列（`Global | Theme | Component...`）に `Theme` タブを常駐（対象プロセス未接続の待機状態からも「ThemeDesigner を開く」で単体起動可能）。
-- `Theme` タブ選択中は ROTO-Control の Bank 1（Seat 1–8）が自動的に 8 Seed ノブへ切り替わり、物理ノブ回転で Inspector 自身と接続中アプリが同時に染まる。
-- 下部 Export Dock（および Mini Float HUD）から以下を実行できる:
-  - **Pair 書き出し**: `{slug}-dark.json` と `{slug}-light.json` を `tokens/color/themes/`（自動検出、リポ外では `~/Desktop/creo-themes`）へ W3C DTCG JSON 形式で出力。`creo-ui` リポ内（`<repo>/tokens/color/themes`）への書き出し時は、バックグラウンドで自動的に `bun run build` を実行して Web / Swift / Rust 全プラットフォーム生成物へ反映し、完了・失敗をステータス行へ通知する。
-  - **JSON コピー**: 現在プレビュー中バリアントの DTCG JSON をクリップボードへコピー。
-  - **適用リセット**: `Live` プレビューを OFF にし、Inspector 自身のプリセットテーマ復元と接続アプリへの `clear_theme` 送信を行う。
-- **OKLCH 実スペクトル & 物理ノブ UI**:
-  - `Theme` タブの Hue / Chroma / Lightness スライダーには `CreoSliderTrackGradient::OklchSpectrum` を適用。
-  - 通常スライダーはテーパー発光グラデーション＋初期値からの増減差分ハイライト（＋=`brand_primary` / −=`brand_secondary`）を描画し、ROTO-Control 接続時は `Motorized`（`CentreIndent` ノッチ付き）、nanoKONTROL2 接続時は `Pickup`（未キャッチ時のゴースト針＋誘導ブリッジ）を自動出し分けする。
-- **Mini Float HUD（ディスプレイ右上自動移動）**:
-  - タイトルバーの縮小ボタンから `320×118px` の 3 段ミニ HUD カードへ縮小し、現在ディスプレイの `visibleFrame` 右上（余白 14px）へアニメーション移動＋自動最前面化。展開ボタンで元のウィンドウ位置・サイズとピン状態を復元する。
+### Step 1: `1. Palette`（5 色パレット作成に集中）
+UI の役割概念を一旦切り離し、世界観となる 5 色スウォッチ `C1`〜`C5` の調和を作るステージ:
+- 大きな **5 枚カラースウォッチ**（個別 `LOCK / FREE` ロック付き）＋ **`Shuffle (再提案)`**（ロック外のスウォッチのみ黄金角ハーモニーで再提案）
+- **ROTO-Control Bank 1（8 ノブ）**:
+  - Seat 1–4 (`BASE H`, `SPREAD`, `CHROMA`, `RHYTHM`): ロック外の 5 色を和音のように連動変化
+  - Seat 5–7 (`Ci L`, `Ci C`, `Ci H`): 選択中スウォッチのダイレクト OKLCH 調整（実 OKLCH スペクトルバー）
+  - Seat 8 (`SWATCH`): 編集対象スウォッチ切替（`C1`〜`C5` ハプティクスステップ、切替と同時にモーターノブ 5–7 が該当色の L/C/H へ追従）
+
+### Step 2: `2. Roles & Tune`（役割の紐付け → ワンクリック入替 → 微調整 → 保存）
+1. Step 2 へ進んだ時点で、5 色の明度・彩度から **`Canvas(地)` / `Ink(文字)` / `Primary(主)` / `Secondary(副)` / `Tertiary(差)`** を自動おすすめ割当。
+2. **`自動おすすめ`**・**`主/副/差 ローテート`**・**`主⇄副 入替`** や各ロール行の `C1`〜`C5` ピル（または ROTO Seat 1–5）でワンクリック入れ替え。
+3. ROTO Seat 6–8 で `Contrast` / `Surface Depth` / `Dark・Light` を調整し、必要に応じて 52 スロットの個別微調整（Overrides）を行う。
+4. 下部 Dock（または Mini Float HUD）の **`KDL 保存 & Build`** で `protocol/themes/{id}.kdl` へ保存し、バックグラウンドで自動的に `bun run build` を走らせて全プラットフォーム生成物まで反映する（上部 `KDL:` バーから既存 `.kdl` の無損失再編集も可能）。
