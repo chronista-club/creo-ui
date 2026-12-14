@@ -671,7 +671,7 @@ impl InspectorView {
                                 state
                                     .bank
                                     .apply_pickup_knob(idx, value, field, cur)
-                                    .map(|v| (field.clone(), v))
+                                    .map(|v| ((*field).clone(), v))
                             })
                         };
                         if let Some((field, next_val)) = next_cmd {
