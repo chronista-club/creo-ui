@@ -57,7 +57,7 @@ jobs:
       - name: Packed consumer install / types / browser build / locked reinstall
         run: bun run test:packages
 
-      - name: Token pipeline invariants (transforms/pipeline.test.js + color-utils)
+      - name: Token pipeline invariants (transforms/pipeline.test.ts + color-utils)
         run: bun run test:transforms
 
       - name: Docs drift check (site の class / data 属性 / var / specifier を実物と照合)
@@ -78,6 +78,7 @@ jobs:
         # 忘れていないか検証する。Web の dist/ は gitignore なので対象外。
         run: |
           git diff --exit-code \
+            tokens/color/themes/ \
             packages/swift/Sources/CreoUI/Generated/ \
             packages/rust/src/generated/
 
@@ -119,6 +120,10 @@ jobs:
       - name: Test (egui feature)
         working-directory: packages/rust
         run: cargo test --features egui --verbose
+
+      - name: Test (kdl protocol parity feature)
+        working-directory: packages/rust
+        run: cargo test --features kdl --verbose
 
       - name: Check & Test creo-ui-gpui (lib)
         working-directory: packages/gpui

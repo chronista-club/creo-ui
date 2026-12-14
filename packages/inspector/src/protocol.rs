@@ -137,6 +137,10 @@ pub enum SurfaceInbound {
     SelectNode {
         id: String,
     },
+    ThemeVars {
+        vars: std::collections::BTreeMap<String, String>,
+    },
+    ClearTheme,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

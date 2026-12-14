@@ -43,6 +43,16 @@ impl Rgb {
 pub const COLOR_SURFACE_SCRIM: Rgb = Rgb::with_alpha(0, 0, 0, 102);
 /// Dialog (中央 modal) backdrop scrim — 50% black overlay。 drawer (40%) より強く content を後退させ、 user の注意を modal に集中させる。 dark/light theme 共通。
 pub const COLOR_SURFACE_SCRIM_MODAL: Rgb = Rgb::with_alpha(0, 0, 0, 128);
+/// Theme palette pillar 1
+pub const COLOR_PALETTE_C1: Rgb = Rgb::new(7, 11, 20);
+/// Theme palette pillar 2
+pub const COLOR_PALETTE_C2: Rgb = Rgb::new(235, 239, 245);
+/// Theme palette pillar 3
+pub const COLOR_PALETTE_C3: Rgb = Rgb::new(97, 197, 148);
+/// Theme palette pillar 4
+pub const COLOR_PALETTE_C4: Rgb = Rgb::new(170, 141, 222);
+/// Theme palette pillar 5
+pub const COLOR_PALETTE_C5: Rgb = Rgb::new(67, 195, 195);
 /// Brand primary (base)
 pub const COLOR_BRAND_PRIMARY: Rgb = Rgb::new(97, 197, 148);
 /// Brand primary — hover
@@ -59,6 +69,14 @@ pub const COLOR_BRAND_SECONDARY_HOVER: Rgb = Rgb::new(187, 154, 244);
 pub const COLOR_BRAND_SECONDARY_ACTIVE: Rgb = Rgb::new(154, 127, 200);
 /// Brand secondary — subtle tint surface
 pub const COLOR_BRAND_SECONDARY_SUBTLE: Rgb = Rgb::new(37, 28, 54);
+/// Brand tertiary (base)
+pub const COLOR_BRAND_TERTIARY: Rgb = Rgb::new(67, 195, 195);
+/// Brand tertiary — hover
+pub const COLOR_BRAND_TERTIARY_HOVER: Rgb = Rgb::new(68, 214, 214);
+/// Brand tertiary — active / pressed
+pub const COLOR_BRAND_TERTIARY_ACTIVE: Rgb = Rgb::new(65, 178, 178);
+/// Brand tertiary — subtle tint surface
+pub const COLOR_BRAND_TERTIARY_SUBTLE: Rgb = Rgb::new(0, 40, 40);
 /// Semantic success (base)
 pub const COLOR_SEMANTIC_SUCCESS: Rgb = Rgb::new(91, 182, 97);
 /// Semantic success — hover
@@ -125,12 +143,12 @@ pub const COLOR_TEXT_INVERSE: Rgb = Rgb::new(7, 11, 20);
 pub const COLOR_SHADOW_BASE: Rgb = Rgb::with_alpha(0, 0, 0, 77);
 /// Shadow tint — strong
 pub const COLOR_SHADOW_STRONG: Rgb = Rgb::with_alpha(0, 0, 0, 128);
+/// Focus ring color — outer 2px solid ring
+pub const COLOR_FOCUS_RING_COLOR: Rgb = Rgb::new(111, 234, 174);
+/// Focus halo — inner 4px subtle bg tint
+pub const COLOR_FOCUS_RING_HALO: Rgb = Rgb::with_alpha(111, 234, 174, 46);
 /// Hero gradient — marketing / splash surfaces
 pub const COLOR_GRADIENT_HERO: &str = "linear-gradient(135deg, oklch(0.2 0.04 160) 0%, oklch(0.18 0.03 175) 50%, oklch(0.22 0.05 165) 100%)";
-/// Focus ring color — outer 2px solid ring (mint-dark、 brand 同 hue + luminance UP で AAA contrast 確保)
-pub const COLOR_FOCUS_RING_COLOR: Rgb = Rgb::new(111, 234, 174);
-/// Focus halo — inner 4px subtle bg tint、 ring を 「包む glow」 として演出
-pub const COLOR_FOCUS_RING_HALO: Rgb = Rgb::with_alpha(111, 234, 174, 46);
 /// Flat — z=0、 base plane (no elevation)
 pub const DEPTH_FLAT: f32 = 0_f32;
 /// Raised — subtle hover lift / sidebar active item

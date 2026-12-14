@@ -2,7 +2,7 @@
 
 creo-ui Design System tokens for Apple platforms (iOS / macOS / watchOS / tvOS).
 
-単一の W3C Design Tokens (DTCG) から生成された SwiftUI `Color` extension / `CreoUITokens` 定数に加え、8 theme の `CreoTheme` 注入と `.creoText()` typography modifier を Swift Package Manager 経由で提供する。
+単一の W3C Design Tokens (DTCG) から生成された SwiftUI `Color` extension / `CreoUITokens` 定数に加え、8 theme の `CreoTheme` 注入、`.creoText()` typography modifier、および **Principal Layout Shells (`CUEdgeShell` / `CURail`) + 4兄弟共通 3時間視点レンズ (`CUStageLens`)** を Swift Package Manager 経由で提供する。
 
 ## 対応 Platform
 
@@ -33,7 +33,7 @@ targets: [
 ]
 ```
 
-実例: ladyland (bikeboy-ladyland) が `.package(path: "../../creo-ui/packages/swift")` で
+実例: Ladyland (`chronista-club/ladyland`) が `.package(path: "../../creo-ui/packages/swift")` で
 導入済み (2026-07-30)。
 
 > **URL + version 指定 (`.package(url:from:)`) は現状使えません** — SPM は repo root の
@@ -101,6 +101,54 @@ bodyLead / body / bodyEmphasis / bodyHelper / bodyCaption` の 10 種
 (web 実装の size × weight × line-height の実勢と同じ組)。`CreoTextStyle` は struct
 なので copy-modify で独自 style も組める。
 
+### Principal Layout Shells (`CUEdgeShell` / `CURail` / `CUStageLens`)
+
+Web 版 `@chronista-club/creo-ui/shells` ([docs/design/principal-layout.md](../../docs/design/principal-layout.md)) と 1:1 対称の空間骨格プリミティブおよび 4兄弟 (`Ladyland` / `DarkNight` / `FloorBurst` / `lnx`) 共通の 3 時間視点レンズ (`Compose` → `Perform` → `Produce`):
+
+```swift
+let leftRails: [CURailDef] = [
+    CURailDef(id: "play", systemImage: "pianokeys", labelKey: "leftEdge.rail.play", route: "/play", order: 0),
+    CURailDef(
+        id: "catalog",
+        systemImage: "plus.square.on.square",
+        labelKey: "leftEdge.rail.catalog",
+        route: "/catalog",
+        order: 1,
+        peek: { AnyView(CatalogPeekView()) }
+    ),
+]
+
+CUEdgeShell {
+    MainStageView()
+} upEdge: {
+    CUStageLensPicker(selection: $lens)
+} leftEdge: {
+    CURail(
+        registry: leftRails,
+        pathname: leftRoute,
+        onNavigate: { leftRoute = $0 },
+        region: .leftEdge,
+        peekOpen: leftPeekOpen
+    )
+} rightEdge: {
+    CURail(
+        registry: rightRails,
+        pathname: rightRoute,
+        onNavigate: { rightRoute = $0 },
+        region: .rightEdge,
+        peekWidth: rightPeekWidth,
+        resizing: isResizingRight,
+        peekOpen: rightPeekOpen
+    )
+} downEdge: {
+    BottomDockView()
+}
+```
+
+- **位置語彙 SSOT (`PL-2`)**: `CUEdgeRegion` (`leftEdge` / `rightEdge` / `upEdge` / `downEdge`) / `CUCornerRegion` / `CURegion` / `CURailRegion`
+- **Route SSOT (`PL-4`)**: `selectRailId(pathname:registry:)` (path-segment 境界の最長 prefix 一致)、`cuRailsByOrder`、`cuRailById`、`CURailState.isExpanded`
+- **3 時間視点レンズ (`CUStageLens`)**: `.compose` / `.perform` (`isPerformanceLocked == true`) / `.produce` + `CUStageLensPicker`
+
 ## 提供するトークン
 
 | Category | 命名 | 型 |
@@ -124,7 +172,7 @@ bodyLead / body / bodyEmphasis / bodyHelper / bodyCaption` の 10 種
 
 - Color は UIKit の `UIColor` ではなく SwiftUI の `Color` で出力している。これは iOS / macOS / watchOS / tvOS 共通で使える唯一の色型のため (UIKit は iOS / tvOS のみ)。
 - Typography は生値 (`CGFloat` / `Double`) と `.creoText()` modifier の両方を提供する。role が合う場面では modifier を推奨 (Dynamic Type / line-height が自動で正しくなる)。
-- theme 切替は `Color(dynamicProvider:)` ではなく **`@Environment(\.creoTheme)` の値注入**で実現した (2026-07-30、ladyland consumer feedback #4)。dynamicProvider は light/dark の 2 値しか表現できないが、Environment 注入なら 8 theme + 独自 theme を同じ経路で扱える。外観モード追従は `.creoTheme(_ family:)` が担う。
+- theme 切替は `Color(dynamicProvider:)` ではなく **`@Environment(\.creoTheme)` の値注入**で実現した (2026-07-30、Ladyland consumer feedback #4)。dynamicProvider は light/dark の 2 値しか表現できないが、Environment 注入なら 8 theme + 独自 theme を同じ経路で扱える。外観モード追従は `.creoTheme(_ family:)` が担う。
 
 ## License
 

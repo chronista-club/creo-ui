@@ -1,12 +1,14 @@
+import type { Config, FormatFnArguments, TransformedToken } from 'style-dictionary/types'
+
 const DEFAULT_THEME_ID = 'mint-dark'
 const LIGHT_ALIAS_THEME_ID = 'mint-light'
 
-const themedVarName = (path) => `--color-${path.slice(3).join('-')}`
+const themedVarName = (path: string[]): string => `--color-${path.slice(3).join('-')}`
 
-const nonThemedVarName = (path) => `--${path.join('-')}`
+const nonThemedVarName = (path: string[]): string => `--${path.join('-')}`
 
 // 1rem = 16px。0px → '0'、|num| > 1000px (radius.full=9999px 等) は semantic-infinity のため px 保持
-const pxToRem = (value) => {
+const pxToRem = (value: unknown): string | null => {
   if (typeof value !== 'string') return null
   const m = /^(-?\d+(?:\.\d+)?)px$/.exec(value.trim())
   if (!m) return null
@@ -17,10 +19,10 @@ const pxToRem = (value) => {
   return `${Number(rem.toFixed(4))}rem`
 }
 
-const isTypographyFontSize = (token) =>
+const isTypographyFontSize = (token: TransformedToken): boolean =>
   token.path[0] === 'typography' && ['size', 'display', 'icon'].includes(token.path[1])
 
-const renderValue = (token) => {
+const renderValue = (token: TransformedToken): string => {
   const original = token.original?.$value ?? token.original?.value
   if (typeof original === 'string' && /^\{[^}]+\}$/.test(original)) {
     const refPath = original.slice(1, -1).split('.')
@@ -35,22 +37,23 @@ const renderValue = (token) => {
       return rem
     }
   }
-  return value
+  return String(value)
 }
 
-const isThemed = (token) => token.path[0] === 'color' && token.path[1] === 'themes'
+const isThemed = (token: TransformedToken): boolean =>
+  token.path[0] === 'color' && token.path[1] === 'themes'
 
-const themeIdOf = (token) => token.path[2]
+const themeIdOf = (token: TransformedToken): string => token.path[2]
 
-export default {
+const config: Config = {
   source: ['tokens/**/*.json'],
   hooks: {
     formats: {
-      'css/creo-ui-themed': ({ dictionary }) => {
+      'css/creo-ui-themed': ({ dictionary }: FormatFnArguments): string => {
         // Chrome CSS parser drops a single `:root` block exceeding ~150 custom properties;
         // split theme-independent tokens by category (<50 props/block; CSS vars bind late so order is safe unless build-time var() inlining is added).
-        const commonByCategory = {}
-        const themes = {}
+        const commonByCategory: Record<string, string[]> = {}
+        const themes: Record<string, string[]> = {}
 
         for (const token of dictionary.allTokens) {
           if (isThemed(token)) {
@@ -125,3 +128,5 @@ export default {
     },
   },
 }
+
+export default config

@@ -10,14 +10,20 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
+import {
+  deriveThemeFromProtocol,
+  parseThemeProtocolKdl,
+  type ThemeProtocolSpec,
+  toDtcgThemeJson,
+} from '../transforms/protocol-compiler.ts'
 
 const t0 = performance.now()
 const ROOT = path.resolve(import.meta.dirname, '..')
-const errors = []
-const notes = []
+const errors: string[] = []
+const notes: string[] = []
 
-const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8')
-const walk = (dir) =>
+const read = (rel: string): string => readFileSync(path.join(ROOT, rel), 'utf8')
+const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = path.join(dir, e.name)
     return e.isDirectory() ? walk(full) : [full]
@@ -125,7 +131,53 @@ for (const [label, ver] of rustTargets) {
 }
 notes.push(`Rust toolchain: ${miseRust} (${rustTargets.length}箇所一致)`)
 
-// 4. Token generated files & Rust include!() safety
+// 4. Protocol KDL -> DTCG freshness & Token generated files & Rust include!() safety
+const protocolDir = path.join(ROOT, 'protocol/themes')
+if (!existsSync(protocolDir)) {
+  errors.push('protocol/themes/ が存在しません')
+} else {
+  const kdlFiles = readdirSync(protocolDir)
+    .filter((f) => f.endsWith('.kdl'))
+    .sort()
+  const expectedJsonFiles = new Set<string>()
+  for (const file of kdlFiles) {
+    let spec: ThemeProtocolSpec
+    try {
+      spec = parseThemeProtocolKdl(readFileSync(path.join(protocolDir, file), 'utf8'))
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      errors.push(`protocol/themes/${file}: KDL パースエラー (${msg})`)
+      continue
+    }
+    if (`${spec.id}.kdl` !== file) {
+      errors.push(`protocol/themes/${file}: theme id "${spec.id}" がファイル名と一致しません`)
+    }
+    for (const mode of ['dark', 'light'] as const) {
+      const tid = `${spec.id}-${mode}`
+      expectedJsonFiles.add(`${tid}.json`)
+      const expected = toDtcgThemeJson(tid, deriveThemeFromProtocol(spec, mode))
+      const targetPath = path.join(ROOT, `tokens/color/themes/${tid}.json`)
+      const actual = existsSync(targetPath) ? readFileSync(targetPath, 'utf8') : null
+      if (actual !== expected) {
+        errors.push(
+          `tokens/color/themes/${tid}.json が protocol/themes/${file} と乖離しています (\`bun run build\` を実行してください)`,
+        )
+      }
+    }
+  }
+  const themesOutDir = path.join(ROOT, 'tokens/color/themes')
+  if (existsSync(themesOutDir)) {
+    for (const existing of readdirSync(themesOutDir).filter((f) => f.endsWith('.json'))) {
+      if (!expectedJsonFiles.has(existing)) {
+        errors.push(
+          `tokens/color/themes/${existing} は孤児ファイルです (対応する protocol/themes/*.kdl がありません)`,
+        )
+      }
+    }
+  }
+  notes.push(`Protocol: ${kdlFiles.length} KDL themes`)
+}
+
 const tokenFiles = walk(path.join(ROOT, 'tokens')).filter((f) => f.endsWith('.json'))
 const newestTokenMs = Math.max(...tokenFiles.map((f) => statSync(f).mtimeMs))
 const generatedTargets = [

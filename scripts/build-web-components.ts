@@ -19,7 +19,7 @@ const COPY_FILES = [
 ]
 
 // 引用符内の文字列リテラルを保護しつつ CSS ブロックコメントを除去
-function stripCssComments(css) {
+function stripCssComments(css: string): string {
   let out = ''
   let quote = ''
   for (let i = 0; i < css.length; i++) {
@@ -65,7 +65,7 @@ if (cssFiles.length === 0) {
   process.exit(1)
 }
 
-const parts = []
+const parts: string[] = []
 for (const name of cssFiles) {
   const content = await fs.readFile(path.join(SRC_DIR, name), 'utf-8')
   const stripped = stripCssComments(content).trim()

@@ -2,12 +2,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-const ROOT = path.resolve(import.meta.dir, '..')
+const ROOT = path.resolve(import.meta.dirname, '..')
 const CSS_DIR = path.join(ROOT, 'packages/core/src/components')
 
 const files = readdirSync(CSS_DIR).filter((f) => f.endsWith('.css'))
 const sources = new Map(files.map((f) => [f, readFileSync(path.join(CSS_DIR, f), 'utf8')]))
-const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '')
+const stripComments = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '')
 
 const definedClasses = new Set(
   [...stripComments([...sources.values()].join('\n')).matchAll(/\.creo-([a-z0-9-]+)/g)].map(
@@ -15,8 +15,8 @@ const definedClasses = new Set(
   ),
 )
 
-const errors = []
-const knobsByComponent = new Map()
+const errors: string[] = []
+const knobsByComponent = new Map<string, Set<string>>()
 
 for (const [file, src] of sources) {
   const lines = src.split('\n')
@@ -50,8 +50,12 @@ for (const [file, src] of sources) {
   for (const m of stripComments(src).matchAll(/var\(--_([a-z0-9_-]+)\s*,/g)) {
     const [component, knob] = m[1].split('__')
     if (!component || !knob) continue
-    if (!knobsByComponent.has(component)) knobsByComponent.set(component, new Set())
-    knobsByComponent.get(component).add(knob)
+    let set = knobsByComponent.get(component)
+    if (!set) {
+      set = new Set<string>()
+      knobsByComponent.set(component, set)
+    }
+    set.add(knob)
   }
 }
 

@@ -68,13 +68,16 @@ let theme = CreoTheme::MINT_DARK;
 ## アーキテクチャと 3 本柱
 
 ```
+protocol/themes/*.kdl  (Creo Theme Protocol v1 — 5-color palette & role SSOT)
+       │  scripts/compile-protocol.ts (transforms/protocol-compiler.ts)
+       ▼
 tokens/**/*.json  (W3C DTCG SSOT — 5-tier convention: xs / s / m / l / xl)
        │
        ▼
 Style Dictionary v5
-  ├─ transforms/config.web.js   ──► packages/core/dist/tokens.css (gitignore, npm publish 成果物)
-  ├─ transforms/config.swift.js ──► packages/swift/Sources/CreoUI/Generated/{Tokens,Themes}.swift (git commit)
-  └─ transforms/config.rust.js  ──► packages/rust/src/generated/{tokens,themes}.rs (git commit)
+  ├─ transforms/config.web.ts   ──► packages/core/dist/tokens.css (gitignore, npm publish 成果物)
+  ├─ transforms/config.swift.ts ──► packages/swift/Sources/CreoUI/Generated/{Tokens,Themes}.swift (git commit)
+  └─ transforms/config.rust.ts  ──► packages/rust/src/generated/{tokens,themes}.rs (git commit)
 ```
 
 1. **視覚的定数の SSOT** — `tokens/**/*.json` (DTCG) から Web / Apple / Rust の 3 プラットフォームへ生成・配布。
@@ -103,7 +106,7 @@ bun install             # 依存関係のインストール
 bun run health          # 高速セルフチェック (<0.2s: 指示書・リンク切れ・Rust 版・生成物鮮度・:root 閾値)
 bun run build           # 全 platform 向けに token を再生成 (web + swift + rust)
 bun run build:packages  # 各 Web パッケージの JS・型・CSS を生成
-bun run typecheck       # TS 型検査 (packages + component tests)
+bun run typecheck       # TS 型検査 (packages + component tests + scripts/transforms)
 bun run lint            # Biome lint & format 検査
 bun run test:runtime    # Editor Host / Layout / Core / Vision / Frame の単体テスト
 bun run test:components # Vitest + SolidJS + happy-dom によるコンポーネント契約テスト

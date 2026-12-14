@@ -13,9 +13,10 @@ if (!m) {
 }
 const wasmVersion = m[1]
 
-const majorsOf = (range) => [...range.matchAll(/(\d+)\.\d+\.\d+/g)].map((x) => x[1])
+const majorsOf = (range: string): string[] =>
+  [...range.matchAll(/(\d+)\.\d+\.\d+/g)].map((x) => x[1])
 
-const targets = [
+const targets: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['packages/vision/package.json', ['devDependencies', 'peerDependencies']],
   ['apps/site/package.json', ['dependencies']],
 ]
@@ -24,7 +25,10 @@ let failed = false
 const wasmMajor = wasmVersion.split('.')[0]
 
 for (const [file, sections] of targets) {
-  const pkg = JSON.parse(readFileSync(path.join(ROOT, file), 'utf8'))
+  const pkg = JSON.parse(readFileSync(path.join(ROOT, file), 'utf8')) as Record<
+    string,
+    Record<string, string> | undefined
+  >
   for (const sect of sections) {
     const range = pkg[sect]?.['@mediapipe/tasks-vision']
     if (!range) continue

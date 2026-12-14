@@ -19,7 +19,7 @@
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web"
   },
-  "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.tsx", "transforms/**/*.js"],
+  "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"],
   "exclude": [
     "node_modules",
     "dist",

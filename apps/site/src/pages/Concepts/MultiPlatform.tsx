@@ -54,7 +54,7 @@ export default function MultiPlatform() {
           <div class="docs-pipeline-step docs-pipeline-engine">
             <div class="docs-pipeline-step-label">Engine</div>
             <div class="docs-pipeline-step-name">Style Dictionary v4 + custom format</div>
-            <div class="docs-pipeline-step-meta">transforms/config.{'{web,swift,rust}'}.js</div>
+            <div class="docs-pipeline-step-meta">transforms/config.{'{web,swift,rust}'}.ts</div>
           </div>
           <div class="docs-pipeline-arrow" aria-hidden="true">
             ↓
@@ -183,8 +183,8 @@ let style = ratatui::style::Style::default()
       <section>
         <h2 class="docs-section-title">Custom format を hand-roll した理由</h2>
         <p class="docs-page-helper">
-          Style Dictionary v4 の標準 transform は使わず、 <code>transforms/config.swift.js</code> /{' '}
-          <code>config.rust.js</code> で hand-roll している。 理由:
+          Style Dictionary v4 の標準 transform は使わず、 <code>transforms/config.swift.ts</code> /{' '}
+          <code>config.rust.ts</code> で hand-roll している。 理由:
         </p>
         <ul class="docs-bullet-list">
           <li>

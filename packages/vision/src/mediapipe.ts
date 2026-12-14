@@ -27,7 +27,7 @@ export interface MediaPipeSourceOptions {
 
 /**
  * `@mediapipe/tasks-vision` の JS と WASM 版不一致は実行時のみ壊れるためここを SSOT とし、
- * `package.json` との一致を `scripts/check-mediapipe-version.mjs` で照合する。
+ * `package.json` との一致を `scripts/check-mediapipe-version.ts` で照合する。
  */
 export const MEDIAPIPE_WASM_VERSION = '1.0.1'
 const DEFAULT_WASM_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_WASM_VERSION}/wasm`

@@ -13,7 +13,7 @@ import {
   parseOklch,
   relativeLuminance,
   wcagLevel,
-} from './color-utils.js'
+} from './color-utils.ts'
 
 describe('parseOklch', () => {
   test('valid without alpha', () => {
@@ -229,8 +229,8 @@ describe('contrastRatio', () => {
   })
 
   test('symmetric', () => {
-    const a = [20, 40, 60]
-    const b = [200, 150, 100]
+    const a: [number, number, number] = [20, 40, 60]
+    const b: [number, number, number] = [200, 150, 100]
     expect(contrastRatio(a, b)).toBeCloseTo(contrastRatio(b, a), 5)
   })
 

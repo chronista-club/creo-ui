@@ -2,6 +2,33 @@
   "color": {
     "themes": {
       "sora-dark": {
+        "palette": {
+          "c1": {
+            "$value": "oklch(0.12 0.025 240)",
+            "$type": "color",
+            "$description": "Theme palette pillar 1"
+          },
+          "c2": {
+            "$value": "oklch(0.94 0.01 240)",
+            "$type": "color",
+            "$description": "Theme palette pillar 2"
+          },
+          "c3": {
+            "$value": "oklch(0.7 0.1 230)",
+            "$type": "color",
+            "$description": "Theme palette pillar 3"
+          },
+          "c4": {
+            "$value": "oklch(0.72 0.12 50)",
+            "$type": "color",
+            "$description": "Theme palette pillar 4"
+          },
+          "c5": {
+            "$value": "oklch(0.76 0.11 195)",
+            "$type": "color",
+            "$description": "Theme palette pillar 5"
+          }
+        },
         "brand": {
           "primary": {
             "$value": "oklch(0.7 0.1 230)",
@@ -42,6 +69,26 @@
             "$value": "oklch(0.22 0.04 50)",
             "$type": "color",
             "$description": "Brand secondary — subtle tint surface"
+          },
+          "tertiary": {
+            "$value": "oklch(0.76 0.11 195)",
+            "$type": "color",
+            "$description": "Brand tertiary (base)"
+          },
+          "tertiary-hover": {
+            "$value": "oklch(0.81 0.12 195)",
+            "$type": "color",
+            "$description": "Brand tertiary — hover"
+          },
+          "tertiary-active": {
+            "$value": "oklch(0.71 0.1 195)",
+            "$type": "color",
+            "$description": "Brand tertiary — active / pressed"
+          },
+          "tertiary-subtle": {
+            "$value": "oklch(0.22 0.046 195)",
+            "$type": "color",
+            "$description": "Brand tertiary — subtle tint surface"
           }
         },
         "semantic": {
@@ -221,12 +268,12 @@
           "color": {
             "$value": "oklch(0.82 0.13 230)",
             "$type": "color",
-            "$description": "Focus ring color — outer 2px solid ring (sora-dark、 brand 同 hue + luminance UP で AAA contrast)"
+            "$description": "Focus ring color — outer 2px solid ring"
           },
           "halo": {
             "$value": "oklch(0.82 0.13 230 / 0.18)",
             "$type": "color",
-            "$description": "Focus halo — inner 4px subtle bg tint、 ring を 「包む glow」 として演出"
+            "$description": "Focus halo — inner 4px subtle bg tint"
           }
         },
         "gradient": {

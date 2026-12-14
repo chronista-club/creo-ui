@@ -5,6 +5,27 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## Creo Theme Protocol v1 (KDL SSOT・5色パレット)・2段 Theme Studio・Swift Principal Shells (2026-12-14) — web v0.34.0 / editor-host v0.14.0 / rust v0.11.0
+
+> **web `0.34.0`** / **editor-host `0.14.0`** / **rust `0.11.0`** を release。`layout` (`0.4.0`) / `frame` (`0.5.0`) / `icons-web` (`0.1.0`) は機能変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`) もあわせて `main` へ昇格。
+
+- **Creo Theme Protocol v1 & web (`@chronista-club/creo-ui` 0.34.0)**:
+  - テーマ定義の真の Single Source of Truth を `protocol/themes/*.kdl`（KDL v2: 5 色基盤パレット `palette { c1..c5 }` + 概念ロール `roles { canvas ink primary secondary tertiary }` + `tuning` + `overrides`）へ昇格し、`bun run build` 先頭で W3C DTCG 中間 JSON（`tokens/color/themes/{id}-{dark,light}.json`）へ自動コンパイルするパイプラインを構築 (#245)。
+  - 既存 4 ファミリー 8 テーマの既存 44 スロットを 100% 無劣化で保持したまま、全テーマの最低保証トークンとして **`--color-palette-c1`〜`--color-palette-c5`** および **`--color-brand-tertiary`（`-hover` / `-active` / `-subtle`）** を追加 (#245)。
+- **rust (`creo-ui` 0.11.0)**:
+  - `CreoTheme`（8 プリセット）および `tokens` に `palette_c1..c5`・`brand_tertiary*` を追加（52 色スロット）(#245)。
+  - `creo_ui::designer` モジュールを新設。ゼロ依存ベースを維持したまま、OKLCH 色空間演算・WCAG コントラスト計測・`ThemeProtocolSpec` / `RoleBindings` / `PaletteHarmony` / `derive_from_protocol`、および optional `kdl` feature による KDL v2 マニフェストの無劣化読み書きを実装 (#243, #245)。
+- **editor-host (`@chronista-club/creo-ui-editor-host` 0.14.0)**:
+  - Editor Link プロトコルにライブテーマ変数一括注入・解除コマンド `theme_vars` / `clear_theme` を追加 (#243)。
+- **Swift (`packages/swift` — `CreoUI`)**:
+  - Principal Layout Shells（`CUEdgeShell` / `CURegions` / `CURail` / `CURailRegistry`）および `CUStageLens` を実装 (#242)。
+  - `CreoTheme` / `Tokens.swift` に `paletteC1..C5`・`brandTertiary*` を生成反映 (#245)。
+- **GPUI & 単体 Inspector (`packages/gpui` / `packages/inspector`)**:
+  - `creo-inspector` に 2 段オーサリングフローの **Theme** タブ（`1. Palette`: 5 本柱スウォッチ造形・LOCK・Shuffle・Harmony・Solo L/C/H ⇄ `2. Roles & Tune`: 自動推奨・ワンクリック入替・52 スロット Override・`KDL 保存 & Build` 自動ビルド）と ROTO 8 ノブ連動を実装 (#243, #244, #245)。
+  - ディスプレイ右上へアニメーション縮小移動する **Mini Float HUD**（`320×118px`、`WindowFloatRestore` による macOS `minSize` / 信号機制御）と、グラデーション値増減バー・実 OKLCH スペクトル・ROTO `Motorized` / nK2 `Pickup` ハードウェア適応 `CreoSlider` を実装 (#244)。
+- **ビルド・検査基盤**:
+  - `scripts/*.mjs` 全 7 本と `transforms/*.js` 全 8 本を strict TypeScript（`.ts`）へ完全統一し、`tsconfig.node.json` により `bun run typecheck` の型検査下に統合 (#246)。
+
 ## GPUI ネイティブ層・単体 creo-inspector・コードベース大掃除 (2026-12-14) — web v0.33.0 / editor-host v0.13.0 / rust v0.10.0
 
 > **web `0.33.0`** / **editor-host `0.13.0`** / **rust `0.10.0`** を release。`layout` (`0.4.0`) / `frame` (`0.5.0`) / `icons-web` (`0.1.0`) は機能変更なしで据え置き。`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`)・`packages/swift` (`CreoUI`) もあわせて `main` へ昇格。

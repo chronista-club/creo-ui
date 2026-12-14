@@ -2,7 +2,7 @@
 
 > **Status**: Active（Status log 参照）
 > **Related**: [Theme System](theme-system.md)、[Support Tiers](support-tiers.md)、[Editor Link](editor-link.md)
-> **対象**: `transforms/config.rust.js`, `packages/rust/src/{lib.rs,generated/themes.rs}`, `packages/gpui/**`
+> **対象**: `transforms/config.rust.ts`, `packages/rust/src/{lib.rs,generated/themes.rs}`, `packages/gpui/**`
 
 ## 目的
 
@@ -14,7 +14,7 @@ WebView を介さない純 Rust ネイティブデスクトップアプリ（初
 
 ```mermaid
 flowchart TD
-    DTCG["tokens/**/*.json (W3C DTCG SSOT)"] --> SD["Style Dictionary v4 (transforms/config.rust.js)"]
+    DTCG["tokens/**/*.json (W3C DTCG SSOT)"] --> SD["Style Dictionary v4 (transforms/config.rust.ts)"]
     SD --> TOK["packages/rust/src/generated/tokens.rs (mint-dark flat 定数)"]
     SD --> THM["packages/rust/src/generated/themes.rs (8 theme CreoTheme + CreoThemeId + CreoThemeFamily)"]
     TOK --> RUST["packages/rust (creo-ui crate: zero-dep, #![forbid(unsafe_code)], rust-version 1.100.1)"]
@@ -116,7 +116,7 @@ flowchart TD
 
 ## Status log
 
-- 2026-12-10: `chronista-hub` ロビー（Unison QUIC `LobbyEngine` / `LobbySnapshot`）を初回消費者として Phase 1 GO。`transforms/config.rust.js` による Rust 8 テーマ生成（`themes.rs`）と `packages/gpui`（`creo-ui-gpui` 0.1.0、8 プリミティブ・日本語 IME・OS 視差効果同期・Mac/Win `cargo-deny` 検査）を実装。
+- 2026-12-10: `chronista-hub` ロビー（Unison QUIC `LobbyEngine` / `LobbySnapshot`）を初回消費者として Phase 1 GO。`transforms/config.rust.ts` による Rust 8 テーマ生成（`themes.rs`）と `packages/gpui`（`creo-ui-gpui` 0.1.0、8 プリミティブ・日本語 IME・OS 視差効果同期・Mac/Win `cargo-deny` 検査）を実装。
 - 2026-12-10: 単体ネイティブ Inspector `creo-inspector`（`mem_1ChsNosTLfPnoePjUn4KnC` PR 2）向けに、`CreoSlider`（`SliderSpec` + `CreoKnobBadge` `1..=8` 物理ノブ番号バッジ）・`CreoSwitch`・`CreoSelect`・`CreoColorSwatch`（`oklch()` 純 Rust プレビュー変換対応）の 4 プリミティブを追加（計 12 種）。
 - 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 1/2）として、汎用テキスト・アイコンプリミティブ `CreoIcon`（`CreoIconName` 30 種 + `CreoIconSize`）・`CreoSelectableText`（`SelectableBuffer`）・`CreoTextarea`（`TextareaBuffer` + `TextareaSubmitMode`）の 3 プリミティブを追加（計 15 種）。
 - 2026-12-10: `mem_1ChsrL7vTo7pbEJCWeys2D`（PR 2/2）として、GPUI ネイティブアプリ向け Editor Link `role: "surface"` クライアント `CreoEditorHost`（`EditorHostCore` + dual-stack `tungstenite` WS + `async-channel` ゼロ遅延イベント駆動 + `apply_editor_outline`）を追加。
