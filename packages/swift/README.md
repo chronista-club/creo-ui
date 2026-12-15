@@ -36,11 +36,28 @@ targets: [
 実例: Ladyland (`chronista-club/ladyland`) が `.package(path: "../../creo-ui/packages/swift")` で
 導入済み (2026-07-30)。
 
-> **URL + version 指定 (`.package(url:from:)`) は現状使えません** — SPM は repo root の
-> Package.swift しか解決できず (subdirectory 参照不可)、かつ SPM が要求する素の
-> semver tag は repo-global namespace のため creo-ui の多 package 独立 version
-> (`web-v*` / `rust-v*` …) と衝突します。正式配布は Phase 2c (`creo-ui-swift` の
-> 別 repo 切り出し) で対応予定です。
+repo root にも同じ `CreoUI` product を公開する `Package.swift` があります。Git URL は
+**この manifest を含む commit の revision 固定**で利用できます（独立 package tag は SPM の
+semver tag として扱わない）。既存の `packages/swift` path 依存も維持します。
+
+```swift
+.package(url: "https://github.com/chronista-club/creo-ui.git", revision: "<commit-sha>")
+// target dependency: .product(name: "CreoUI", package: "creo-ui")
+```
+
+## 共通アイコン
+
+```swift
+CreoIcon(.search, size: 24).foregroundStyle(.primary)
+CreoIcon(.microphone).foregroundStyle(.secondary)
+CreoIcon(.stop)
+```
+
+`CreoIconName` の意味名・絵柄は `icons/catalog.json` と `icons/svg/` が正本です。
+Phosphor の同じベクター素材を Web / Swift / GPUI で共有し、SF Symbols には置き換えません。
+SwiftUI の `Path` を生成し、正方形の縦横比を保って中央に描画します。
+`CreoIcon` は装飾扱いなので、操作名は親の `Button` に `.accessibilityLabel(...)` で付けます。
+`CreoIconShape` は任意サイズの Shape としても使えます。
 
 ## 使い方
 

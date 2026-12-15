@@ -1,5 +1,9 @@
 // Side-effect import registers the <iconify-icon> custom element; without it browsers treat the tag as inert.
-import 'iconify-icon'
+import { addCollection } from 'iconify-icon'
+import { sharedIconData } from '../generated/catalog'
+
+addCollection({ prefix: 'creo', icons: sharedIconData })
+
 import type { JSX } from '@solidjs/web'
 import type { Component } from 'solid-js'
 import type { IconName } from './types'
