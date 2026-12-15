@@ -1,0 +1,489 @@
+{
+  "family": "Phosphor",
+  "viewBox": 256,
+  "icons": [
+    {
+      "name": "sidebar-left",
+      "swift": "sidebarLeft",
+      "rust": "SidebarLeft",
+      "constant": "SVG_SIDEBAR_LEFT",
+      "source": "regular/sidebar-simple.svg"
+    },
+    {
+      "name": "sidebar-right",
+      "swift": "sidebarRight",
+      "rust": "SidebarRight",
+      "constant": "SVG_SIDEBAR_RIGHT",
+      "source": "MIRROR_SIDEBAR"
+    },
+    {
+      "name": "chevron-right",
+      "swift": "chevronRight",
+      "rust": "ChevronRight",
+      "constant": "SVG_CHEVRON_RIGHT",
+      "source": "regular/caret-right.svg"
+    },
+    {
+      "name": "chevron-down",
+      "swift": "chevronDown",
+      "rust": "ChevronDown",
+      "constant": "SVG_CHEVRON_DOWN",
+      "source": "regular/caret-down.svg"
+    },
+    {
+      "name": "chevron-left",
+      "swift": "chevronLeft",
+      "rust": "ChevronLeft",
+      "constant": "SVG_CHEVRON_LEFT",
+      "source": "regular/caret-left.svg"
+    },
+    {
+      "name": "chevron-up",
+      "swift": "chevronUp",
+      "rust": "ChevronUp",
+      "constant": "SVG_CHEVRON_UP",
+      "source": "regular/caret-up.svg"
+    },
+    {
+      "name": "plus",
+      "swift": "plus",
+      "rust": "Plus",
+      "constant": "SVG_PLUS",
+      "source": "regular/plus.svg"
+    },
+    {
+      "name": "close",
+      "swift": "close",
+      "rust": "Close",
+      "constant": "SVG_CLOSE",
+      "source": "regular/x.svg"
+    },
+    {
+      "name": "check",
+      "swift": "check",
+      "rust": "Check",
+      "constant": "SVG_CHECK",
+      "source": "regular/check.svg"
+    },
+    {
+      "name": "search",
+      "swift": "search",
+      "rust": "Search",
+      "constant": "SVG_SEARCH",
+      "source": "regular/magnifying-glass.svg"
+    },
+    {
+      "name": "dots-horizontal",
+      "swift": "dotsHorizontal",
+      "rust": "DotsHorizontal",
+      "constant": "SVG_DOTS_HORIZONTAL",
+      "source": "regular/dots-three.svg"
+    },
+    {
+      "name": "chat",
+      "swift": "chat",
+      "rust": "Chat",
+      "constant": "SVG_CHAT",
+      "source": "regular/chat-circle.svg"
+    },
+    {
+      "name": "send",
+      "swift": "send",
+      "rust": "Send",
+      "constant": "SVG_SEND",
+      "source": "regular/paper-plane-right.svg"
+    },
+    {
+      "name": "microphone",
+      "swift": "microphone",
+      "rust": "Microphone",
+      "constant": "SVG_MICROPHONE",
+      "source": "regular/microphone.svg"
+    },
+    {
+      "name": "terminal",
+      "swift": "terminal",
+      "rust": "Terminal",
+      "constant": "SVG_TERMINAL",
+      "source": "regular/terminal-window.svg"
+    },
+    {
+      "name": "globe",
+      "swift": "globe",
+      "rust": "Globe",
+      "constant": "SVG_GLOBE",
+      "source": "regular/globe.svg"
+    },
+    {
+      "name": "gear",
+      "swift": "gear",
+      "rust": "Gear",
+      "constant": "SVG_GEAR",
+      "source": "regular/gear.svg"
+    },
+    {
+      "name": "folder",
+      "swift": "folder",
+      "rust": "Folder",
+      "constant": "SVG_FOLDER",
+      "source": "regular/folder-simple.svg"
+    },
+    {
+      "name": "folder-open",
+      "swift": "folderOpen",
+      "rust": "FolderOpen",
+      "constant": "SVG_FOLDER_OPEN",
+      "source": "regular/folder-open.svg"
+    },
+    {
+      "name": "file",
+      "swift": "file",
+      "rust": "File",
+      "constant": "SVG_FILE",
+      "source": "regular/file.svg"
+    },
+    {
+      "name": "git-branch",
+      "swift": "gitBranch",
+      "rust": "GitBranch",
+      "constant": "SVG_GIT_BRANCH",
+      "source": "regular/git-branch.svg"
+    },
+    {
+      "name": "sliders",
+      "swift": "sliders",
+      "rust": "Sliders",
+      "constant": "SVG_SLIDERS",
+      "source": "regular/sliders-horizontal.svg"
+    },
+    {
+      "name": "cpu",
+      "swift": "cpu",
+      "rust": "Cpu",
+      "constant": "SVG_CPU",
+      "source": "regular/cpu.svg"
+    },
+    {
+      "name": "copy",
+      "swift": "copy",
+      "rust": "Copy",
+      "constant": "SVG_COPY",
+      "source": "regular/copy.svg"
+    },
+    {
+      "name": "trash",
+      "swift": "trash",
+      "rust": "Trash",
+      "constant": "SVG_TRASH",
+      "source": "regular/trash.svg"
+    },
+    {
+      "name": "refresh",
+      "swift": "refresh",
+      "rust": "Refresh",
+      "constant": "SVG_REFRESH",
+      "source": "regular/arrow-clockwise.svg"
+    },
+    {
+      "name": "external-link",
+      "swift": "externalLink",
+      "rust": "ExternalLink",
+      "constant": "SVG_EXTERNAL_LINK",
+      "source": "regular/arrow-square-out.svg"
+    },
+    {
+      "name": "sparkles",
+      "swift": "sparkles",
+      "rust": "Sparkles",
+      "constant": "SVG_SPARKLES",
+      "source": "regular/sparkle.svg"
+    },
+    {
+      "name": "warning",
+      "swift": "warning",
+      "rust": "Warning",
+      "constant": "SVG_WARNING",
+      "source": "regular/warning.svg"
+    },
+    {
+      "name": "info",
+      "swift": "info",
+      "rust": "Info",
+      "constant": "SVG_INFO",
+      "source": "regular/info.svg"
+    },
+    {
+      "name": "tree-structure",
+      "swift": "treeStructure",
+      "rust": "TreeStructure",
+      "constant": "SVG_TREE_STRUCTURE",
+      "source": "regular/tree-structure.svg"
+    },
+    {
+      "name": "globe-hemisphere-west",
+      "swift": "globeHemisphereWest",
+      "rust": "GlobeHemisphereWest",
+      "constant": "SVG_GLOBE_HEMISPHERE_WEST",
+      "source": "regular/globe-hemisphere-west.svg"
+    },
+    {
+      "name": "tray",
+      "swift": "tray",
+      "rust": "Tray",
+      "constant": "SVG_TRAY",
+      "source": "regular/tray.svg"
+    },
+    {
+      "name": "magnet",
+      "swift": "magnet",
+      "rust": "Magnet",
+      "constant": "SVG_MAGNET",
+      "source": "regular/magnet.svg"
+    },
+    {
+      "name": "magnet-fill",
+      "swift": "magnetFill",
+      "rust": "MagnetFill",
+      "constant": "SVG_MAGNET_FILL",
+      "source": "fill/magnet-fill.svg"
+    },
+    {
+      "name": "gear-six",
+      "swift": "gearSix",
+      "rust": "GearSix",
+      "constant": "SVG_GEAR_SIX",
+      "source": "regular/gear-six.svg"
+    },
+    {
+      "name": "arrows-clockwise",
+      "swift": "arrowsClockwise",
+      "rust": "ArrowsClockwise",
+      "constant": "SVG_ARROWS_CLOCKWISE",
+      "source": "regular/arrows-clockwise.svg"
+    },
+    {
+      "name": "push-pin",
+      "swift": "pushPin",
+      "rust": "PushPin",
+      "constant": "SVG_PUSH_PIN",
+      "source": "regular/push-pin.svg"
+    },
+    {
+      "name": "push-pin-fill",
+      "swift": "pushPinFill",
+      "rust": "PushPinFill",
+      "constant": "SVG_PUSH_PIN_FILL",
+      "source": "fill/push-pin-fill.svg"
+    },
+    {
+      "name": "robot",
+      "swift": "robot",
+      "rust": "Robot",
+      "constant": "SVG_ROBOT",
+      "source": "regular/robot.svg"
+    },
+    {
+      "name": "play",
+      "swift": "play",
+      "rust": "Play",
+      "constant": "SVG_PLAY",
+      "source": "regular/play.svg"
+    },
+    {
+      "name": "pause",
+      "swift": "pause",
+      "rust": "Pause",
+      "constant": "SVG_PAUSE",
+      "source": "regular/pause.svg"
+    },
+    {
+      "name": "stop",
+      "swift": "stop",
+      "rust": "Stop",
+      "constant": "SVG_STOP",
+      "source": "regular/stop.svg"
+    },
+    {
+      "name": "record",
+      "swift": "record",
+      "rust": "Record",
+      "constant": "SVG_RECORD",
+      "source": "regular/record.svg"
+    },
+    {
+      "name": "git-pull-request",
+      "swift": "gitPullRequest",
+      "rust": "GitPullRequest",
+      "constant": "SVG_GIT_PULL_REQUEST",
+      "source": "regular/git-pull-request.svg"
+    },
+    {
+      "name": "code",
+      "swift": "code",
+      "rust": "Code",
+      "constant": "SVG_CODE",
+      "source": "regular/code.svg"
+    },
+    {
+      "name": "browser",
+      "swift": "browser",
+      "rust": "Browser",
+      "constant": "SVG_BROWSER",
+      "source": "regular/browser.svg"
+    },
+    {
+      "name": "file-text",
+      "swift": "fileText",
+      "rust": "FileText",
+      "constant": "SVG_FILE_TEXT",
+      "source": "regular/file-text.svg"
+    },
+    {
+      "name": "envelope",
+      "swift": "envelope",
+      "rust": "Envelope",
+      "constant": "SVG_ENVELOPE",
+      "source": "regular/envelope.svg"
+    },
+    {
+      "name": "link",
+      "swift": "link",
+      "rust": "Link",
+      "constant": "SVG_LINK",
+      "source": "regular/link.svg"
+    },
+    {
+      "name": "wrench",
+      "swift": "wrench",
+      "rust": "Wrench",
+      "constant": "SVG_WRENCH",
+      "source": "regular/wrench.svg"
+    },
+    {
+      "name": "star",
+      "swift": "star",
+      "rust": "Star",
+      "constant": "SVG_STAR",
+      "source": "regular/star.svg"
+    },
+    {
+      "name": "star-fill",
+      "swift": "starFill",
+      "rust": "StarFill",
+      "constant": "SVG_STAR_FILL",
+      "source": "fill/star-fill.svg"
+    },
+    {
+      "name": "compass",
+      "swift": "compass",
+      "rust": "Compass",
+      "constant": "SVG_COMPASS",
+      "source": "regular/compass.svg"
+    },
+    {
+      "name": "flask",
+      "swift": "flask",
+      "rust": "Flask",
+      "constant": "SVG_FLASK",
+      "source": "regular/flask.svg"
+    },
+    {
+      "name": "pencil-simple",
+      "swift": "pencilSimple",
+      "rust": "PencilSimple",
+      "constant": "SVG_PENCIL_SIMPLE",
+      "source": "regular/pencil-simple.svg"
+    },
+    {
+      "name": "list",
+      "swift": "list",
+      "rust": "List",
+      "constant": "SVG_LIST",
+      "source": "regular/list.svg"
+    },
+    {
+      "name": "arrow-up",
+      "swift": "arrowUp",
+      "rust": "ArrowUp",
+      "constant": "SVG_ARROW_UP",
+      "source": "regular/arrow-up.svg"
+    },
+    {
+      "name": "arrow-down",
+      "swift": "arrowDown",
+      "rust": "ArrowDown",
+      "constant": "SVG_ARROW_DOWN",
+      "source": "regular/arrow-down.svg"
+    },
+    {
+      "name": "arrow-left",
+      "swift": "arrowLeft",
+      "rust": "ArrowLeft",
+      "constant": "SVG_ARROW_LEFT",
+      "source": "regular/arrow-left.svg"
+    },
+    {
+      "name": "arrow-right",
+      "swift": "arrowRight",
+      "rust": "ArrowRight",
+      "constant": "SVG_ARROW_RIGHT",
+      "source": "regular/arrow-right.svg"
+    },
+    {
+      "name": "check-circle",
+      "swift": "checkCircle",
+      "rust": "CheckCircle",
+      "constant": "SVG_CHECK_CIRCLE",
+      "source": "regular/check-circle.svg"
+    },
+    {
+      "name": "crosshair",
+      "swift": "crosshair",
+      "rust": "Crosshair",
+      "constant": "SVG_CROSSHAIR",
+      "source": "regular/crosshair.svg"
+    },
+    {
+      "name": "eye",
+      "swift": "eye",
+      "rust": "Eye",
+      "constant": "SVG_EYE",
+      "source": "regular/eye.svg"
+    },
+    {
+      "name": "faders",
+      "swift": "faders",
+      "rust": "Faders",
+      "constant": "SVG_FADERS",
+      "source": "regular/faders.svg"
+    },
+    {
+      "name": "plugs-connected",
+      "swift": "plugsConnected",
+      "rust": "PlugsConnected",
+      "constant": "SVG_PLUGS_CONNECTED",
+      "source": "regular/plugs-connected.svg"
+    },
+    {
+      "name": "devices",
+      "swift": "devices",
+      "rust": "Devices",
+      "constant": "SVG_DEVICES",
+      "source": "regular/devices.svg"
+    },
+    {
+      "name": "usb",
+      "swift": "usb",
+      "rust": "Usb",
+      "constant": "SVG_USB",
+      "source": "regular/usb.svg"
+    },
+    {
+      "name": "piano-keys",
+      "swift": "pianoKeys",
+      "rust": "PianoKeys",
+      "constant": "SVG_PIANO_KEYS",
+      "source": "regular/piano-keys.svg"
+    }
+  ]
+}

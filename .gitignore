@@ -38,3 +38,6 @@ history.txt
 
 # cf CLI の生成物 (Build Output / 型)
 .cloudflare/
+
+# Root SPM consumer builds
+/.build/

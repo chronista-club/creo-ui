@@ -1,24 +1,28 @@
+import '../core/registerSharedIcons'
 import type { IconName } from '../core/types'
+import { SHARED } from '../generated/catalog'
 
-/** Common UI action and navigation icons (`mingcute`). */
+/** Common actions use the shared Phosphor catalog; unmatched legacy names stay available. */
 export const SYSTEM = {
-  settings: 'mingcute:settings-3-line' as IconName,
-  settingsActive: 'mingcute:settings-3-fill' as IconName,
-  search: 'mingcute:search-line' as IconName,
-  close: 'mingcute:close-line' as IconName,
-  check: 'mingcute:check-line' as IconName,
-  checkActive: 'mingcute:check-fill' as IconName,
-  chevronUp: 'mingcute:up-line' as IconName,
-  chevronDown: 'mingcute:down-line' as IconName,
-  chevronLeft: 'mingcute:left-line' as IconName,
-  chevronRight: 'mingcute:right-line' as IconName,
-  more: 'mingcute:more-3-line' as IconName,
-  menu: 'mingcute:menu-line' as IconName,
-  add: 'mingcute:add-line' as IconName,
+  microphone: SHARED.microphone,
+  stop: SHARED.stop,
+  settings: SHARED.gear,
+  settingsActive: SHARED.gearSix,
+  search: SHARED.search,
+  close: SHARED.close,
+  check: SHARED.check,
+  checkActive: SHARED.checkCircle,
+  chevronUp: SHARED.chevronUp,
+  chevronDown: SHARED.chevronDown,
+  chevronLeft: SHARED.chevronLeft,
+  chevronRight: SHARED.chevronRight,
+  more: SHARED.dotsHorizontal,
+  menu: SHARED.list,
+  add: SHARED.plus,
   remove: 'mingcute:minus-line' as IconName,
-  edit: 'mingcute:edit-line' as IconName,
-  copy: 'mingcute:copy-line' as IconName,
-  trash: 'mingcute:delete-line' as IconName,
+  edit: SHARED.pencilSimple,
+  copy: SHARED.copy,
+  trash: SHARED.trash,
 } as const
 
 export type SystemIconKey = keyof typeof SYSTEM

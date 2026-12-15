@@ -141,6 +141,11 @@ public enum CreoUITokens {
     public static let typographyTitleSubsection: CGFloat = 24 // Subsection title — h3 (nested group within a section)
     public static let typographyTitleCard: CGFloat = 20.5 // Card title — h4 (inline block title, table header, menu label)
 
+    public static let rhythmTempoBpm: Double = 82.7 // Shared scene tempo from creo-rhythm (anycreative.tech src/lib/tempo.ts).
+    public static let rhythmPresenceEnterBeats: Double = 3.25 // creo-rhythm Presence entry in beats.
+    public static let rhythmPresenceExitBeats: Double = 2.1 // creo-rhythm Presence exit in beats.
+    public static let rhythmInteractionEnterBeats: Double = 0.5 // Responsive controls enter on an eighth-note envelope; input is never delayed.
+    public static let rhythmInteractionExitBeats: Double = 0.25 // Responsive controls exit on a sixteenth-note envelope.
     public static let typographyLineHeightTight: Double = 1.25 // Tight line-height — headings
     public static let typographyLineHeightNormal: Double = 1.5 // Normal line-height — default body
     public static let typographyLineHeightRelaxed: Double = 1.75 // Relaxed line-height — long-form text, CJK languages

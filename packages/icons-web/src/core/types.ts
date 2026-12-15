@@ -2,6 +2,7 @@
 export type IconName = `${string}:${string}`
 
 export type IconPrefix =
+  | 'creo'
   | 'mingcute'
   | 'iconoir'
   | 'ph'
