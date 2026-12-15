@@ -155,3 +155,100 @@ test('Reduce Motion の Handoff は各切替で一度だけ完了を通知し RA
     globalThis.requestAnimationFrame = oldRaf
   }
 })
+
+test('最初の RAF 前に元のキーへ戻っても Handoff 完了を通知する', async () => {
+  const oldWindow = globalThis.window
+  const oldRaf = globalThis.requestAnimationFrame
+  const oldCancel = globalThis.cancelAnimationFrame
+  const pending = new Set<number>()
+  let nextId = 0
+  let settled = 0
+  let disposeOwner = () => {}
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { matchMedia: () => ({ matches: false }) },
+  })
+  globalThis.requestAnimationFrame = (() => {
+    const id = ++nextId
+    pending.add(id)
+    return id
+  }) as typeof requestAnimationFrame
+  globalThis.cancelAnimationFrame = (id) => {
+    pending.delete(id)
+  }
+  try {
+    const { state, setActive } = createRoot((dispose) => {
+      disposeOwner = dispose
+      const [active, setActive] = createSignal('a')
+      return {
+        state: createPresenceHandoffController(active, { onSettled: () => settled++ }),
+        setActive,
+      }
+    })
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    expect(settled).toBe(0)
+    setActive('b')
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    expect(pending.size).toBe(1)
+    setActive('a')
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    expect(state().activeKey).toBe('a')
+    expect(state().slots).toHaveLength(1)
+    expect(pending.size).toBe(0)
+    expect(settled).toBe(1)
+  } finally {
+    disposeOwner()
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: oldWindow })
+    globalThis.requestAnimationFrame = oldRaf
+    globalThis.cancelAnimationFrame = oldCancel
+  }
+})
+
+test('完了 callback から購読を開始しても RAF は一つで解除後は残らない', () => {
+  const oldWindow = globalThis.window
+  const oldRaf = globalThis.requestAnimationFrame
+  const oldCancel = globalThis.cancelAnimationFrame
+  const pending = new Map<number, FrameRequestCallback>()
+  let nextId = 0
+  let releasePulse = () => {}
+  let disposeOwner = () => {}
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { matchMedia: () => ({ matches: false }) },
+  })
+  globalThis.requestAnimationFrame = (callback) => {
+    const id = ++nextId
+    pending.set(id, callback)
+    return id
+  }
+  globalThis.cancelAnimationFrame = (id) => {
+    pending.delete(id)
+  }
+  try {
+    createRoot((dispose) => {
+      disposeOwner = dispose
+      createPresenceHandoffController(() => 'a', {
+        initialPhase: 'entering',
+        enterBeats: () => 0.001,
+        onSettled: () => {
+          releasePulse = subscribeFieldPulse()
+        },
+      })
+    })
+    expect(pending.size).toBe(1)
+    const frame = pending.entries().next().value
+    if (!frame) throw new Error('RAF が予約されていません')
+    pending.delete(frame[0])
+    frame[1](16)
+    expect(pending.size).toBe(1)
+    releasePulse()
+    disposeOwner()
+    expect(pending.size).toBe(0)
+  } finally {
+    releasePulse()
+    disposeOwner()
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: oldWindow })
+    globalThis.requestAnimationFrame = oldRaf
+    globalThis.cancelAnimationFrame = oldCancel
+  }
+})

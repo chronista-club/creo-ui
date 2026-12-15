@@ -87,7 +87,7 @@ function tick(ts: number) {
   }
 
   if (hasActiveWork()) {
-    rafId = requestAnimationFrame(tick)
+    if (!rafId) rafId = requestAnimationFrame(tick)
   } else {
     lastTs = 0
   }
@@ -271,6 +271,7 @@ export function createPresenceHandoffController<K extends string>(
     createPresenceHandoff(activeKey(), options.initialPhase ?? 'dwelling'),
   )
   let currentState = state()
+  let pendingSettlement = !isPresenceHandoffSettled(currentState)
   const updateState = (next: PresenceHandoffState<K>) => {
     currentState = next
     setState(next)
@@ -284,15 +285,22 @@ export function createPresenceHandoffController<K extends string>(
     }
   }
 
+  const settle = () => {
+    stopStepper()
+    if (pendingSettlement) {
+      pendingSettlement = false
+      options.onSettled?.()
+    }
+  }
+
   const startStepperIfNeeded = () => {
     if (isPresenceHandoffSettled(currentState)) {
-      stopStepper()
+      settle()
       return
     }
     if (isReducedMotion()) {
       updateState(stepPresenceHandoff(currentState, { dt: 0, instant: true }))
-      stopStepper()
-      options.onSettled?.()
+      settle()
       return
     }
     if (!unregister) {
@@ -312,14 +320,14 @@ export function createPresenceHandoffController<K extends string>(
         })
         updateState(next)
         if (isPresenceHandoffSettled(next)) {
-          stopStepper()
-          options.onSettled?.()
+          settle()
         }
       })
     }
   }
 
   createEffect(activeKey, (nextKey: K) => {
+    if (nextKey !== currentState.activeKey) pendingSettlement = true
     const immediateEnter = options.shouldImmediateEnter?.(currentState.activeKey, nextKey) ?? false
     const switched = switchPresenceHandoff(currentState, nextKey, { immediateEnter })
     updateState(switched)

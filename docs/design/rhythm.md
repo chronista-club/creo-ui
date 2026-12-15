@@ -17,3 +17,4 @@ Do not put app routes or Editor Host imports in the package, import `./solid` fr
 - 2026-12-15: PR #250 CI の clean checkout 型解決を source path で修正。独立レビューで見つかった Solid 2 同一ターンの Anchor/Pulse/Presence 状態と scroll 初期同期を RED→GREEN で修正。
 - 2026-12-15: clean checkout の runtime test は frame の配布物を先に build してから rhythm の import テストを実行する。
 - 2026-12-15: Reduce Motion の切替完了を `startStepperIfNeeded` に集約。終端化の先取りによる `onSettled` / Anchor cleanup の欠落を再現テストで修正。
+- 2026-12-15: 完了通知を pending な遷移の終端処理へ集約し、最初の RAF 前の反転でも一度通知する。完了 callback 内の新しい購読が予約した RAF を tick 末尾で上書きしない。両ケースを RED→GREEN で検証。
