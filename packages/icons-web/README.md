@@ -1,8 +1,22 @@
 # creo-ui-icons-web
 
-Iconify-based icon adapter for SolidJS web apps. Universal semantic registry with curated 9-set Iconify lineup.
+Iconify-based adapter with an embedded shared Phosphor catalog for SolidJS web apps.
 
-## Lineup (10 sets, all permissive licenses)
+## 共通アイコン（Web / Swift / GPUI）
+
+`SHARED.search` / `SHARED.microphone` / `SHARED.stop` など69個の意味名を公開します。
+`creo:` prefix は `icons/catalog.json` + `icons/svg/` から生成した Phosphor 素材を同梱し、
+`CreoIcon` がローカル登録するためネットワーク不要です。Swift / GPUI と同じ絵柄です。
+
+```tsx
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+<CreoIcon name={SHARED.microphone} size={24} />
+```
+
+既存の `IconName` 文字列指定は維持します。`SYSTEM` の対応済み action は `SHARED` を参照し、
+未対応の `remove` と専門 registry（brand / filetype 等）は従来のセットを維持します。
+
+## External lineup (all permissive licenses)
 
 | Prefix | Set | Role | License |
 |--------|-----|------|---------|
@@ -40,12 +54,11 @@ import { CreoIcon, SYSTEM } from '@chronista-club/creo-ui-icons-web'
 
 詳細: creo-ui memory `feedback_creo-ui_icon_dual_axis.md` (2026-04-29 確定)
 
-## Skeleton 段階の制約
+## 外部アイコンの取得
 
-- runtime mode: `@iconify/solid` が Iconify API から動的 fetch (offline 不可)
-- production 化時は `@iconify-json/{prefix}` packages を bundle して offline 化予定
-- 現状 registry は `system` 1 個のみ、 status/editor/brand/motion/flag/emoji/filetype は順次追加
+`creo:` は同梱済みです。`ph:` など外部 prefix の直接指定は Iconify の取得経路を使うため、
+オフライン保証が必要な操作には `SHARED` を使ってください。
 
 ## License
 
-Apache-2.0
+Code: Apache-2.0. Embedded Phosphor artwork: MIT (`PHOSPHOR-LICENSE`).

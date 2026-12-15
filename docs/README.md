@@ -24,6 +24,8 @@
 
 ### 🎨 Tokens, Typography & CSS Layers
 - [`design/theme-system.md`](./design/theme-system.md) — 8 テーマ（4 family × light/dark）・OKLCH パレット・3 プラットフォーム出力
+- [`design/shared-icon-catalog.md`](./design/shared-icon-catalog.md) — Phosphor 共通意味名と Web / Swift / GPUI のベクター素材正本
+- [`design/swift-rhythm.md`](./design/swift-rhythm.md) — creo-rhythm presence の Swift 時間軸・Reduce Motion
 - [`design/typography-system.md`](./design/typography-system.md) — Mode-based typography（app / read / editor / terminal）と `--typography-scale`
 - [`design/utility-layer.md`](./design/utility-layer.md) — 最小レイアウト utility 層（`.cu-*`）の境界設計
 - [`design/tailwind-interop.md`](./design/tailwind-interop.md) — Tailwind CSS との非ブリッジ方針と段階移行

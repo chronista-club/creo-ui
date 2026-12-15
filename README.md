@@ -81,6 +81,10 @@ Style Dictionary v5
 ```
 
 1. **視覚的定数の SSOT** — `tokens/**/*.json` (DTCG) から Web / Apple / Rust の 3 プラットフォームへ生成・配布。
+**共有アイコン**: `icons/catalog.json` + `icons/svg/` が意味名と Phosphor の絵柄の正本。
+`bun run build:icons` で Web / Swift / GPUI の同じ素材へ生成する（[設計](./docs/design/shared-icon-catalog.md)）。
+Swift は repo root の SPM manifest から revision 固定でも導入可能。
+
 2. **Editor Mode protocol** — アプリ共通・Content 非侵襲の調整卓仕様（[docs/design/03-app-editor.md](./docs/design/03-app-editor.md), [docs/design/editor-mode.md](./docs/design/editor-mode.md)）。
 3. **Web reference runtime (`@chronista-club/creo-ui-editor-host`) & Tier 1 Native Primitives** — SolidJS 2.0 実装の `editor-host` と、SwiftUI (`CreoUI`)・GPUI 0.3 (`creo-ui-gpui`) の基本部品層を保守。
 
