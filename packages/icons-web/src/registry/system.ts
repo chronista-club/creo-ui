@@ -1,3 +1,4 @@
+import '../core/registerSharedIcons'
 import type { IconName } from '../core/types'
 import { SHARED } from '../generated/catalog'
 

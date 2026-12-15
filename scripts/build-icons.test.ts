@@ -35,6 +35,34 @@ describe('shared icon catalog', () => {
     expect(SHARED.search).toBe('creo:search')
   })
 
+  test.each([false, true])('registry-only fresh process registers glyphs (DOM=%s)', (withDOM) => {
+    const result = Bun.spawnSync(
+      [
+        'bun',
+        '-e',
+        `
+      if (${withDOM}) {
+        const { Window } = await import('happy-dom')
+        const window = new Window()
+        Object.assign(globalThis, { window, document: window.document, customElements: window.customElements, HTMLElement: window.HTMLElement, MutationObserver: window.MutationObserver, CustomEvent: window.CustomEvent })
+      }
+      const { getIcon } = await import('iconify-icon')
+      const { SYSTEM } = await import('./src/registry/system.ts')
+      for (const name of [SYSTEM.search, SYSTEM.microphone, SYSTEM.stop]) {
+        if (!getIcon(name)) throw new Error('Unregistered icon: ' + name)
+      }
+      if (${withDOM}) {
+        if (!customElements.get('iconify-icon')) throw new Error('Custom element missing')
+        await window.happyDOM.close()
+      }
+    `,
+      ],
+      { cwd: resolve(root, 'packages/icons-web') },
+    )
+    expect(result.stderr.toString()).toBe('')
+    expect(result.exitCode).toBe(0)
+  })
+
   test('root and nested Swift packages expose identical sources and tests', () => {
     expect(read('Package.swift')).toBe(
       read('packages/swift/Package.swift')

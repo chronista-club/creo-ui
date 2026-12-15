@@ -30,6 +30,9 @@ Swift は生成時だけ `svgpath` を使い、相対座標・楕円弧・短縮
 座標の Y 軸は SVG / SwiftUI とも下向き。複数 subpath と nonzero fill を維持し、非正方形の
 領域でも短辺に合わせて中央に描画する。楕円弧の cubic 近似と数値6桁丸めは生成時のみ。
 
+`registry/system` 単独 import でも共有登録 module を読み込み、自前の `iconify-icon` に
+`SYSTEM` の値を渡せる公開 subpath 契約を維持する。登録は module cache で一度だけ行う。
+
 Web の既存 `IconName` 直接指定や専門 registry は維持する。`SYSTEM` の対応する操作は共有素材を
 参照し、既存の `remove` は共有素材未収録のため従来の MingCute を維持する。
 すべての consumer の既存 SF Symbols / Iconify 直接指定を一括置換する変更ではない。
