@@ -322,9 +322,7 @@ export function createPresenceHandoffController<K extends string>(
   createEffect(activeKey, (nextKey: K) => {
     const immediateEnter = options.shouldImmediateEnter?.(currentState.activeKey, nextKey) ?? false
     const switched = switchPresenceHandoff(currentState, nextKey, { immediateEnter })
-    updateState(
-      isReducedMotion() ? stepPresenceHandoff(switched, { dt: 0, instant: true }) : switched,
-    )
+    updateState(switched)
     startStepperIfNeeded()
   })
 
