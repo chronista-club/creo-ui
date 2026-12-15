@@ -80,9 +80,9 @@ function tick(ts: number) {
   }
 
   if (frameSteppers.size > 0) {
-    // ループ中の解除に安全なようスナップショットを回す
+    // 追加分は次フレームへ回し、先行 callback が解除した購読は実行しない
     for (const stepper of [...frameSteppers]) {
-      stepper(dt, bpm, reduced)
+      if (frameSteppers.has(stepper)) stepper(dt, bpm, reduced)
     }
   }
 

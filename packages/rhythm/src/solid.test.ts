@@ -252,3 +252,55 @@ test('完了 callback から購読を開始しても RAF は一つで解除後�
     globalThis.cancelAnimationFrame = oldCancel
   }
 })
+
+test('同じ RAF の先行 callback で破棄した owner には完了を通知しない', () => {
+  const oldWindow = globalThis.window
+  const oldRaf = globalThis.requestAnimationFrame
+  const oldCancel = globalThis.cancelAnimationFrame
+  const pending = new Map<number, FrameRequestCallback>()
+  let nextId = 0
+  let disposeA = () => {}
+  let disposeB = () => {}
+  let settledB = 0
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { matchMedia: () => ({ matches: false }) },
+  })
+  globalThis.requestAnimationFrame = (callback) => {
+    pending.set(++nextId, callback)
+    return nextId
+  }
+  globalThis.cancelAnimationFrame = (id) => {
+    pending.delete(id)
+  }
+  try {
+    createRoot((dispose) => {
+      disposeA = dispose
+      createPresenceHandoffController(() => 'a', {
+        initialPhase: 'entering',
+        enterBeats: () => 0.001,
+        onSettled: () => disposeB(),
+      })
+    })
+    createRoot((dispose) => {
+      disposeB = dispose
+      createPresenceHandoffController(() => 'b', {
+        initialPhase: 'entering',
+        enterBeats: () => 0.001,
+        onSettled: () => settledB++,
+      })
+    })
+    const frame = pending.entries().next().value
+    if (!frame) throw new Error('RAF が予約されていません')
+    pending.delete(frame[0])
+    frame[1](16)
+    expect(settledB).toBe(0)
+    expect(pending.size).toBe(0)
+  } finally {
+    disposeA()
+    disposeB()
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: oldWindow })
+    globalThis.requestAnimationFrame = oldRaf
+    globalThis.cancelAnimationFrame = oldCancel
+  }
+})
