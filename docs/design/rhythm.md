@@ -14,3 +14,4 @@ Do not put app routes or Editor Host imports in the package, import `./solid` fr
 ## Status log
 
 - 2026-12-15: initial 1:1 port from `anycreative.tech` source, TempoRuler API, optional app adapters and Solid 2 lifecycle adaptation. Draft PR validation pending.
+- 2026-12-15: PR #250 CI の clean checkout 型解決を source path で修正。独立レビューで見つかった Solid 2 同一ターンの Anchor/Pulse/Presence 状態と scroll 初期同期を RED→GREEN で修正。

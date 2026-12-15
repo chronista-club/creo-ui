@@ -39,10 +39,26 @@ export interface EntityAnchorSnapshot {
   nameConsumed: boolean
 }
 
-const [activeAnchor, setActiveAnchor] = createSignal<EntityAnchorSnapshot | null>(null)
-const [windowScrollY, setWindowScrollY] = createSignal(
-  typeof window !== 'undefined' ? window.scrollY : 0,
-)
+const [anchorSignal, setAnchorSignal] = createSignal<EntityAnchorSnapshot | null>(null)
+let currentAnchor: EntityAnchorSnapshot | null = null
+const activeAnchor = (): EntityAnchorSnapshot | null => {
+  anchorSignal() // Solid の購読を維持し、同一ターンの公開 API は同期 snapshot を返す
+  return currentAnchor
+}
+const setActiveAnchor = (next: EntityAnchorSnapshot | null): void => {
+  currentAnchor = next
+  setAnchorSignal(next)
+}
+let currentScrollY = typeof window !== 'undefined' ? window.scrollY : 0
+const [scrollSignal, setScrollSignal] = createSignal(currentScrollY)
+const windowScrollY = (): number => {
+  scrollSignal()
+  return currentScrollY
+}
+const setWindowScrollY = (next: number): void => {
+  currentScrollY = next
+  setScrollSignal(next)
+}
 
 let scrollSubscribers = 0
 let lastListScrollY = 0
@@ -62,6 +78,7 @@ const onScroll = () => setWindowScrollY(window.scrollY)
 
 export function ensureScrollTracker(): () => void {
   if (typeof window === 'undefined') return () => {}
+  syncWindowScrollY()
   if (scrollSubscribers++ === 0) window.addEventListener('scroll', onScroll, { passive: true })
   let released = false
   return () => {

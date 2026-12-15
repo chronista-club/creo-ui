@@ -111,7 +111,10 @@ export function subscribeFieldPulse(): () => void {
 
   pulseSubscribers++
   ensureLoop()
+  let released = false
   return () => {
+    if (released) return
+    released = true
     pulseSubscribers = Math.max(0, pulseSubscribers - 1)
     stopLoopIfIdle()
   }
@@ -157,6 +160,7 @@ export function createStandalonePresence(
     setState(next)
   }
   const [summoned, setSummoned] = createSignal(initialMode !== 'gone')
+  let currentSummoned = initialMode !== 'gone'
   let unregister: (() => void) | null = null
 
   const stopStepper = () => {
@@ -198,19 +202,21 @@ export function createStandalonePresence(
   }
 
   const enter = (opts?: { fromZero?: boolean }) => {
+    currentSummoned = true
     setSummoned(true)
     updateState(opts?.fromZero ? createPresence('entering') : requestPresenceEnter(currentState))
     startStepperIfNeeded()
   }
 
   const exit = () => {
+    currentSummoned = false
     setSummoned(false)
     updateState(requestPresenceExit(currentState))
     startStepperIfNeeded()
   }
 
   const toggle = () => {
-    if (summoned()) {
+    if (currentSummoned) {
       exit()
     } else {
       enter()
