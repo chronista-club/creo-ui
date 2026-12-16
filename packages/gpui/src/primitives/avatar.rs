@@ -127,7 +127,7 @@ impl CreoAvatar {
 
 impl RenderOnce for CreoAvatar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let (diameter, font_px, dot_px) = avatar_metrics(self.size);
         let radius = match self.shape {
             CreoAvatarShape::Circle => tokens::RADIUS_FULL,

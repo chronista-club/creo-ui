@@ -1,7 +1,7 @@
 //! Editor Link (`role: "surface"`) client & pure state machine for GPUI native apps (`CreoEditorHost`).
 // Action: mem_1ChsrL7vTo7pbEJCWeys2D
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::sync::{
@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tungstenite::Message;
 
+use crate::controls::{ControlDef, ControlShape, ControlSpec, ControlValue};
 use crate::primitives::color_swatch::parse_css_color_preview;
 use crate::primitives::slider::{decimals_of, round_to_decimals};
 use crate::theme::to_rgba;
@@ -87,6 +88,10 @@ pub struct EditorFieldSpec {
     pub short: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control_shape: Option<ControlShape>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center_detent: Option<bool>,
 }
 
 impl EditorFieldSpec {
@@ -111,6 +116,8 @@ impl EditorFieldSpec {
             css_var: None,
             short: None,
             accent: None,
+            control_shape: None,
+            center_detent: None,
         }
     }
 
@@ -146,6 +153,13 @@ impl EditorFieldSpec {
     #[must_use]
     pub fn boolean(id: impl Into<String>, label: impl Into<String>, initial: bool) -> Self {
         Self::base(id, label, "boolean", Value::Bool(initial))
+    }
+
+    #[must_use]
+    pub fn trigger(id: impl Into<String>, label: impl Into<String>) -> Self {
+        let mut spec = Self::base(id, label, "trigger", json!(0_u64));
+        spec.control_shape = Some(ControlShape::Trigger);
+        spec
     }
 
     #[must_use]
@@ -225,6 +239,20 @@ impl EditorFieldSpec {
     #[must_use]
     pub fn accent(mut self, accent: impl Into<String>) -> Self {
         self.accent = Some(accent.into());
+        self
+    }
+
+    /// Set the explicit physical control shape hint (`Knob`, `Fader`, `Toggle`, `Trigger`).
+    #[must_use]
+    pub fn control_shape(mut self, shape: ControlShape) -> Self {
+        self.control_shape = Some(shape);
+        self
+    }
+
+    /// Mark a rotary knob as having a bipolar center-detent click.
+    #[must_use]
+    pub fn center_detent(mut self, enabled: bool) -> Self {
+        self.center_detent = Some(enabled);
         self
     }
 
@@ -323,6 +351,15 @@ impl EditorTreeNode {
     }
 }
 
+/// Optional App-bundled KDL Deck + Luau binding script delivered over Editor Link (`SurfaceOutbound::Deck`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EditorDeckPayload {
+    pub kdl: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub luau: Option<String>,
+}
+
 /// Outbound wire message from Surface to Hub (`LinkOutbound`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -353,6 +390,11 @@ pub enum SurfaceOutbound {
     },
     Tree {
         nodes: Vec<EditorTreeNode>,
+    },
+    Deck {
+        kdl: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        luau: Option<String>,
     },
 }
 
@@ -439,6 +481,14 @@ fn validate_and_coerce_value(field: &EditorFieldSpec, raw: Value) -> Result<Valu
             Value::Bool(b) => Ok(Value::Bool(b)),
             _ => Err(format!("field '{}' expects a boolean", field.id)),
         },
+        "trigger" => match raw {
+            Value::Number(n) if n.as_u64().is_some() => Ok(Value::Number(n)),
+            Value::Bool(true) => Ok(Value::Bool(true)),
+            _ => Err(format!(
+                "field '{}' expects a trigger count or true",
+                field.id
+            )),
+        },
         "select" => {
             let Value::String(s) = raw else {
                 return Err(format!("field '{}' expects a string option", field.id));
@@ -458,12 +508,38 @@ fn validate_and_coerce_value(field: &EditorFieldSpec, raw: Value) -> Result<Valu
     }
 }
 
+fn dedup_controls_by_id(controls: &[ControlDef]) -> Vec<&ControlDef> {
+    let mut seen = std::collections::HashSet::with_capacity(controls.len());
+    let mut out = Vec::with_capacity(controls.len());
+    for c in controls {
+        if seen.insert(c.id.as_str()) {
+            out.push(c);
+        }
+    }
+    out
+}
+
 fn find_tree_node<'a>(nodes: &'a [EditorTreeNode], id: &str) -> Option<&'a EditorTreeNode> {
     for node in nodes {
         if node.id == id {
             return Some(node);
         }
         if let Some(found) = find_tree_node(&node.children, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_tree_node_mut<'a>(
+    nodes: &'a mut [EditorTreeNode],
+    id: &str,
+) -> Option<&'a mut EditorTreeNode> {
+    for node in nodes {
+        if node.id == id {
+            return Some(node);
+        }
+        if let Some(found) = find_tree_node_mut(&mut node.children, id) {
             return Some(found);
         }
     }
@@ -480,8 +556,10 @@ pub struct EditorHostCore {
     values: Map<String, Value>,
     selection: Option<EditorSelection>,
     tree: Vec<EditorTreeNode>,
+    deck: Option<EditorDeckPayload>,
     node_fields: HashMap<String, Vec<String>>,
     component_fields: HashMap<String, Vec<String>>,
+    standalone_fields: std::collections::HashSet<String>,
 }
 
 impl EditorHostCore {
@@ -563,19 +641,37 @@ impl EditorHostCore {
         self.component_fields.insert(component_id.into(), field_ids);
     }
 
-    /// Replace the registered field list while preserving valid existing values when IDs remain.
+    /// Replace the registered standalone field list while preserving `.controls()` node-owned
+    /// fields and valid existing values when IDs remain.
     pub fn register_fields(&mut self, fields: Vec<EditorFieldSpec>) {
         let prev_values = std::mem::take(&mut self.values);
-        self.fields.clear();
+        let prev_fields = std::mem::take(&mut self.fields);
         self.field_indices.clear();
+        self.standalone_fields.clear();
+
+        let node_owned_ids: HashSet<String> = self
+            .node_fields
+            .values()
+            .flat_map(|ids| ids.iter().cloned())
+            .collect();
 
         for field in fields {
+            self.standalone_fields.insert(field.id.clone());
             if let Some(&existing_idx) = self.field_indices.get(&field.id) {
                 self.fields[existing_idx] = field;
             } else {
                 let idx = self.fields.len();
                 self.field_indices.insert(field.id.clone(), idx);
                 self.fields.push(field);
+            }
+        }
+
+        // Preserve `.controls()` node-owned fields that are not overridden by standalone `fields`.
+        for prev in prev_fields {
+            if node_owned_ids.contains(&prev.id) && !self.field_indices.contains_key(&prev.id) {
+                let idx = self.fields.len();
+                self.field_indices.insert(prev.id.clone(), idx);
+                self.fields.push(prev);
             }
         }
 
@@ -595,8 +691,13 @@ impl EditorHostCore {
         }
     }
 
-    /// Insert or update a single field definition.
+    /// Insert or update a single standalone field definition.
     pub fn upsert_field(&mut self, field: EditorFieldSpec) {
+        self.standalone_fields.insert(field.id.clone());
+        self.upsert_field_inner(field);
+    }
+
+    fn upsert_field_inner(&mut self, field: EditorFieldSpec) {
         let id = field.id.clone();
         if let Some(&idx) = self.field_indices.get(&id) {
             self.fields[idx] = field;
@@ -623,6 +724,7 @@ impl EditorHostCore {
         let Some(idx) = self.field_indices.remove(id) else {
             return false;
         };
+        self.standalone_fields.remove(id);
         self.fields.remove(idx);
         self.values.remove(id);
         for (new_idx, f) in self.fields.iter().enumerate() {
@@ -639,26 +741,146 @@ impl EditorHostCore {
         let Some(field) = self.field(id).cloned() else {
             return Err(format!("unknown field '{id}'"));
         };
-        let validated = validate_and_coerce_value(&field, value)?;
+        let mut validated = validate_and_coerce_value(&field, value)?;
+        if field.field_type == "trigger" && validated == Value::Bool(true) {
+            let prev = self.values.get(id).and_then(Value::as_u64).unwrap_or(0);
+            let next_count = match prev.wrapping_add(1) {
+                0 => 1,
+                n => n,
+            };
+            validated = json!(next_count);
+        }
         self.values.insert(id.to_string(), validated.clone());
         Ok(validated)
     }
 
-    /// Reset a single field (excluding `readonly-text`) to its `initial` value.
+    fn is_owned_elsewhere(&self, node_id: &str, field_id: &str) -> bool {
+        self.standalone_fields.contains(field_id)
+            || self
+                .node_fields
+                .iter()
+                .any(|(other, ids)| other != node_id && ids.contains(&field_id.to_owned()))
+    }
+
+    /// Return `true` when `(node_id, label, controls)` is already registered with identical specs.
+    #[must_use]
+    pub fn is_control_node_registered(
+        &self,
+        node_id: &str,
+        label: &str,
+        controls: &[ControlDef],
+        theme: Option<&CreoTheme>,
+    ) -> bool {
+        let Some(existing_node) = find_tree_node(&self.tree, node_id) else {
+            return false;
+        };
+        if existing_node.label != label {
+            return false;
+        }
+        let deduped = dedup_controls_by_id(controls);
+        let expected_ids: Vec<&str> = deduped.iter().map(|c| c.id.as_str()).collect();
+        let Some(bound) = self.node_fields.get(node_id) else {
+            return false;
+        };
+        if bound.len() != expected_ids.len()
+            || !bound
+                .iter()
+                .zip(expected_ids.iter())
+                .all(|(a, b)| a.as_str() == *b)
+        {
+            return false;
+        }
+        for (idx, def) in deduped.iter().enumerate() {
+            if self.is_owned_elsewhere(node_id, &def.id) {
+                if self.field(&def.id).is_none() {
+                    return false;
+                }
+                continue;
+            }
+            let expected = def.to_editor_field_spec(Some(node_id), idx as i64, theme);
+            if self.field(&def.id) != Some(&expected) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Idempotently register or update a component tree node and its declarative [`ControlDef`]s.
+    ///
+    /// Returns `true` only when fields, tree structure, or bindings actually changed.
+    pub fn register_control_node(
+        &mut self,
+        node_id: &str,
+        label: &str,
+        controls: &[ControlDef],
+        theme: Option<&CreoTheme>,
+    ) -> bool {
+        if self.is_control_node_registered(node_id, label, controls, theme) {
+            return false;
+        }
+
+        let deduped = dedup_controls_by_id(controls);
+        let mut field_ids = Vec::with_capacity(deduped.len());
+        let mut knob_count = 0usize;
+        for (idx, def) in deduped.iter().enumerate() {
+            if def.kind.is_hardware_bindable() {
+                knob_count += 1;
+            }
+            field_ids.push(def.id.clone());
+            if self.is_owned_elsewhere(node_id, &def.id) && self.field(&def.id).is_some() {
+                continue;
+            }
+            let spec = def.to_editor_field_spec(Some(node_id), idx as i64, theme);
+            self.upsert_field_inner(spec);
+        }
+
+        let prev_ids = self.node_fields.get(node_id).cloned().unwrap_or_default();
+        self.bind_node_fields(node_id.to_owned(), field_ids.clone());
+        self.bind_component_fields(node_id.to_owned(), field_ids.clone());
+
+        // Remove stale fields previously bound to this node ONLY when neither standalone nor referenced elsewhere.
+        for old_id in prev_ids {
+            if !field_ids.iter().any(|id| id == &old_id)
+                && !self.is_owned_elsewhere(node_id, &old_id)
+            {
+                self.remove_field(&old_id);
+            }
+        }
+
+        if let Some(existing) = find_tree_node_mut(&mut self.tree, node_id) {
+            existing.label = label.to_owned();
+            existing.knob_count = knob_count;
+        } else {
+            self.tree.push(
+                EditorTreeNode::new(node_id, node_id, label)
+                    .count(1)
+                    .knob_count(knob_count),
+            );
+        }
+        true
+    }
+
+    /// Read a strongly typed, clamped live control value directly from this core.
+    #[must_use]
+    pub fn control<T: ControlValue>(&self, spec: &ControlSpec<T>) -> T {
+        T::read_from_core(self, spec.as_def())
+    }
+
+    /// Reset a single field (excluding `readonly-text` and `trigger`) to its `initial` value.
     pub fn reset_field(&mut self, id: &str) -> Option<Value> {
         let field = self.field(id)?.clone();
-        if field.field_type == "readonly-text" {
+        if matches!(field.field_type.as_str(), "readonly-text" | "trigger") {
             return None;
         }
         self.values.insert(id.to_string(), field.initial.clone());
         Some(field.initial)
     }
 
-    /// Reset all mutable fields (excluding `readonly-text`) to their `initial` values.
+    /// Reset all mutable fields (excluding `readonly-text` and `trigger`) to their `initial` values.
     pub fn reset_all(&mut self) -> Vec<(String, Value)> {
         let mut changed = Vec::new();
         for field in &self.fields {
-            if field.field_type == "readonly-text" {
+            if matches!(field.field_type.as_str(), "readonly-text" | "trigger") {
                 continue;
             }
             let prev = self.values.get(&field.id);
@@ -670,10 +892,28 @@ impl EditorHostCore {
         changed
     }
 
-    /// Produce the full outbound snapshot sequence (`Mode`, `Picking`, `Fields`, `Selection`, `Values`, `Tree`).
+    /// Set or clear an App-bundled KDL Deck (and optional Luau binding script) advertised to Inspector.
+    pub fn set_deck(&mut self, kdl: impl Into<String>, luau: Option<String>) {
+        let kdl_str = kdl.into();
+        if kdl_str.trim().is_empty() {
+            self.deck = None;
+        } else {
+            self.deck = Some(EditorDeckPayload {
+                kdl: kdl_str,
+                luau: luau.filter(|s| !s.trim().is_empty()),
+            });
+        }
+    }
+
+    #[must_use]
+    pub fn deck(&self) -> Option<&EditorDeckPayload> {
+        self.deck.as_ref()
+    }
+
+    /// Produce the full outbound snapshot sequence (`Mode`, `Picking`, `Fields`, `Selection`, `Values`, `Tree`, and optional `Deck`).
     #[must_use]
     pub fn snapshot_outbound(&self) -> Vec<SurfaceOutbound> {
-        vec![
+        let mut out = vec![
             SurfaceOutbound::Mode { mode: self.mode },
             SurfaceOutbound::Picking {
                 active: self.picking,
@@ -690,7 +930,14 @@ impl EditorHostCore {
             SurfaceOutbound::Tree {
                 nodes: self.tree.clone(),
             },
-        ]
+        ];
+        if let Some(deck) = &self.deck {
+            out.push(SurfaceOutbound::Deck {
+                kdl: deck.kdl.clone(),
+                luau: deck.luau.clone(),
+            });
+        }
+        out
     }
 
     fn resolve_field_ids_for_node(&self, node: &EditorTreeNode) -> Vec<String> {
@@ -1098,6 +1345,7 @@ struct WorkerSnapshot {
     selection: Option<EditorSelection>,
     values: Map<String, Value>,
     tree: Vec<EditorTreeNode>,
+    deck: Option<EditorDeckPayload>,
 }
 
 impl WorkerSnapshot {
@@ -1111,6 +1359,7 @@ impl WorkerSnapshot {
             selection: core.selection().cloned(),
             values: core.values().clone(),
             tree: core.tree().to_vec(),
+            deck: core.deck().cloned(),
         }
     }
 
@@ -1129,11 +1378,21 @@ impl WorkerSnapshot {
                 self.values.insert(id.clone(), value.clone());
             }
             SurfaceOutbound::Tree { nodes } => self.tree.clone_from(nodes),
+            SurfaceOutbound::Deck { kdl, luau } => {
+                if kdl.trim().is_empty() {
+                    self.deck = None;
+                } else {
+                    self.deck = Some(EditorDeckPayload {
+                        kdl: kdl.clone(),
+                        luau: luau.clone(),
+                    });
+                }
+            }
         }
     }
 
     fn initial_messages(&self) -> Vec<SurfaceOutbound> {
-        vec![
+        let mut msgs = vec![
             SurfaceOutbound::Hello {
                 v: EDITOR_LINK_VERSION,
                 app: self.app.clone(),
@@ -1155,7 +1414,14 @@ impl WorkerSnapshot {
             SurfaceOutbound::Tree {
                 nodes: self.tree.clone(),
             },
-        ]
+        ];
+        if let Some(deck) = &self.deck {
+            msgs.push(SurfaceOutbound::Deck {
+                kdl: deck.kdl.clone(),
+                luau: deck.luau.clone(),
+            });
+        }
+        msgs
     }
 }
 
@@ -1718,6 +1984,86 @@ impl CreoEditorHost {
         cx.refresh_windows();
     }
 
+    /// Idempotently register a component node and its [`ControlDef`] slice, broadcasting only on diff.
+    pub fn register_control_node(
+        &mut self,
+        node_id: &str,
+        label: &str,
+        controls: &[ControlDef],
+        theme: Option<&CreoTheme>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self
+            .core
+            .register_control_node(node_id, label, controls, theme)
+        {
+            return false;
+        }
+        if let Some(client) = &self.client {
+            client.send(SurfaceOutbound::Fields {
+                fields: self.core.fields().to_vec(),
+            });
+            client.send(SurfaceOutbound::Values {
+                values: self.core.values().clone(),
+            });
+            client.send(SurfaceOutbound::Tree {
+                nodes: self.core.tree().to_vec(),
+            });
+            client.sync_snapshot(&self.core);
+        }
+        self.emit_change_callbacks(&[]);
+        cx.notify();
+        true
+    }
+
+    /// Trigger local component selection (e.g. from `.controls(...)` click during `Live + Pick`).
+    pub fn select_node_local(&mut self, node_id: &str, cx: &mut Context<Self>) -> bool {
+        let outcome = self
+            .core
+            .apply_inbound_tracking(SurfaceInbound::SelectNode {
+                id: node_id.to_owned(),
+            });
+        if let Some(client) = &self.client {
+            client.send_all(outcome.outbound);
+            client.sync_snapshot(&self.core);
+        }
+        if outcome.state_changed {
+            self.emit_change_callbacks(&outcome.changed_values);
+            cx.notify();
+            cx.refresh_windows();
+        }
+        outcome.state_changed
+    }
+
+    /// Read a strongly typed, clamped live control value directly from this host.
+    #[must_use]
+    pub fn control<T: ControlValue>(&self, spec: &ControlSpec<T>) -> T {
+        self.core.control(spec)
+    }
+
+    /// Advertise an App-bundled KDL Deck (and optional Luau binding script) over Editor Link.
+    /// Local `~/.config/creo/decks/<app>.kdl` overrides take precedence in `creo-ui-inspector`.
+    pub fn set_deck(
+        &mut self,
+        kdl: impl Into<String>,
+        luau: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.core.set_deck(kdl, luau);
+        if let Some(client) = &self.client {
+            let (kdl_out, luau_out) = match self.core.deck() {
+                Some(d) => (d.kdl.clone(), d.luau.clone()),
+                None => (String::new(), None),
+            };
+            client.send(SurfaceOutbound::Deck {
+                kdl: kdl_out,
+                luau: luau_out,
+            });
+            client.sync_snapshot(&self.core);
+        }
+        cx.notify();
+    }
+
     pub fn reset_all(&mut self, cx: &mut Context<Self>) {
         let changed = self.core.reset_all();
         if let Some(client) = &self.client {
@@ -1812,19 +2158,30 @@ impl CreoAppEditorExt for App {
     }
 }
 
-/// Apply a 2px Editor Mode selection / hover outline to a GPUI [`Div`] using theme tokens.
+/// Apply a 2px Editor Mode selection / hover outline to any GPUI [`Styled`] element (`Div` or `Stateful<Div>`).
 #[must_use]
-pub fn apply_editor_outline(div: Div, selected: bool, hovered: bool, theme: &CreoTheme) -> Div {
+pub fn apply_editor_outline_styled<E: Styled>(
+    el: E,
+    selected: bool,
+    hovered: bool,
+    theme: &CreoTheme,
+) -> E {
     let _outline_width = tokens::EDITOR_MODE_SELECTION_OUTLINE_WIDTH;
     if selected {
-        div.border_2().border_color(to_rgba(theme.semantic_info))
+        el.border_2().border_color(to_rgba(theme.semantic_info))
     } else if hovered {
         let mut hover_color = to_rgba(theme.semantic_info_hover);
         hover_color.a *= 0.75;
-        div.border_2().border_color(hover_color)
+        el.border_2().border_color(hover_color)
     } else {
-        div
+        el
     }
+}
+
+/// Apply a 2px Editor Mode selection / hover outline to a GPUI [`Div`] using theme tokens.
+#[must_use]
+pub fn apply_editor_outline(div: Div, selected: bool, hovered: bool, theme: &CreoTheme) -> Div {
+    apply_editor_outline_styled(div, selected, hovered, theme)
 }
 
 #[cfg(test)]
@@ -2307,5 +2664,65 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn bundled_deck_kdl_and_luau_roundtrip_in_snapshot_outbound() {
+        let mut core = EditorHostCore::new(sample_fields());
+        assert!(core.deck().is_none());
+        core.set_deck(
+            "deck \"vp-app\" { page \"main\" { knob \"pad\" bind=\"card.pad\" } }",
+            Some("return { apply = function() return nil end }".into()),
+        );
+        let snap = core.snapshot_outbound();
+        assert!(snap.iter().any(|m| matches!(
+            m,
+            SurfaceOutbound::Deck { kdl, luau: Some(_) } if kdl.contains("vp-app")
+        )));
+        core.set_deck("   ", None);
+        assert!(core.deck().is_none());
+
+        // Non-global ControlDef shared across two sibling nodes (even with differing labels/bounds)
+        // and duplicate IDs inside one slice stay idempotent without ping-pong, and standalone fields survive unbind!
+        let shared_a = crate::controls::ControlSpec::fader("shared.gap", "Gap", 8.0, 0.0, 24.0);
+        let shared_b =
+            crate::controls::ControlSpec::fader("shared.gap", "Spacing", 12.0, 0.0, 32.0);
+        assert!(core.register_control_node(
+            "pane-a",
+            "Pane A",
+            &[shared_a.def(), shared_a.def()],
+            None
+        ));
+        assert!(!core.register_control_node(
+            "pane-a",
+            "Pane A",
+            &[shared_a.def(), shared_a.def()],
+            None
+        ));
+        assert!(core.register_control_node("pane-b", "Pane B", &[shared_b.def()], None));
+        assert!(!core.register_control_node("pane-a", "Pane A", &[shared_a.def()], None));
+        assert!(!core.register_control_node("pane-b", "Pane B", &[shared_b.def()], None));
+
+        // Standalone field (`card.pad` from `sample_fields()`) survives temporary node binding + removal!
+        let card_pad_override =
+            crate::controls::ControlSpec::fader("card.pad", "Override Pad", 10.0, 0.0, 40.0);
+        assert!(core.register_control_node("temp-node", "Temp", &[card_pad_override.def()], None));
+        assert!(core.register_control_node("temp-node", "Temp", &[], None));
+        assert!(core.field("card.pad").is_some());
+
+        // Calling `register_fields` AFTER `.controls()` preserves `.controls()` node fields and user-tuned values!
+        core.set_value("shared.gap", json!(18.0))
+            .expect("tune node control");
+        core.register_fields(vec![EditorFieldSpec::number(
+            "global.zoom",
+            "Zoom",
+            1.0,
+            0.5,
+            2.0,
+            0.1,
+        )]);
+        assert!(core.field("global.zoom").is_some());
+        assert!(core.field("shared.gap").is_some());
+        assert_eq!(core.values().get("shared.gap"), Some(&json!(18.0)));
     }
 }

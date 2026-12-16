@@ -2,19 +2,26 @@
 
 #![forbid(unsafe_code)]
 
+pub mod controls;
 pub mod editor_host;
 pub mod frame;
 pub mod primitives;
 pub mod shells;
 pub mod theme;
 
+pub use controls::{
+    ButtonControlMode, ControlColor, ControlDef, ControlKind, ControlSemanticColor, ControlShape,
+    ControlSpec, ControlValue, CreoControlReaderExt, CreoInspectableExt, MiniLcd,
+    QuantizedHardwareColor, XTOUCH_STRIP_PALETTE, derive_mini_lcd_label, format_mini_lcd_value,
+    normalize_short_ascii_12, quantize_rgb_to_monochrome_led, quantize_rgb_to_xtouch8,
+};
 pub use creo_ui::{CreoTheme, CreoThemeFamily, CreoThemeId, tokens};
 pub use editor_host::{
     CreoAppEditorExt, CreoEditorHost, CreoEditorHostGlobal, DEFAULT_EDITOR_LINK_PORT,
-    DEFAULT_EDITOR_LINK_URL, EDITOR_LINK_VERSION, EditorFieldConstraints, EditorFieldSpec,
-    EditorHostCore, EditorLinkClient, EditorLinkConfig, EditorLinkEvent, EditorMode,
-    EditorSelection, EditorTreeNode, InboundOutcome, LoopbackWsTarget, SurfaceInbound,
-    SurfaceOutbound, apply_editor_outline, parse_loopback_ws_url,
+    DEFAULT_EDITOR_LINK_URL, EDITOR_LINK_VERSION, EditorDeckPayload, EditorFieldConstraints,
+    EditorFieldSpec, EditorHostCore, EditorLinkClient, EditorLinkConfig, EditorLinkEvent,
+    EditorMode, EditorSelection, EditorTreeNode, InboundOutcome, LoopbackWsTarget, SurfaceInbound,
+    SurfaceOutbound, apply_editor_outline, apply_editor_outline_styled, parse_loopback_ws_url,
 };
 pub use frame::{
     CreoMotionExt, CreoMotionTokens, CreoSpatialExt, CreoSpringConfig, CreoSpringState,
@@ -49,16 +56,16 @@ pub use shells::{
     CREO_TITLEBAR_BUTTON_RADIUS_PX, CREO_TITLEBAR_BUTTON_SIZE_PX, CREO_TITLEBAR_DEFAULT_INSET_PX,
     CREO_TITLEBAR_HEIGHT_PX, CornerRegion, CreoEdgeShell, CreoPane, CreoPaneContainer,
     CreoTitlebar, CreoTitlebarButton, EdgeRegion, PaneColumn, PaneLayout, PaneNotationError,
-    PaneSplitter, PaneStructure, Region, ResolvedPaneColumn, ResolvedPaneRow,
-    creo_titlebar_options, creo_titlebar_options_for_os, creo_titlebar_options_with_height,
-    WindowFloatRestore, WindowRect, compute_top_right_window_rect, enter_window_mini_float,
-    exit_window_mini_float, macos_traffic_light_y_px, set_window_always_on_top,
-    supports_window_always_on_top, supports_window_mini_float,
-    titlebar_left_inset_px,
+    PaneSplitter, PaneStructure, Region, ResolvedPaneColumn, ResolvedPaneRow, WindowFloatRestore,
+    WindowRect, compute_top_right_window_rect, creo_titlebar_options, creo_titlebar_options_for_os,
+    creo_titlebar_options_with_height, enter_window_mini_float, exit_window_mini_float,
+    macos_traffic_light_y_px, set_window_always_on_top, supports_window_always_on_top,
+    supports_window_mini_float, titlebar_left_inset_px,
 };
 pub use theme::{
-    CreoAppThemeExt, CreoThemeGlobal, FontPlatform, GPUI_SYSTEM_UI_FONT_SENTINEL,
-    apply_creo_ui_font, apply_font_families_to_global, build_mono_font_for_platform, logical_px,
-    normalize_font_family, on_solid_fill, readable_brand_text, resolve_ui_font_with_style,
-    system_prefers_reduced_motion, to_hsla, to_rgba,
+    CreoAppThemeExt, CreoThemeGlobal, CreoWindowThemeExt, FontPlatform,
+    GPUI_SYSTEM_UI_FONT_SENTINEL, WindowThemeOverride, apply_creo_ui_font,
+    apply_font_families_to_global, build_mono_font_for_platform, logical_px, normalize_font_family,
+    on_solid_fill, readable_brand_text, resolve_ui_font_with_style, system_prefers_reduced_motion,
+    to_hsla, to_rgba,
 };

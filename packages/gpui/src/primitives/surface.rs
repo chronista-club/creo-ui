@@ -104,7 +104,7 @@ impl ParentElement for CreoSurface {
 
 impl RenderOnce for CreoSurface {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let bg = match self.elevation {
             SurfaceElevation::Base => theme.surface_bg_base,
             SurfaceElevation::Subtle => theme.surface_bg_subtle,

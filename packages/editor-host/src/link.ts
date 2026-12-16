@@ -1,5 +1,6 @@
 import type { ComponentTreeNode } from './component-tree'
 import type {
+  ControlShape,
   EditorField,
   EditorFieldConstraints,
   EditorFieldType,
@@ -35,6 +36,8 @@ export interface LinkField {
   cssVar?: string
   short?: string
   accent?: string
+  controlShape?: ControlShape
+  centerDetent?: boolean
 }
 
 /** DOM-independent subset of SelectionInfo sent over the wire. */
@@ -54,6 +57,12 @@ export interface LinkTreeNode {
   children: LinkTreeNode[]
 }
 
+/** App-bundled KDL Deck + optional Luau binding script delivered over Editor Link. */
+export interface LinkDeckPayload {
+  kdl: string
+  luau?: string
+}
+
 /** Outbound message from surface host to peer/hub. */
 export type LinkOutbound =
   | { t: 'hello'; v: number; app: string; surface: string }
@@ -64,6 +73,7 @@ export type LinkOutbound =
   | { t: 'values'; values: Record<string, unknown> }
   | { t: 'set'; id: string; value: unknown }
   | { t: 'tree'; nodes: LinkTreeNode[] }
+  | { t: 'deck'; kdl: string; luau?: string }
 
 /** Inbound command from peer/hub to surface host. */
 export type LinkInbound =
@@ -95,6 +105,7 @@ export interface LinkSurfaceSnapshot {
   selection: LinkSelection | null
   values: Record<string, unknown>
   tree: LinkTreeNode[]
+  deck?: LinkDeckPayload
 }
 
 /** Single changed field entry inside a Review submission. */
@@ -172,6 +183,8 @@ export interface LinkOptions {
   picking?: LinkPickingBridge
   tree?: LinkTreeBridge
   themeTarget?: LinkThemeStyleTarget
+  /** Optional App-bundled KDL Deck (+ optional Luau binding script) advertised to Creo Inspector. */
+  deck?: LinkDeckPayload
 }
 
 export function toLinkField(field: EditorField): LinkField {
@@ -191,6 +204,8 @@ export function toLinkField(field: EditorField): LinkField {
   if (field.cssVar !== undefined) out.cssVar = field.cssVar
   if (field.short !== undefined) out.short = field.short
   if (field.accent !== undefined) out.accent = field.accent
+  if (field.controlShape !== undefined) out.controlShape = field.controlShape
+  if (field.centerDetent !== undefined) out.centerDetent = field.centerDetent
   return out
 }
 
@@ -310,6 +325,13 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
     send({ t: 'selection', selection: toLinkSelection(host.selection()) })
     send({ t: 'values', values: host.values() })
     if (opts.tree) send({ t: 'tree', nodes: opts.tree.snapshot() })
+    if (opts.deck) {
+      send(
+        opts.deck.luau !== undefined
+          ? { t: 'deck', kdl: opts.deck.kdl, luau: opts.deck.luau }
+          : { t: 'deck', kdl: opts.deck.kdl },
+      )
+    }
   }
 
   function sendHello(): void {
@@ -331,6 +353,7 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
           if (
             field &&
             field.type !== 'readonly-text' &&
+            field.type !== 'trigger' &&
             !Object.is(host.getValue(field.id), field.initial)
           ) {
             host.setValue(field.id, field.initial)
@@ -340,6 +363,7 @@ export function installLink(host: EditorHost, opts: LinkOptions = {}): () => voi
         for (const field of host.fields()) {
           if (
             field.type !== 'readonly-text' &&
+            field.type !== 'trigger' &&
             !Object.is(host.getValue(field.id), field.initial)
           ) {
             host.setValue(field.id, field.initial)

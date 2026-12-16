@@ -3,11 +3,117 @@
 
 use std::time::{Duration, Instant};
 
-use creo_ui_gpui::SliderSpec;
+use creo_ui_gpui::{
+    ControlShape, SliderSpec, derive_mini_lcd_label, quantize_rgb_to_monochrome_led,
+    quantize_rgb_to_xtouch8, tokens::Rgb as CreoRgb,
+};
 use lnx_gear::{gear_profile::ParamSpec, roto_palette::closest_index};
 use serde_json::{Value, json};
 
-use crate::protocol::{LinkField, ReviewChange, SurfaceSnapshot};
+use crate::protocol::{EditorMode, LinkField, ReviewChange, SurfaceSnapshot};
+
+/// Runtime motorization capability of an attached physical controller.
+///
+/// View authors declare only logical `Knob` / `Fader` / `Button` controls; the runtime adapts:
+/// - [`MotorMode::Motorized`] (ROTO-CONTROL 14-bit CC14 / X-Touch motorized faders): immediate
+///   value projection with capacitive Touch arbitration.
+/// - [`MotorMode::NonMotorized`] (nanoKONTROL2 / LPD8): automatic Soft-Takeover Pickup for
+///   continuous `Knob` / `Fader` slots, while `Toggle` / `Trigger` buttons respond immediately.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MotorMode {
+    Motorized,
+    NonMotorized,
+}
+
+/// Canonical 5-verb contract shared between physical controllers and Inspector UI
+/// (`mem_1Ci5qip7DjFcXFq2uomTGr` §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InspectorVerb {
+    /// 1. Target app / window switching (`SURFACE` ⇔ `[● Target ▾]`)
+    Target,
+    /// 2. Live / Standby mode toggle (`EDITOR` ⇔ `[● Live / ○ Standby]`)
+    Mode,
+    /// 3. Global or component scope / Pick (`TAB` / `PICK` ⇔ hover outline & click `SelectNode`)
+    PickScope,
+    /// 4. 8-control bank navigation & actuation (`< BANK` / `BANK >` + 8 slots)
+    BankControls,
+    /// 5. Reset values & commit diff review to VP `wire` (`RESET` / `SEND` ⇔ Send Dock)
+    ResetCommit,
+}
+
+/// Typed command dispatched across the 5 canonical Inspector verbs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum InspectorAction {
+    StepTarget(i32),
+    SelectTarget(String),
+    ToggleMode,
+    SetMode(EditorMode),
+    TogglePick,
+    StepScope(i32),
+    SelectNode(String),
+    StepBank(i32),
+    ControlInput {
+        slot: usize,
+        norm: f64,
+        motor_mode: MotorMode,
+    },
+    ControlTouch {
+        slot: usize,
+        pressed: bool,
+    },
+    ResetField(String),
+    ResetAll,
+    CommitReview,
+}
+
+impl InspectorAction {
+    /// Return which of the 5 canonical verbs this action belongs to.
+    #[inline]
+    #[must_use]
+    pub const fn verb(&self) -> InspectorVerb {
+        match self {
+            Self::StepTarget(_) | Self::SelectTarget(_) => InspectorVerb::Target,
+            Self::ToggleMode | Self::SetMode(_) => InspectorVerb::Mode,
+            Self::TogglePick | Self::StepScope(_) | Self::SelectNode(_) => InspectorVerb::PickScope,
+            Self::StepBank(_) | Self::ControlInput { .. } | Self::ControlTouch { .. } => {
+                InspectorVerb::BankControls
+            }
+            Self::ResetField(_) | Self::ResetAll | Self::CommitReview => InspectorVerb::ResetCommit,
+        }
+    }
+}
+
+/// Hardware-quantized color bundle derived from an optional `#RRGGBB` accent for all device tiers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FieldHardwareColors {
+    pub rgb: (u8, u8, u8),
+    pub roto83: u8,
+    pub xtouch8: u8,
+    pub monochrome_led: bool,
+}
+
+/// Quantize a field's accent color (or default shape color) across Full RGB, ROTO 83, X-Touch 8, and Mono LED.
+#[must_use]
+pub fn quantize_field_hardware_colors(field: &LinkField) -> FieldHardwareColors {
+    let default_rgb = match field.resolved_shape() {
+        ControlShape::Knob => (68, 194, 181),
+        ControlShape::Fader => (90, 178, 255),
+        ControlShape::Toggle => (245, 176, 65),
+        ControlShape::Trigger => (255, 107, 107),
+    };
+    let (r, g, b) = field
+        .accent
+        .as_deref()
+        .and_then(parse_hex_rgb)
+        .unwrap_or(default_rgb);
+    let creo_rgb = CreoRgb::new(r, g, b);
+    FieldHardwareColors {
+        rgb: (r, g, b),
+        roto83: closest_index(r, g, b),
+        xtouch8: quantize_rgb_to_xtouch8(creo_rgb),
+        monochrome_led: quantize_rgb_to_monochrome_led(creo_rgb),
+    }
+}
 
 pub const BANK_SIZE: usize = 8;
 pub const ROTO_DEFAULT_SETUP: u8 = 9;
@@ -17,6 +123,7 @@ pub const ROTO_SWITCH_CC_BASE: u8 = 64;
 pub const ROTO_HOLD_DURATION: Duration = Duration::from_millis(300);
 pub const PICKUP_EPS: f64 = 1.5 / 127.0;
 const SAME_VALUE_EPS: f64 = 1e-6;
+const MAX_PICKUP_IN_FLIGHT: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InspectorTab {
@@ -64,16 +171,56 @@ pub struct PickupSlot {
     pub field_id: Option<String>,
     pub armed: bool,
     pub last_knob_norm: Option<f64>,
-    pub last_applied_value: Option<f64>,
+    /// Bounded FIFO queue of surface values we expect to observe (pre-apply value + in-flight applied values).
+    /// When an async WS echo arrives matching entry `i`, entries `0..i` are retired so multi-step
+    /// fast turns never self-disarm while genuine external resets back to retired values still disarm.
+    pub in_flight_values: Vec<f64>,
+    pub trigger_latched: bool,
+}
+
+impl PickupSlot {
+    fn reconcile_surface_value(&mut self, cur: f64) -> bool {
+        if !self.armed || self.in_flight_values.is_empty() {
+            return true;
+        }
+        if let Some(pos) = self
+            .in_flight_values
+            .iter()
+            .rposition(|v| (cur - *v).abs() <= SAME_VALUE_EPS)
+        {
+            if pos > 0 {
+                self.in_flight_values.drain(0..pos);
+            }
+            true
+        } else {
+            false
+        }
+    }
+
+    fn record_applied_value(&mut self, snapped: f64) {
+        if self
+            .in_flight_values
+            .last()
+            .is_none_or(|last| (*last - snapped).abs() > SAME_VALUE_EPS)
+        {
+            if self.in_flight_values.len() >= MAX_PICKUP_IN_FLIGHT {
+                self.in_flight_values.remove(0);
+            }
+            self.in_flight_values.push(snapped);
+        }
+    }
 }
 
 pub fn slider_spec_for(field: &LinkField) -> SliderSpec {
     let (min, max) = field.constraints.as_ref().map_or((0.0, 100.0), |c| {
-        (c.min.unwrap_or(0.0), c.max.unwrap_or(100.0))
+        (
+            c.min.filter(|v| v.is_finite()).unwrap_or(0.0),
+            c.max.filter(|v| v.is_finite()).unwrap_or(100.0),
+        )
     });
     let mut spec = SliderSpec::new(min, max);
     if let Some(c) = &field.constraints {
-        if let Some(step) = c.step {
+        if let Some(step) = c.step.filter(|v| v.is_finite()) {
             spec = spec.step(step);
         }
         if let Some(unit) = &c.unit {
@@ -100,7 +247,7 @@ fn values_differ(a: &Value, b: &Value) -> bool {
 /// Return `true` when `field` is editable and its current value differs from `field.initial`.
 #[must_use]
 pub fn field_is_modified(field: &LinkField, current_val: Option<&Value>) -> bool {
-    field.field_type != "readonly-text"
+    !matches!(field.field_type.as_str(), "readonly-text" | "trigger")
         && current_val.is_some_and(|cur| values_differ(cur, &field.initial))
 }
 
@@ -498,28 +645,55 @@ impl SurfaceTabCoreState {
         }
     }
 
-    /// Single source of truth for hardware-bindable knob fields (consistent with `visible_fields`).
+    /// Single source of truth for hardware-bindable control fields (consistent with `visible_fields`).
+    /// Includes continuous numbers plus discrete `boolean`, `trigger`, and 2..=16 `select` controls so
+    /// 8-slot bank positions stay invariant across `Motorized` and `NonMotorized` hardware.
     #[must_use]
     pub fn knob_fields<'a>(
         &self,
         surface: &'a SurfaceSnapshot,
-        include_discrete: bool,
+        _include_discrete: bool,
     ) -> Vec<&'a LinkField> {
         self.visible_fields(surface)
             .into_iter()
-            .filter(|f| match f.field_type.as_str() {
-                "number" => true,
-                "boolean" if include_discrete => true,
-                "select" if include_discrete => f
-                    .constraints
-                    .as_ref()
-                    .and_then(|c| c.options.as_ref())
-                    .is_some_and(|opts| (2..=16).contains(&opts.len())),
-                _ => false,
-            })
+            .filter(|f| is_hardware_bindable_field(f))
             .collect()
     }
 
+    /// Resolve 8-slot page-aligned hardware/bank slots for the active scope, honoring optional
+    /// KDL Deck slot layouts (`global_slots` / `node_slots`) when present.
+    #[must_use]
+    pub fn knob_slots<'a>(
+        &self,
+        surface: &'a SurfaceSnapshot,
+        global_slots: Option<&[Option<String>]>,
+        node_slots: &std::collections::HashMap<String, Vec<Option<String>>>,
+    ) -> Vec<Option<&'a LinkField>> {
+        let custom_ids = match self.bank.tab {
+            InspectorTab::Global => global_slots,
+            InspectorTab::Component if !self.browsing_tree => surface
+                .selection
+                .as_ref()
+                .and_then(|sel| node_slots.get(&sel.target_id).map(Vec::as_slice)),
+            InspectorTab::Component => None,
+        };
+        if let Some(slot_ids) = custom_ids {
+            let by_id: std::collections::HashMap<&str, &'a LinkField> =
+                surface.fields.iter().map(|f| (f.id.as_str(), f)).collect();
+            return slot_ids
+                .iter()
+                .map(|opt| {
+                    opt.as_deref()
+                        .and_then(|id| by_id.get(id).copied())
+                        .filter(|f| is_hardware_bindable_field(f))
+                })
+                .collect();
+        }
+        self.knob_fields(surface, true)
+            .into_iter()
+            .map(Some)
+            .collect()
+    }
     /// Return fields visible in the current scope (`Global` / `Component`), filtered by `modified_only` and `search_query`.
     #[must_use]
     pub fn filtered_fields<'a>(&self, surface: &'a SurfaceSnapshot) -> Vec<&'a LinkField> {
@@ -624,6 +798,11 @@ impl SurfaceTabStore {
         expired
     }
 
+    /// Prune per-tab state for disconnected `/link` surfaces.
+    pub fn retain_surfaces(&mut self, live_ids: &std::collections::HashSet<String>) {
+        self.tabs.retain(|k, _| live_ids.contains(k));
+    }
+
     /// Cycle across connected process tabs by `delta` (`-1` / `+1`, e.g. ROTO `SURFACE` button or nK2 `TRACK ◀/▶`).
     pub fn step_surface(
         &mut self,
@@ -691,7 +870,7 @@ impl SurfaceTabStore {
 pub fn collect_review_changes(surface: &SurfaceSnapshot) -> Vec<ReviewChange> {
     let mut out = Vec::new();
     for field in &surface.fields {
-        if field.field_type == "readonly-text" {
+        if matches!(field.field_type.as_str(), "readonly-text" | "trigger") {
             continue;
         }
         let Some(current) = surface.values.get(&field.id) else {
@@ -774,6 +953,20 @@ impl Default for BankController {
     }
 }
 
+#[inline]
+#[must_use]
+pub fn is_hardware_bindable_field(f: &LinkField) -> bool {
+    match f.field_type.as_str() {
+        "number" | "boolean" | "trigger" => true,
+        "select" => f
+            .constraints
+            .as_ref()
+            .and_then(|c| c.options.as_ref())
+            .is_some_and(|opts| (2..=16).contains(&opts.len())),
+        _ => false,
+    }
+}
+
 impl BankController {
     pub fn reset_pickup(&mut self) {
         self.pickup = std::array::from_fn(|_| PickupSlot::default());
@@ -823,20 +1016,11 @@ impl BankController {
     pub fn knob_fields<'a>(
         &self,
         surface: &'a SurfaceSnapshot,
-        include_discrete: bool,
+        _include_discrete: bool,
     ) -> Vec<&'a LinkField> {
         self.visible_fields(surface)
             .into_iter()
-            .filter(|f| match f.field_type.as_str() {
-                "number" => true,
-                "boolean" if include_discrete => true,
-                "select" if include_discrete => f
-                    .constraints
-                    .as_ref()
-                    .and_then(|c| c.options.as_ref())
-                    .is_some_and(|opts| (2..=16).contains(&opts.len())),
-                _ => false,
-            })
+            .filter(|f| is_hardware_bindable_field(f))
             .collect()
     }
 
@@ -866,6 +1050,20 @@ impl BankController {
         knob_fields[start..end].to_vec()
     }
 
+    #[must_use]
+    pub fn active_bank_slots<'a>(
+        &self,
+        knob_slots: &[Option<&'a LinkField>],
+    ) -> Vec<Option<&'a LinkField>> {
+        if knob_slots.is_empty() {
+            return Vec::new();
+        }
+        let idx = self.clamped_bank_index(knob_slots.len());
+        let start = idx * BANK_SIZE;
+        let end = (start + BANK_SIZE).min(knob_slots.len());
+        knob_slots[start..end].to_vec()
+    }
+
     pub fn step_bank(&mut self, delta: i32, knob_fields_len: usize) {
         let count = self.bank_count(knob_fields_len);
         if count == 0 {
@@ -881,28 +1079,34 @@ impl BankController {
     }
 
     pub fn sync_bank_slots(&mut self, bank_fields: &[&LinkField], surface: &SurfaceSnapshot) {
+        let slots: Vec<Option<&LinkField>> = bank_fields.iter().copied().map(Some).collect();
+        self.sync_bank_option_slots(&slots, surface);
+    }
+
+    pub fn sync_bank_option_slots(
+        &mut self,
+        bank_slots: &[Option<&LinkField>],
+        surface: &SurfaceSnapshot,
+    ) {
         for (slot_idx, slot) in self.pickup.iter_mut().enumerate().take(BANK_SIZE) {
-            let expected_id = bank_fields.get(slot_idx).map(|f| f.id.as_str());
+            let field_opt = bank_slots.get(slot_idx).copied().flatten();
+            let expected_id = field_opt.map(|f| f.id.as_str());
             if slot.field_id.as_deref() != expected_id {
                 *slot = PickupSlot {
                     field_id: expected_id.map(str::to_owned),
-                    armed: false,
-                    last_knob_norm: None,
-                    last_applied_value: None,
+                    ..PickupSlot::default()
                 };
                 continue;
             }
-            if let Some(field) = bank_fields.get(slot_idx)
+            if let Some(field) = field_opt
+                && field.field_type == "number"
                 && slot.armed
-                && let Some(applied) = slot.last_applied_value
             {
                 let cur = field_number_value(field, surface.values.get(&field.id));
-                if (cur - applied).abs() > SAME_VALUE_EPS {
+                if !slot.reconcile_surface_value(cur) {
                     *slot = PickupSlot {
                         field_id: Some(field.id.clone()),
-                        armed: false,
-                        last_knob_norm: None,
-                        last_applied_value: None,
+                        ..PickupSlot::default()
                     };
                 }
             }
@@ -926,21 +1130,14 @@ impl BankController {
         if self.pickup[slot].field_id.as_deref() != Some(field.id.as_str()) {
             self.pickup[slot] = PickupSlot {
                 field_id: Some(field.id.clone()),
-                armed: false,
-                last_knob_norm: None,
-                last_applied_value: None,
+                ..PickupSlot::default()
             };
         }
 
-        if self.pickup[slot].armed
-            && let Some(last_applied) = self.pickup[slot].last_applied_value
-            && (cur_num - last_applied).abs() > SAME_VALUE_EPS
-        {
+        if self.pickup[slot].armed && !self.pickup[slot].reconcile_surface_value(cur_num) {
             self.pickup[slot] = PickupSlot {
                 field_id: Some(field.id.clone()),
-                armed: false,
-                last_knob_norm: None,
-                last_applied_value: None,
+                ..PickupSlot::default()
             };
         }
 
@@ -957,12 +1154,14 @@ impl BankController {
                 return None;
             }
             self.pickup[slot].armed = true;
+            self.pickup[slot].in_flight_values.clear();
+            self.pickup[slot].in_flight_values.push(cur_num);
         } else {
             self.pickup[slot].last_knob_norm = Some(norm);
         }
 
         let snapped = spec.denormalize_and_snap(norm);
-        self.pickup[slot].last_applied_value = Some(snapped);
+        self.pickup[slot].record_applied_value(snapped);
         Some(json!(snapped))
     }
 
@@ -984,11 +1183,31 @@ impl BankController {
                     field_id: Some(field.id.clone()),
                     armed: true,
                     last_knob_norm: Some(norm),
-                    last_applied_value: Some(snapped),
+                    in_flight_values: vec![snapped],
+                    trigger_latched: false,
                 };
                 Some(json!(snapped))
             }
             "boolean" => Some(json!(norm >= 0.5)),
+            "trigger" => {
+                if self.pickup[slot].field_id.as_deref() != Some(field.id.as_str()) {
+                    self.pickup[slot] = PickupSlot {
+                        field_id: Some(field.id.clone()),
+                        ..PickupSlot::default()
+                    };
+                }
+                if norm >= 0.5 {
+                    if !self.pickup[slot].trigger_latched {
+                        self.pickup[slot].trigger_latched = true;
+                        Some(json!(true))
+                    } else {
+                        None
+                    }
+                } else {
+                    self.pickup[slot].trigger_latched = false;
+                    None
+                }
+            }
             "select" => {
                 let opts = field.constraints.as_ref()?.options.as_ref()?;
                 if opts.is_empty() {
@@ -998,6 +1217,35 @@ impl BankController {
                 Some(json!(opts[idx]))
             }
             _ => None,
+        }
+    }
+
+    /// Unified motorized/non-motorized hardware adaptation entry point (`mem_1Ci5qip7DjFcXFq2uomTGr` §2.3):
+    /// - [`MotorMode::Motorized`] (ROTO / X-Touch): immediate direct tracking without Pickup lag.
+    /// - [`MotorMode::NonMotorized`] (nanoKONTROL2 / LPD8): inserts Soft-Takeover Pickup for
+    ///   continuous `Knob` / `Fader` shapes while letting `Toggle` / `Trigger` buttons respond immediately.
+    pub fn apply_control_input(
+        &mut self,
+        slot: usize,
+        norm: f64,
+        field: &LinkField,
+        current_val: Option<&Value>,
+        motor_mode: MotorMode,
+    ) -> Option<Value> {
+        if slot >= BANK_SIZE || !norm.is_finite() {
+            return None;
+        }
+        match motor_mode {
+            MotorMode::Motorized => self.apply_roto_knob(slot, norm, field),
+            MotorMode::NonMotorized => {
+                if field.field_type == "number"
+                    && field.resolved_shape().needs_pickup_when_non_motorized()
+                {
+                    self.apply_pickup_knob(slot, norm, field, current_val)
+                } else {
+                    self.apply_roto_knob(slot, norm, field)
+                }
+            }
         }
     }
 
@@ -1020,10 +1268,20 @@ impl BankController {
         knob_norm: f64,
         knob_fields: &[&LinkField],
     ) -> Option<(String, Value)> {
+        let slots: Vec<Option<&LinkField>> = knob_fields.iter().copied().map(Some).collect();
+        self.apply_roto_seat_slots(seat, knob_norm, &slots)
+    }
+
+    pub fn apply_roto_seat_slots(
+        &mut self,
+        seat: usize,
+        knob_norm: f64,
+        knob_slots: &[Option<&LinkField>],
+    ) -> Option<(String, Value)> {
         if seat >= ROTO_SEAT_COUNT || !knob_norm.is_finite() {
             return None;
         }
-        let field = *knob_fields.get(seat)?;
+        let field = (*knob_slots.get(seat)?)?;
         let target_bank = seat / BANK_SIZE;
         if self.bank_index != target_bank {
             self.bank_index = target_bank;
@@ -1063,159 +1321,6 @@ fn clip_ascii_12(s: &str) -> String {
     clipped.trim().to_string()
 }
 
-fn normalize_short_ascii_12(raw: &str) -> Option<String> {
-    let mut collapsed = String::new();
-    let mut prev_space = true;
-    for ch in raw.chars() {
-        if !ch.is_ascii() || ch.is_ascii_control() {
-            continue;
-        }
-        if ch.is_ascii_whitespace() {
-            if !prev_space {
-                collapsed.push(' ');
-                prev_space = true;
-            }
-        } else {
-            collapsed.push(ch);
-            prev_space = false;
-        }
-    }
-    let out = clip_ascii_12(collapsed.trim());
-    (!out.is_empty()).then_some(out)
-}
-
-fn split_identifier_words(segment: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    for token in segment.split(|c: char| !c.is_ascii_alphanumeric()) {
-        if token.is_empty() {
-            continue;
-        }
-        let bytes = token.as_bytes();
-        let mut start = 0usize;
-        for i in 1..bytes.len() {
-            let prev = bytes[i - 1];
-            let curr = bytes[i];
-            let lower_or_digit_to_upper =
-                (prev.is_ascii_lowercase() || prev.is_ascii_digit()) && curr.is_ascii_uppercase();
-            let acronym_to_word = prev.is_ascii_uppercase()
-                && curr.is_ascii_uppercase()
-                && bytes.get(i + 1).is_some_and(u8::is_ascii_lowercase);
-            if lower_or_digit_to_upper || acronym_to_word {
-                words.push(token[start..i].to_ascii_uppercase());
-                start = i;
-            }
-        }
-        words.push(token[start..].to_ascii_uppercase());
-    }
-    words
-}
-
-fn abbreviate_roto_word(word: &str) -> &str {
-    match word {
-        "POINT" => "PT",
-        "SELECTION" => "SEL",
-        "BACKGROUND" => "BG",
-        "FOREGROUND" => "FG",
-        "TYPOGRAPHY" => "TYPE",
-        "INTENSITY" => "INTENS",
-        "SHARPNESS" => "SHARP",
-        "BRIGHTNESS" => "BRIGHT",
-        "SATURATION" => "SAT",
-        "FREQUENCY" => "FREQ",
-        "AMPLITUDE" => "AMP",
-        "DURATION" => "DUR",
-        "VELOCITY" => "VEL",
-        "OPACITY" => "OPAC",
-        "PADDING" => "PAD",
-        "MARGIN" => "MARG",
-        "RADIUS" => "RAD",
-        "BORDER" => "BDR",
-        _ => word,
-    }
-}
-
-fn humanize_identifier_12(raw: &str) -> Option<String> {
-    let cleaned = raw
-        .trim()
-        .trim_start_matches('-')
-        .trim_start_matches('_')
-        .replace("__", ".");
-    let ascii: String = cleaned
-        .chars()
-        .filter(|c| c.is_ascii() && !c.is_ascii_control())
-        .collect();
-    let ascii = ascii.trim();
-    if ascii.is_empty() {
-        return None;
-    }
-
-    let path_segments: Vec<&str> = ascii.split('.').filter(|p| !p.is_empty()).collect();
-    if path_segments.is_empty() {
-        return None;
-    }
-    let tail_slice = if path_segments.len() >= 2 {
-        &path_segments[path_segments.len() - 2..]
-    } else {
-        &path_segments[..]
-    };
-
-    let mut words: Vec<String> = tail_slice
-        .iter()
-        .flat_map(|seg| split_identifier_words(seg))
-        .filter(|w| !w.is_empty())
-        .collect();
-    if words.is_empty() {
-        return None;
-    }
-
-    let joined = words.join(" ");
-    if joined.len() <= 12 {
-        return Some(joined);
-    }
-
-    // Drop trailing unit-noise suffix (`Sec`, `Ms`, `Px`, `Pct`, `Val`) when shrinking > 12 chars.
-    if words.len() >= 2
-        && matches!(
-            words.last().map(String::as_str),
-            Some("SEC" | "MS" | "PX" | "PCT" | "VAL")
-        )
-    {
-        words.pop();
-        let without_unit = words.join(" ");
-        if without_unit.len() <= 12 {
-            return Some(without_unit);
-        }
-    }
-
-    // Apply crisp hardware abbreviations one word at a time, stopping as soon as <= 12 chars.
-    for idx in 0..words.len() {
-        let abbr = abbreviate_roto_word(&words[idx]);
-        if abbr != words[idx] {
-            words[idx] = abbr.to_owned();
-            let candidate = words.join(" ");
-            if candidate.len() <= 12 {
-                return Some(candidate);
-            }
-        }
-    }
-
-    if words.len() >= 2 {
-        let non_last = words.len() - 1;
-        for idx in 0..non_last {
-            if words[idx].len() > 3 {
-                words[idx].truncate(3);
-            }
-            let candidate = words.join(" ");
-            if candidate.len() <= 12 {
-                return Some(candidate);
-            }
-        }
-    }
-
-    let clipped = clip_ascii_12(&words.join(" "));
-    (!clipped.is_empty()).then_some(clipped)
-}
-
 /// Parses `#RRGGBB` / `RRGGBB` / `#RGB` hex color strings into `(r, g, b)` bytes.
 #[must_use]
 pub fn parse_hex_rgb(raw: &str) -> Option<(u8, u8, u8)> {
@@ -1239,6 +1344,8 @@ pub fn parse_hex_rgb(raw: &str) -> Option<(u8, u8, u8)> {
 
 /// Single SSOT derivation for a `1..=12` printable-ASCII key shared 1:1 between
 /// ROTO-CONTROL's track LCD and Creo Inspector's Ground (`地`) UI layer (`mem_1ChwTz8f1yLyyFAZrRyQug`).
+///
+/// Delegates directly to [`creo_ui_gpui::derive_mini_lcd_label`] so GPUI Views and Inspector never drift.
 #[must_use]
 pub fn roto_ascii_label_with_short(
     short: Option<&str>,
@@ -1247,25 +1354,7 @@ pub fn roto_ascii_label_with_short(
     css_var: Option<&str>,
     seat_num: usize,
 ) -> String {
-    if let Some(explicit) = short.and_then(normalize_short_ascii_12) {
-        return explicit;
-    }
-
-    let trimmed = label.trim();
-    if is_printable_ascii(trimmed) {
-        let out = clip_ascii_12(trimmed);
-        if !out.is_empty() {
-            return out;
-        }
-    }
-
-    for candidate in [Some(field_id), css_var] {
-        if let Some(humanized) = candidate.and_then(humanize_identifier_12) {
-            return humanized;
-        }
-    }
-
-    format!("KNOB {seat_num}")
+    derive_mini_lcd_label(short, label, field_id, css_var, seat_num)
 }
 
 /// Derives a guaranteed `1..=12` printable-ASCII label without explicit `short` override.
@@ -1298,9 +1387,20 @@ pub fn build_ground_key_map(
     roto_knob_fields: &[&LinkField],
     all_fields: &[LinkField],
 ) -> std::collections::HashMap<String, String> {
+    let slots: Vec<Option<&LinkField>> = roto_knob_fields.iter().copied().map(Some).collect();
+    build_ground_key_map_from_slots(&slots, all_fields)
+}
+
+#[must_use]
+pub fn build_ground_key_map_from_slots(
+    roto_knob_slots: &[Option<&LinkField>],
+    all_fields: &[LinkField],
+) -> std::collections::HashMap<String, String> {
     let mut out = std::collections::HashMap::with_capacity(all_fields.len());
-    for (idx, field) in roto_knob_fields.iter().enumerate() {
-        out.insert(field.id.clone(), roto_field_label(field, idx + 1));
+    for (idx, field_opt) in roto_knob_slots.iter().enumerate() {
+        if let Some(field) = field_opt {
+            out.insert(field.id.clone(), roto_field_label(field, idx + 1));
+        }
     }
     for (idx, field) in all_fields.iter().enumerate() {
         if field.field_type != "readonly-text" && !out.contains_key(&field.id) {
@@ -1329,26 +1429,28 @@ pub fn roto_ascii_step_name(option: &str, idx: usize) -> String {
 
 #[must_use]
 pub fn build_roto_seat_specs(fields: &[&LinkField]) -> Vec<RotoSeatSpec> {
-    let mint = closest_index(68, 194, 181);
+    let slots: Vec<Option<&LinkField>> = fields.iter().copied().map(Some).collect();
+    build_roto_seat_specs_from_slots(&slots)
+}
+
+#[must_use]
+pub fn build_roto_seat_specs_from_slots(slots: &[Option<&LinkField>]) -> Vec<RotoSeatSpec> {
     let cyan = closest_index(90, 178, 255);
-    let amber = closest_index(245, 176, 65);
 
     let mut out = Vec::new();
-    for (idx, field) in fields.iter().take(ROTO_SEAT_COUNT).enumerate() {
+    for (idx, field_opt) in slots.iter().take(ROTO_SEAT_COUNT).enumerate() {
+        let Some(field) = field_opt else {
+            continue;
+        };
         let name = roto_field_label(field, idx + 1);
-        let accent_color = field
-            .accent
-            .as_deref()
-            .and_then(parse_hex_rgb)
-            .map(|(r, g, b)| closest_index(r, g, b));
+        let quantized_roto = quantize_field_hardware_colors(field).roto83;
         match field.field_type.as_str() {
             "number" => {
-                let spec = slider_spec_for(field);
-                let bipolar = spec.min < 0.0 && (spec.min + spec.max).abs() < 1e-6;
+                let bipolar = field.has_center_detent();
                 out.push(RotoSeatSpec {
                     seat: idx as u8,
                     name,
-                    color: accent_color.unwrap_or(mint),
+                    color: quantized_roto,
                     haptics: if bipolar {
                         RotoSeatHaptics::CentreIndent
                     } else {
@@ -1368,10 +1470,15 @@ pub fn build_roto_seat_specs(fields: &[&LinkField]) -> Vec<RotoSeatSpec> {
                     .enumerate()
                     .map(|(i, o)| roto_ascii_step_name(o, i))
                     .collect();
+                let sel_color = if field.accent.is_some() || field.control_shape.is_some() {
+                    quantized_roto
+                } else {
+                    cyan
+                };
                 out.push(RotoSeatSpec {
                     seat: idx as u8,
                     name,
-                    color: accent_color.unwrap_or(cyan),
+                    color: sel_color,
                     haptics: RotoSeatHaptics::Steps(names),
                 });
             }
@@ -1379,8 +1486,16 @@ pub fn build_roto_seat_specs(fields: &[&LinkField]) -> Vec<RotoSeatSpec> {
                 out.push(RotoSeatSpec {
                     seat: idx as u8,
                     name,
-                    color: accent_color.unwrap_or(amber),
+                    color: quantized_roto,
                     haptics: RotoSeatHaptics::Steps(vec!["OFF".into(), "ON".into()]),
+                });
+            }
+            "trigger" => {
+                out.push(RotoSeatSpec {
+                    seat: idx as u8,
+                    name,
+                    color: quantized_roto,
+                    haptics: RotoSeatHaptics::Steps(vec!["IDLE".into(), "TRIG".into()]),
                 });
             }
             _ => {}
@@ -1394,8 +1509,20 @@ pub fn build_roto_target_norms(
     fields: &[&LinkField],
     surface: &SurfaceSnapshot,
 ) -> [Option<f64>; ROTO_SEAT_COUNT] {
+    let slots: Vec<Option<&LinkField>> = fields.iter().copied().map(Some).collect();
+    build_roto_target_norms_from_slots(&slots, surface)
+}
+
+#[must_use]
+pub fn build_roto_target_norms_from_slots(
+    slots: &[Option<&LinkField>],
+    surface: &SurfaceSnapshot,
+) -> [Option<f64>; ROTO_SEAT_COUNT] {
     let mut out = [None; ROTO_SEAT_COUNT];
-    for (idx, field) in fields.iter().take(ROTO_SEAT_COUNT).enumerate() {
+    for (idx, field_opt) in slots.iter().take(ROTO_SEAT_COUNT).enumerate() {
+        let Some(field) = field_opt else {
+            continue;
+        };
         let cur = surface.values.get(&field.id);
         out[idx] = match field.field_type.as_str() {
             "number" => {
@@ -1424,6 +1551,7 @@ pub fn build_roto_target_norms(
                     .unwrap_or(false);
                 Some(if b { 1.0 } else { 0.0 })
             }
+            "trigger" => Some(0.0),
             _ => None,
         };
     }
@@ -1508,7 +1636,7 @@ pub fn to_roto_param_spec(field: &LinkField, current_val: Option<&Value>) -> Opt
             let spec = slider_spec_for(field);
             let cur = field_number_value(field, current_val);
             let norm = spec.normalize(cur) as f32;
-            let bipolar = spec.min < 0.0 && (spec.min + spec.max).abs() < 1e-6;
+            let bipolar = field.has_center_detent();
             Some(ParamSpec {
                 name: field.label.clone(),
                 id: Some(field.id.clone()),
@@ -1555,6 +1683,15 @@ pub fn to_roto_param_spec(field: &LinkField, current_val: Option<&Value>) -> Opt
                 is_macro: false,
             })
         }
+        "trigger" => Some(ParamSpec {
+            name: field.label.clone(),
+            id: Some(field.id.clone()),
+            value: 0.0,
+            center_detent: false,
+            steps: 2,
+            step_names: vec!["IDLE".into(), "TRIG".into()],
+            is_macro: false,
+        }),
         _ => None,
     }
 }
@@ -1587,6 +1724,8 @@ mod tests {
             css_var: None,
             short: None,
             accent: None,
+            control_shape: None,
+            center_detent: None,
         }
     }
 
@@ -1643,6 +1782,8 @@ mod tests {
             css_var: None,
             short: None,
             accent: None,
+            control_shape: None,
+            center_detent: None,
         };
         let sel_spec =
             to_roto_param_spec(&select_field, Some(&json!("floating"))).expect("select spec");
@@ -1690,11 +1831,15 @@ mod tests {
                     css_var: None,
                     short: None,
                     accent: None,
+                    control_shape: None,
+                    center_detent: None,
                 },
             ],
             selection: None,
             values,
             tree: Vec::new(),
+            deck: None,
+            deck_error: None,
         };
 
         let changes = collect_review_changes(&snap);
@@ -1867,6 +2012,8 @@ mod tests {
                 selection: None,
                 values: vp_vals,
                 tree: Vec::new(),
+                deck: None,
+                deck_error: None,
             },
             SurfaceSnapshot {
                 surface: "creo-memories#0".into(),
@@ -1877,6 +2024,8 @@ mod tests {
                 selection: None,
                 values: Map::new(),
                 tree: Vec::new(),
+                deck: None,
+                deck_error: None,
             },
             SurfaceSnapshot {
                 surface: "creo-memories#1".into(),
@@ -1887,6 +2036,8 @@ mod tests {
                 selection: None,
                 values: Map::new(),
                 tree: Vec::new(),
+                deck: None,
+                deck_error: None,
             },
         ];
 
@@ -2053,5 +2204,200 @@ mod tests {
         assert_eq!(seats[5].color, closest_index(0xF5, 0xB0, 0x41));
         assert_ne!(seats[0].color, seats[1].color);
         assert_ne!(seats[0].color, seats[2].color);
+    }
+
+    #[test]
+    fn motorized_vs_non_motorized_adaptation_and_five_verbs_contract() {
+        let mut ctrl = BankController::default();
+        let mut fader = sample_number_field("sidebar.width", 200.0, 500.0, 10.0, 350.0);
+        fader.control_shape = Some(ControlShape::Fader);
+        fader.accent = Some("#FF2020".into());
+
+        // Non-motorized continuous fader inserts Pickup automatically (far value ignored until crossing).
+        assert_eq!(
+            ctrl.apply_control_input(
+                0,
+                0.10,
+                &fader,
+                Some(&json!(350.0)),
+                MotorMode::NonMotorized
+            ),
+            None
+        );
+        // Motorized actuator applies immediately without Pickup wait.
+        assert_eq!(
+            ctrl.apply_control_input(0, 0.10, &fader, Some(&json!(350.0)), MotorMode::Motorized),
+            Some(json!(230.0))
+        );
+
+        // Toggle & Trigger buttons bypass Pickup even on non-motorized controllers.
+        let toggle = LinkField {
+            id: "sidebar.show".into(),
+            label: "Show".into(),
+            field_type: "boolean".into(),
+            semantic: "tool".into(),
+            scope: None,
+            group: None,
+            order: None,
+            role: None,
+            persistence: None,
+            constraints: None,
+            initial: json!(false),
+            css_var: None,
+            short: Some("SHOW".into()),
+            accent: None,
+            control_shape: Some(ControlShape::Toggle),
+            center_detent: None,
+        };
+        assert_eq!(
+            ctrl.apply_control_input(
+                1,
+                0.9,
+                &toggle,
+                Some(&json!(false)),
+                MotorMode::NonMotorized
+            ),
+            Some(json!(true))
+        );
+
+        let trigger = LinkField {
+            id: "panel.reset".into(),
+            label: "Reset".into(),
+            field_type: "trigger".into(),
+            semantic: "tool".into(),
+            scope: None,
+            group: None,
+            order: None,
+            role: None,
+            persistence: None,
+            constraints: None,
+            initial: json!(0),
+            css_var: None,
+            short: Some("RESET".into()),
+            accent: None,
+            control_shape: Some(ControlShape::Trigger),
+            center_detent: None,
+        };
+        assert_eq!(
+            ctrl.apply_control_input(2, 0.8, &trigger, Some(&json!(0)), MotorMode::NonMotorized),
+            Some(json!(true))
+        );
+        assert_eq!(
+            ctrl.apply_control_input(2, 0.2, &trigger, Some(&json!(0)), MotorMode::NonMotorized),
+            None
+        );
+
+        // Hardware color quantization across ROTO 83 / X-Touch 8 / Mono LED.
+        let colors = quantize_field_hardware_colors(&fader);
+        assert_eq!(colors.xtouch8, 1); // Red
+        assert!(colors.monochrome_led);
+
+        // Five canonical verbs mapping.
+        assert_eq!(InspectorAction::StepTarget(1).verb(), InspectorVerb::Target);
+        assert_eq!(InspectorAction::ToggleMode.verb(), InspectorVerb::Mode);
+        assert_eq!(InspectorAction::TogglePick.verb(), InspectorVerb::PickScope);
+        assert_eq!(
+            InspectorAction::StepBank(1).verb(),
+            InspectorVerb::BankControls
+        );
+        assert_eq!(
+            InspectorAction::CommitReview.verb(),
+            InspectorVerb::ResetCommit
+        );
+    }
+
+    #[test]
+    fn pickup_stays_armed_before_async_ws_echo_and_trigger_latches_on_rising_edge() {
+        let mut ctrl = BankController::default();
+        let field = sample_number_field("font", 0.0, 100.0, 1.0, 50.0);
+
+        // 1. Starts below 50.0 (0.45 -> None), then crosses 50.0 (0.55 -> arms with pre_apply = 50.0, last_applied = 55.0)
+        assert_eq!(
+            ctrl.apply_pickup_knob(0, 0.45, &field, Some(&json!(50.0))),
+            None
+        );
+        assert_eq!(
+            ctrl.apply_pickup_knob(0, 0.55, &field, Some(&json!(50.0))),
+            Some(json!(55.0))
+        );
+        assert!(ctrl.pickup[0].armed);
+
+        // 2. Multi-step rapid turns BEFORE async WS echo updates `surface.values` (still 50.0):
+        //    55.0 -> 62.0 -> 70.0 -> 78.0 are all in-flight simultaneously!
+        assert_eq!(
+            ctrl.apply_pickup_knob(0, 0.62, &field, Some(&json!(50.0))),
+            Some(json!(62.0))
+        );
+        assert_eq!(
+            ctrl.apply_pickup_knob(0, 0.70, &field, Some(&json!(50.0))),
+            Some(json!(70.0))
+        );
+        assert_eq!(
+            ctrl.apply_pickup_knob(0, 0.78, &field, Some(&json!(50.0))),
+            Some(json!(78.0))
+        );
+        assert!(ctrl.pickup[0].armed);
+
+        // 3. Intermediate WS echoes (55 -> 62 -> 70 -> 78) arrive sequentially without false disarm!
+        let mut snap = SurfaceSnapshot::new("s#0".into(), "App".into());
+        snap.fields = vec![field.clone()];
+        for echoed in [55.0, 62.0, 70.0, 78.0] {
+            snap.values.insert("font".into(), json!(echoed));
+            ctrl.sync_bank_slots(&[&field], &snap);
+            assert!(
+                ctrl.pickup[0].armed,
+                "intermediate echo {echoed} must not disarm"
+            );
+        }
+
+        // Once 78.0 has echoed, an external reset back to retired value 50.0 MUST cleanly disarm!
+        snap.values.insert("font".into(), json!(50.0));
+        ctrl.sync_bank_slots(&[&field], &snap);
+        assert!(!ctrl.pickup[0].armed);
+
+        // Unaccented `Fader` uses cyan `(90, 178, 255)` on ROTO seat specs (matching `quantize_field_hardware_colors`).
+        let mut unaccented_fader = sample_number_field("rail.w", 100.0, 400.0, 1.0, 200.0);
+        unaccented_fader.control_shape = Some(ControlShape::Fader);
+        let fader_seats = build_roto_seat_specs(&[&unaccented_fader]);
+        assert_eq!(fader_seats[0].color, closest_index(90, 178, 255));
+
+        // 4. Trigger fires only on rising edge (`< 0.5 -> >= 0.5`), preventing CC spam, and resets motor to 0.0.
+        let trigger = LinkField {
+            id: "recalc".into(),
+            label: "Recalc".into(),
+            field_type: "trigger".into(),
+            semantic: "global".into(),
+            scope: None,
+            group: None,
+            order: None,
+            role: None,
+            persistence: None,
+            constraints: None,
+            initial: json!(0),
+            css_var: None,
+            short: Some("RECALC".into()),
+            accent: None,
+            control_shape: Some(ControlShape::Trigger),
+            center_detent: None,
+        };
+        assert_eq!(
+            ctrl.apply_control_input(1, 0.65, &trigger, Some(&json!(0)), MotorMode::Motorized),
+            Some(json!(true))
+        );
+        assert_eq!(
+            ctrl.apply_control_input(1, 0.80, &trigger, Some(&json!(1)), MotorMode::Motorized),
+            None
+        );
+        assert_eq!(
+            ctrl.apply_control_input(1, 0.20, &trigger, Some(&json!(1)), MotorMode::Motorized),
+            None
+        );
+        assert_eq!(
+            ctrl.apply_control_input(1, 0.75, &trigger, Some(&json!(1)), MotorMode::Motorized),
+            Some(json!(true))
+        );
+        let pspec = to_roto_param_spec(&trigger, Some(&json!(2))).expect("trigger ParamSpec");
+        assert_eq!(pspec.steps, 2);
+        assert!((pspec.value - 0.0).abs() < 1e-6);
     }
 }

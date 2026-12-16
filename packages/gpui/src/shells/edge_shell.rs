@@ -144,7 +144,7 @@ impl ParentElement for CreoEdgeShell {
 
 impl RenderOnce for CreoEdgeShell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
 
         let mut root = apply_creo_ui_font(
             div()

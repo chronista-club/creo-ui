@@ -60,8 +60,8 @@ impl PresenceDot {
 }
 
 impl RenderOnce for PresenceDot {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.creo_theme_for_window(window);
         let color = match self.state {
             PresenceState::Online => to_rgba(theme.semantic_success),
             PresenceState::Grace => to_rgba(theme.semantic_warning),

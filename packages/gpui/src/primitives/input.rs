@@ -681,7 +681,7 @@ impl Element for CreoInputTextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let input = self.input.read(cx);
         let content = SharedString::from(input.buffer.content.clone());
         let selected_range = input.buffer.selected_range.clone();
@@ -844,7 +844,7 @@ impl Element for CreoInputTextElement {
 
 impl Render for CreoInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let is_focused = self.focus_handle.is_focused(window);
         let border_color = if is_focused {
             to_rgba(theme.focus_ring_color)

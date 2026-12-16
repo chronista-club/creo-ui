@@ -51,6 +51,7 @@ export {
   type LinkControllerHello,
   type LinkControllerInbound,
   type LinkControllerOutbound,
+  type LinkDeckPayload,
   type LinkField,
   type LinkInbound,
   type LinkOptions,
@@ -91,6 +92,7 @@ export {
   type ThemeInfo,
 } from './theme-info'
 export type {
+  ControlShape,
   EditorField,
   EditorFieldConstraints,
   EditorFieldType,
