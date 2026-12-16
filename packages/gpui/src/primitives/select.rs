@@ -135,7 +135,7 @@ impl CreoSelect {
 
 impl RenderOnce for CreoSelect {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let len = self.options.len();
         let active_idx = if len == 0 {
             0

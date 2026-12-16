@@ -1,12 +1,13 @@
 //! DTCG (`creo_ui`) → GPUI color, dimension, `CreoThemeGlobal`, and OS reduced-motion bridge.
 //! `gpui::px` is logical px (GPUI multiplies `window.scale_factor()` internally — do not double-scale).
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use creo_ui::{CreoTheme, CreoThemeFamily, CreoThemeId, tokens::Rgb};
 use gpui::{
     App, Font, FontFallbacks, Global, Hsla, Pixels, Rgba, SharedString, Styled, TextStyle, Window,
-    WindowAppearance, font, px,
+    WindowAppearance, WindowId, font, px,
 };
 
 use crate::primitives::{
@@ -264,11 +265,22 @@ pub fn apply_creo_ui_font<E: Styled>(mut el: E, window: &Window, cx: &App) -> E 
     el
 }
 
-/// Global theme, motion & font preference state stored in `gpui::App`.
+/// Per-window theme override stored inside [`CreoThemeGlobal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowThemeOverride {
+    /// Built-in preset ID when set via preset; `None` when a custom runtime theme has no built-in ID.
+    pub theme_id: Option<CreoThemeId>,
+    pub theme: CreoTheme,
+}
+
+/// Global theme, per-window overrides, motion & font preference state stored in `gpui::App`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreoThemeGlobal {
     pub theme_id: CreoThemeId,
     pub theme: CreoTheme,
+    /// Per-window theme overrides keyed by GPUI `WindowId` (takes precedence over `theme` / `theme_id`).
+    pub window_themes: HashMap<WindowId, WindowThemeOverride>,
+    window_close_hook_installed: bool,
     pub reduced_motion_override: Option<bool>,
     /// Application-wide UI font family (`None` = OS system UI font `.SystemUIFont`).
     pub ui_font_family: Option<SharedString>,
@@ -281,10 +293,71 @@ impl Default for CreoThemeGlobal {
         Self {
             theme_id: CreoThemeId::MintDark,
             theme: CreoTheme::MINT_DARK,
+            window_themes: HashMap::new(),
+            window_close_hook_installed: false,
             reduced_motion_override: None,
             ui_font_family: None,
             mono_font_family: None,
         }
+    }
+}
+
+impl CreoThemeGlobal {
+    /// Resolve the effective `CreoTheme` for `window_id`, falling back to the app default theme.
+    #[inline]
+    #[must_use]
+    pub fn resolve_theme_for_window_id(&self, window_id: WindowId) -> CreoTheme {
+        self.window_themes
+            .get(&window_id)
+            .map_or(self.theme, |ov| ov.theme)
+    }
+
+    /// Resolve the effective `CreoThemeId` for `window_id`, falling back to the app default ID.
+    #[inline]
+    #[must_use]
+    pub fn resolve_theme_id_for_window_id(&self, window_id: WindowId) -> CreoThemeId {
+        self.window_themes
+            .get(&window_id)
+            .and_then(|ov| ov.theme_id)
+            .unwrap_or(self.theme_id)
+    }
+
+    /// Return any explicit override registered for `window_id`.
+    #[inline]
+    #[must_use]
+    pub fn window_theme_override(&self, window_id: WindowId) -> Option<WindowThemeOverride> {
+        self.window_themes.get(&window_id).copied()
+    }
+
+    /// Assign a built-in preset theme to `window_id`. Returns `true` only when the override changed.
+    pub fn set_window_theme_id(&mut self, window_id: WindowId, id: CreoThemeId) -> bool {
+        let next = WindowThemeOverride {
+            theme_id: Some(id),
+            theme: *id.theme(),
+        };
+        if self.window_themes.get(&window_id) == Some(&next) {
+            return false;
+        }
+        self.window_themes.insert(window_id, next);
+        true
+    }
+
+    /// Assign a runtime-derived custom `CreoTheme` to `window_id`. Returns `true` only when changed.
+    pub fn set_window_custom_theme(&mut self, window_id: WindowId, theme: CreoTheme) -> bool {
+        let next = WindowThemeOverride {
+            theme_id: CreoThemeId::from_id(theme.id),
+            theme,
+        };
+        if self.window_themes.get(&window_id) == Some(&next) {
+            return false;
+        }
+        self.window_themes.insert(window_id, next);
+        true
+    }
+
+    /// Remove any per-window override for `window_id`, returning `true` if one existed.
+    pub fn clear_window_theme(&mut self, window_id: WindowId) -> bool {
+        self.window_themes.remove(&window_id).is_some()
     }
 }
 
@@ -324,14 +397,36 @@ pub trait CreoAppThemeExt {
     fn creo_theme(&self) -> CreoTheme;
     /// Return the active `CreoThemeId`.
     fn creo_theme_id(&self) -> CreoThemeId;
+    /// Resolve the active `CreoTheme` for `window`, preferring per-window override over `App` default.
+    fn creo_theme_for_window(&self, window: &Window) -> CreoTheme;
+    /// Resolve the active `CreoThemeId` for `window`, preferring per-window override over `App` default.
+    fn creo_theme_id_for_window(&self, window: &Window) -> CreoThemeId;
+    /// Resolve the active `CreoTheme` for `window_id`, preferring per-window override over `App` default.
+    fn creo_theme_for_window_id(&self, window_id: WindowId) -> CreoTheme;
+    /// Resolve the active `CreoThemeId` for `window_id`, preferring per-window override over `App` default.
+    fn creo_theme_id_for_window_id(&self, window_id: WindowId) -> CreoThemeId;
     /// Switch to one of the 8 built-in `CreoThemeId` presets and refresh windows.
     fn set_creo_theme_id(&mut self, id: CreoThemeId);
     /// Apply a runtime-derived custom `CreoTheme` (e.g. from ThemeDesigner) and refresh windows.
     fn set_creo_custom_theme(&mut self, theme: CreoTheme);
+    /// Assign one of the 8 built-in `CreoThemeId` presets to `window_id` independently of other windows.
+    fn set_creo_window_theme_id(&mut self, window_id: WindowId, id: CreoThemeId);
+    /// Assign a built-in `CreoThemeId` preset to `window` and refresh only that window directly.
+    fn set_creo_window_theme_id_in(&mut self, window: &mut Window, id: CreoThemeId);
+    /// Assign a runtime-derived custom `CreoTheme` to `window_id` independently of other windows.
+    fn set_creo_window_custom_theme(&mut self, window_id: WindowId, theme: CreoTheme);
+    /// Assign a runtime-derived custom `CreoTheme` to `window` and refresh only that window directly.
+    fn set_creo_window_custom_theme_in(&mut self, window: &mut Window, theme: CreoTheme);
+    /// Remove the per-window theme override for `window_id` so it falls back to the `App` default.
+    fn clear_creo_window_theme(&mut self, window_id: WindowId);
+    /// Remove the per-window theme override for `window` and refresh it directly.
+    fn clear_creo_window_theme_in(&mut self, window: &mut Window);
     /// Cycle to the next preset among the 8 Creo themes.
     fn cycle_creo_theme(&mut self) -> CreoThemeId;
     /// Resolve a `CreoThemeFamily` against the OS `WindowAppearance` (Dark/VibrantDark vs Light).
     fn sync_creo_theme_family(&mut self, family: CreoThemeFamily, window: &Window);
+    /// Resolve a `CreoThemeFamily` against `window.appearance()` and apply it only to `window`.
+    fn sync_creo_window_theme_family(&mut self, family: CreoThemeFamily, window: &mut Window);
     /// Return the configured global UI font family (`None` = OS standard UI font).
     fn creo_ui_font_family(&self) -> Option<SharedString>;
     /// Return the configured global monospace font family (`None` = OS standard monospace font).
@@ -360,6 +455,7 @@ impl CreoAppThemeExt for App {
         if !self.has_global::<CreoThemeGlobal>() {
             self.set_global(CreoThemeGlobal::default());
         }
+        ensure_window_close_hook(self);
         self.sync_system_reduced_motion();
     }
 
@@ -400,6 +496,28 @@ impl CreoAppThemeExt for App {
             .map_or(CreoThemeId::MintDark, |g| g.theme_id)
     }
 
+    fn creo_theme_for_window(&self, window: &Window) -> CreoTheme {
+        self.creo_theme_for_window_id(window.window_handle().window_id())
+    }
+
+    fn creo_theme_id_for_window(&self, window: &Window) -> CreoThemeId {
+        self.creo_theme_id_for_window_id(window.window_handle().window_id())
+    }
+
+    fn creo_theme_for_window_id(&self, window_id: WindowId) -> CreoTheme {
+        self.try_global::<CreoThemeGlobal>()
+            .map_or(CreoTheme::MINT_DARK, |g| {
+                g.resolve_theme_for_window_id(window_id)
+            })
+    }
+
+    fn creo_theme_id_for_window_id(&self, window_id: WindowId) -> CreoThemeId {
+        self.try_global::<CreoThemeGlobal>()
+            .map_or(CreoThemeId::MintDark, |g| {
+                g.resolve_theme_id_for_window_id(window_id)
+            })
+    }
+
     fn set_creo_theme_id(&mut self, id: CreoThemeId) {
         let mut current = self
             .try_global::<CreoThemeGlobal>()
@@ -429,6 +547,89 @@ impl CreoAppThemeExt for App {
         self.refresh_windows();
     }
 
+    fn set_creo_window_theme_id(&mut self, window_id: WindowId, id: CreoThemeId) {
+        let mut current = self
+            .try_global::<CreoThemeGlobal>()
+            .cloned()
+            .unwrap_or_default();
+        let changed = current.set_window_theme_id(window_id, id);
+        if !changed && self.has_global::<CreoThemeGlobal>() {
+            ensure_window_close_hook(self);
+            return;
+        }
+        self.set_global(current);
+        ensure_window_close_hook(self);
+        refresh_single_window_or_all(self, window_id);
+    }
+
+    fn set_creo_window_theme_id_in(&mut self, window: &mut Window, id: CreoThemeId) {
+        let window_id = window.window_handle().window_id();
+        let mut current = self
+            .try_global::<CreoThemeGlobal>()
+            .cloned()
+            .unwrap_or_default();
+        let changed = current.set_window_theme_id(window_id, id);
+        if !changed && self.has_global::<CreoThemeGlobal>() {
+            ensure_window_close_hook(self);
+            return;
+        }
+        self.set_global(current);
+        ensure_window_close_hook(self);
+        window.refresh();
+    }
+
+    fn set_creo_window_custom_theme(&mut self, window_id: WindowId, theme: CreoTheme) {
+        let mut current = self
+            .try_global::<CreoThemeGlobal>()
+            .cloned()
+            .unwrap_or_default();
+        let changed = current.set_window_custom_theme(window_id, theme);
+        if !changed && self.has_global::<CreoThemeGlobal>() {
+            ensure_window_close_hook(self);
+            return;
+        }
+        self.set_global(current);
+        ensure_window_close_hook(self);
+        refresh_single_window_or_all(self, window_id);
+    }
+
+    fn set_creo_window_custom_theme_in(&mut self, window: &mut Window, theme: CreoTheme) {
+        let window_id = window.window_handle().window_id();
+        let mut current = self
+            .try_global::<CreoThemeGlobal>()
+            .cloned()
+            .unwrap_or_default();
+        let changed = current.set_window_custom_theme(window_id, theme);
+        if !changed && self.has_global::<CreoThemeGlobal>() {
+            ensure_window_close_hook(self);
+            return;
+        }
+        self.set_global(current);
+        ensure_window_close_hook(self);
+        window.refresh();
+    }
+
+    fn clear_creo_window_theme(&mut self, window_id: WindowId) {
+        let Some(mut current) = self.try_global::<CreoThemeGlobal>().cloned() else {
+            return;
+        };
+        if current.clear_window_theme(window_id) {
+            self.set_global(current);
+            refresh_single_window_or_all(self, window_id);
+        }
+    }
+
+    fn clear_creo_window_theme_in(&mut self, window: &mut Window) {
+        let window_id = window.window_handle().window_id();
+        let Some(mut current) = self.try_global::<CreoThemeGlobal>().cloned() else {
+            return;
+        };
+        if current.clear_window_theme(window_id) {
+            self.set_global(current);
+            window.refresh();
+        }
+    }
+
     fn cycle_creo_theme(&mut self) -> CreoThemeId {
         let next = self.creo_theme_id().next();
         self.set_creo_theme_id(next);
@@ -443,6 +644,17 @@ impl CreoAppThemeExt for App {
         let resolved = family.resolve(is_dark);
         if let Some(id) = CreoThemeId::from_id(resolved.id) {
             self.set_creo_theme_id(id);
+        }
+    }
+
+    fn sync_creo_window_theme_family(&mut self, family: CreoThemeFamily, window: &mut Window) {
+        let is_dark = matches!(
+            window.appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        );
+        let resolved = family.resolve(is_dark);
+        if let Some(id) = CreoThemeId::from_id(resolved.id) {
+            self.set_creo_window_theme_id_in(window, id);
         }
     }
 
@@ -477,6 +689,66 @@ impl CreoAppThemeExt for App {
 
     fn resolve_creo_text_style_font(&self, style: &TextStyle) -> Font {
         resolve_ui_font_with_style(style, self.creo_ui_font_family(), FontPlatform::current())
+    }
+}
+
+fn ensure_window_close_hook(cx: &mut App) {
+    let needs_hook = cx
+        .try_global::<CreoThemeGlobal>()
+        .is_some_and(|g| !g.window_close_hook_installed);
+    if needs_hook {
+        cx.global_mut::<CreoThemeGlobal>()
+            .window_close_hook_installed = true;
+        cx.on_window_closed(|cx, closed_id| {
+            if cx.has_global::<CreoThemeGlobal>() {
+                cx.global_mut::<CreoThemeGlobal>()
+                    .clear_window_theme(closed_id);
+            }
+        })
+        .detach();
+    }
+}
+
+fn refresh_single_window_or_all(cx: &mut App, window_id: WindowId) {
+    let target = cx
+        .windows()
+        .into_iter()
+        .find(|handle| handle.window_id() == window_id);
+    if let Some(handle) = target {
+        if handle.update(cx, |_, window, _| window.refresh()).is_err() {
+            cx.refresh_windows();
+        }
+    }
+}
+
+/// Window-centric convenience trait for resolving or mutating a window's independent [`CreoTheme`].
+pub trait CreoWindowThemeExt {
+    fn creo_theme(&self, cx: &App) -> CreoTheme;
+    fn creo_theme_id(&self, cx: &App) -> CreoThemeId;
+    fn set_creo_theme_id(&mut self, id: CreoThemeId, cx: &mut App);
+    fn set_creo_custom_theme(&mut self, theme: CreoTheme, cx: &mut App);
+    fn clear_creo_theme(&mut self, cx: &mut App);
+}
+
+impl CreoWindowThemeExt for Window {
+    fn creo_theme(&self, cx: &App) -> CreoTheme {
+        cx.creo_theme_for_window(self)
+    }
+
+    fn creo_theme_id(&self, cx: &App) -> CreoThemeId {
+        cx.creo_theme_id_for_window(self)
+    }
+
+    fn set_creo_theme_id(&mut self, id: CreoThemeId, cx: &mut App) {
+        cx.set_creo_window_theme_id_in(self, id);
+    }
+
+    fn set_creo_custom_theme(&mut self, theme: CreoTheme, cx: &mut App) {
+        cx.set_creo_window_custom_theme_in(self, theme);
+    }
+
+    fn clear_creo_theme(&mut self, cx: &mut App) {
+        cx.clear_creo_window_theme_in(self);
     }
 }
 
@@ -737,5 +1009,89 @@ mod tests {
             FontPlatform::MacOs,
         );
         assert_eq!(inherited.family.as_ref(), "Georgia");
+    }
+
+    #[test]
+    fn per_window_theme_overrides_resolve_independently_and_fallback_to_app_default() {
+        let mut global = CreoThemeGlobal::default();
+        let win_a = WindowId::from(101);
+        let win_b = WindowId::from(202);
+        let win_c = WindowId::from(303);
+
+        // Unassigned windows fall back to App default (`mint-dark`).
+        assert_eq!(
+            global.resolve_theme_for_window_id(win_a),
+            CreoTheme::MINT_DARK
+        );
+        assert_eq!(
+            global.resolve_theme_id_for_window_id(win_a),
+            CreoThemeId::MintDark
+        );
+
+        // Assign distinct presets to Window A and Window B independently.
+        assert!(global.set_window_theme_id(win_a, CreoThemeId::SoraLight));
+        assert!(!global.set_window_theme_id(win_a, CreoThemeId::SoraLight)); // idempotent
+        assert!(global.set_window_theme_id(win_b, CreoThemeId::OldschoolDark));
+
+        assert_eq!(
+            global.resolve_theme_for_window_id(win_a),
+            CreoTheme::SORA_LIGHT
+        );
+        assert_eq!(
+            global.resolve_theme_id_for_window_id(win_a),
+            CreoThemeId::SoraLight
+        );
+        assert_eq!(
+            global.resolve_theme_for_window_id(win_b),
+            CreoTheme::OLDSCHOOL_DARK
+        );
+        assert_eq!(
+            global.resolve_theme_id_for_window_id(win_b),
+            CreoThemeId::OldschoolDark
+        );
+        assert_eq!(
+            global.resolve_theme_for_window_id(win_c),
+            CreoTheme::MINT_DARK
+        );
+
+        // Changing App default only affects windows without an explicit override.
+        global.theme_id = CreoThemeId::SoraDark;
+        global.theme = CreoTheme::SORA_DARK;
+        assert_eq!(
+            global.resolve_theme_for_window_id(win_a),
+            CreoTheme::SORA_LIGHT
+        );
+        assert_eq!(
+            global.resolve_theme_for_window_id(win_c),
+            CreoTheme::SORA_DARK
+        );
+
+        // Custom runtime theme on Window A does not affect Window B or App default.
+        let mut custom = CreoTheme::MINT_DARK;
+        custom.id = "custom-preview";
+        custom.brand_primary = Rgb::new(255, 100, 50);
+        assert!(global.set_window_custom_theme(win_a, custom));
+        assert!(!global.set_window_custom_theme(win_a, custom)); // idempotent
+        assert_eq!(global.resolve_theme_for_window_id(win_a), custom);
+        assert_eq!(
+            global.resolve_theme_id_for_window_id(win_a),
+            CreoThemeId::SoraDark
+        );
+        assert_eq!(
+            global.resolve_theme_for_window_id(win_b),
+            CreoTheme::OLDSCHOOL_DARK
+        );
+
+        // Clearing Window A falls back to current App default (`sora-dark`).
+        assert!(global.clear_window_theme(win_a));
+        assert!(!global.clear_window_theme(win_a));
+        assert_eq!(
+            global.resolve_theme_for_window_id(win_a),
+            CreoTheme::SORA_DARK
+        );
+        assert_eq!(
+            global.resolve_theme_id_for_window_id(win_a),
+            CreoThemeId::SoraDark
+        );
     }
 }

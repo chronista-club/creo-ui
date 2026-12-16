@@ -64,7 +64,7 @@ flowchart LR
      - 他アプリ（VP / Ladyland）が所有中の機材を明示的に切り替えたい場合は、Latent ドロワー（`[🎛]`）でのユーザー手動クリック（`GearUiCommand::SetGearEnabled`）のみ `takeover: true` を許可する。他アプリから `Event::Quiesce` を受けた場合は即座に譲り渡して奪い返しループを起こさない。
      - ウィンドウ終了時および親プロセス（VP `InspectorProcessManager` 等）からの `SIGTERM` / `SIGINT` 受信時は、安全に `SetEnabled(false)` + `client.close()` を完遂してから終了し、`lnx-server` 側の 30 秒 QUIC セッション残留ロックアウトを防止する。
 3. **nanoKONTROL2 等はサンドボックス化 Luau + Pickup + `LedReconciler`（`luau.rs`）**:
-   - `mlua 0.12`（`sandbox(true)`、メモリ上限 `4 MiB`、1 呼び出し `100,000` 命令上限、入力テーブル `readonly`）。
+   - `mlua 0.12`（`sandbox(true)`、メモリ上限 `4 MiB`、1 呼び出し `100,000` interrupt 回数上限、入力テーブル `readonly`）。
    - `~/.config/creo/midi/<gear>.luau` →（`roto` 以外の固定 CC 機材のみ `~/.config/vp/midi/<gear>.luau`）→ 同梱 `builtin/{roto,nanokontrol2}.luau` の順で解決し、ファイルの `(mtime, len)` 変化で無停止ホットリロードする（構文エラー時は直前の正常 VM を維持し UI にエラーピルを表示）。
    - 非モーターノブの値飛びを防ぐため、`PICKUP_EPS = 1.5 / 127.0` または現在値またぎまで値を動かさない Pickup 状態機械を通す。
 4. **Linux Headless CI と macOS ネイティブ実行の feature 分離（`Cargo.toml`）**:
@@ -86,12 +86,24 @@ flowchart LR
        3. **並列タブ 1 行横スクロール帯 (`30px`)**: 横幅 100% を使い `Global` と各コンポーネントを折り返しなしの 1 行横スクロールタブで並べる。
    - **裏（Latent — 物理機材ルーティング・テーマ設定）**:
      - LNX 機材 lease 操作と Creo 8 テーマ切替はタイトルバー右端の `Faders` トグル（または lease 中の `[🎛 ROTO]` ピル）から開く折りたたみドロワーへ退避する。物理 USB 未接続（`!present`）の機材は既定で非表示（`"未接続 (N)"` トグル内に格納）とし、`LPD8 mk2 · 未接続` 等のノイズが常時露出しないようにする。
+7. **埋め込み共通 `InspectorPane` と Target ピッカー拡張口・Motorized 自動適応・5 基本動作契約（`ui.rs`, `bank.rs`, `mem_1Ci5qip7DjFcXFq2uomTGr`）**:
+   - **タイトルバー無しの埋め込み本体 `InspectorPane` と薄い単体ラッパー `InspectorView` の分離**: 単体 `creo-inspector` と VP R-Peek Inspector の二重実装を解消するため、`InspectorPane` を 0 Idle CPU（`watch::changed().await` + `poll_fn` 完全イベント駆動）・オプトイン `GearBridge`（`attach_gear_bridge` / `detach_gear_bridge`）・Window 単位テーマ解決（Theme Studio Live Preview も自ウィンドウのみ適用・解除時復元）として公開。単体 `InspectorView` は `InspectorPane` を内包し `CreoTitlebar` / Always-on-Top / Mini Float HUD / IPC 前面化だけを担う。
+   - **VP Target ピッカー拡張口 (`ExternalTargetCandidate` / `ExternalLaneBinder`)**: 接続済み `/link` Surface に加え、ホスト（VP）から稼働中 lane の Local URLs 等を未接続候補として注入できる。候補クリック時にホスト側コールバック（ブラウザ起動等）を発火し、対応する `lane_wire_address` を新規接続された Surface の Review 送信先 lane へ自動紐付けする。
+   - **Motorized 有無自動適応 & 5 基本動作契約 (`MotorMode`, `InspectorVerb`, `InspectorAction`)**: `BankController::apply_control_input` が `MotorMode::Motorized`（ROTO / X-Touch: 即時追従＋Touch 調停）と `MotorMode::NonMotorized`（nanoKONTROL2 / LPD8: 連続 `Knob`/`Fader` へ非同期 echo 保護付き Soft-Takeover Pickup 自動挿入、`Toggle`/`Trigger` 立ち上がりラッチは即時反応）を実ハードウェア入力経路と `InspectorPane::dispatch_action` で一本化し、`Target / Mode / PickScope / BankControls / ResetCommit` の 5 動詞契約へ統一する。
+8. **KDL 卓モデリング × サンドボックス Luau 紐付け（`deck.rs`, `mem_1Ci5ujLH9DS5B1FLSvhXzf`）**:
+   - **3 層責務分離**: Layer 1（App View `.controls()` / Web CSS＝生パラメータ仕様・`min..max`・`Pick` 青枠の SSOT）、Layer 2（Deck 層 `<app>.kdl` + 任意 `<app>.luau`＝8 スロット Page 編成・12 文字 LCD 名・LED 色・1→多マクロ配線）、Layer 3（Gear Driver `~/.config/creo/midi/*.luau` + `lnx`＝CC14・モーター・LED プロトコル）。
+   - **3 段階 Deck 解決優先順と無停止ホットリロード**:
+     1. **ローカル上書き (`~/.config/creo/decks/<stem>.kdl` ＋任意 `<stem>.luau`)**: `mtime` 変化で再ビルドなしに UI と ROTO 32 席へ即時ホットリロード（構文エラー時は直前の正常 Deck を維持しつつエラーバナーを表示、削除時は下位層へ自動復帰）。
+     2. **App 同梱 Deck (`SurfaceOutbound::Deck` / `InspectorPane::set_bundled_deck`)**: アプリ側が同梱した KDL（＋任意 Luau、各 `256 KiB` 上限。超過時は拒否して直前の有効 Deck を保持しつつ `DeckSourceInfo.error` / `last_error` にエラー通知）を接続時に自動適用。
+     3. **自動構成 (`AutoDerived`)**: 未定義アプリは `.controls()` からそのまま動作し、Latent ドロワーの **`KDL を書き出す` (Eject)** ボタン 1 クリックで `~/.config/creo/decks/<stem>.kdl` を生成して編集を始められる。
+   - **8 スロット境界ページ整列と Review 差分の正本維持**: KDL の各 `page` は 8 スロット（`BANK_SIZE = 8`）境界へ自動パディングされるため、Page 1（例: 5 ノブ）の空き席に Page 2 の項目が混ざらず ROTO の Page 1..4 と 1:1 に一致する。また Luau `apply(control_id, val, app)`（`kdl.deck(DECK_KDL)` による `readonly` テーブル注入・4 MiB メモリ上限・100,000 interrupt 回数上限・単一 C 呼び出しバックトラックを防ぐ `string.find/match/gmatch/gsub/rep` 無効化サンドボックス）で仮想マクロノブから複数の実 App フィールドを駆動した場合も、Review 差分（`collect_review_changes`）は常に実 App フィールドの変更差分を出力する。
 
 ## やってはいけない
 
 - **物理 CoreMIDI ポートを `lnx-server` を飛ばして直接開く**: 他アプリ（VP / Ladyland）との混線・ゴースト点灯の原因になる。必ず `lnx_client::Client` で lease した `Lnx/creo-inspector/...` 仮想ポートのみを開き、`Event::Quiesce` と終了時の `SetEnabled(false)` を守る。
 - **ROTO の連続値変更（スライダー操作・ノブ回転）ごとに `ApplyGearSetup` を呼ぶ**: Serial 書き込み中は `configuring=true` で MIDI が一時停止するため、`ApplyGearSetup` はタブ／選択部品の席レイアウトが変わったときだけ（デバウンス＋同一内容スキップ付きで）呼び、値追従は必ず 14-bit MIDI CC（`RotoMidiSync`）で行う。
 - **非ループバック接続や `Origin: null` を内蔵 Hub で通す**: Cross-Site WebSocket Hijacking 防止のため `admit_loopback_origin` の検査を外さない。
+- **App View（`.controls()`）と Deck KDL でパラメータの上下限や Review 正本を二重管理して壊す**: 1:1 `bind="<field_id>"` 項目は App 側の型・`min..max`・`initial` を自動継承し、Review 送信は常に `raw_surface` の実フィールド差分から算出する（仮想マクロ ID を App への Review 差分に混ぜない）。
 
 ## Status log
 
@@ -104,3 +116,4 @@ flowchart LR
 - 2026-12-13: `mem_1ChyEgCwUCn8ZY561wwTh9` として、「全体 / 部品」の二分割タブを廃止して **`Global` と各コンポーネントがそれぞれ 1 タブで並ぶ並列タブ行** へ刷新し、直下に地（Ground）側の 1 行 Breadcrumb バー（`App › Global` / `App › 親 › 選択中部品`）＋ `一覧へ戻る` / `選び直す` を追加。`SurfaceTabCoreState::visible_fields` / `knob_fields` の一本化と `was_picking` エッジ同期により、同じ部品の再 Pick を含め一切戻れなくなる不具合を解消。
 - 2026-12-13: `mem_1ChyLUPDiQPRSoYn9Vxeth` として、横 1/3 幅（`380〜450px`）基準で Titlebar からヘッダー全体を再設計。Titlebar を `[● App ▾]` ＋ 2 アイコン（`[🎛]` `[📌]`）へダイエットし、2 段目に `Live/Standby` ＋ Breadcrumb ＋ ツール行、3 段目に横フル幅 1 行スクロールの並列タブ帯を配置して折り返しによる縦膨張をゼロ化。
 - 2026-12-13: `mem_1ChyPY2s4zczERR4rXCijH` として、`AutoGearInterlock` が他クライアント（VP 等）の Active lease / `expected == true` 機材を起動・フォーカス時に自動 `takeover: true` で強奪しないよう修正（未割当・自分所有待機・完全遊休機材のみ自動取得し、意図的切替は Latent ドロワーの手動クリックのみ `takeover: true` を維持）。
+- 2026-12-17: `mem_1Ci5qip7DjFcXFq2uomTGr` / `mem_1Ci5ujLH9DS5B1FLSvhXzf`（Route B Step 1 + KDL×Luau Deck）として、タイトルバー無し・0 Idle CPU・オプトイン `GearBridge`・Window 単位テーマ対応（`on_release` 自動復元付き）・`ExternalTargetCandidate` Target ピッカー拡張口を備えた埋め込み共通 `InspectorPane` を抽出し、単体 `InspectorView` を薄いラッパーへ整理。あわせて `packages/inspector/src/deck.rs` を新設し、KDL 卓モデリング（8 スロット境界 `page`・12 文字 LCD・LED 色・1クリック Eject）× サンドボックス Luau 紐付け（`kdl.deck(DECK_KDL)` + `apply` マクロ展開、ローカル `~/.config/creo/decks/` ＞ App 同梱 ＞ `.controls()` 自動構成の 3 段階ホットリロード）、`MotorMode` 実経路一本化、`Trigger` 立ち上がりラッチ、および `InspectorVerb` / `InspectorAction` 5 基本動作契約を実装。

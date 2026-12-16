@@ -219,7 +219,10 @@ impl AutoGearInterlock {
 
 #[derive(Debug, Clone)]
 pub enum GearHardwareEvent {
-    Script(ScriptAction),
+    Script {
+        action: ScriptAction,
+        motor_mode: crate::bank::MotorMode,
+    },
 }
 
 #[derive(Clone)]
@@ -1034,8 +1037,20 @@ pub fn spawn_gear_bridge_with_cleanup(
                                             io.reconciler.reset();
                                         }
                                         if let Ok(acts) = io.host.on_midi(&msg, &latest_editor) {
-                                            for act in acts {
-                                                let _ = ev_tx.send(GearHardwareEvent::Script(act));
+                                            let gid_lower = gear_id.to_ascii_lowercase();
+                                            let motor_mode = if io.roto.is_some()
+                                                || gid_lower.contains("xtouch")
+                                                || gid_lower.contains("x-touch")
+                                            {
+                                                crate::bank::MotorMode::Motorized
+                                            } else {
+                                                crate::bank::MotorMode::NonMotorized
+                                            };
+                                            for action in acts {
+                                                let _ = ev_tx.send(GearHardwareEvent::Script {
+                                                    action,
+                                                    motor_mode,
+                                                });
                                             }
                                         }
                                     }

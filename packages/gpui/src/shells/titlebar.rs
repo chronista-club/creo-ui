@@ -181,7 +181,11 @@ pub fn compute_top_right_window_rect(
     height: f64,
     margin: f64,
 ) -> WindowRect {
-    let safe_margin = if margin.is_finite() { margin.max(0.0) } else { 0.0 };
+    let safe_margin = if margin.is_finite() {
+        margin.max(0.0)
+    } else {
+        0.0
+    };
     let vis_w = if visible.width.is_finite() {
         visible.width.max(1.0)
     } else {
@@ -192,8 +196,16 @@ pub fn compute_top_right_window_rect(
     } else {
         600.0
     };
-    let vis_x = if visible.x.is_finite() { visible.x } else { 0.0 };
-    let vis_y = if visible.y.is_finite() { visible.y } else { 0.0 };
+    let vis_x = if visible.x.is_finite() {
+        visible.x
+    } else {
+        0.0
+    };
+    let vis_y = if visible.y.is_finite() {
+        visible.y
+    } else {
+        0.0
+    };
 
     let max_w = (vis_w - safe_margin * 2.0).max(1.0);
     let max_h = (vis_h - safe_margin * 2.0).max(1.0);
@@ -496,7 +508,7 @@ impl Default for CreoTitlebar {
 
 impl RenderOnce for CreoTitlebar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let left_inset_px =
             titlebar_left_inset_px(cfg!(target_os = "macos"), window.is_fullscreen());
 
@@ -670,8 +682,8 @@ impl CreoTitlebarButton {
 }
 
 impl RenderOnce for CreoTitlebarButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.creo_theme_for_window(window);
         let label = self
             .aria_label
             .unwrap_or_else(|| SharedString::from(self.icon.as_str()));
@@ -920,7 +932,12 @@ mod tests {
             f64::INFINITY,
             f64::NAN,
         );
-        assert!(safe.x.is_finite() && safe.y.is_finite() && safe.width.is_finite() && safe.height.is_finite());
+        assert!(
+            safe.x.is_finite()
+                && safe.y.is_finite()
+                && safe.width.is_finite()
+                && safe.height.is_finite()
+        );
 
         assert_eq!(supports_window_mini_float(), cfg!(target_os = "macos"));
     }

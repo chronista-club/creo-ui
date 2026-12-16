@@ -416,10 +416,10 @@ impl CreoIcon {
 }
 
 impl RenderOnce for CreoIcon {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = self
             .color
-            .unwrap_or_else(|| to_hsla(cx.creo_theme().text_secondary));
+            .unwrap_or_else(|| to_hsla(cx.creo_theme_for_window(window).text_secondary));
         let px_size = self.size.to_pixels();
         let bytes: &[u8] = match &self.source {
             IconSource::Builtin(name) => name.svg_bytes(),

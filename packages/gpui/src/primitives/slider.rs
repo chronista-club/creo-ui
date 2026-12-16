@@ -196,7 +196,10 @@ impl Element for ContinuousStripPaintElement {
                     let playhead_x = fill_x.clamp(inset, (total_w - inset).max(inset));
                     window.paint_quad(fill(
                         Bounds::new(
-                            point(bounds.left() + px((playhead_x - 2.5).max(0.0)), bounds.top()),
+                            point(
+                                bounds.left() + px((playhead_x - 2.5).max(0.0)),
+                                bounds.top(),
+                            ),
                             size(px(5.0), total_h),
                         ),
                         Rgba {
@@ -208,7 +211,10 @@ impl Element for ContinuousStripPaintElement {
                     ));
                     window.paint_quad(fill(
                         Bounds::new(
-                            point(bounds.left() + px((playhead_x - 1.25).max(0.0)), bounds.top()),
+                            point(
+                                bounds.left() + px((playhead_x - 1.25).max(0.0)),
+                                bounds.top(),
+                            ),
                             size(px(2.5), total_h),
                         ),
                         Rgba {
@@ -250,14 +256,8 @@ impl Element for ContinuousStripPaintElement {
                                 ),
                                 linear_gradient(
                                     90.0,
-                                    linear_color_stop(
-                                        self.fill_color.alpha(0.32 * intensity),
-                                        0.0,
-                                    ),
-                                    linear_color_stop(
-                                        self.thumb_tip.alpha(0.98 * intensity),
-                                        1.0,
-                                    ),
+                                    linear_color_stop(self.fill_color.alpha(0.32 * intensity), 0.0),
+                                    linear_color_stop(self.thumb_tip.alpha(0.98 * intensity), 1.0),
                                 ),
                             ));
                         } else if delta < -1.5 {
@@ -322,8 +322,8 @@ impl Element for ContinuousStripPaintElement {
             } = self.hardware_cue
                 && phys.is_finite()
             {
-                let phys_x = (total_w * (phys.clamp(0.0, 1.0) as f32))
-                    .clamp(0.0, (total_w - 2.0).max(0.0));
+                let phys_x =
+                    (total_w * (phys.clamp(0.0, 1.0) as f32)).clamp(0.0, (total_w - 2.0).max(0.0));
                 let left_x = phys_x.min(fill_x);
                 let span = (phys_x - fill_x).abs();
                 if span > 2.0 {
@@ -422,22 +422,30 @@ impl CreoKnobBadge {
 }
 
 pub(crate) fn decimals_of(step: f64) -> usize {
+    if !step.is_finite() || step <= 0.0 {
+        return 0;
+    }
     let text = format!("{step}");
     if let Some((mantissa, exp)) = text.split_once("e-")
         && let Ok(e) = exp.parse::<usize>()
     {
         let frac = mantissa.split_once('.').map_or(0, |(_, f)| f.len());
-        return e + frac;
+        return e.saturating_add(frac).min(12);
     }
-    text.split_once('.').map_or(0, |(_, f)| f.len()).min(6)
+    text.split_once('.').map_or(0, |(_, f)| f.len()).min(12)
 }
 
 pub(crate) fn round_to_decimals(value: f64, decimals: usize) -> f64 {
-    if decimals == 0 {
+    if !value.is_finite() {
+        return 0.0;
+    }
+    let capped = decimals.min(12);
+    if capped == 0 {
         return value.round();
     }
-    let factor = 10_f64.powi(i32::try_from(decimals).unwrap_or(6));
-    (value * factor).round() / factor
+    let factor = 10_f64.powi(capped as i32);
+    let rounded = (value * factor).round() / factor;
+    if rounded.is_finite() { rounded } else { value }
 }
 
 /// Pure numeric range and quantization contract for [`CreoSlider`].
@@ -507,8 +515,13 @@ impl SliderSpec {
 
     #[must_use]
     pub fn snap(&self, value: f64) -> f64 {
-        if !value.is_finite() || self.max <= self.min {
-            return self.min;
+        let safe_min = if self.min.is_finite() { self.min } else { 0.0 };
+        if !self.min.is_finite()
+            || !self.max.is_finite()
+            || !value.is_finite()
+            || self.max <= self.min
+        {
+            return safe_min;
         }
         let clamped = value.clamp(self.min, self.max);
         let Some(step) = self.step else {
@@ -523,8 +536,13 @@ impl SliderSpec {
 
     #[must_use]
     pub fn denormalize_and_snap(&self, norm: f64) -> f64 {
-        if !norm.is_finite() || self.max <= self.min {
-            return self.min;
+        let safe_min = if self.min.is_finite() { self.min } else { 0.0 };
+        if !self.min.is_finite()
+            || !self.max.is_finite()
+            || !norm.is_finite()
+            || self.max <= self.min
+        {
+            return safe_min;
         }
         let n = norm.clamp(0.0, 1.0);
         if n <= 1e-9 {
@@ -538,7 +556,7 @@ impl SliderSpec {
 
     #[must_use]
     pub fn step_by(&self, current: f64, steps: i32) -> f64 {
-        if self.max <= self.min || steps == 0 {
+        if !self.min.is_finite() || !self.max.is_finite() || self.max <= self.min || steps == 0 {
             return self.snap(current);
         }
         let step = self.effective_step();
@@ -694,7 +712,7 @@ impl CreoSlider {
 
 impl RenderOnce for CreoSlider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let norm = self.spec.normalize(self.value);
         let value_label = SharedString::from(self.spec.format_value(self.value));
 

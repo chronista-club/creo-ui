@@ -9,7 +9,17 @@ export type EditorRole = 'dev' | 'user' | 'agent'
 /** Field value persistence strategy. */
 export type EditorPersistence = 'ephemeral' | 'localStorage' | 'user-scoped' | 'per-project'
 
-export type EditorFieldType = 'number' | 'color' | 'string' | 'boolean' | 'select' | 'readonly-text'
+export type EditorFieldType =
+  | 'number'
+  | 'color'
+  | 'string'
+  | 'boolean'
+  | 'select'
+  | 'readonly-text'
+  | 'trigger'
+
+/** Wire-level physical control shape contract (`Knob` / `Fader` / `Toggle` / `Trigger`). */
+export type ControlShape = 'knob' | 'fader' | 'toggle' | 'trigger'
 
 export interface EditorFieldConstraints {
   min?: number
@@ -39,6 +49,10 @@ export interface EditorField<T = any> {
   short?: string
   /** Optional `#RRGGBB` group/hardware accent color hint. */
   accent?: string
+  /** Optional physical control shape contract hint for external Inspector / hardware projection. */
+  controlShape?: ControlShape
+  /** Marks a rotary knob as having a bipolar center-detent click. */
+  centerDetent?: boolean
   /** Declarative side-effect callback invoked on value changes. */
   apply?: (value: T) => void
 }

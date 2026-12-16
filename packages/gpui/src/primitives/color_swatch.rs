@@ -247,7 +247,7 @@ impl CreoColorSwatch {
 
 impl RenderOnce for CreoColorSwatch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let preview_rgba = parse_css_color_preview(self.css_color.as_ref())
             .map_or_else(|| to_rgba(theme.surface_bg_emphasis), to_rgba);
         let border = if self.selected {

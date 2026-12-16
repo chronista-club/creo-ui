@@ -78,7 +78,7 @@ pub(crate) const fn pill_metrics(size: CreoPillSize) -> (f32, f32, f32) {
 
 impl RenderOnce for CreoPill {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let (font_px, pad_x, pad_y) = pill_metrics(self.size);
         let radius = match self.shape {
             CreoPillShape::Pill => tokens::RADIUS_FULL,

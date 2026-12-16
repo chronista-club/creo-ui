@@ -11,39 +11,42 @@
 //!   switching tucked inside a collapsible top drawer opened from the trailing titlebar button.
 // Action: mem_1ChsNosTLfPnoePjUn4KnC / mem_1ChwNCrP8fQJnFizoBuLa1
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+#[cfg(feature = "midi-io")]
+use std::task::Poll;
 use std::time::{Duration, Instant};
 
-use creo_ui::designer::{
-    ThemeRole, ThemeSlot, ThemeSlotCategory, WcagLevel,
-};
+use creo_ui::designer::{ThemeRole, ThemeSlot, ThemeSlotCategory, WcagLevel};
 use creo_ui_gpui::{
     CreoAppThemeExt, CreoButton, CreoButtonSize, CreoButtonVariant, CreoColorSwatch, CreoEdgeShell,
     CreoIcon, CreoIconName, CreoIconSize, CreoInput, CreoKnobBadge, CreoListGap, CreoPill,
     CreoPillSize, CreoPillVariant, CreoScrollList, CreoSelect, CreoSlider, CreoSliderHardwareCue,
-    CreoSliderTrackGradient, CreoSpatialExt, CreoSwitch, CreoSwitchSize, CreoThemeId, CreoTitlebar,
-    CreoTitlebarButton, DeckDirection, PeekAxis, PresenceDot, PresenceState, SliderSpec,
-    SurfacePadding, WindowFloatRestore, deck_direction, enter_window_mini_float,
-    exit_window_mini_float, logical_px, readable_brand_text, set_window_always_on_top,
-    supports_window_always_on_top, supports_window_mini_float, to_rgba, tokens,
+    CreoSliderTrackGradient, CreoSpatialExt, CreoSwitch, CreoSwitchSize, CreoThemeGlobal,
+    CreoThemeId, CreoTitlebar, CreoTitlebarButton, CreoWindowThemeExt, DeckDirection, PeekAxis,
+    PresenceDot, PresenceState, SliderSpec, SurfacePadding, WindowFloatRestore,
+    WindowThemeOverride, deck_direction, enter_window_mini_float, exit_window_mini_float,
+    logical_px, readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
+    supports_window_mini_float, to_rgba, tokens,
 };
 use gpui::{
-    AnyElement, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Rgba, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div,
-    prelude::FluentBuilder,
+    SharedString, StatefulInteractiveElement, Styled, Task, Window, WindowControlArea, WindowId,
+    div, prelude::FluentBuilder,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::{
     bank::{
-        BreadcrumbAction, InspectorTab, ParallelScopeTabTarget, SurfaceTabDescriptor,
-        SurfaceTabStore, SurfaceTabVisualTier, build_breadcrumbs, build_ground_key_map,
-        build_parallel_scope_tabs, build_surface_tab_descriptors, can_submit_review,
-        collect_review_changes, field_is_modified, field_number_value, parse_hex_rgb,
-        slider_spec_for,
+        BreadcrumbAction, InspectorAction, InspectorTab, MotorMode, ParallelScopeTabTarget,
+        SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier, build_breadcrumbs,
+        build_ground_key_map_from_slots, build_parallel_scope_tabs, build_surface_tab_descriptors,
+        can_submit_review, collect_review_changes, field_is_modified, field_number_value,
+        parse_hex_rgb, slider_spec_for,
     },
+    deck::{DeckManager, DeckSourceInfo, DeckSourceKind, ProjectedSurface},
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
     protocol::{
         ControllerInbound, EditorMode, LinkField, LinkTreeNode, SurfaceInbound, SurfaceSnapshot,
@@ -58,13 +61,179 @@ use crate::{
 const MINI_FLOAT_WIDTH_PX: f64 = 320.0;
 const MINI_FLOAT_HEIGHT_PX: f64 = 118.0;
 const MINI_FLOAT_MARGIN_PX: f64 = 14.0;
+const BANNER_EXPIRE_TIMER_DURATION: Duration = Duration::from_millis(5_100);
+const EXTERNAL_LANE_BIND_TTL: Duration = Duration::from_secs(60);
 
 #[cfg(feature = "midi-io")]
 use crate::{
-    bank::{ROTO_SEAT_COUNT, build_roto_seat_specs, build_roto_target_norms},
+    bank::{ROTO_SEAT_COUNT, build_roto_seat_specs_from_slots, build_roto_target_norms_from_slots},
     gear_bridge::{GearBridgeHandle, GearBridgeSnapshot, GearHardwareEvent, GearUiCommand},
     luau::{ScriptAction, ScriptEditorState},
 };
+
+/// Category of a host-injected inspection target candidate (e.g. running VP lane Local URLs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ExternalTargetKind {
+    /// Running lane's local HTTP/HTTPS dev URL (click launches browser & binds review lane).
+    LocalUrl,
+    /// Active lane target without a local URL yet.
+    Lane,
+    /// Custom host-provided target candidate.
+    Custom,
+}
+
+/// Unconnected target candidate injected into `[● Target ▾]` by an embedding host (such as VP).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExternalTargetCandidate {
+    /// Stable unique identifier (e.g. `"lane:creo-ui/my-lane:5173"`).
+    pub id: String,
+    /// Primary display label in the dropdown.
+    pub label: String,
+    /// Optional secondary detail (e.g. `"http://127.0.0.1:5173"`).
+    pub detail: Option<String>,
+    /// Optional VP wire lane address (`"agent@repo/lane"`) auto-bound for Review commits.
+    pub lane_wire_address: Option<String>,
+    /// Optional surface or app hint so a newly connected matching surface auto-focuses.
+    pub surface_hint: Option<String>,
+    pub kind: ExternalTargetKind,
+}
+
+impl ExternalTargetCandidate {
+    #[must_use]
+    pub fn local_url(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        url: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            detail: Some(url.into()),
+            lane_wire_address: None,
+            surface_hint: None,
+            kind: ExternalTargetKind::LocalUrl,
+        }
+    }
+
+    #[must_use]
+    pub fn lane_wire_address(mut self, lane: impl Into<String>) -> Self {
+        self.lane_wire_address = Some(lane.into());
+        self
+    }
+
+    #[must_use]
+    pub fn surface_hint(mut self, hint: impl Into<String>) -> Self {
+        self.surface_hint = Some(hint.into());
+        self
+    }
+}
+
+/// Configuration for creating a titlebar-free embeddable [`InspectorPane`].
+#[derive(Debug, Clone)]
+pub struct InspectorPaneConfig {
+    /// Optional initial surface ID or app name to focus once connected.
+    pub initial_focus_surface: Option<String>,
+    /// Optional default VP wire lane address for Review submission.
+    pub default_review_lane: Option<String>,
+    /// Render the compact 30px embedded Target Picker bar at the top (`true` for embedded panes,
+    /// `false` when wrapped inside standalone [`InspectorView`] which owns `CreoTitlebar`).
+    pub show_embedded_header: bool,
+    /// Optional custom directory for `~/.config/creo/decks/<app>.{kdl,luau}` hot-reload & Eject.
+    pub decks_dir: Option<std::path::PathBuf>,
+}
+
+impl Default for InspectorPaneConfig {
+    fn default() -> Self {
+        Self {
+            initial_focus_surface: None,
+            default_review_lane: None,
+            show_embedded_header: true,
+            decks_dir: None,
+        }
+    }
+}
+
+/// Callback invoked when the user clicks a host-injected [`ExternalTargetCandidate`].
+pub type ExternalTargetSelectCallback =
+    Arc<dyn Fn(&ExternalTargetCandidate, &mut Window, &mut App) + 'static>;
+
+/// Callback invoked when the user toggles opt-in physical hardware in embedded mode.
+pub type HardwareToggleCallback = Arc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
+
+/// Returns `true` when the `[● Target ▾]` dropdown has multiple targets or at least one external candidate.
+#[inline]
+#[must_use]
+pub const fn can_open_target_picker(connected_count: usize, external_count: usize) -> bool {
+    connected_count > 1 || external_count > 0
+}
+
+/// Pure binder pairing a clicked [`ExternalTargetCandidate`]'s `lane_wire_address` with the next
+/// newly connected `/link` surface so Review commits route straight to that lane.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExternalLaneBinder {
+    pending_hint: Option<String>,
+    pending_lane: Option<String>,
+    armed_at: Option<Instant>,
+}
+
+impl ExternalLaneBinder {
+    pub fn clear(&mut self) {
+        self.pending_hint = None;
+        self.pending_lane = None;
+        self.armed_at = None;
+    }
+
+    pub fn arm(&mut self, surface_hint: Option<String>, lane_wire_address: Option<String>) {
+        self.arm_at(surface_hint, lane_wire_address, Instant::now());
+    }
+
+    pub fn arm_at(
+        &mut self,
+        surface_hint: Option<String>,
+        lane_wire_address: Option<String>,
+        now: Instant,
+    ) {
+        if let Some(lane) = lane_wire_address.filter(|l| !l.trim().is_empty()) {
+            self.pending_hint = surface_hint.filter(|h| !h.trim().is_empty());
+            self.pending_lane = Some(lane);
+            self.armed_at = Some(now);
+        } else {
+            self.clear();
+        }
+    }
+
+    /// Consume the pending lane binding if `surface` / `app` matches the optional `surface_hint`
+    /// and the binding has not expired.
+    pub fn take_for_new_surface(&mut self, surface: &str, app: &str) -> Option<String> {
+        self.take_for_new_surface_at(surface, app, Instant::now())
+    }
+
+    pub fn take_for_new_surface_at(
+        &mut self,
+        surface: &str,
+        app: &str,
+        now: Instant,
+    ) -> Option<String> {
+        if self
+            .armed_at
+            .is_some_and(|t| now.saturating_duration_since(t) > EXTERNAL_LANE_BIND_TTL)
+        {
+            self.clear();
+            return None;
+        }
+        let lane = self.pending_lane.as_ref()?.clone();
+        let matches = match self.pending_hint.as_deref() {
+            Some(hint) => surface == hint || app == hint,
+            None => true,
+        };
+        if matches {
+            self.clear();
+            Some(lane)
+        } else {
+            None
+        }
+    }
+}
 
 /// Per-process tab GPUI entities (independent scroll offset, unsent review note draft, search input).
 struct SurfaceUiHandles {
@@ -73,23 +242,39 @@ struct SurfaceUiHandles {
     search_input: Entity<CreoInput>,
 }
 
-pub struct InspectorView {
+/// Titlebar-free, 0-idle-CPU embeddable Inspector pane shared by standalone `creo-inspector`
+/// and Vantage Point R-Peek Inspector (`mem_1Ci5qip7DjFcXFq2uomTGr` §5).
+pub struct InspectorPane {
     hub: HubHandle,
     hub_snap: HubStateSnapshot,
+    _hub_task: Option<Task<()>>,
+    banner_task: Option<Task<()>>,
     #[cfg(feature = "midi-io")]
-    gear: GearBridgeHandle,
+    gear: Option<GearBridgeHandle>,
     #[cfg(feature = "midi-io")]
     gear_snap: GearBridgeSnapshot,
-    activate_rx: mpsc::UnboundedReceiver<ActivateCommand>,
-    pending_window_activate: bool,
+    #[cfg(feature = "midi-io")]
+    gear_state_task: Option<Task<()>>,
+    #[cfg(feature = "midi-io")]
+    gear_event_task: Option<Task<()>>,
+    host_window_id: WindowId,
+    pre_live_window_theme: Option<Option<WindowThemeOverride>>,
+    show_embedded_header: bool,
+    decks: DeckManager,
+    active_deck_error: Option<String>,
     tabs_core: SurfaceTabStore,
     tabs_ui: HashMap<String, SurfaceUiHandles>,
+    known_surfaces: HashSet<String>,
     field_inputs: HashMap<String, Entity<CreoInput>>,
     consumed_hub_review_status: Option<String>,
     last_review_surface_id: Option<String>,
+    default_review_lane: Option<String>,
+    external_targets: Vec<ExternalTargetCandidate>,
+    on_select_external_target: Option<ExternalTargetSelectCallback>,
+    on_toggle_hardware: Option<HardwareToggleCallback>,
+    lane_binder: ExternalLaneBinder,
     latent_drawer_open: bool,
     surface_picker_open: bool,
-    always_on_top: bool,
     #[cfg(feature = "midi-io")]
     show_unplugged_gears: bool,
     prev_surface_order: Option<usize>,
@@ -98,50 +283,55 @@ pub struct InspectorView {
     theme_designer: ThemeDesignerState,
     theme_id_input: Entity<CreoInput>,
     theme_scroll: ScrollHandle,
-    mini_float_saved_rect: Option<WindowFloatRestore>,
     last_live_readout: Option<(String, String)>,
     theme_build_in_flight: bool,
 }
 
-impl InspectorView {
+impl InspectorPane {
+    /// Create a titlebar-free embeddable [`InspectorPane`] with default embedded configuration.
+    pub fn embedded(hub: HubHandle, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::new(hub, InspectorPaneConfig::default(), window, cx)
+    }
+
+    /// Create an [`InspectorPane`] driven purely by event-driven `watch` / `mpsc` tasks (0 idle CPU).
     pub fn new(
         hub: HubHandle,
-        #[cfg(feature = "midi-io")] gear: GearBridgeHandle,
-        initial_focus_surface: Option<String>,
-        activate_rx: mpsc::UnboundedReceiver<ActivateCommand>,
+        config: InspectorPaneConfig,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let hub_snap = hub.state_rx.borrow().clone();
-        #[cfg(feature = "midi-io")]
-        let gear_snap = gear.state_rx.borrow().clone();
+        let host_window_id = window.window_handle().window_id();
+        let mut hub_state_rx = hub.state_rx.clone();
+        let hub_snap = hub_state_rx.borrow_and_update().clone();
+        let known_surfaces: HashSet<String> = hub_snap
+            .surfaces
+            .iter()
+            .map(|s| s.surface.clone())
+            .collect();
 
         let consumed_hub_review_status = hub_snap.last_review_status.clone();
         let mut tabs_core = SurfaceTabStore::default();
-        if let Some(init_surf) = initial_focus_surface {
+        if let Some(init_surf) = config.initial_focus_surface {
             let _ = hub.cmd_tx.send(ControllerInbound::Focus {
                 surface: init_surf.clone(),
             });
             tabs_core.request_focus_surface(init_surf);
         }
 
-        // Reactive background poller syncing LinkHub state, LNX/MIDI hardware events, and 1-window IPC activations.
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(32))
-                    .await;
+        // Pure event-driven LinkHub state subscription (0 idle CPU — wakes only on `watch::changed`).
+        let hub_task = Some(cx.spawn(async move |this, cx| {
+            while hub_state_rx.changed().await.is_ok() {
+                let snap = hub_state_rx.borrow_and_update().clone();
                 let keep_going = this
-                    .update(cx, |view, cx| {
-                        view.poll_external_updates(cx);
+                    .update(cx, |pane, cx| {
+                        pane.on_hub_snapshot(snap, cx);
                     })
                     .is_ok();
                 if !keep_going {
                     break;
                 }
             }
-        })
-        .detach();
+        }));
 
         let initial_slug = ThemeDesignerState::default().family_base_slug();
         let theme_id_input = cx.new(|cx| {
@@ -150,29 +340,55 @@ impl InspectorView {
             input
         });
         cx.observe(&theme_id_input, |this, input, cx| {
-            this.theme_designer.set_theme_id(input.read(cx).text().to_owned());
+            this.theme_designer
+                .set_theme_id(input.read(cx).text().to_owned());
             cx.notify();
         })
         .detach();
 
-        #[cfg_attr(not(feature = "midi-io"), allow(unused_mut))]
-        let mut view = Self {
+        cx.on_release(|pane, cx| {
+            let had_live_preview = pane.pre_live_window_theme.is_some();
+            pane.restore_pre_live_window_theme_on_app(cx);
+            if had_live_preview {
+                pane.clear_all_surfaces_theme();
+            }
+        })
+        .detach();
+
+        Self {
             hub,
             hub_snap,
+            _hub_task: hub_task,
+            banner_task: None,
             #[cfg(feature = "midi-io")]
-            gear,
+            gear: None,
             #[cfg(feature = "midi-io")]
-            gear_snap,
-            activate_rx,
-            pending_window_activate: false,
+            gear_snap: GearBridgeSnapshot::default(),
+            #[cfg(feature = "midi-io")]
+            gear_state_task: None,
+            #[cfg(feature = "midi-io")]
+            gear_event_task: None,
+            host_window_id,
+            pre_live_window_theme: None,
+            show_embedded_header: config.show_embedded_header,
+            decks: match config.decks_dir {
+                Some(dir) => DeckManager::new(dir),
+                None => DeckManager::default(),
+            },
+            active_deck_error: None,
             tabs_core,
             tabs_ui: HashMap::new(),
+            known_surfaces,
             field_inputs: HashMap::new(),
             consumed_hub_review_status,
             last_review_surface_id: None,
+            default_review_lane: config.default_review_lane,
+            external_targets: Vec::new(),
+            on_select_external_target: None,
+            on_toggle_hardware: None,
+            lane_binder: ExternalLaneBinder::default(),
             latent_drawer_open: false,
             surface_picker_open: false,
-            always_on_top: false,
             #[cfg(feature = "midi-io")]
             show_unplugged_gears: false,
             prev_surface_order: None,
@@ -181,13 +397,489 @@ impl InspectorView {
             theme_designer: ThemeDesignerState::default(),
             theme_id_input,
             theme_scroll: ScrollHandle::new(),
-            mini_float_saved_rect: None,
             last_live_readout: None,
             theme_build_in_flight: false,
-        };
+        }
+    }
+
+    /// Inject or replace host-supplied external target candidates (e.g. active VP lane Local URLs).
+    pub fn set_external_targets(
+        &mut self,
+        targets: Vec<ExternalTargetCandidate>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.external_targets != targets {
+            self.external_targets = targets;
+            cx.notify();
+        }
+    }
+
+    /// Register a callback invoked (via `window.defer`) when an unconnected [`ExternalTargetCandidate`]
+    /// is clicked in `[● Target ▾]`. If an already-connected surface matches `surface_hint`, Inspector
+    /// focuses it directly and binds its review lane without invoking this launch callback.
+    pub fn set_external_target_handler(
+        &mut self,
+        cb: impl Fn(&ExternalTargetCandidate, &mut Window, &mut App) + 'static,
+    ) {
+        self.on_select_external_target = Some(Arc::new(cb));
+    }
+
+    /// Alias for [`InspectorPane::set_external_target_handler`].
+    pub fn on_select_external_target(
+        &mut self,
+        cb: impl Fn(&ExternalTargetCandidate, &mut Window, &mut App) + 'static,
+    ) {
+        self.set_external_target_handler(cb);
+    }
+
+    /// Register a callback for toggling opt-in physical hardware (LNX / ROTO / nK2) from the Latent drawer.
+    pub fn set_hardware_toggle_handler(
+        &mut self,
+        cb: impl Fn(bool, &mut Window, &mut App) + 'static,
+    ) {
+        self.on_toggle_hardware = Some(Arc::new(cb));
+    }
+
+    /// Synchronize the default VP wire lane address used for Review commits.
+    pub fn set_default_review_lane(&mut self, lane_wire: Option<String>, cx: &mut Context<Self>) {
+        if self.default_review_lane != lane_wire {
+            self.default_review_lane = lane_wire;
+            cx.notify();
+        }
+    }
+
+    /// Register or replace a host-provided bundled KDL Deck (+ optional Luau binding script) for `app_or_stem`.
+    /// User edits under `~/.config/creo/decks/<stem>.kdl` automatically take precedence and hot-reload.
+    pub fn set_bundled_deck(
+        &mut self,
+        app_or_stem: impl AsRef<str>,
+        kdl: impl Into<String>,
+        luau: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.decks
+            .set_host_bundled_deck(app_or_stem.as_ref(), kdl, luau);
         #[cfg(feature = "midi-io")]
-        view.push_hardware_projection();
-        view
+        self.push_hardware_projection();
+        cx.notify();
+    }
+
+    /// Eject the active surface's KDL Deck (either App-bundled or auto-derived from `.controls()`)
+    /// into `~/.config/creo/decks/<stem>.kdl` for live hot-reload editing.
+    pub fn eject_active_deck(
+        &mut self,
+        overwrite: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<std::path::PathBuf, String> {
+        let Some(raw) = self.current_surface() else {
+            return Err("接続中の対象プロセスがありません".into());
+        };
+        let path = self.decks.eject_for_surface(&raw, overwrite)?;
+        self.tabs_core.state_mut(&raw.surface).set_banner(
+            format!("✓ Deck KDL を {} へ書き出しました", path.display()),
+            Instant::now(),
+        );
+        self.schedule_banner_expiry(cx);
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
+        cx.notify();
+        Ok(path)
+    }
+
+    /// Return the active surface's Deck provenance (`UserFile` / `AppBundled` / `AutoDerived`).
+    pub fn active_deck_source(&mut self) -> Option<DeckSourceInfo> {
+        let raw = self.current_surface()?;
+        Some(self.decks.project_surface(&raw).source)
+    }
+
+    /// Request focusing a specific connected surface ID or app name.
+    pub fn focus_surface(&mut self, surface_or_app: impl Into<String>, cx: &mut Context<Self>) {
+        let target = surface_or_app.into();
+        self.tabs_core.request_focus_surface(target.clone());
+        let _ = self
+            .hub
+            .cmd_tx
+            .send(ControllerInbound::Focus { surface: target });
+        cx.notify();
+    }
+
+    /// Toggle the collapsible Latent drawer (physical gear leases + theme picker).
+    pub fn toggle_latent_drawer(&mut self, cx: &mut Context<Self>) {
+        self.latent_drawer_open = !self.latent_drawer_open;
+        if self.latent_drawer_open {
+            self.surface_picker_open = false;
+        }
+        cx.notify();
+    }
+
+    /// Toggle the `[● Target ▾]` picker dropdown.
+    pub fn toggle_surface_picker(&mut self, cx: &mut Context<Self>) {
+        if !can_open_target_picker(self.hub_snap.surfaces.len(), self.external_targets.len()) {
+            self.surface_picker_open = false;
+            return;
+        }
+        self.surface_picker_open = !self.surface_picker_open;
+        if self.surface_picker_open {
+            self.latent_drawer_open = false;
+        }
+        cx.notify();
+    }
+
+    /// Close transient header popovers (used e.g. when entering Mini Float HUD).
+    pub fn close_overlays(&mut self, cx: &mut Context<Self>) {
+        self.latent_drawer_open = false;
+        self.surface_picker_open = false;
+        cx.notify();
+    }
+
+    #[must_use]
+    pub fn latent_drawer_open(&self) -> bool {
+        self.latent_drawer_open
+    }
+
+    #[must_use]
+    pub fn surface_picker_open(&self) -> bool {
+        self.surface_picker_open
+    }
+
+    #[must_use]
+    pub fn hub_mode(&self) -> &HubConnectionMode {
+        &self.hub_snap.mode
+    }
+
+    #[must_use]
+    pub fn external_targets(&self) -> &[ExternalTargetCandidate] {
+        &self.external_targets
+    }
+
+    /// Total unsent review change count across all connected `/link` surfaces (useful for R-Rail badges).
+    #[must_use]
+    pub fn total_change_count(&self) -> usize {
+        self.hub_snap
+            .surfaces
+            .iter()
+            .map(|s| collect_review_changes(s).len())
+            .sum()
+    }
+
+    /// Returns `true` if any connected `/link` surface is currently in `EditorMode::On`.
+    #[must_use]
+    pub fn is_any_surface_live(&self) -> bool {
+        self.hub_snap
+            .surfaces
+            .iter()
+            .any(|s| s.mode == EditorMode::On)
+    }
+
+    #[must_use]
+    pub fn is_hardware_attached(&self) -> bool {
+        #[cfg(feature = "midi-io")]
+        {
+            self.gear.is_some()
+        }
+        #[cfg(not(feature = "midi-io"))]
+        {
+            false
+        }
+    }
+
+    /// Attach a [`GearBridgeHandle`] with pure event-driven subscriptions (0 idle CPU).
+    #[cfg(feature = "midi-io")]
+    pub fn attach_gear_bridge(&mut self, gear: GearBridgeHandle, cx: &mut Context<Self>) {
+        self.detach_gear_bridge_inner();
+        let mut gear_state_rx = gear.state_rx.clone();
+        self.gear_snap = gear_state_rx.borrow_and_update().clone();
+        let gear_event_rx = Arc::clone(&gear.event_rx);
+
+        self.gear_state_task = Some(cx.spawn(async move |this, cx| {
+            while gear_state_rx.changed().await.is_ok() {
+                let snap = gear_state_rx.borrow_and_update().clone();
+                let keep = this
+                    .update(cx, |pane, cx| {
+                        pane.gear_snap = snap;
+                        pane.push_hardware_projection();
+                        cx.notify();
+                    })
+                    .is_ok();
+                if !keep {
+                    break;
+                }
+            }
+        }));
+
+        self.gear_event_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let next_ev = std::future::poll_fn(|wcx| {
+                    let Ok(mut rx) = gear_event_rx.lock() else {
+                        return Poll::Ready(None);
+                    };
+                    rx.poll_recv(wcx)
+                })
+                .await;
+                let Some(first) = next_ev else {
+                    break;
+                };
+                let mut batch = vec![first];
+                if let Ok(mut rx) = gear_event_rx.lock() {
+                    while let Ok(more) = rx.try_recv() {
+                        batch.push(more);
+                    }
+                }
+                let keep = this
+                    .update(cx, |pane, cx| {
+                        for ev in batch {
+                            pane.handle_hardware_event(ev, cx);
+                        }
+                        pane.push_hardware_projection();
+                        cx.notify();
+                    })
+                    .is_ok();
+                if !keep {
+                    break;
+                }
+            }
+        }));
+
+        self.gear = Some(gear);
+        self.push_hardware_projection();
+        cx.notify();
+    }
+
+    /// Detach any attached [`GearBridgeHandle`] and return it to the caller (e.g. for synchronous shutdown).
+    #[cfg(feature = "midi-io")]
+    pub fn detach_gear_bridge(&mut self, cx: &mut Context<Self>) -> Option<GearBridgeHandle> {
+        let prev = self.detach_gear_bridge_inner();
+        cx.notify();
+        prev
+    }
+
+    #[cfg(feature = "midi-io")]
+    fn detach_gear_bridge_inner(&mut self) -> Option<GearBridgeHandle> {
+        self.gear_state_task = None;
+        self.gear_event_task = None;
+        self.gear_snap = GearBridgeSnapshot::default();
+        self.gear.take()
+    }
+
+    /// Dispatch one of the 5 canonical Inspector verbs (`Target`, `Mode`, `PickScope`, `BankControls`, `ResetCommit`).
+    pub fn dispatch_action(&mut self, action: InspectorAction, cx: &mut Context<Self>) {
+        match action {
+            InspectorAction::StepTarget(delta) => {
+                if let Some(next_id) = self.tabs_core.step_surface(
+                    &self.hub_snap.surfaces,
+                    self.hub_snap.active_surface.as_deref(),
+                    delta,
+                ) {
+                    self.switch_to_surface(next_id, cx);
+                }
+            }
+            InspectorAction::SelectTarget(surface_id) => {
+                self.switch_to_surface(surface_id, cx);
+            }
+            InspectorAction::ToggleMode => {
+                if let Some(s) = self.current_surface() {
+                    let next = if s.mode == EditorMode::On {
+                        EditorMode::Off
+                    } else {
+                        EditorMode::On
+                    };
+                    self.send_surface_cmd(&s.surface, SurfaceInbound::Mode { mode: next });
+                }
+            }
+            InspectorAction::SetMode(mode) => {
+                if let Some(s) = self.current_surface() {
+                    self.send_surface_cmd(&s.surface, SurfaceInbound::Mode { mode });
+                }
+            }
+            InspectorAction::TogglePick => {
+                if let Some(s) = self.current_surface() {
+                    let st = self.tabs_core.state_mut(&s.surface);
+                    st.pick_cancelled_locally = s.picking;
+                    self.send_surface_cmd(&s.surface, SurfaceInbound::Pick { active: !s.picking });
+                }
+            }
+            InspectorAction::StepScope(delta) => {
+                self.theme_designer.active = false;
+                if let Some(id) = self.active_surface_id() {
+                    let prev_idx = self.tabs_core.state_mut(&id).bank.tab.index();
+                    self.tabs_core.state_mut(&id).step_tab(delta);
+                    let next_idx = self.tabs_core.state_mut(&id).bank.tab.index();
+                    if prev_idx != next_idx {
+                        self.last_deck_dir = deck_direction(Some(prev_idx), next_idx);
+                        self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
+                    }
+                    #[cfg(feature = "midi-io")]
+                    self.push_hardware_projection();
+                    cx.notify();
+                }
+            }
+            InspectorAction::SelectNode(node_id) => {
+                if let Some(id) = self.active_surface_id() {
+                    self.theme_designer.active = false;
+                    let st = self.tabs_core.state_mut(&id);
+                    st.set_tab(InspectorTab::Component);
+                    st.browsing_tree = false;
+                    self.send_surface_cmd(&id, SurfaceInbound::SelectNode { id: node_id });
+                    #[cfg(feature = "midi-io")]
+                    self.push_hardware_projection();
+                    cx.notify();
+                }
+            }
+            InspectorAction::StepBank(delta) => {
+                if let Some(raw) = self.current_surface() {
+                    let proj = self.decks.project_surface(&raw);
+                    self.active_deck_error = proj.source.error;
+                    let st = self.tabs_core.state_mut(&raw.surface);
+                    let len = st
+                        .knob_slots(
+                            &proj.snapshot,
+                            proj.global_bank_slots.as_deref(),
+                            &proj.node_bank_slots,
+                        )
+                        .len();
+                    st.bank.step_bank(delta, len);
+                    #[cfg(feature = "midi-io")]
+                    self.push_hardware_projection();
+                    cx.notify();
+                }
+            }
+            InspectorAction::ControlInput {
+                slot,
+                norm,
+                motor_mode,
+            } => {
+                if let Some(raw) = self.current_surface() {
+                    let proj = self.decks.project_surface(&raw);
+                    self.active_deck_error = proj.source.error;
+                    let next_cmd = {
+                        let st = self.tabs_core.state_mut(&raw.surface);
+                        let slots = st.knob_slots(
+                            &proj.snapshot,
+                            proj.global_bank_slots.as_deref(),
+                            &proj.node_bank_slots,
+                        );
+                        let slice = st.bank.active_bank_slots(&slots);
+                        slice.get(slot).copied().flatten().and_then(|field| {
+                            let cur = proj.snapshot.values.get(&field.id);
+                            st.bank
+                                .apply_control_input(slot, norm, field, cur, motor_mode)
+                                .map(|v| (field.clone(), v))
+                        })
+                    };
+                    if let Some((field, next_val)) = next_cmd {
+                        let val_str = next_val
+                            .as_f64()
+                            .map(|n| slider_spec_for(&field).format_value(n))
+                            .unwrap_or_else(|| next_val.to_string());
+                        self.last_live_readout = Some((field.label.clone(), val_str));
+                        self.dispatch_deck_set(&raw.surface, &field.id, next_val, cx);
+                    }
+                }
+            }
+            InspectorAction::ControlTouch { slot, pressed } => {
+                if let Some(id) = self.active_surface_id() {
+                    self.tabs_core
+                        .state_mut(&id)
+                        .bank
+                        .set_roto_touch(slot, pressed);
+                }
+            }
+            InspectorAction::ResetField(field_id) => {
+                if let Some(id) = self.active_surface_id() {
+                    self.dispatch_deck_reset(&id, Some(&field_id), cx);
+                }
+            }
+            InspectorAction::ResetAll => {
+                if let Some(s) = self.current_surface() {
+                    self.reset_surface_all(&s.surface);
+                    cx.notify();
+                }
+            }
+            InspectorAction::CommitReview => {
+                if let Some(id) = self.active_surface_id() {
+                    let _ = self.dispatch_review_headless(&id, cx);
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    pub(crate) fn handle_window_activate(&mut self, cmd: ActivateCommand, cx: &mut Context<Self>) {
+        if let Some(surf_id) = cmd.focus_surface {
+            self.tabs_core.request_focus_surface(surf_id.clone());
+            let _ = self
+                .hub
+                .cmd_tx
+                .send(ControllerInbound::Focus { surface: surf_id });
+        }
+        #[cfg(feature = "midi-io")]
+        if let Some(gear) = &self.gear {
+            let _ = gear.cmd_tx.send(GearUiCommand::ReclaimAutoGears);
+        }
+        cx.notify();
+    }
+
+    fn schedule_banner_expiry(&mut self, cx: &mut Context<Self>) {
+        self.banner_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(BANNER_EXPIRE_TIMER_DURATION)
+                .await;
+            let _ = this.update(cx, |pane, cx| {
+                if pane.tabs_core.expire_banners(Instant::now()) {
+                    cx.notify();
+                }
+                pane.banner_task = None;
+            });
+        }));
+    }
+
+    fn on_hub_snapshot(&mut self, snap: HubStateSnapshot, cx: &mut Context<Self>) {
+        self.hub_snap = snap;
+
+        let live_ids: HashSet<String> = self
+            .hub_snap
+            .surfaces
+            .iter()
+            .map(|s| s.surface.clone())
+            .collect();
+
+        // Prune disconnected surfaces' transient GPUI input entities to avoid unbounded memory growth.
+        self.tabs_core.retain_surfaces(&live_ids);
+        self.tabs_ui.retain(|k, _| live_ids.contains(k));
+        self.field_inputs.retain(|k, _| {
+            k.split_once("::")
+                .is_some_and(|(surf, _)| live_ids.contains(surf))
+        });
+        self.decks.retain_surfaces(&live_ids);
+
+        // Bind any pending external target's review lane to newly connected surfaces.
+        for s in &self.hub_snap.surfaces {
+            if !self.known_surfaces.contains(&s.surface)
+                && let Some(bound_lane) = self.lane_binder.take_for_new_surface(&s.surface, &s.app)
+            {
+                self.tabs_core.state_mut(&s.surface).selected_lane = Some(bound_lane);
+            }
+        }
+        self.known_surfaces = live_ids;
+
+        if self.hub_snap.last_review_status != self.consumed_hub_review_status {
+            self.consumed_hub_review_status = self.hub_snap.last_review_status.clone();
+            if let Some(ack_msg) = self.consumed_hub_review_status.clone()
+                && let Some(target_surf) = self
+                    .last_review_surface_id
+                    .clone()
+                    .or_else(|| self.active_surface_id())
+            {
+                self.tabs_core
+                    .state_mut(&target_surf)
+                    .set_banner(ack_msg, Instant::now());
+                self.schedule_banner_expiry(cx);
+            }
+        }
+
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
+        cx.notify();
     }
 
     fn clear_all_surfaces_theme(&self) {
@@ -196,10 +888,47 @@ impl InspectorView {
         }
     }
 
+    fn restore_pre_live_window_theme_on_app(&mut self, cx: &mut App) {
+        if let Some(saved_override) = self.pre_live_window_theme.take() {
+            if !cx
+                .windows()
+                .iter()
+                .any(|w| w.window_id() == self.host_window_id)
+            {
+                cx.clear_creo_window_theme(self.host_window_id);
+                return;
+            }
+            match saved_override {
+                Some(WindowThemeOverride {
+                    theme_id: Some(id),
+                    theme,
+                }) if *id.theme() == theme => {
+                    cx.set_creo_window_theme_id(self.host_window_id, id);
+                }
+                Some(WindowThemeOverride { theme, .. }) => {
+                    cx.set_creo_window_custom_theme(self.host_window_id, theme);
+                }
+                None => {
+                    cx.clear_creo_window_theme(self.host_window_id);
+                }
+            }
+        }
+    }
+
+    fn restore_pre_live_window_theme(&mut self, cx: &mut Context<Self>) {
+        self.restore_pre_live_window_theme_on_app(cx);
+    }
+
     fn sync_theme_live_preview(&mut self, cx: &mut Context<Self>) {
         if self.theme_designer.live_preview {
+            if self.pre_live_window_theme.is_none() {
+                let existing = cx
+                    .try_global::<CreoThemeGlobal>()
+                    .and_then(|g| g.window_theme_override(self.host_window_id));
+                self.pre_live_window_theme = Some(existing);
+            }
             let derived = self.theme_designer.derive_current();
-            cx.set_creo_custom_theme(derived.creo_theme);
+            cx.set_creo_window_custom_theme(self.host_window_id, derived.creo_theme);
             let active_id = self.active_surface_id();
             let vars = self.theme_designer.active_theme_vars();
             for s in &self.hub_snap.surfaces {
@@ -213,8 +942,7 @@ impl InspectorView {
                 }
             }
         } else {
-            let preset_id = cx.creo_theme_id();
-            cx.set_creo_theme_id(preset_id);
+            self.restore_pre_live_window_theme(cx);
             self.clear_all_surfaces_theme();
         }
         #[cfg(feature = "midi-io")]
@@ -223,38 +951,11 @@ impl InspectorView {
 
     fn clear_theme_live_preview(&mut self, cx: &mut Context<Self>) {
         self.theme_designer.live_preview = false;
-        let preset_id = cx.creo_theme_id();
-        cx.set_creo_theme_id(preset_id);
+        self.restore_pre_live_window_theme(cx);
         self.clear_all_surfaces_theme();
         self.theme_designer.status_notice = Some((true, "ライブ適用をリセットしました".into()));
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
-    }
-
-    fn toggle_always_on_top(&mut self, cx: &mut Context<Self>) {
-        let next = !self.always_on_top;
-        if set_window_always_on_top(next) {
-            self.always_on_top = next;
-            cx.notify();
-        }
-    }
-
-    fn toggle_mini_float(&mut self, cx: &mut Context<Self>) {
-        if let Some(saved) = self.mini_float_saved_rect {
-            if exit_window_mini_float(saved, self.always_on_top) {
-                self.mini_float_saved_rect = None;
-                cx.notify();
-            }
-        } else if let Some(saved) = enter_window_mini_float(
-            MINI_FLOAT_WIDTH_PX,
-            MINI_FLOAT_HEIGHT_PX,
-            MINI_FLOAT_MARGIN_PX,
-        ) {
-            self.latent_drawer_open = false;
-            self.surface_picker_open = false;
-            self.mini_float_saved_rect = Some(saved);
-            cx.notify();
-        }
     }
 
     fn save_protocol_kdl_and_build(&mut self, cx: &mut Context<Self>) {
@@ -268,16 +969,12 @@ impl InspectorView {
                     .to_string();
                 if let Some(repo_root) = repo_root_for_protocol_dir(&dir) {
                     if self.theme_build_in_flight {
-                        self.theme_designer.status_notice = Some((
-                            true,
-                            format!("✓ {f_name} 保存（bun run build 実行中）"),
-                        ));
+                        self.theme_designer.status_notice =
+                            Some((true, format!("✓ {f_name} 保存（bun run build 実行中）")));
                     } else {
                         self.theme_build_in_flight = true;
-                        self.theme_designer.status_notice = Some((
-                            true,
-                            format!("✓ {f_name} 保存 — bun run build 実行中…"),
-                        ));
+                        self.theme_designer.status_notice =
+                            Some((true, format!("✓ {f_name} 保存 — bun run build 実行中…")));
                         let f_done = f_name.clone();
                         cx.spawn(async move |this, cx| {
                             let build_res = cx
@@ -324,10 +1021,8 @@ impl InspectorView {
                         .detach();
                     }
                 } else {
-                    self.theme_designer.status_notice = Some((
-                        true,
-                        format!("✓ {f_name} を {} へ保存", dir.display()),
-                    ));
+                    self.theme_designer.status_notice =
+                        Some((true, format!("✓ {f_name} を {} へ保存", dir.display())));
                 }
             }
             Err(err) => {
@@ -337,20 +1032,29 @@ impl InspectorView {
         cx.notify();
     }
 
-    fn active_surface_id(&mut self) -> Option<String> {
+    pub(crate) fn active_surface_id(&mut self) -> Option<String> {
         self.tabs_core.resolve_active_surface_id(
             &self.hub_snap.surfaces,
             self.hub_snap.active_surface.as_deref(),
         )
     }
 
-    fn current_surface(&mut self) -> Option<SurfaceSnapshot> {
+    pub fn active_surface_snapshot(&mut self) -> Option<SurfaceSnapshot> {
+        self.current_surface()
+    }
+
+    pub(crate) fn current_surface(&mut self) -> Option<SurfaceSnapshot> {
         let active_id = self.active_surface_id()?;
         self.hub_snap
             .surfaces
             .iter()
             .find(|s| s.surface == active_id)
             .cloned()
+    }
+
+    pub(crate) fn surface_tab_descriptors(&mut self) -> Vec<SurfaceTabDescriptor> {
+        let active_id = self.active_surface_id();
+        build_surface_tab_descriptors(&self.hub_snap.surfaces, active_id.as_deref())
     }
 
     fn switch_to_surface(&mut self, surface_id: String, cx: &mut Context<Self>) {
@@ -377,9 +1081,59 @@ impl InspectorView {
         } else {
             #[cfg(feature = "midi-io")]
             {
-                let _ = self.gear.cmd_tx.send(GearUiCommand::ReclaimAutoGears);
+                if let Some(gear) = &self.gear {
+                    let _ = gear.cmd_tx.send(GearUiCommand::ReclaimAutoGears);
+                }
                 self.push_hardware_projection();
             }
+        }
+        cx.notify();
+    }
+
+    fn select_external_target(
+        &mut self,
+        candidate: ExternalTargetCandidate,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.surface_picker_open = false;
+        let hint_opt = candidate
+            .surface_hint
+            .as_ref()
+            .filter(|h| !h.trim().is_empty())
+            .cloned();
+        let lane_opt = candidate
+            .lane_wire_address
+            .as_ref()
+            .filter(|l| !l.trim().is_empty())
+            .cloned();
+
+        if let Some(ref hint) = hint_opt {
+            // If an already-connected surface matches `surface_hint`, focus it directly and disarm any stale binder.
+            if let Some(existing) = self
+                .hub_snap
+                .surfaces
+                .iter()
+                .find(|s| s.surface == *hint || s.app == *hint)
+                .map(|s| s.surface.clone())
+            {
+                self.lane_binder.clear();
+                if let Some(lane) = lane_opt {
+                    self.tabs_core.state_mut(&existing).selected_lane = Some(lane);
+                }
+                self.switch_to_surface(existing, cx);
+                return;
+            }
+            self.tabs_core.request_focus_surface(hint.clone());
+        }
+
+        self.lane_binder.arm(hint_opt, lane_opt);
+
+        if let Some(cb) = self.on_select_external_target.clone() {
+            let cand_for_cb = candidate.clone();
+            window.defer(cx, move |win, cx| {
+                cb(&cand_for_cb, win, cx);
+            });
         }
         cx.notify();
     }
@@ -435,18 +1189,96 @@ impl InspectorView {
         });
     }
 
-    fn roto_is_held(&self) -> bool {
+    fn dispatch_deck_set(
+        &mut self,
+        surface_id: &str,
+        control_id: &str,
+        value: Value,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(raw) = self
+            .hub_snap
+            .surfaces
+            .iter()
+            .find(|s| s.surface == surface_id)
+            .cloned()
+        else {
+            return;
+        };
+        let cmds = self.decks.route_set(&raw, control_id, value);
+        self.active_deck_error = self.decks.last_error(&raw.surface);
+        for cmd in cmds {
+            self.send_surface_cmd(surface_id, cmd);
+        }
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
+        cx.notify();
+    }
+
+    fn dispatch_deck_reset(
+        &mut self,
+        surface_id: &str,
+        control_id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(cid) = control_id else {
+            self.reset_surface_all(surface_id);
+            cx.notify();
+            return;
+        };
+        let Some(raw) = self
+            .hub_snap
+            .surfaces
+            .iter()
+            .find(|s| s.surface == surface_id)
+            .cloned()
+        else {
+            return;
+        };
+        let prefix = format!("{surface_id}::{cid}");
+        self.field_inputs.remove(&prefix);
+        let cmds = self.decks.route_reset(&raw, Some(cid));
+        self.active_deck_error = self.decks.last_error(&raw.surface);
+        for cmd in cmds {
+            self.send_surface_cmd(surface_id, cmd);
+        }
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
+        cx.notify();
+    }
+
+    fn active_motor_mode(&self) -> MotorMode {
         #[cfg(feature = "midi-io")]
         {
-            self.gear_snap
-                .gears
-                .iter()
-                .any(|g| g.held_by_us && g.is_roto_native)
+            let has_motorized = self.gear_snap.gears.iter().any(|g| {
+                if !g.held_by_us {
+                    return false;
+                }
+                let gid = g.gear_id.to_ascii_lowercase();
+                let gname = g.name.to_ascii_lowercase();
+                g.is_roto_native
+                    || gid.contains("xtouch")
+                    || gid.contains("x-touch")
+                    || gname.contains("x-touch")
+            });
+            if has_motorized {
+                MotorMode::Motorized
+            } else {
+                MotorMode::NonMotorized
+            }
         }
         #[cfg(not(feature = "midi-io"))]
         {
-            false
+            MotorMode::NonMotorized
         }
+    }
+
+    #[cfg(feature = "midi-io")]
+    fn roto_is_held(&self) -> bool {
+        self.gear_snap
+            .gears
+            .iter()
+            .any(|g| g.held_by_us && g.is_roto_native)
     }
 
     fn any_gear_held(&self) -> bool {
@@ -485,7 +1317,7 @@ impl InspectorView {
     }
 
     /// Returns `(label, is_active_figure)` for the titlebar hardware pill when primary gear is held or physically connected.
-    fn titlebar_gear_pill(&self) -> Option<(String, bool)> {
+    pub(crate) fn titlebar_gear_pill(&self) -> Option<(String, bool)> {
         #[cfg(feature = "midi-io")]
         {
             if let Some(held) = self.held_gear_short_summary() {
@@ -511,7 +1343,10 @@ impl InspectorView {
             None
         }
     }
-    fn any_luau_error(&self) -> Option<String> {
+    pub(crate) fn any_luau_error(&self) -> Option<String> {
+        if let Some(deck_err) = &self.active_deck_error {
+            return Some(format!("Deck: {deck_err}"));
+        }
         #[cfg(feature = "midi-io")]
         {
             self.gear_snap
@@ -525,120 +1360,22 @@ impl InspectorView {
         }
     }
 
-    fn poll_external_updates(&mut self, cx: &mut Context<Self>) {
-        let mut dirty = false;
-
-        while let Ok(cmd) = self.activate_rx.try_recv() {
-            self.pending_window_activate = true;
-            if let Some(surf_id) = cmd.focus_surface {
-                self.tabs_core.request_focus_surface(surf_id.clone());
-                let _ = self
-                    .hub
-                    .cmd_tx
-                    .send(ControllerInbound::Focus { surface: surf_id });
-            }
-            #[cfg(feature = "midi-io")]
-            {
-                let _ = self.gear.cmd_tx.send(GearUiCommand::ReclaimAutoGears);
-            }
-            cx.activate(true);
-            dirty = true;
-        }
-
-        if self.hub.state_rx.has_changed().unwrap_or(false) {
-            self.hub_snap = self.hub.state_rx.borrow_and_update().clone();
-            if self.hub_snap.last_review_status != self.consumed_hub_review_status {
-                self.consumed_hub_review_status = self.hub_snap.last_review_status.clone();
-                if let Some(ack_msg) = self.consumed_hub_review_status.clone()
-                    && let Some(target_surf) = self
-                        .last_review_surface_id
-                        .clone()
-                        .or_else(|| self.active_surface_id())
-                {
-                    self.tabs_core
-                        .state_mut(&target_surf)
-                        .set_banner(ack_msg, Instant::now());
-                }
-            }
-            dirty = true;
-        }
-
-        if self.tabs_core.expire_banners(Instant::now()) {
-            dirty = true;
-        }
-
-        #[cfg(feature = "midi-io")]
-        {
-            if self.gear.state_rx.has_changed().unwrap_or(false) {
-                self.gear_snap = self.gear.state_rx.borrow_and_update().clone();
-                dirty = true;
-            }
-
-            let mut events = Vec::new();
-            if let Ok(mut rx) = self.gear.event_rx.lock() {
-                while let Ok(ev) = rx.try_recv() {
-                    events.push(ev);
-                }
-            }
-            if !events.is_empty() {
-                for ev in events {
-                    self.handle_hardware_event(ev, cx);
-                }
-                dirty = true;
-            }
-
-            if dirty {
-                self.push_hardware_projection();
-            }
-        }
-
-        if dirty {
-            cx.notify();
-        }
-    }
-
     #[cfg(feature = "midi-io")]
     fn handle_hardware_event(&mut self, ev: GearHardwareEvent, cx: &mut Context<Self>) {
         match ev {
-            GearHardwareEvent::Script(act) => match act {
+            GearHardwareEvent::Script { action, motor_mode } => match action {
                 ScriptAction::ToggleEditor => {
-                    if let Some(s) = self.current_surface() {
-                        let next = if s.mode == EditorMode::On {
-                            EditorMode::Off
-                        } else {
-                            EditorMode::On
-                        };
-                        self.send_surface_cmd(&s.surface, SurfaceInbound::Mode { mode: next });
-                    }
+                    self.dispatch_action(InspectorAction::ToggleMode, cx);
                 }
                 ScriptAction::TogglePick => {
-                    if let Some(s) = self.current_surface() {
-                        self.send_surface_cmd(
-                            &s.surface,
-                            SurfaceInbound::Pick { active: !s.picking },
-                        );
-                    }
+                    self.dispatch_action(InspectorAction::TogglePick, cx);
                 }
                 ScriptAction::StepEditorTab(delta) => {
                     self.theme_designer.active = false;
-                    if let Some(id) = self.active_surface_id() {
-                        self.tabs_core.state_mut(&id).step_tab(delta);
-                        self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
-                        self.last_deck_dir = Some(if delta >= 0 {
-                            DeckDirection::Down
-                        } else {
-                            DeckDirection::Up
-                        });
-                    }
-                    self.push_hardware_projection();
+                    self.dispatch_action(InspectorAction::StepScope(delta), cx);
                 }
                 ScriptAction::StepEditorBank(delta) => {
-                    let roto_held = self.roto_is_held();
-                    if let Some(s) = self.current_surface() {
-                        let state = self.tabs_core.state_mut(&s.surface);
-                        let len = state.knob_fields(&s, roto_held).len();
-                        state.bank.step_bank(delta, len);
-                    }
+                    self.dispatch_action(InspectorAction::StepBank(delta), cx);
                 }
                 ScriptAction::SetEditorKnob { slot, value } => {
                     let idx = (slot.saturating_sub(1)) as usize;
@@ -652,40 +1389,21 @@ impl InspectorView {
                         }
                         return;
                     }
-                    if let Some(surf) = self.current_surface() {
-                        let next_cmd = {
-                            let state = self.tabs_core.state_mut(&surf.surface);
-                            let kf = state.knob_fields(&surf, false);
-                            let slice = state.bank.active_bank_slice(&kf);
-                            slice.get(idx).and_then(|field| {
-                                let cur = surf.values.get(&field.id);
-                                state
-                                    .bank
-                                    .apply_pickup_knob(idx, value, field, cur)
-                                    .map(|v| ((*field).clone(), v))
-                            })
-                        };
-                        if let Some((field, next_val)) = next_cmd {
-                            let val_str = next_val
-                                .as_f64()
-                                .map(|n| slider_spec_for(&field).format_value(n))
-                                .unwrap_or_else(|| next_val.to_string());
-                            self.last_live_readout = Some((field.label.clone(), val_str));
-                            self.send_surface_cmd(
-                                &surf.surface,
-                                SurfaceInbound::Set {
-                                    id: field.id,
-                                    value: next_val,
-                                },
-                            );
-                        }
-                    }
+                    self.dispatch_action(
+                        InspectorAction::ControlInput {
+                            slot: idx,
+                            norm: value,
+                            motor_mode,
+                        },
+                        cx,
+                    );
                 }
                 ScriptAction::SetRotoKnob { seat, value } => {
                     let seat_idx = (seat.saturating_sub(1)) as usize;
                     if self.theme_designer.active {
-                        if let Some(readout) =
-                            self.theme_designer.apply_hardware_knob_norm(seat_idx, value)
+                        if let Some(readout) = self
+                            .theme_designer
+                            .apply_hardware_knob_norm(seat_idx, value)
                         {
                             self.last_live_readout = Some(readout);
                             self.sync_theme_live_preview(cx);
@@ -693,17 +1411,28 @@ impl InspectorView {
                         }
                         return;
                     }
-                    if let Some(surf) = self.current_surface() {
+                    if let Some(raw) = self.current_surface() {
+                        let proj = self.decks.project_surface(&raw);
+                        self.active_deck_error = proj.source.error;
                         let next_cmd = {
-                            let state = self.tabs_core.state_mut(&surf.surface);
-                            let kf = state.knob_fields(&surf, true);
-                            state.bank.apply_roto_seat(seat_idx, value, &kf).map(|(fid, v)| {
-                                let label = kf
-                                    .iter()
-                                    .find(|f| f.id == fid)
-                                    .map(|f| (*f).clone());
-                                (fid, label, v)
-                            })
+                            let state = self.tabs_core.state_mut(&raw.surface);
+                            let slots = state.knob_slots(
+                                &proj.snapshot,
+                                proj.global_bank_slots.as_deref(),
+                                &proj.node_bank_slots,
+                            );
+                            state
+                                .bank
+                                .apply_roto_seat_slots(seat_idx, value, &slots)
+                                .map(|(fid, v)| {
+                                    let field_opt = slots
+                                        .iter()
+                                        .copied()
+                                        .flatten()
+                                        .find(|f| f.id == fid)
+                                        .cloned();
+                                    (fid, field_opt, v)
+                                })
                         };
                         if let Some((fid, field_opt, next_val)) = next_cmd {
                             if let Some(field) = field_opt {
@@ -713,20 +1442,12 @@ impl InspectorView {
                                     .unwrap_or_else(|| next_val.to_string());
                                 self.last_live_readout = Some((field.label, val_str));
                             }
-                            self.send_surface_cmd(
-                                &surf.surface,
-                                SurfaceInbound::Set {
-                                    id: fid,
-                                    value: next_val,
-                                },
-                            );
+                            self.dispatch_deck_set(&raw.surface, &fid, next_val, cx);
                         }
                     }
                 }
                 ScriptAction::SendEditorReview => {
-                    if let Some(id) = self.active_surface_id() {
-                        let _ = self.dispatch_review_headless(&id, cx);
-                    }
+                    self.dispatch_action(InspectorAction::CommitReview, cx);
                 }
                 ScriptAction::ResetAll => {
                     if self.theme_designer.active {
@@ -735,22 +1456,10 @@ impl InspectorView {
                         cx.notify();
                         return;
                     }
-                    if let Some(s) = self.current_surface() {
-                        self.reset_surface_all(&s.surface);
-                    }
+                    self.dispatch_action(InspectorAction::ResetAll, cx);
                 }
                 ScriptAction::StepSurface(delta) => {
-                    let next_opt = self.tabs_core.step_surface(
-                        &self.hub_snap.surfaces,
-                        self.hub_snap.active_surface.as_deref(),
-                        delta,
-                    );
-                    if let Some(next_id) = next_opt {
-                        let _ = self
-                            .hub
-                            .cmd_tx
-                            .send(ControllerInbound::Focus { surface: next_id });
-                    }
+                    self.dispatch_action(InspectorAction::StepTarget(delta), cx);
                 }
                 _ => {}
             },
@@ -761,13 +1470,28 @@ impl InspectorView {
         let prefix = format!("{surface_id}::");
         self.field_inputs.retain(|k, _| !k.starts_with(&prefix));
         self.tabs_core.state_mut(surface_id).modified_only = false;
-        self.send_surface_cmd(surface_id, SurfaceInbound::Reset { id: None });
+        if let Some(raw) = self
+            .hub_snap
+            .surfaces
+            .iter()
+            .find(|s| s.surface == surface_id)
+            .cloned()
+        {
+            for cmd in self.decks.route_reset(&raw, None) {
+                self.send_surface_cmd(surface_id, cmd);
+            }
+        } else {
+            self.send_surface_cmd(surface_id, SurfaceInbound::Reset { id: None });
+        }
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
     }
 
     #[cfg(feature = "midi-io")]
     fn push_hardware_projection(&mut self) {
+        let Some(gear_tx) = self.gear.as_ref().map(|g| g.cmd_tx.clone()) else {
+            return;
+        };
         if self.theme_designer.active {
             let seats = self.theme_designer.build_roto_seat_specs();
             let targets = self.theme_designer.build_roto_target_norms();
@@ -782,7 +1506,7 @@ impl InspectorView {
                 change_count: self.theme_designer.current_overrides().len(),
                 armed_slots: [true; 8],
             };
-            let _ = self.gear.cmd_tx.send(GearUiCommand::SyncEditorState {
+            let _ = gear_tx.send(GearUiCommand::SyncEditorState {
                 editor: editor_state,
                 roto_seats: seats,
                 roto_targets: Box::new(targets),
@@ -790,22 +1514,34 @@ impl InspectorView {
             return;
         }
         let roto_held = self.roto_is_held();
+        let motorized = self.active_motor_mode() == MotorMode::Motorized;
         let surface_opt = self.current_surface();
-        let (editor_state, roto_seats, roto_targets) = if let Some(surf) = &surface_opt {
+        let (editor_state, roto_seats, roto_targets) = if let Some(raw_surf) = &surface_opt {
+            let proj = self.decks.project_surface(raw_surf);
+            self.active_deck_error = proj.source.error;
+            let surf = &proj.snapshot;
             let tab_state = self.tabs_core.state_mut(&surf.surface);
-            let kf = tab_state.knob_fields(surf, roto_held);
-            let slice = tab_state.bank.active_bank_slice(&kf);
-            tab_state.bank.sync_bank_slots(&slice, surf);
-            let count = tab_state.bank.bank_count(kf.len());
-            let idx = tab_state.bank.clamped_bank_index(kf.len());
-            let changes = collect_review_changes(surf);
+            let slots = tab_state.knob_slots(
+                surf,
+                proj.global_bank_slots.as_deref(),
+                &proj.node_bank_slots,
+            );
+            let slice = tab_state.bank.active_bank_slots(&slots);
+            tab_state.bank.sync_bank_option_slots(&slice, surf);
+            let count = tab_state.bank.bank_count(slots.len());
+            let idx = tab_state.bank.clamped_bank_index(slots.len());
+            let changes = collect_review_changes(raw_surf);
             let mut armed_slots = [false; 8];
             for (i, slot) in tab_state.bank.pickup.iter().enumerate() {
-                armed_slots[i] = roto_held || slot.armed;
+                let field_opt = slice.get(i).copied().flatten();
+                let needs_pickup = field_opt.is_some_and(|f| {
+                    f.field_type == "number" && f.resolved_shape().needs_pickup_when_non_motorized()
+                });
+                armed_slots[i] =
+                    field_opt.is_some() && (roto_held || motorized || !needs_pickup || slot.armed);
             }
-            let roto_kf = tab_state.knob_fields(surf, true);
-            let seats = build_roto_seat_specs(&roto_kf);
-            let targets = build_roto_target_norms(&roto_kf, surf);
+            let seats = build_roto_seat_specs_from_slots(&slots);
+            let targets = build_roto_target_norms_from_slots(&slots, surf);
             (
                 ScriptEditorState {
                     open: surf.mode == EditorMode::On,
@@ -829,7 +1565,7 @@ impl InspectorView {
             )
         };
 
-        let _ = self.gear.cmd_tx.send(GearUiCommand::SyncEditorState {
+        let _ = gear_tx.send(GearUiCommand::SyncEditorState {
             editor: editor_state,
             roto_seats,
             roto_targets,
@@ -842,9 +1578,20 @@ impl InspectorView {
             .state(surface_id)
             .and_then(|s| s.selected_lane.as_deref());
         if let Some(pref) = preferred
-            && self.hub_snap.lanes.iter().any(|l| l == pref)
+            && (self.hub_snap.lanes.is_empty()
+                || self.hub_snap.lanes.iter().any(|l| l == pref)
+                || pref.contains('@')
+                || pref.contains("/lane/"))
         {
             return Some(pref.to_owned());
+        }
+        if let Some(default_lane) = &self.default_review_lane
+            && (self.hub_snap.lanes.is_empty()
+                || self.hub_snap.lanes.contains(default_lane)
+                || default_lane.contains('@')
+                || default_lane.contains("/lane/"))
+        {
+            return Some(default_lane.clone());
         }
         self.hub_snap
             .active_lane
@@ -874,6 +1621,7 @@ impl InspectorView {
                 "変更または 1 行メモを入力してから送信してください",
                 Instant::now(),
             );
+            self.schedule_banner_expiry(cx);
             return false;
         }
         let target_lane = self.resolve_target_lane(surface_id);
@@ -903,11 +1651,13 @@ impl InspectorView {
                 "✓ VP wire へ送信（クリップボードにも控え済）",
                 Instant::now(),
             );
+            self.schedule_banner_expiry(cx);
         } else {
             self.tabs_core.state_mut(surface_id).set_banner(
                 "✓ Review Markdown をクリップボードへコピーしました",
                 Instant::now(),
             );
+            self.schedule_banner_expiry(cx);
         }
         true
     }
@@ -948,17 +1698,16 @@ impl InspectorView {
         let initial_text = current_str.to_string();
         let surf = surface_id.to_string();
         let fid = field.id.clone();
-        let cmd_tx = self.hub.cmd_tx.clone();
+        let weak = cx.weak_entity();
         let entity = cx.new(|cx| {
             CreoInput::new(format!("{} (Enter で適用)", field.label), cx)
                 .with_text(initial_text)
-                .on_submit(move |txt, _win, _cx| {
-                    let _ = cmd_tx.send(ControllerInbound::SurfaceCmd {
-                        surface: surf.clone(),
-                        cmd: SurfaceInbound::Set {
-                            id: fid.clone(),
-                            value: json!(txt.as_ref()),
-                        },
+                .on_submit(move |txt, _win, cx| {
+                    let val = json!(txt.as_ref());
+                    let s = surf.clone();
+                    let f = fid.clone();
+                    let _ = weak.update(cx, |this, cx| {
+                        this.dispatch_deck_set(&s, &f, val, cx);
                     });
                 })
         });
@@ -969,9 +1718,10 @@ impl InspectorView {
     fn render_process_tab(
         &self,
         desc: &SurfaceTabDescriptor,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let surf_id = desc.surface_id.clone();
 
         let (bg, hover_bg, fg, border, weight) = match desc.tier {
@@ -1065,9 +1815,264 @@ impl InspectorView {
         .into_any_element()
     }
 
-    fn render_latent_drawer(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.creo_theme();
-        let theme_id = cx.creo_theme_id();
+    fn render_external_target_row(
+        &self,
+        candidate: &ExternalTargetCandidate,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.creo_theme_for_window(window);
+        let cand_for_click = candidate.clone();
+        let hover_bg = to_rgba(theme.surface_bg_emphasis);
+        let icon = match candidate.kind {
+            ExternalTargetKind::LocalUrl => CreoIconName::ExternalLink,
+            ExternalTargetKind::Lane => CreoIconName::PlugsConnected,
+            ExternalTargetKind::Custom => CreoIconName::Code,
+        };
+        let mut row = div()
+            .id(SharedString::from(format!("ext-target-{}", candidate.id)))
+            .role(Role::Button)
+            .aria_label(SharedString::from(format!(
+                "起動・接続候補: {}",
+                candidate.label
+            )))
+            .cursor_pointer()
+            .w_full()
+            .px(logical_px(9.0))
+            .py(logical_px(5.0))
+            .rounded(logical_px(6.0))
+            .border_1()
+            .border_color(to_rgba(theme.surface_border_subtle).alpha(0.6))
+            .hover(move |s| s.bg(hover_bg))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(6.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(6.0))
+                    .min_w_0()
+                    .flex_1()
+                    .child(
+                        CreoIcon::new(icon)
+                            .size(CreoIconSize::Xs)
+                            .color(to_rgba(theme.text_tertiary)),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(logical_px(11.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(to_rgba(theme.text_primary))
+                                    .truncate()
+                                    .child(SharedString::from(candidate.label.clone())),
+                            )
+                            .when_some(candidate.detail.clone(), |el, detail| {
+                                el.child(
+                                    div()
+                                        .font(cx.resolve_creo_mono_font())
+                                        .text_size(logical_px(10.0))
+                                        .text_color(to_rgba(theme.text_tertiary))
+                                        .truncate()
+                                        .child(SharedString::from(detail)),
+                                )
+                            }),
+                    ),
+            )
+            .child(
+                CreoPill::new("開く")
+                    .variant(CreoPillVariant::Neutral)
+                    .size(CreoPillSize::S),
+            );
+
+        row = row.on_click(cx.listener(move |this, _ev, win, cx| {
+            this.select_external_target(cand_for_click.clone(), win, cx);
+        }));
+        row.into_any_element()
+    }
+
+    fn render_target_picker_dropdown(
+        &self,
+        tab_descriptors: &[SurfaceTabDescriptor],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.creo_theme_for_window(window);
+        let mut container = div()
+            .w_full()
+            .px(logical_px(10.0))
+            .py(logical_px(6.0))
+            .bg(to_rgba(theme.surface_bg_subtle))
+            .border_b_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
+            .flex()
+            .flex_col()
+            .gap(logical_px(4.0));
+
+        if !tab_descriptors.is_empty() {
+            container = container.children(
+                tab_descriptors
+                    .iter()
+                    .map(|d| self.render_process_tab(d, window, cx)),
+            );
+        }
+
+        if !self.external_targets.is_empty() {
+            container = container
+                .child(
+                    div()
+                        .pt(logical_px(if tab_descriptors.is_empty() {
+                            0.0
+                        } else {
+                            4.0
+                        }))
+                        .text_size(logical_px(10.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .child("起動・接続候補 (Local URLs)"),
+                )
+                .children(
+                    self.external_targets
+                        .iter()
+                        .map(|c| self.render_external_target_row(c, window, cx)),
+                );
+        }
+
+        container.into_any_element()
+    }
+
+    fn render_embedded_header_bar(
+        &self,
+        tab_descriptors: &[SurfaceTabDescriptor],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.creo_theme_for_window(window);
+        let can_open = can_open_target_picker(tab_descriptors.len(), self.external_targets.len());
+        let picker_open = self.surface_picker_open && can_open;
+        let hover_bg = to_rgba(theme.surface_bg_emphasis);
+
+        let (dot_color, title_text) = if let Some(active_desc) = tab_descriptors
+            .iter()
+            .find(|d| d.tier == SurfaceTabVisualTier::ActiveFigure)
+            .or_else(|| tab_descriptors.first())
+        {
+            let dot = if active_desc.is_mode_on {
+                to_rgba(theme.brand_primary)
+            } else {
+                to_rgba(theme.text_tertiary).alpha(0.5)
+            };
+            (dot, active_desc.display_title.clone())
+        } else if !self.external_targets.is_empty() {
+            (
+                to_rgba(theme.text_tertiary).alpha(0.5),
+                format!("ターゲット選択 ({})", self.external_targets.len()),
+            )
+        } else {
+            (
+                to_rgba(theme.text_tertiary).alpha(0.45),
+                "接続待機中".to_owned(),
+            )
+        };
+
+        let mut target_btn = div()
+            .id("embedded-target-switcher")
+            .aria_label(SharedString::from(format!("対象アプリ: {title_text}")))
+            .h(logical_px(24.0))
+            .px(logical_px(8.0))
+            .rounded(logical_px(6.0))
+            .bg(if picker_open {
+                to_rgba(theme.surface_bg_emphasis)
+            } else {
+                to_rgba(theme.surface_surface)
+            })
+            .border_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
+            .flex()
+            .items_center()
+            .gap(logical_px(6.0))
+            .min_w_0()
+            .child(
+                div()
+                    .w(logical_px(6.0))
+                    .h(logical_px(6.0))
+                    .flex_shrink_0()
+                    .rounded(logical_px(tokens::RADIUS_FULL))
+                    .bg(dot_color),
+            )
+            .child(
+                div()
+                    .text_size(logical_px(11.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(to_rgba(theme.text_primary))
+                    .min_w_0()
+                    .max_w(logical_px(180.0))
+                    .truncate()
+                    .child(SharedString::from(title_text)),
+            );
+
+        if can_open {
+            target_btn = target_btn
+                .role(Role::Button)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover_bg))
+                .child(
+                    CreoIcon::new(if picker_open {
+                        CreoIconName::ChevronUp
+                    } else {
+                        CreoIconName::ChevronDown
+                    })
+                    .size(CreoIconSize::Xs)
+                    .color(to_rgba(theme.text_tertiary)),
+                )
+                .on_click(cx.listener(|this, _ev, _win, cx| {
+                    this.toggle_surface_picker(cx);
+                }));
+        }
+
+        let drawer_open = self.latent_drawer_open;
+        let gear_pill = self.titlebar_gear_pill();
+        let gear_active = gear_pill.as_ref().is_some_and(|(_, active)| *active);
+        let gear_aria = match &gear_pill {
+            Some((summary, true)) => format!("物理機材・テーマ設定 ({summary} 連動中)"),
+            Some((summary, false)) => format!("物理機材・テーマ設定 ({summary})"),
+            None => "物理機材・テーマ設定".to_owned(),
+        };
+        let gear_btn =
+            CreoTitlebarButton::new("embedded-toggle-latent-drawer", CreoIconName::Faders)
+                .aria_label(gear_aria)
+                .active(drawer_open || gear_active)
+                .on_click(cx.listener(|this, _ev, _win, cx| {
+                    this.toggle_latent_drawer(cx);
+                }));
+
+        div()
+            .id("inspector-embedded-header")
+            .w_full()
+            .h(logical_px(30.0))
+            .px(logical_px(10.0))
+            .bg(to_rgba(theme.surface_bg_subtle).alpha(0.5))
+            .border_b_1()
+            .border_color(to_rgba(theme.surface_border_subtle))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(6.0))
+            .child(target_btn)
+            .child(gear_btn)
+            .into_any_element()
+    }
+
+    fn render_latent_drawer(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.creo_theme_for_window(window);
+        let theme_id = cx.creo_theme_id_for_window(window);
         let reduced_motion = cx.creo_reduced_motion();
 
         let (conn_state, conn_text) = match &self.hub_snap.mode {
@@ -1137,116 +2142,225 @@ impl InspectorView {
         // Row 2: LNX Hardware Gears (Connected gears foregrounded; unplugged hidden unless toggled)
         #[cfg(feature = "midi-io")]
         {
-            let present_gears: Vec<_> = self
-                .gear_snap
-                .gears
-                .iter()
-                .filter(|g| g.present || g.held_by_us || g.assigned_to_us)
-                .collect();
-            let unplugged_gears: Vec<_> = self
-                .gear_snap
-                .gears
-                .iter()
-                .filter(|g| !g.present && !g.held_by_us && !g.assigned_to_us)
-                .collect();
-
-            let mut gear_section = div().flex().flex_col().gap(logical_px(6.0));
-            let mut header = div().flex().items_center().justify_between().child(
-                div()
-                    .text_size(logical_px(11.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(to_rgba(theme.text_secondary))
-                    .child("物理コントローラ (LNX Lease)"),
-            );
-
-            if !unplugged_gears.is_empty() {
-                let show_unplugged = self.show_unplugged_gears;
-                let toggle_label = if show_unplugged {
-                    "未接続を隠す".to_owned()
-                } else {
-                    format!("未接続 ({})", unplugged_gears.len())
-                };
-                let hover_fg = to_rgba(theme.text_primary);
-                header = header.child(
-                    div()
-                        .id("toggle-unplugged-gears")
-                        .role(Role::Button)
-                        .cursor_pointer()
-                        .text_size(logical_px(11.0))
-                        .text_color(to_rgba(theme.text_tertiary))
-                        .hover(move |s| s.text_color(hover_fg))
-                        .on_click(cx.listener(|this, _ev, _win, cx| {
-                            this.show_unplugged_gears = !this.show_unplugged_gears;
-                            cx.notify();
-                        }))
-                        .child(SharedString::from(toggle_label)),
-                );
-            }
-            gear_section = gear_section.child(header);
-
-            let mut chips = div().flex().flex_wrap().items_center().gap(logical_px(6.0));
-
-            let visible_gears = present_gears.iter().copied().chain(
-                unplugged_gears
+            if let Some(gear_handle) = &self.gear {
+                let present_gears: Vec<_> = self
+                    .gear_snap
+                    .gears
                     .iter()
-                    .copied()
-                    .filter(|_| self.show_unplugged_gears),
-            );
+                    .filter(|g| g.present || g.held_by_us || g.assigned_to_us)
+                    .collect();
+                let unplugged_gears: Vec<_> = self
+                    .gear_snap
+                    .gears
+                    .iter()
+                    .filter(|g| !g.present && !g.held_by_us && !g.assigned_to_us)
+                    .collect();
 
-            let mut count_rendered = 0usize;
-            for g in visible_gears {
-                count_rendered += 1;
-                let gid = g.gear_id.clone();
-                let next_enable = !g.held_by_us && !g.assigned_to_us;
-                let tx = self.gear.cmd_tx.clone();
-                let btn_label = format!("{} · {}", g.name, g.phase_label);
-                chips = chips.child(
-                    CreoButton::new(
-                        SharedString::from(format!("gear-{gid}")),
-                        SharedString::from(btn_label),
-                    )
-                    .variant(CreoButtonVariant::Secondary)
-                    .size(CreoButtonSize::S)
-                    .selected(g.held_by_us)
-                    .disabled(!g.present)
-                    .on_click(move |_ev, _win, _cx| {
-                        let _ = tx.send(GearUiCommand::SetGearEnabled {
-                            gear_id: gid.clone(),
-                            enabled: next_enable,
-                        });
-                    }),
+                let mut gear_section = div().flex().flex_col().gap(logical_px(6.0));
+                let mut header = div().flex().items_center().justify_between().child(
+                    div()
+                        .text_size(logical_px(11.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(to_rgba(theme.text_secondary))
+                        .child("物理コントローラ (LNX Lease)"),
                 );
-                if let Some(err) = &g.luau_error {
-                    chips = chips.child(
-                        CreoPill::new(SharedString::from(format!("Luau: {err}")))
-                            .variant(CreoPillVariant::Error)
-                            .size(CreoPillSize::S),
+
+                if let Some(toggle_cb) = self.on_toggle_hardware.clone() {
+                    header = header.child(
+                        CreoSwitch::new("latent-hardware-opt-in", true)
+                            .label("LNX ON")
+                            .size(CreoSwitchSize::S)
+                            .on_change(move |next, win, cx| {
+                                toggle_cb(*next, win, cx);
+                            }),
                     );
                 }
-            }
 
-            if count_rendered == 0 {
-                chips = chips.child(
+                if !unplugged_gears.is_empty() {
+                    let show_unplugged = self.show_unplugged_gears;
+                    let toggle_label = if show_unplugged {
+                        "未接続を隠す".to_owned()
+                    } else {
+                        format!("未接続 ({})", unplugged_gears.len())
+                    };
+                    let hover_fg = to_rgba(theme.text_primary);
+                    header = header.child(
+                        div()
+                            .id("toggle-unplugged-gears")
+                            .role(Role::Button)
+                            .cursor_pointer()
+                            .text_size(logical_px(11.0))
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .hover(move |s| s.text_color(hover_fg))
+                            .on_click(cx.listener(|this, _ev, _win, cx| {
+                                this.show_unplugged_gears = !this.show_unplugged_gears;
+                                cx.notify();
+                            }))
+                            .child(SharedString::from(toggle_label)),
+                    );
+                }
+                gear_section = gear_section.child(header);
+
+                let mut chips = div().flex().flex_wrap().items_center().gap(logical_px(6.0));
+
+                let visible_gears = present_gears.iter().copied().chain(
+                    unplugged_gears
+                        .iter()
+                        .copied()
+                        .filter(|_| self.show_unplugged_gears),
+                );
+
+                let mut count_rendered = 0usize;
+                for g in visible_gears {
+                    count_rendered += 1;
+                    let gid = g.gear_id.clone();
+                    let next_enable = !g.held_by_us && !g.assigned_to_us;
+                    let tx = gear_handle.cmd_tx.clone();
+                    let btn_label = format!("{} · {}", g.name, g.phase_label);
+                    chips = chips.child(
+                        CreoButton::new(
+                            SharedString::from(format!("gear-{gid}")),
+                            SharedString::from(btn_label),
+                        )
+                        .variant(CreoButtonVariant::Secondary)
+                        .size(CreoButtonSize::S)
+                        .selected(g.held_by_us)
+                        .disabled(!g.present)
+                        .on_click(move |_ev, _win, _cx| {
+                            let _ = tx.send(GearUiCommand::SetGearEnabled {
+                                gear_id: gid.clone(),
+                                enabled: next_enable,
+                            });
+                        }),
+                    );
+                    if let Some(err) = &g.luau_error {
+                        chips = chips.child(
+                            CreoPill::new(SharedString::from(format!("Luau: {err}")))
+                                .variant(CreoPillVariant::Error)
+                                .size(CreoPillSize::S),
+                        );
+                    }
+                }
+
+                if count_rendered == 0 {
+                    chips = chips.child(
+                        div()
+                            .text_size(logical_px(11.0))
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(
+                                "接続中の物理機材はありません（USB / MIDI 接続で自動認識します）",
+                            ),
+                    );
+                }
+
+                gear_section = gear_section.child(chips);
+                drawer = drawer.child(gear_section);
+            } else if let Some(toggle_cb) = self.on_toggle_hardware.clone() {
+                drawer = drawer.child(
                     div()
-                        .text_size(logical_px(11.0))
-                        .text_color(to_rgba(theme.text_tertiary))
-                        .child("接続中の物理機材はありません（USB / MIDI 接続で自動認識します）"),
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(logical_px(6.0))
+                        .child(
+                            div()
+                                .text_size(logical_px(11.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(to_rgba(theme.text_secondary))
+                                .child("物理コントローラ (LNX Lease)"),
+                        )
+                        .child(
+                            CreoSwitch::new("latent-hardware-opt-in", false)
+                                .label("LNX 接続")
+                                .size(CreoSwitchSize::S)
+                                .on_change(move |next, win, cx| {
+                                    toggle_cb(*next, win, cx);
+                                }),
+                        ),
                 );
             }
-
-            gear_section = gear_section.child(chips);
-            drawer = drawer.child(gear_section);
         }
 
-        // Row 3: Compact Theme Switcher
+        // Row 2.5: KDL × Luau Deck Modeling Status & 1-Click Eject
+        if let Some(deck_info) = self.active_deck_source() {
+            let (tier_label, can_eject) = match &deck_info.kind {
+                DeckSourceKind::UserFile {
+                    kdl_path,
+                    luau_path,
+                } => {
+                    let fname = kdl_path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("deck.kdl");
+                    let suffix = if luau_path.is_some() { " + .luau" } else { "" };
+                    (format!("ローカル上書き ({fname}{suffix})"), false)
+                }
+                DeckSourceKind::AppBundled { has_luau } => {
+                    let suffix = if *has_luau { " + .luau" } else { "" };
+                    (format!("App 同梱 ({}.kdl{suffix})", deck_info.stem), true)
+                }
+                DeckSourceKind::AutoDerived => {
+                    (format!("自動構成 ({}.kdl 未作成)", deck_info.stem), true)
+                }
+            };
+            let mut deck_row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(logical_px(tokens::SPACING_S))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .gap(logical_px(2.0))
+                        .child(
+                            div()
+                                .text_size(logical_px(11.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(to_rgba(theme.text_secondary))
+                                .child("Deck 構成 (KDL × Luau)"),
+                        )
+                        .child(
+                            div()
+                                .font(cx.resolve_creo_mono_font())
+                                .text_size(logical_px(10.5))
+                                .text_color(to_rgba(theme.text_tertiary))
+                                .truncate()
+                                .child(SharedString::from(tier_label)),
+                        ),
+                );
+            if can_eject {
+                deck_row = deck_row.child(
+                    CreoButton::new("latent-eject-deck-kdl", "KDL を書き出す")
+                        .variant(CreoButtonVariant::Secondary)
+                        .size(CreoButtonSize::S)
+                        .on_click(cx.listener(|this, _ev, _win, cx| {
+                            if let Err(err) = this.eject_active_deck(false, cx) {
+                                this.active_deck_error = Some(err);
+                                cx.notify();
+                            }
+                        })),
+                );
+            }
+            drawer = drawer.child(deck_row);
+        }
+
+        // Row 3: Compact Per-Window Theme Switcher
         drawer = drawer.child(
             CreoSelect::new("inspector-theme-select", theme_opts, theme_idx)
                 .label("Inspector テーマ")
-                .on_select(|idx, _win, cx| {
+                .on_select(cx.listener(|this, idx: &usize, win, cx| {
                     if let Some(&chosen) = CreoThemeId::ALL.get(*idx) {
-                        cx.set_creo_theme_id(chosen);
+                        win.set_creo_theme_id(chosen, cx);
+                        if this.pre_live_window_theme.is_some() {
+                            this.pre_live_window_theme = Some(Some(WindowThemeOverride {
+                                theme_id: Some(chosen),
+                                theme: *chosen.theme(),
+                            }));
+                        }
                     }
-                }),
+                })),
         );
 
         drawer.with_panel_reveal(
@@ -1262,9 +2376,10 @@ impl InspectorView {
         selected_target_id: Option<&str>,
         nodes: &[LinkTreeNode],
         depth: usize,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let mut out = Vec::new();
         for node in nodes {
             let nid = node.id.clone();
@@ -1359,6 +2474,7 @@ impl InspectorView {
                     selected_target_id,
                     &node.children,
                     depth + 1,
+                    window,
                     cx,
                 ));
             }
@@ -1376,7 +2492,7 @@ impl InspectorView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let surf_id = surface.surface.clone();
         let fid = field.id.clone();
         let current_val = surface.values.get(&fid);
@@ -1393,8 +2509,8 @@ impl InspectorView {
                 let spec = slider_spec_for(field);
                 let num = field_number_value(field, current_val);
                 let init_num = field.initial.as_f64();
-                let tx_set = self.hub.cmd_tx.clone();
-                let tx_rst = self.hub.cmd_tx.clone();
+                let weak_set = cx.weak_entity();
+                let weak_rst = cx.weak_entity();
                 let surf_set = surf_id.clone();
                 let fid_set = fid.clone();
                 let surf_rst = surf_id.clone();
@@ -1412,21 +2528,19 @@ impl InspectorView {
                 .ground_key(ground_key_str)
                 .ground_accent(ground_accent)
                 .modified(modified)
-                .on_change(move |next, _win, _cx| {
-                    let _ = tx_set.send(ControllerInbound::SurfaceCmd {
-                        surface: surf_set.clone(),
-                        cmd: SurfaceInbound::Set {
-                            id: fid_set.clone(),
-                            value: json!(*next),
-                        },
+                .on_change(move |next, _win, cx| {
+                    let v = json!(*next);
+                    let s = surf_set.clone();
+                    let f = fid_set.clone();
+                    let _ = weak_set.update(cx, |this, cx| {
+                        this.dispatch_deck_set(&s, &f, v, cx);
                     });
                 })
-                .on_reset(move |_win, _cx| {
-                    let _ = tx_rst.send(ControllerInbound::SurfaceCmd {
-                        surface: surf_rst.clone(),
-                        cmd: SurfaceInbound::Reset {
-                            id: Some(fid_rst.clone()),
-                        },
+                .on_reset(move |_win, cx| {
+                    let s = surf_rst.clone();
+                    let f = fid_rst.clone();
+                    let _ = weak_rst.update(cx, |this, cx| {
+                        this.dispatch_deck_reset(&s, Some(&f), cx);
                     });
                 })
                 .into_any_element()
@@ -1436,7 +2550,7 @@ impl InspectorView {
                     .and_then(Value::as_bool)
                     .or_else(|| field.initial.as_bool())
                     .unwrap_or(false);
-                let tx = self.hub.cmd_tx.clone();
+                let weak_sw = cx.weak_entity();
                 let surf_sw = surf_id.clone();
                 let fid_sw = fid.clone();
                 CreoSwitch::new(SharedString::from(format!("sw-{surf_id}-{fid}")), checked)
@@ -1445,15 +2559,73 @@ impl InspectorView {
                     .ground_key(ground_key_str)
                     .ground_accent(ground_accent)
                     .size(CreoSwitchSize::S)
-                    .on_change(move |next, _win, _cx| {
-                        let _ = tx.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_sw.clone(),
-                            cmd: SurfaceInbound::Set {
-                                id: fid_sw.clone(),
-                                value: json!(*next),
-                            },
+                    .on_change(move |next, _win, cx| {
+                        let v = json!(*next);
+                        let s = surf_sw.clone();
+                        let f = fid_sw.clone();
+                        let _ = weak_sw.update(cx, |this, cx| {
+                            this.dispatch_deck_set(&s, &f, v, cx);
                         });
                     })
+                    .into_any_element()
+            }
+            "trigger" => {
+                let weak_tr = cx.weak_entity();
+                let surf_tr = surf_id.clone();
+                let fid_tr = fid.clone();
+                let mut left = div()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(6.0))
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                            .text_color(to_rgba(theme.text_primary))
+                            .truncate()
+                            .child(SharedString::from(field.label.clone())),
+                    );
+                if !ground_key_str.is_empty() {
+                    left = left.child(
+                        div()
+                            .font(cx.resolve_creo_mono_font())
+                            .text_size(logical_px(10.0))
+                            .text_color(
+                                ground_accent.unwrap_or_else(|| to_rgba(theme.text_tertiary)),
+                            )
+                            .child(ground_key_str),
+                    );
+                }
+                if let Some(b) = badge {
+                    left = left.child(
+                        CreoPill::new(SharedString::from(format!("K{}", b.slot)))
+                            .variant(if b.armed {
+                                CreoPillVariant::Brand
+                            } else {
+                                CreoPillVariant::Neutral
+                            })
+                            .size(CreoPillSize::S),
+                    );
+                }
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(logical_px(tokens::SPACING_S))
+                    .child(left)
+                    .child(
+                        CreoButton::new(SharedString::from(format!("trg-{surf_id}-{fid}")), "実行")
+                            .variant(CreoButtonVariant::Secondary)
+                            .size(CreoButtonSize::S)
+                            .on_click(move |_ev, _win, cx| {
+                                let s = surf_tr.clone();
+                                let f = fid_tr.clone();
+                                let _ = weak_tr.update(cx, |this, cx| {
+                                    this.dispatch_deck_set(&s, &f, json!(true), cx);
+                                });
+                            }),
+                    )
                     .into_any_element()
             }
             "select" => {
@@ -1468,8 +2640,8 @@ impl InspectorView {
                     .unwrap_or("");
                 let sel_idx = opts.iter().position(|o| o == cur_str).unwrap_or(0);
                 let opts_for_cb = opts.clone();
-                let tx = self.hub.cmd_tx.clone();
-                let tx_rst = self.hub.cmd_tx.clone();
+                let weak_sel = cx.weak_entity();
+                let weak_rst = cx.weak_entity();
                 let surf_sel = surf_id.clone();
                 let fid_sel = fid.clone();
                 let surf_rst = surf_id.clone();
@@ -1484,23 +2656,21 @@ impl InspectorView {
                 .ground_key(ground_key_str)
                 .ground_accent(ground_accent)
                 .modified(modified)
-                .on_select(move |idx, _win, _cx| {
+                .on_select(move |idx, _win, cx| {
                     if let Some(chosen) = opts_for_cb.get(*idx) {
-                        let _ = tx.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_sel.clone(),
-                            cmd: SurfaceInbound::Set {
-                                id: fid_sel.clone(),
-                                value: json!(chosen),
-                            },
+                        let v = json!(chosen);
+                        let s = surf_sel.clone();
+                        let f = fid_sel.clone();
+                        let _ = weak_sel.update(cx, |this, cx| {
+                            this.dispatch_deck_set(&s, &f, v, cx);
                         });
                     }
                 })
-                .on_reset(move |_win, _cx| {
-                    let _ = tx_rst.send(ControllerInbound::SurfaceCmd {
-                        surface: surf_rst.clone(),
-                        cmd: SurfaceInbound::Reset {
-                            id: Some(fid_rst.clone()),
-                        },
+                .on_reset(move |_win, cx| {
+                    let s = surf_rst.clone();
+                    let f = fid_rst.clone();
+                    let _ = weak_rst.update(cx, |this, cx| {
+                        this.dispatch_deck_reset(&s, Some(&f), cx);
                     });
                 })
                 .into_any_element()
@@ -1632,8 +2802,12 @@ impl InspectorView {
             .into_any_element()
     }
 
-    fn render_theme_designer_center(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.creo_theme();
+    fn render_theme_designer_center(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.creo_theme_for_window(window);
         let derived = self.theme_designer.derive_current();
         let preview = derived.creo_theme;
         let current_mode = self.theme_designer.mode;
@@ -1780,11 +2954,7 @@ impl InspectorView {
             let locks = self.theme_designer.locked_swatches;
             let any_locked = locks.iter().any(|&b| b);
 
-            let mut swatch_columns = div()
-                .w_full()
-                .flex()
-                .items_center()
-                .gap(logical_px(5.0));
+            let mut swatch_columns = div().w_full().flex().items_center().gap(logical_px(5.0));
 
             for idx in 0..5 {
                 let col = self.theme_designer.spec.palette[idx];
@@ -2252,7 +3422,11 @@ impl InspectorView {
         for (r_idx, role) in ThemeRole::ALL.into_iter().enumerate() {
             let assigned = self.theme_designer.spec.roles.get(role);
             let assigned_rgb = self.theme_designer.spec.palette[assigned].to_rgb();
-            let mut pills = div().flex().flex_shrink_0().items_center().gap(logical_px(2.5));
+            let mut pills = div()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap(logical_px(2.5));
 
             for sw_i in 0..5 {
                 let sw_rgb = self.theme_designer.spec.palette[sw_i].to_rgb();
@@ -2732,11 +3906,12 @@ impl InspectorView {
                         .child(SharedString::from(compact_oklch_label(col))),
                 )
                 .on_click(cx.listener(move |this, _ev, _win, cx| {
-                    this.theme_designer.selected_slot = if this.theme_designer.selected_slot == Some(slot) {
-                        None
-                    } else {
-                        Some(slot)
-                    };
+                    this.theme_designer.selected_slot =
+                        if this.theme_designer.selected_slot == Some(slot) {
+                            None
+                        } else {
+                            Some(slot)
+                        };
                     cx.notify();
                 }));
 
@@ -2772,16 +3947,21 @@ impl InspectorView {
                             .when(is_overridden, |el| {
                                 el.child(
                                     CreoButton::new(
-                                        SharedString::from(format!("td-slot-rst-{}", slot.css_var())),
+                                        SharedString::from(format!(
+                                            "td-slot-rst-{}",
+                                            slot.css_var()
+                                        )),
                                         "導出値に戻す",
                                     )
                                     .variant(CreoButtonVariant::Ghost)
                                     .size(CreoButtonSize::S)
-                                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                                        this.theme_designer.current_overrides_mut().clear(slot);
-                                        this.sync_theme_live_preview(cx);
-                                        cx.notify();
-                                    })),
+                                    .on_click(cx.listener(
+                                        move |this, _ev, _win, cx| {
+                                            this.theme_designer.current_overrides_mut().clear(slot);
+                                            this.sync_theme_live_preview(cx);
+                                            cx.notify();
+                                        },
+                                    )),
                                 )
                             }),
                     );
@@ -2849,8 +4029,12 @@ impl InspectorView {
             .into_any_element()
     }
 
-    fn render_theme_designer_dock(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.creo_theme();
+    fn render_theme_designer_dock(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.creo_theme_for_window(window);
         let base_slug = self.theme_designer.family_base_slug();
         let notice = self.theme_designer.status_notice.clone();
 
@@ -2877,7 +4061,9 @@ impl InspectorView {
                             .truncate()
                             .text_size(logical_px(10.5))
                             .text_color(to_rgba(theme.text_tertiary))
-                            .child(SharedString::from(format!("protocol/themes/{base_slug}.kdl"))),
+                            .child(SharedString::from(format!(
+                                "protocol/themes/{base_slug}.kdl"
+                            ))),
                     ),
             )
             .child(
@@ -2904,9 +4090,11 @@ impl InspectorView {
                                 .variant(CreoButtonVariant::Primary)
                                 .size(CreoButtonSize::S)
                                 .disabled(self.theme_build_in_flight)
-                                .on_click(cx.listener(|this, _ev, _win, cx| {
-                                    this.save_protocol_kdl_and_build(cx);
-                                })),
+                                .on_click(cx.listener(
+                                    |this, _ev, _win, cx| {
+                                        this.save_protocol_kdl_and_build(cx);
+                                    },
+                                )),
                             )
                             .child(
                                 CreoButton::new("td-copy-kdl", "KDL コピー")
@@ -2916,10 +4104,8 @@ impl InspectorView {
                                         let slug = this.theme_designer.family_base_slug();
                                         let kdl = this.theme_designer.spec.to_kdl_string();
                                         cx.write_to_clipboard(ClipboardItem::new_string(kdl));
-                                        this.theme_designer.status_notice = Some((
-                                            true,
-                                            format!("✓ {slug}.kdl をコピーしました"),
-                                        ));
+                                        this.theme_designer.status_notice =
+                                            Some((true, format!("✓ {slug}.kdl をコピーしました")));
                                         cx.notify();
                                     })),
                             ),
@@ -2969,30 +4155,38 @@ impl InspectorView {
         dock.into_any_element()
     }
 
-    fn render_mini_float_hud(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.creo_theme();
+    pub(crate) fn render_mini_float_hud_content(
+        &mut self,
+        window: &Window,
+        on_restore: Arc<dyn Fn(&mut Window, &mut App) + 'static>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.creo_theme_for_window(window);
         let active_surface = self.current_surface();
         let theme_active = self.theme_designer.active;
 
         let (app_label, is_live, scope_label, change_count, bank_idx, bank_count, surf_opt) =
-            if let Some(surf) = active_surface {
-                let surf_id = surf.surface.clone();
-                let changes = collect_review_changes(&surf).len();
-                #[cfg(feature = "midi-io")]
-                let roto_held = self.roto_is_held();
-                #[cfg(not(feature = "midi-io"))]
-                let roto_held = false;
+            if let Some(raw_surf) = active_surface {
+                let surf_id = raw_surf.surface.clone();
+                let changes = collect_review_changes(&raw_surf).len();
+                let proj = self.decks.project_surface(&raw_surf);
+                self.active_deck_error = proj.source.error;
                 let (scope, b_idx, b_cnt) = {
                     let st = self.tabs_core.state_mut(&surf_id);
-                    let kf = st.knob_fields(&surf, roto_held);
-                    let b_cnt = st.bank.bank_count(kf.len());
-                    let b_idx = st.bank.clamped_bank_index(kf.len());
+                    let slots = st.knob_slots(
+                        &proj.snapshot,
+                        proj.global_bank_slots.as_deref(),
+                        &proj.node_bank_slots,
+                    );
+                    let b_cnt = st.bank.bank_count(slots.len());
+                    let b_idx = st.bank.clamped_bank_index(slots.len());
                     let sc = if theme_active {
                         "Theme".to_string()
                     } else if st.bank.tab == InspectorTab::Global {
                         "Global".to_string()
                     } else {
-                        surf.selection
+                        proj.snapshot
+                            .selection
                             .as_ref()
                             .map(|s| s.target_id.clone())
                             .unwrap_or_else(|| "部品".to_string())
@@ -3000,13 +4194,13 @@ impl InspectorView {
                     (sc, b_idx, b_cnt)
                 };
                 (
-                    surf.app.clone(),
-                    surf.mode == EditorMode::On,
+                    raw_surf.app.clone(),
+                    raw_surf.mode == EditorMode::On,
                     scope,
                     changes,
                     b_idx,
                     b_cnt,
-                    Some(surf),
+                    Some(raw_surf),
                 )
             } else {
                 (
@@ -3120,13 +4314,14 @@ impl InspectorView {
             .justify_between()
             .gap(logical_px(6.0))
             .child(header_left)
-            .child(
+            .child({
+                let restore_cb = Arc::clone(&on_restore);
                 CreoTitlebarButton::new("mini-hud-expand", CreoIconName::ExternalLink)
                     .aria_label("通常サイズへ戻す")
-                    .on_click(cx.listener(|this, _ev, _win, cx| {
-                        this.toggle_mini_float(cx);
-                    })),
-            );
+                    .on_click(move |_ev, win, cx| {
+                        restore_cb(win, cx);
+                    })
+            });
 
         // Row 2 (34px): Live knob readout / Theme status + badge
         let (readout_text, badge_pill) = if theme_active {
@@ -3253,60 +4448,42 @@ impl InspectorView {
                 );
         } else if let Some(surf) = surf_opt {
             let surf_pick = surf.surface.clone();
-            let surf_prev = surf.surface.clone();
-            let surf_next = surf.surface.clone();
             let surf_send = surf.surface.clone();
             let picking_now = surf.picking;
             let tx_pick = self.hub.cmd_tx.clone();
-            let standalone = matches!(self.hub_snap.mode, HubConnectionMode::StandaloneServer { .. });
+            let standalone = matches!(
+                self.hub_snap.mode,
+                HubConnectionMode::StandaloneServer { .. }
+            );
 
-            let mut left_actions = div()
-                .flex()
-                .items_center()
-                .gap(logical_px(4.0))
-                .child(
-                    CreoButton::new("mini-hud-pick", "Pick")
-                        .variant(if picking_now {
-                            CreoButtonVariant::Primary
-                        } else {
-                            CreoButtonVariant::Secondary
-                        })
-                        .size(CreoButtonSize::S)
-                        .on_click(cx.listener(move |this, _ev, _win, cx| {
-                            let st = this.tabs_core.state_mut(&surf_pick);
-                            st.pick_cancelled_locally = picking_now;
-                            let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
-                                surface: surf_pick.clone(),
-                                cmd: SurfaceInbound::Pick {
-                                    active: !picking_now,
-                                },
-                            });
-                            cx.notify();
-                        })),
-                );
+            let mut left_actions = div().flex().items_center().gap(logical_px(4.0)).child(
+                CreoButton::new("mini-hud-pick", "Pick")
+                    .variant(if picking_now {
+                        CreoButtonVariant::Primary
+                    } else {
+                        CreoButtonVariant::Secondary
+                    })
+                    .size(CreoButtonSize::S)
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        let st = this.tabs_core.state_mut(&surf_pick);
+                        st.pick_cancelled_locally = picking_now;
+                        let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
+                            surface: surf_pick.clone(),
+                            cmd: SurfaceInbound::Pick {
+                                active: !picking_now,
+                            },
+                        });
+                        cx.notify();
+                    })),
+            );
 
             if bank_count > 1 {
                 left_actions = left_actions
                     .child(
                         CreoTitlebarButton::new("mini-hud-bank-prev", CreoIconName::ChevronLeft)
                             .aria_label("前のバンク")
-                            .on_click(cx.listener(move |this, _ev, _win, cx| {
-                                #[cfg(feature = "midi-io")]
-                                let roto_held = this.roto_is_held();
-                                #[cfg(not(feature = "midi-io"))]
-                                let roto_held = false;
-                                if let Some(s) = this
-                                    .hub_snap
-                                    .surfaces
-                                    .iter()
-                                    .find(|x| x.surface == surf_prev)
-                                    .cloned()
-                                {
-                                    let st = this.tabs_core.state_mut(&surf_prev);
-                                    let len = st.knob_fields(&s, roto_held).len();
-                                    st.bank.step_bank(-1, len);
-                                }
-                                cx.notify();
+                            .on_click(cx.listener(|this, _ev, _win, cx| {
+                                this.dispatch_action(InspectorAction::StepBank(-1), cx);
                             })),
                     )
                     .child(
@@ -3319,63 +4496,46 @@ impl InspectorView {
                     .child(
                         CreoTitlebarButton::new("mini-hud-bank-next", CreoIconName::ChevronRight)
                             .aria_label("次のバンク")
-                            .on_click(cx.listener(move |this, _ev, _win, cx| {
-                                #[cfg(feature = "midi-io")]
-                                let roto_held = this.roto_is_held();
-                                #[cfg(not(feature = "midi-io"))]
-                                let roto_held = false;
-                                if let Some(s) = this
-                                    .hub_snap
-                                    .surfaces
-                                    .iter()
-                                    .find(|x| x.surface == surf_next)
-                                    .cloned()
-                                {
-                                    let st = this.tabs_core.state_mut(&surf_next);
-                                    let len = st.knob_fields(&s, roto_held).len();
-                                    st.bank.step_bank(1, len);
-                                }
-                                cx.notify();
+                            .on_click(cx.listener(|this, _ev, _win, cx| {
+                                this.dispatch_action(InspectorAction::StepBank(1), cx);
                             })),
                     );
             }
 
-            let send_btn = CreoButton::new(
-                "mini-hud-send",
-                if standalone { "コピー" } else { "送信" },
-            )
-            .variant(if change_count > 0 {
-                CreoButtonVariant::Primary
-            } else {
-                CreoButtonVariant::Ghost
-            })
-            .size(CreoButtonSize::S)
-            .disabled(change_count == 0)
-            .on_click(cx.listener(move |this, _ev, _win, cx| {
-                if standalone {
-                    if let Some(s) = this
-                        .hub_snap
-                        .surfaces
-                        .iter()
-                        .find(|x| x.surface == surf_send)
-                    {
-                        let changes = collect_review_changes(s);
-                        let md = format_review_markdown(
-                            &s.app,
-                            &s.surface,
-                            "",
-                            s.selection.as_ref(),
-                            &changes,
-                        );
-                        cx.write_to_clipboard(ClipboardItem::new_string(md));
-                        this.last_live_readout =
-                            Some(("Review".into(), "Markdown コピー済み".into()));
-                        cx.notify();
-                    }
-                } else {
-                    let _ = this.dispatch_review_headless(&surf_send, cx);
-                }
-            }));
+            let send_btn =
+                CreoButton::new("mini-hud-send", if standalone { "コピー" } else { "送信" })
+                    .variant(if change_count > 0 {
+                        CreoButtonVariant::Primary
+                    } else {
+                        CreoButtonVariant::Ghost
+                    })
+                    .size(CreoButtonSize::S)
+                    .disabled(change_count == 0)
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        if standalone {
+                            if let Some(s) = this
+                                .hub_snap
+                                .surfaces
+                                .iter()
+                                .find(|x| x.surface == surf_send)
+                            {
+                                let changes = collect_review_changes(s);
+                                let md = format_review_markdown(
+                                    &s.app,
+                                    &s.surface,
+                                    "",
+                                    s.selection.as_ref(),
+                                    &changes,
+                                );
+                                cx.write_to_clipboard(ClipboardItem::new_string(md));
+                                this.last_live_readout =
+                                    Some(("Review".into(), "Markdown コピー済み".into()));
+                                cx.notify();
+                            }
+                        } else {
+                            let _ = this.dispatch_review_headless(&surf_send, cx);
+                        }
+                    }));
 
             row3 = row3.child(left_actions).child(send_btn);
         } else {
@@ -3390,14 +4550,15 @@ impl InspectorView {
                             cx.notify();
                         })),
                 )
-                .child(
+                .child({
+                    let restore_cb = Arc::clone(&on_restore);
                     CreoButton::new("mini-hud-restore-standby", "通常表示へ")
                         .variant(CreoButtonVariant::Ghost)
                         .size(CreoButtonSize::S)
-                        .on_click(cx.listener(|this, _ev, _win, cx| {
-                            this.toggle_mini_float(cx);
-                        })),
-                );
+                        .on_click(move |_ev, win, cx| {
+                            restore_cb(win, cx);
+                        })
+                });
         }
 
         div()
@@ -3414,134 +4575,35 @@ impl InspectorView {
 }
 
 #[cfg(feature = "midi-io")]
-impl Drop for InspectorView {
+impl Drop for InspectorPane {
     fn drop(&mut self) {
-        let _ = self.gear.cmd_tx.send(GearUiCommand::Shutdown);
+        if let Some(gear) = self.gear.take() {
+            let _ = gear.cmd_tx.send(GearUiCommand::Shutdown);
+        }
     }
 }
 
-impl Render for InspectorView {
+impl Render for InspectorPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.pending_window_activate {
-            self.pending_window_activate = false;
-            window.activate_window();
-        }
-        if self.mini_float_saved_rect.is_some() {
-            return CreoEdgeShell::new()
-                .id("creo-inspector-shell")
-                .center(self.render_mini_float_hud(cx));
-        }
-
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let reduced_motion = cx.creo_reduced_motion();
-        let roto_held = self.roto_is_held();
         let any_gear_held = self.any_gear_held();
         let active_id = self.active_surface_id();
-        let active_surface = self.current_surface();
+        let active_raw_surface = self.current_surface();
+        let projected_active: Option<ProjectedSurface> = active_raw_surface
+            .as_ref()
+            .map(|raw| self.decks.project_surface(raw));
+        self.active_deck_error = projected_active
+            .as_ref()
+            .and_then(|p| p.source.error.clone());
 
-        // ──────────────────────────────────────────────────────────────────────
-        // 1. UP EDGE: Unified CreoTitlebar (Parallel Process Tabs + Latent Gear Trigger)
-        // ──────────────────────────────────────────────────────────────────────
         let tab_descriptors =
             build_surface_tab_descriptors(&self.hub_snap.surfaces, active_id.as_deref());
 
-        if tab_descriptors.len() <= 1 {
+        if !can_open_target_picker(tab_descriptors.len(), self.external_targets.len()) {
             self.surface_picker_open = false;
         }
 
-        let mut titlebar = CreoTitlebar::new().id("inspector-titlebar");
-        if tab_descriptors.is_empty() {
-            let conn_state = match &self.hub_snap.mode {
-                HubConnectionMode::VpControllerPeer { .. }
-                | HubConnectionMode::StandaloneServer { .. } => PresenceState::Online,
-                HubConnectionMode::Connecting => PresenceState::Reconnecting,
-                HubConnectionMode::Disconnected { .. } => PresenceState::Offline,
-            };
-            titlebar = titlebar
-                .title("Creo Inspector")
-                .left_child(PresenceDot::new("idle-hub-dot", conn_state).diameter(7.0));
-        } else if let Some(active_desc) = tab_descriptors
-            .iter()
-            .find(|d| d.tier == SurfaceTabVisualTier::ActiveFigure)
-            .or_else(|| tab_descriptors.first())
-        {
-            let has_multiple = tab_descriptors.len() > 1;
-            let picker_open = self.surface_picker_open;
-            let hover_bg = to_rgba(theme.surface_bg_emphasis);
-            let dot_color = if active_desc.is_mode_on {
-                to_rgba(theme.brand_primary)
-            } else {
-                to_rgba(theme.text_tertiary).alpha(0.5)
-            };
-            let mut switcher = div()
-                .id("titlebar-surface-switcher")
-                .aria_label(SharedString::from(format!(
-                    "対象アプリ: {}",
-                    active_desc.display_title
-                )))
-                .h(logical_px(25.0))
-                .px(logical_px(8.0))
-                .rounded(logical_px(6.0))
-                .bg(if picker_open {
-                    to_rgba(theme.surface_bg_emphasis)
-                } else {
-                    to_rgba(theme.surface_surface)
-                })
-                .border_1()
-                .border_color(to_rgba(theme.surface_border_subtle))
-                .flex()
-                .items_center()
-                .gap(logical_px(6.0))
-                .child(
-                    div()
-                        .w(logical_px(6.0))
-                        .h(logical_px(6.0))
-                        .flex_shrink_0()
-                        .rounded(logical_px(tokens::RADIUS_FULL))
-                        .bg(dot_color),
-                )
-                .child(
-                    div()
-                        .text_size(logical_px(12.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(to_rgba(theme.text_primary))
-                        .min_w_0()
-                        .max_w(logical_px(160.0))
-                        .truncate()
-                        .child(SharedString::from(active_desc.display_title.clone())),
-                );
-
-            if has_multiple {
-                switcher = switcher
-                    .role(Role::Button)
-                    .occlude()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                        cx.stop_propagation();
-                    })
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover_bg))
-                    .child(
-                        CreoIcon::new(if picker_open {
-                            CreoIconName::ChevronUp
-                        } else {
-                            CreoIconName::ChevronDown
-                        })
-                        .size(CreoIconSize::Xs)
-                        .color(to_rgba(theme.text_tertiary)),
-                    )
-                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                        this.surface_picker_open = !picker_open;
-                        if this.surface_picker_open {
-                            this.latent_drawer_open = false;
-                        }
-                        cx.notify();
-                    }));
-            }
-
-            titlebar = titlebar.left(switcher);
-        }
-
-        // Right Titlebar Cluster (strict 56px budget at 380px min width: 2 compact icons only)
         let alert_banner: Option<(CreoPillVariant, String)> =
             if let HubConnectionMode::Disconnected { reason } = &self.hub_snap.mode {
                 Some((CreoPillVariant::Warning, reason.clone()))
@@ -3550,62 +4612,11 @@ impl Render for InspectorView {
                     .map(|luau_err| (CreoPillVariant::Error, format!("Luau Error: {luau_err}")))
             };
 
-        {
-            let drawer_open = self.latent_drawer_open;
-            let gear_pill = self.titlebar_gear_pill();
-            let gear_active = gear_pill.as_ref().is_some_and(|(_, active)| *active);
-            let gear_aria = match &gear_pill {
-                Some((summary, true)) => format!("物理機材・テーマ設定 ({summary} 連動中)"),
-                Some((summary, false)) => format!("物理機材・テーマ設定 ({summary})"),
-                None => "物理機材・テーマ設定".to_owned(),
-            };
-            let gear_btn = CreoTitlebarButton::new("toggle-latent-drawer", CreoIconName::Faders)
-                .aria_label(gear_aria)
-                .active(drawer_open || gear_active)
-                .on_click(cx.listener(move |this, _ev, _win, cx| {
-                    this.latent_drawer_open = !drawer_open;
-                    if this.latent_drawer_open {
-                        this.surface_picker_open = false;
-                    }
-                    cx.notify();
-                }));
-            titlebar = titlebar.right_child(gear_btn);
+        let mut up_stack = div().w_full().flex().flex_col();
+        if self.show_embedded_header {
+            up_stack =
+                up_stack.child(self.render_embedded_header_bar(&tab_descriptors, window, cx));
         }
-
-        if supports_window_mini_float() {
-            titlebar = titlebar.right_child(
-                CreoTitlebarButton::new("toggle-mini-float", CreoIconName::ChevronUp)
-                    .aria_label("ミニ Float HUD へ縮小（ディスプレイ右上）")
-                    .on_click(cx.listener(|this, _ev, _win, cx| {
-                        this.toggle_mini_float(cx);
-                    })),
-            );
-        }
-
-        if supports_window_always_on_top() {
-            let pinned = self.always_on_top;
-            titlebar = titlebar.right_child(
-                CreoTitlebarButton::new(
-                    "toggle-always-on-top",
-                    if pinned {
-                        CreoIconName::PushPinFill
-                    } else {
-                        CreoIconName::PushPin
-                    },
-                )
-                .aria_label(if pinned {
-                    "最前面固定を解除 (Always on Top: ON)"
-                } else {
-                    "ウィンドウを最前面に固定 (Always on Top: OFF)"
-                })
-                .active(pinned)
-                .on_click(cx.listener(|this, _ev, _win, cx| {
-                    this.toggle_always_on_top(cx);
-                })),
-            );
-        }
-
-        let mut up_stack = div().w_full().flex().flex_col().child(titlebar);
         if let Some((variant, msg)) = alert_banner {
             up_stack = up_stack.child(
                 div()
@@ -3625,33 +4636,20 @@ impl Render for InspectorView {
                     ),
             );
         }
-        if self.surface_picker_open && tab_descriptors.len() > 1 {
-            up_stack = up_stack.child(
-                div()
-                    .w_full()
-                    .px(logical_px(10.0))
-                    .py(logical_px(6.0))
-                    .bg(to_rgba(theme.surface_bg_subtle))
-                    .border_b_1()
-                    .border_color(to_rgba(theme.surface_border_subtle))
-                    .flex()
-                    .flex_col()
-                    .gap(logical_px(4.0))
-                    .children(
-                        tab_descriptors
-                            .iter()
-                            .map(|d| self.render_process_tab(d, cx)),
-                    ),
-            );
+        if self.surface_picker_open
+            && can_open_target_picker(tab_descriptors.len(), self.external_targets.len())
+        {
+            up_stack =
+                up_stack.child(self.render_target_picker_dropdown(&tab_descriptors, window, cx));
         }
         if self.latent_drawer_open {
-            up_stack = up_stack.child(self.render_latent_drawer(cx));
+            up_stack = up_stack.child(self.render_latent_drawer(window, cx));
         }
 
         // ──────────────────────────────────────────────────────────────────────
         // 2. EMPTY WAITING STATE (When 0 target processes are connected)
         // ──────────────────────────────────────────────────────────────────────
-        let Some(surf) = active_surface else {
+        let (Some(raw_surf), Some(proj)) = (active_raw_surface, projected_active) else {
             if self.theme_designer.active {
                 let standby_tabs = div()
                     .id("standby-theme-tabs")
@@ -3699,10 +4697,10 @@ impl Render for InspectorView {
                             .child("Theme"),
                     );
                 up_stack = up_stack.child(standby_tabs);
-                let center = self.render_theme_designer_center(cx);
-                let dock = self.render_theme_designer_dock(cx);
+                let center = self.render_theme_designer_center(window, cx);
+                let dock = self.render_theme_designer_dock(window, cx);
                 return CreoEdgeShell::new()
-                    .id("creo-inspector-shell")
+                    .id("creo-inspector-pane-shell")
                     .up_edge(up_stack)
                     .center(center)
                     .down_edge(dock);
@@ -3748,7 +4746,7 @@ impl Render for InspectorView {
                 );
 
             return CreoEdgeShell::new()
-                .id("creo-inspector-shell")
+                .id("creo-inspector-pane-shell")
                 .up_edge(up_stack)
                 .center(empty_center);
         };
@@ -3756,6 +4754,7 @@ impl Render for InspectorView {
         // ──────────────────────────────────────────────────────────────────────
         // 3. ACTIVE PROCESS TAB: Context Strip + Flat Parameter List + Conditional Send Dock
         // ──────────────────────────────────────────────────────────────────────
+        let surf = proj.snapshot;
         let surf_id = surf.surface.clone();
         let _ = self.ensure_surface_ui(&surf_id, cx);
         let scroll_handle = self
@@ -3777,11 +4776,12 @@ impl Render for InspectorView {
             .review_note_input
             .clone();
 
-        let change_count = collect_review_changes(&surf).len();
+        let change_count = collect_review_changes(&raw_surf).len();
         if change_count == 0 {
             self.tabs_core.state_mut(&surf_id).modified_only = false;
         }
 
+        let motorized = self.active_motor_mode() == MotorMode::Motorized;
         let (
             current_scope,
             modified_only,
@@ -3800,30 +4800,37 @@ impl Render for InspectorView {
                 surf.selection.as_ref().map(|s| s.target_id.as_str()),
                 surf.picking,
             );
-            let kf = tab_state.knob_fields(&surf, roto_held);
-            let slice = tab_state.bank.active_bank_slice(&kf);
-            tab_state.bank.sync_bank_slots(&slice, &surf);
-            let b_count = tab_state.bank.bank_count(kf.len());
-            let b_idx = tab_state.bank.clamped_bank_index(kf.len());
+            let slots = tab_state.knob_slots(
+                &surf,
+                proj.global_bank_slots.as_deref(),
+                &proj.node_bank_slots,
+            );
+            let slice = tab_state.bank.active_bank_slots(&slots);
+            tab_state.bank.sync_bank_option_slots(&slice, &surf);
+            let b_count = tab_state.bank.bank_count(slots.len());
+            let b_idx = tab_state.bank.clamped_bank_index(slots.len());
 
-            // Canonical ROTO LCD / Ground UI key map derived from the exact same `roto_kf` slice as `build_roto_seat_specs`.
-            let roto_kf = tab_state.knob_fields(&surf, true);
-            let ground_keys = build_ground_key_map(&roto_kf, &surf.fields);
+            // Canonical ROTO LCD / Ground UI key map derived from the exact same `slots` slice as `build_roto_seat_specs_from_slots`.
+            let ground_keys = build_ground_key_map_from_slots(&slots, &surf.fields);
 
             let mut badges: HashMap<String, CreoKnobBadge> = HashMap::new();
             let mut cues: HashMap<String, CreoSliderHardwareCue> = HashMap::new();
             if any_gear_held {
-                for (slot_i, f) in slice.iter().enumerate() {
+                for (slot_i, field_opt) in slice.iter().enumerate() {
+                    let Some(f) = field_opt else {
+                        continue;
+                    };
                     let pickup_slot = &tab_state.bank.pickup[slot_i];
-                    let armed = roto_held || pickup_slot.armed;
+                    let needs_pickup = f.field_type == "number"
+                        && f.resolved_shape().needs_pickup_when_non_motorized();
+                    let armed = motorized || !needs_pickup || pickup_slot.armed;
                     if let Some(b) = CreoKnobBadge::new((slot_i + 1) as u8, armed) {
                         badges.insert(f.id.clone(), b);
                     }
-                    let cue = if roto_held {
-                        let spec = slider_spec_for(f);
-                        let centre_indent =
-                            spec.min < 0.0 && (spec.min + spec.max).abs() < 1e-6;
-                        CreoSliderHardwareCue::Motorized { centre_indent }
+                    let cue = if motorized {
+                        CreoSliderHardwareCue::Motorized {
+                            centre_indent: f.has_center_detent(),
+                        }
                     } else {
                         CreoSliderHardwareCue::Pickup {
                             armed: pickup_slot.armed,
@@ -4064,8 +5071,6 @@ impl Render for InspectorView {
             );
 
         if bank_count > 1 || any_gear_held {
-            let surf_prev = surf_id.clone();
-            let surf_next = surf_id.clone();
             right_tools = right_tools
                 .child(
                     div()
@@ -4083,32 +5088,16 @@ impl Render for InspectorView {
                     CreoTitlebarButton::new("ctx-bank-prev", CreoIconName::ChevronLeft)
                         .aria_label("前のバンク")
                         .disabled(bank_idx == 0)
-                        .on_click(cx.listener(move |this, _ev, _win, cx| {
-                            if let Some(s) = this.current_surface() {
-                                let rh = this.roto_is_held();
-                                let st = this.tabs_core.state_mut(&surf_prev);
-                                let len = st.knob_fields(&s, rh).len();
-                                st.bank.step_bank(-1, len);
-                                #[cfg(feature = "midi-io")]
-                                this.push_hardware_projection();
-                                cx.notify();
-                            }
+                        .on_click(cx.listener(|this, _ev, _win, cx| {
+                            this.dispatch_action(InspectorAction::StepBank(-1), cx);
                         })),
                 )
                 .child(
                     CreoTitlebarButton::new("ctx-bank-next", CreoIconName::ChevronRight)
                         .aria_label("次のバンク")
                         .disabled(bank_idx + 1 >= bank_count)
-                        .on_click(cx.listener(move |this, _ev, _win, cx| {
-                            if let Some(s) = this.current_surface() {
-                                let rh = this.roto_is_held();
-                                let st = this.tabs_core.state_mut(&surf_next);
-                                let len = st.knob_fields(&s, rh).len();
-                                st.bank.step_bank(1, len);
-                                #[cfg(feature = "midi-io")]
-                                this.push_hardware_projection();
-                                cx.notify();
-                            }
+                        .on_click(cx.listener(|this, _ev, _win, cx| {
+                            this.dispatch_action(InspectorAction::StepBank(1), cx);
                         })),
                 );
         }
@@ -4297,10 +5286,10 @@ impl Render for InspectorView {
         up_stack = up_stack.child(tabs_strip);
 
         if self.theme_designer.active {
-            let center = self.render_theme_designer_center(cx);
-            let dock = self.render_theme_designer_dock(cx);
+            let center = self.render_theme_designer_center(window, cx);
+            let dock = self.render_theme_designer_dock(window, cx);
             return CreoEdgeShell::new()
-                .id("creo-inspector-shell")
+                .id("creo-inspector-pane-shell")
                 .up_edge(up_stack)
                 .center(center)
                 .down_edge(dock);
@@ -4345,6 +5334,7 @@ impl Render for InspectorView {
                 surf.selection.as_ref().map(|s| s.target_id.as_str()),
                 &surf.tree,
                 0,
+                window,
                 cx,
             ));
         }
@@ -4581,18 +5571,21 @@ impl Render for InspectorView {
                         }
                         dock = dock.child(top_meta_row);
                     } else {
-                        let lane_opts: Vec<SharedString> = self
-                            .hub_snap
-                            .lanes
+                        let mut lanes_for_cb = self.hub_snap.lanes.clone();
+                        if let Some(ref cur) = resolved_lane
+                            && !lanes_for_cb.iter().any(|l| l == cur)
+                        {
+                            lanes_for_cb.insert(0, cur.clone());
+                        }
+                        let lane_opts: Vec<SharedString> = lanes_for_cb
                             .iter()
                             .cloned()
                             .map(SharedString::from)
                             .collect();
                         let lane_idx = resolved_lane
                             .as_deref()
-                            .and_then(|cur| self.hub_snap.lanes.iter().position(|l| l == cur))
+                            .and_then(|cur| lanes_for_cb.iter().position(|l| l == cur))
                             .unwrap_or(0);
-                        let lanes_for_cb = self.hub_snap.lanes.clone();
                         let surf_for_lane = surf_id.clone();
                         dock = dock.child(top_meta_row).child(
                             CreoSelect::new("dock-lane-select", lane_opts, lane_idx).on_select(
@@ -4659,6 +5652,7 @@ impl Render for InspectorView {
                                             "✓ Review Markdown をコピーしました",
                                             Instant::now(),
                                         );
+                                        this.schedule_banner_expiry(cx);
                                         cx.notify();
                                     }
                                 })),
@@ -4699,9 +5693,348 @@ impl Render for InspectorView {
         };
 
         CreoEdgeShell::new()
-            .id("creo-inspector-shell")
+            .id("creo-inspector-pane-shell")
             .up_edge(up_stack)
             .center(center_stage)
             .down_edge_opt(down_dock_opt)
+    }
+}
+
+/// Standalone 1-Window GPUI wrapper hosting [`InspectorPane`] with `CreoTitlebar`,
+/// single-window IPC activation, Always-on-Top pin, and Mini Float HUD.
+pub struct InspectorView {
+    pane: Entity<InspectorPane>,
+    _activate_task: Option<Task<()>>,
+    pending_window_activate: bool,
+    always_on_top: bool,
+    mini_float_saved_rect: Option<WindowFloatRestore>,
+}
+
+impl InspectorView {
+    pub fn new(
+        hub: HubHandle,
+        #[cfg(feature = "midi-io")] gear: GearBridgeHandle,
+        initial_focus_surface: Option<String>,
+        mut activate_rx: mpsc::UnboundedReceiver<ActivateCommand>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let pane = cx.new(|cx| {
+            #[cfg_attr(not(feature = "midi-io"), allow(unused_mut))]
+            let mut p = InspectorPane::new(
+                hub,
+                InspectorPaneConfig {
+                    initial_focus_surface,
+                    default_review_lane: None,
+                    show_embedded_header: false,
+                    decks_dir: None,
+                },
+                window,
+                cx,
+            );
+            #[cfg(feature = "midi-io")]
+            p.attach_gear_bridge(gear, cx);
+            p
+        });
+
+        cx.observe(&pane, |_, _, cx| {
+            cx.notify();
+        })
+        .detach();
+
+        let activate_task = Some(cx.spawn(async move |this, cx| {
+            while let Some(cmd) = activate_rx.recv().await {
+                let keep = this
+                    .update(cx, |view, cx| {
+                        view.pending_window_activate = true;
+                        view.pane.update(cx, |p, cx| {
+                            p.handle_window_activate(cmd, cx);
+                        });
+                        cx.activate(true);
+                        cx.notify();
+                    })
+                    .is_ok();
+                if !keep {
+                    break;
+                }
+            }
+        }));
+
+        Self {
+            pane,
+            _activate_task: activate_task,
+            pending_window_activate: false,
+            always_on_top: false,
+            mini_float_saved_rect: None,
+        }
+    }
+
+    #[must_use]
+    pub fn pane(&self) -> &Entity<InspectorPane> {
+        &self.pane
+    }
+
+    fn toggle_always_on_top(&mut self, cx: &mut Context<Self>) {
+        let next = !self.always_on_top;
+        if set_window_always_on_top(next) {
+            self.always_on_top = next;
+            cx.notify();
+        }
+    }
+
+    fn toggle_mini_float(&mut self, cx: &mut Context<Self>) {
+        if let Some(saved) = self.mini_float_saved_rect {
+            if exit_window_mini_float(saved, self.always_on_top) {
+                self.mini_float_saved_rect = None;
+                cx.notify();
+            }
+        } else if let Some(saved) = enter_window_mini_float(
+            MINI_FLOAT_WIDTH_PX,
+            MINI_FLOAT_HEIGHT_PX,
+            MINI_FLOAT_MARGIN_PX,
+        ) {
+            self.pane.update(cx, |p, cx| p.close_overlays(cx));
+            self.mini_float_saved_rect = Some(saved);
+            cx.notify();
+        }
+    }
+}
+
+impl Render for InspectorView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.pending_window_activate {
+            self.pending_window_activate = false;
+            window.activate_window();
+        }
+        if self.mini_float_saved_rect.is_some() {
+            let weak_self = cx.weak_entity();
+            let on_restore: Arc<dyn Fn(&mut Window, &mut App) + 'static> =
+                Arc::new(move |_win, cx| {
+                    let _ = weak_self.update(cx, |view, cx| {
+                        view.toggle_mini_float(cx);
+                    });
+                });
+            let hud = self.pane.update(cx, |pane, cx| {
+                pane.render_mini_float_hud_content(window, on_restore, cx)
+            });
+            return CreoEdgeShell::new().id("creo-inspector-shell").center(hud);
+        }
+
+        let theme = cx.creo_theme_for_window(window);
+        let (tab_descriptors, hub_mode, external_count, picker_open, drawer_open, gear_pill) =
+            self.pane.update(cx, |pane, _cx| {
+                (
+                    pane.surface_tab_descriptors(),
+                    pane.hub_mode().clone(),
+                    pane.external_targets().len(),
+                    pane.surface_picker_open(),
+                    pane.latent_drawer_open(),
+                    pane.titlebar_gear_pill(),
+                )
+            });
+
+        let mut titlebar = CreoTitlebar::new().id("inspector-titlebar");
+        let can_open = can_open_target_picker(tab_descriptors.len(), external_count);
+
+        if tab_descriptors.is_empty() && external_count == 0 {
+            let conn_state = match &hub_mode {
+                HubConnectionMode::VpControllerPeer { .. }
+                | HubConnectionMode::StandaloneServer { .. } => PresenceState::Online,
+                HubConnectionMode::Connecting => PresenceState::Reconnecting,
+                HubConnectionMode::Disconnected { .. } => PresenceState::Offline,
+            };
+            titlebar = titlebar
+                .title("Creo Inspector")
+                .left_child(PresenceDot::new("idle-hub-dot", conn_state).diameter(7.0));
+        } else {
+            let (dot_color, display_title) = if let Some(active_desc) = tab_descriptors
+                .iter()
+                .find(|d| d.tier == SurfaceTabVisualTier::ActiveFigure)
+                .or_else(|| tab_descriptors.first())
+            {
+                let dot = if active_desc.is_mode_on {
+                    to_rgba(theme.brand_primary)
+                } else {
+                    to_rgba(theme.text_tertiary).alpha(0.5)
+                };
+                (dot, active_desc.display_title.clone())
+            } else {
+                (
+                    to_rgba(theme.text_tertiary).alpha(0.5),
+                    format!("ターゲット選択 ({external_count})"),
+                )
+            };
+
+            let hover_bg = to_rgba(theme.surface_bg_emphasis);
+            let mut switcher = div()
+                .id("titlebar-surface-switcher")
+                .aria_label(SharedString::from(format!("対象アプリ: {display_title}")))
+                .h(logical_px(25.0))
+                .px(logical_px(8.0))
+                .rounded(logical_px(6.0))
+                .bg(if picker_open {
+                    to_rgba(theme.surface_bg_emphasis)
+                } else {
+                    to_rgba(theme.surface_surface)
+                })
+                .border_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .flex()
+                .items_center()
+                .gap(logical_px(6.0))
+                .child(
+                    div()
+                        .w(logical_px(6.0))
+                        .h(logical_px(6.0))
+                        .flex_shrink_0()
+                        .rounded(logical_px(tokens::RADIUS_FULL))
+                        .bg(dot_color),
+                )
+                .child(
+                    div()
+                        .text_size(logical_px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(to_rgba(theme.text_primary))
+                        .min_w_0()
+                        .max_w(logical_px(160.0))
+                        .truncate()
+                        .child(SharedString::from(display_title)),
+                );
+
+            if can_open {
+                switcher = switcher
+                    .role(Role::Button)
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_bg))
+                    .child(
+                        CreoIcon::new(if picker_open {
+                            CreoIconName::ChevronUp
+                        } else {
+                            CreoIconName::ChevronDown
+                        })
+                        .size(CreoIconSize::Xs)
+                        .color(to_rgba(theme.text_tertiary)),
+                    )
+                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                        this.pane.update(cx, |p, cx| p.toggle_surface_picker(cx));
+                        cx.notify();
+                    }));
+            }
+
+            titlebar = titlebar.left(switcher);
+        }
+
+        let gear_active = gear_pill.as_ref().is_some_and(|(_, active)| *active);
+        let gear_aria = match &gear_pill {
+            Some((summary, true)) => format!("物理機材・テーマ設定 ({summary} 連動中)"),
+            Some((summary, false)) => format!("物理機材・テーマ設定 ({summary})"),
+            None => "物理機材・テーマ設定".to_owned(),
+        };
+        titlebar = titlebar.right_child(
+            CreoTitlebarButton::new("toggle-latent-drawer", CreoIconName::Faders)
+                .aria_label(gear_aria)
+                .active(drawer_open || gear_active)
+                .on_click(cx.listener(|this, _ev, _win, cx| {
+                    this.pane.update(cx, |p, cx| p.toggle_latent_drawer(cx));
+                    cx.notify();
+                })),
+        );
+
+        if supports_window_mini_float() {
+            titlebar = titlebar.right_child(
+                CreoTitlebarButton::new("toggle-mini-float", CreoIconName::ChevronUp)
+                    .aria_label("ミニ Float HUD へ縮小（ディスプレイ右上）")
+                    .on_click(cx.listener(|this, _ev, _win, cx| {
+                        this.toggle_mini_float(cx);
+                    })),
+            );
+        }
+
+        if supports_window_always_on_top() {
+            let pinned = self.always_on_top;
+            titlebar = titlebar.right_child(
+                CreoTitlebarButton::new(
+                    "toggle-always-on-top",
+                    if pinned {
+                        CreoIconName::PushPinFill
+                    } else {
+                        CreoIconName::PushPin
+                    },
+                )
+                .aria_label(if pinned {
+                    "最前面固定を解除 (Always on Top: ON)"
+                } else {
+                    "ウィンドウを最前面に固定 (Always on Top: OFF)"
+                })
+                .active(pinned)
+                .on_click(cx.listener(|this, _ev, _win, cx| {
+                    this.toggle_always_on_top(cx);
+                })),
+            );
+        }
+
+        CreoEdgeShell::new()
+            .id("creo-inspector-shell")
+            .up_edge(titlebar)
+            .center(div().size_full().child(self.pane.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_picker_opens_for_multiple_surfaces_or_any_external_candidate() {
+        assert!(!can_open_target_picker(0, 0));
+        assert!(!can_open_target_picker(1, 0));
+        assert!(can_open_target_picker(2, 0));
+        assert!(can_open_target_picker(0, 1));
+        assert!(can_open_target_picker(1, 1));
+    }
+
+    #[test]
+    fn external_lane_binder_links_clicked_local_url_lane_to_newly_connected_surface() {
+        let mut binder = ExternalLaneBinder::default();
+        binder.arm(
+            Some("creo-site".into()),
+            Some("agent@creo-ui/my-lane".into()),
+        );
+
+        // Unrelated surface does not steal the hint-scoped binding.
+        assert_eq!(
+            binder.take_for_new_surface("vp-app#0", "Vantage Point"),
+            None
+        );
+
+        // Matching surface consumes the bound lane once.
+        assert_eq!(
+            binder.take_for_new_surface("site#1", "creo-site"),
+            Some("agent@creo-ui/my-lane".into())
+        );
+        assert_eq!(binder.take_for_new_surface("site#2", "creo-site"), None);
+
+        // Hint-free external target binds the very next new surface.
+        binder.arm(None, Some("agent@vantage-point".into()));
+        assert_eq!(
+            binder.take_for_new_surface("any#0", "AnyApp"),
+            Some("agent@vantage-point".into())
+        );
+
+        // Arming with None lane clears any stale binding, and bindings expire after TTL.
+        let t0 = Instant::now();
+        binder.arm_at(None, Some("agent@stale".into()), t0);
+        binder.arm_at(None, None, t0);
+        assert_eq!(binder.take_for_new_surface_at("any#1", "AnyApp", t0), None);
+
+        binder.arm_at(None, Some("agent@expiring".into()), t0);
+        assert_eq!(
+            binder.take_for_new_surface_at("any#2", "AnyApp", t0 + Duration::from_secs(61)),
+            None
+        );
     }
 }

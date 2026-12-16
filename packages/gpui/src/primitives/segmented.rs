@@ -152,7 +152,7 @@ impl CreoSegmented {
 
 impl RenderOnce for CreoSegmented {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let (min_h, pad_x, pad_y, font_px) = segmented_metrics(self.size);
         let focus_ring = to_rgba(theme.focus_ring_color);
 
