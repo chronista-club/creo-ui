@@ -10,7 +10,10 @@ use gpui::{
 };
 
 use crate::{
-    primitives::slider::CreoKnobBadge,
+    primitives::{
+        icon::{CreoIcon, CreoIconName, CreoIconSize},
+        slider::CreoKnobBadge,
+    },
     theme::{CreoAppThemeExt, apply_creo_ui_font, logical_px, readable_brand_text, to_rgba},
 };
 
@@ -40,7 +43,50 @@ pub(crate) const fn use_compact_stepper(len: usize) -> bool {
 }
 
 type SelectChangeHandler = Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
+type SelectToggleOpenHandler = Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
 type SelectResetHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
+#[must_use]
+pub(crate) fn resolve_dropdown_trigger_label(
+    options: &[SharedString],
+    selected_index: usize,
+    display_value: Option<&SharedString>,
+    placeholder: Option<&SharedString>,
+) -> SharedString {
+    if let Some(explicit) = display_value.filter(|s| !s.is_empty()) {
+        return explicit.clone();
+    }
+    if !options.is_empty() {
+        return options[selected_index.min(options.len() - 1)].clone();
+    }
+    placeholder
+        .cloned()
+        .unwrap_or_else(|| SharedString::from("選択なし"))
+}
+
+#[must_use]
+pub(crate) fn next_enabled_dropdown_index(
+    len: usize,
+    disabled_mask: &[bool],
+    current: usize,
+    delta: isize,
+) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let is_disabled = |idx: usize| disabled_mask.get(idx).copied().unwrap_or(false);
+    if (0..len).all(is_disabled) {
+        return None;
+    }
+    let mut probe = current.min(len - 1);
+    for _ in 0..len {
+        probe = step_select_index(len, probe, delta, true)?;
+        if !is_disabled(probe) {
+            return Some(probe);
+        }
+    }
+    None
+}
 
 #[derive(IntoElement)]
 pub struct CreoSelect {
@@ -48,12 +94,18 @@ pub struct CreoSelect {
     label: Option<SharedString>,
     options: Vec<SharedString>,
     selected_index: usize,
+    dropdown_open: Option<bool>,
+    display_value: Option<SharedString>,
+    placeholder: Option<SharedString>,
+    disabled_options: Vec<bool>,
+    leading_dot: Option<Rgba>,
     knob_badge: Option<CreoKnobBadge>,
     ground_key: Option<SharedString>,
     ground_accent: Option<Rgba>,
     modified: bool,
     disabled: bool,
     on_select: Option<SelectChangeHandler>,
+    on_toggle_open: Option<SelectToggleOpenHandler>,
     on_reset: Option<SelectResetHandler>,
 }
 
@@ -69,14 +121,72 @@ impl CreoSelect {
             label: None,
             options: options.into_iter().map(Into::into).collect(),
             selected_index,
+            dropdown_open: None,
+            display_value: None,
+            placeholder: None,
+            disabled_options: Vec::new(),
+            leading_dot: None,
             knob_badge: None,
             ground_key: None,
             ground_accent: None,
             modified: false,
             disabled: false,
             on_select: None,
+            on_toggle_open: None,
             on_reset: None,
         }
+    }
+
+    /// Render as a 1-liner expandable dropdown (`[value ▾]`) instead of multi-chip wrap / stepper.
+    /// Non-selected options remain hidden until `open == true`, minimizing vertical space in narrow Peeks.
+    #[must_use]
+    pub const fn dropdown(mut self, open: bool) -> Self {
+        self.dropdown_open = Some(open);
+        self
+    }
+
+    /// Override the closed 1-liner dropdown summary text while keeping full option labels inside the menu.
+    #[must_use]
+    pub fn display_value(mut self, text: impl Into<SharedString>) -> Self {
+        let s: SharedString = text.into();
+        if !s.is_empty() {
+            self.display_value = Some(s);
+        }
+        self
+    }
+
+    /// Fallback text displayed in 1-liner dropdown mode when `options` is empty.
+    #[must_use]
+    pub fn placeholder(mut self, text: impl Into<SharedString>) -> Self {
+        let s: SharedString = text.into();
+        if !s.is_empty() {
+            self.placeholder = Some(s);
+        }
+        self
+    }
+
+    /// Per-option disabled flags for 1-liner dropdown items (e.g. unplugged hardware controllers).
+    #[must_use]
+    pub fn disabled_options(mut self, mask: impl IntoIterator<Item = bool>) -> Self {
+        self.disabled_options = mask.into_iter().collect();
+        self
+    }
+
+    /// Optional status dot rendered at the leading edge of the 1-liner dropdown trigger.
+    #[must_use]
+    pub const fn leading_dot(mut self, color: Option<Rgba>) -> Self {
+        self.leading_dot = color;
+        self
+    }
+
+    /// Callback fired when the 1-liner dropdown trigger is clicked or closed after selection.
+    #[must_use]
+    pub fn on_toggle_open(
+        mut self,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_toggle_open = Some(Rc::new(handler));
+        self
     }
 
     #[must_use]
@@ -251,6 +361,279 @@ impl RenderOnce for CreoSelect {
             }
 
             root = root.child(header_row);
+        }
+
+        if let Some(is_open) = self.dropdown_open {
+            let trigger_text = resolve_dropdown_trigger_label(
+                &self.options,
+                active_idx,
+                self.display_value.as_ref(),
+                self.placeholder.as_ref(),
+            );
+            let hover_bg = to_rgba(theme.surface_bg_emphasis);
+            let trigger_bg = if is_open {
+                to_rgba(theme.surface_bg_emphasis)
+            } else {
+                to_rgba(theme.surface_surface)
+            };
+            let trigger_border = if is_open {
+                to_rgba(theme.brand_primary)
+            } else {
+                to_rgba(theme.surface_border)
+            };
+            let trigger_fg = if len == 0 && self.display_value.is_none() {
+                to_rgba(theme.text_tertiary)
+            } else {
+                to_rgba(theme.text_primary)
+            };
+
+            let mut left_cluster = div()
+                .flex()
+                .items_center()
+                .gap(logical_px(6.0))
+                .min_w_0()
+                .flex_1();
+            if let Some(dot) = self.leading_dot {
+                left_cluster = left_cluster.child(
+                    div()
+                        .w(logical_px(6.0))
+                        .h(logical_px(6.0))
+                        .flex_shrink_0()
+                        .rounded(logical_px(tokens::RADIUS_FULL))
+                        .bg(dot),
+                );
+            }
+            left_cluster = left_cluster.child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(trigger_fg)
+                    .truncate()
+                    .child(trigger_text.clone()),
+            );
+
+            let mut trigger = div()
+                .id((self.id.clone(), SharedString::from("dropdown-trigger")))
+                .role(Role::Button)
+                .aria_label(trigger_text)
+                .w_full()
+                .min_w_0()
+                .h(logical_px(26.0))
+                .px(logical_px(8.0))
+                .rounded(logical_px(tokens::RADIUS_XS))
+                .bg(trigger_bg)
+                .border_1()
+                .border_color(trigger_border)
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(logical_px(6.0))
+                .child(left_cluster)
+                .child(
+                    CreoIcon::new(if is_open {
+                        CreoIconName::ChevronUp
+                    } else {
+                        CreoIconName::ChevronDown
+                    })
+                    .size(CreoIconSize::Xs)
+                    .color(to_rgba(theme.text_tertiary)),
+                );
+
+            if self.disabled {
+                trigger = trigger.opacity(0.5).cursor(CursorStyle::Arrow);
+            } else {
+                trigger = trigger
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_bg))
+                    .focus_visible(move |s| s.border_2().border_color(focus_ring));
+                if let Some(toggle_cb) = self.on_toggle_open.clone() {
+                    trigger = trigger.on_click(move |_ev, window, cx| {
+                        let next = !is_open;
+                        toggle_cb(&next, window, cx);
+                    });
+                }
+                if self.on_toggle_open.is_some() || self.on_select.is_some() {
+                    let toggle_for_key = self.on_toggle_open.clone();
+                    let on_sel_key = self.on_select.clone();
+                    let disabled_mask_key = self.disabled_options.clone();
+                    trigger = trigger.on_key_down(move |ev, window, cx| {
+                        match ev.keystroke.key.as_str() {
+                            "escape" if is_open => {
+                                if let Some(tcb) = &toggle_for_key {
+                                    tcb(&false, window, cx);
+                                }
+                            }
+                            "enter" | "space" => {
+                                if let Some(tcb) = &toggle_for_key {
+                                    let next = !is_open;
+                                    tcb(&next, window, cx);
+                                }
+                            }
+                            "up" | "left" => {
+                                if let Some(cb) = &on_sel_key
+                                    && let Some(next_idx) = next_enabled_dropdown_index(
+                                        len,
+                                        &disabled_mask_key,
+                                        active_idx,
+                                        -1,
+                                    )
+                                {
+                                    cb(&next_idx, window, cx);
+                                }
+                            }
+                            "down" | "right" => {
+                                if let Some(cb) = &on_sel_key
+                                    && let Some(next_idx) = next_enabled_dropdown_index(
+                                        len,
+                                        &disabled_mask_key,
+                                        active_idx,
+                                        1,
+                                    )
+                                {
+                                    cb(&next_idx, window, cx);
+                                }
+                            }
+                            _ => {}
+                        }
+                    });
+                }
+            }
+
+            root = root.w_full().min_w_0().child(trigger);
+
+            if is_open && !self.disabled {
+                let mut menu = div()
+                    .id((self.id.clone(), SharedString::from("dropdown-menu")))
+                    .w_full()
+                    .max_h(logical_px(184.0))
+                    .overflow_y_scroll()
+                    .p(logical_px(3.0))
+                    .rounded(logical_px(tokens::RADIUS_S))
+                    .bg(to_rgba(theme.surface_surface))
+                    .border_1()
+                    .border_color(to_rgba(theme.surface_border))
+                    .flex()
+                    .flex_col()
+                    .gap(logical_px(2.0));
+
+                if len == 0 {
+                    let empty_msg = self
+                        .placeholder
+                        .unwrap_or_else(|| SharedString::from("選択可能な項目はありません"));
+                    menu = menu.child(
+                        div()
+                            .px(logical_px(8.0))
+                            .py(logical_px(5.0))
+                            .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(empty_msg),
+                    );
+                } else {
+                    let active_fg = readable_brand_text(&theme, theme.brand_primary_subtle);
+                    let base_id = self.id.clone();
+                    let on_select = self.on_select.clone();
+                    let on_toggle = self.on_toggle_open.clone();
+                    let disabled_mask = self.disabled_options;
+
+                    menu = menu.children(self.options.into_iter().enumerate().map(
+                        move |(idx, opt)| {
+                            let is_selected = idx == active_idx;
+                            let opt_disabled = disabled_mask.get(idx).copied().unwrap_or(false);
+                            let row_hover_bg = to_rgba(theme.surface_bg_emphasis);
+                            let row_bg = if is_selected {
+                                to_rgba(theme.brand_primary_subtle)
+                            } else {
+                                to_rgba(theme.surface_surface).alpha(0.0)
+                            };
+                            let row_fg = if opt_disabled {
+                                to_rgba(theme.text_tertiary)
+                            } else if is_selected {
+                                active_fg
+                            } else {
+                                to_rgba(theme.text_primary)
+                            };
+
+                            let check_slot = if is_selected {
+                                div()
+                                    .w(logical_px(12.0))
+                                    .flex_shrink_0()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        CreoIcon::new(CreoIconName::Check)
+                                            .size(CreoIconSize::Xs)
+                                            .color(active_fg),
+                                    )
+                            } else {
+                                div().w(logical_px(12.0)).flex_shrink_0()
+                            };
+
+                            let mut item = div()
+                                .id((base_id.clone(), SharedString::from(format!("opt-{idx}"))))
+                                .role(Role::RadioButton)
+                                .aria_label(opt.clone())
+                                .aria_toggled(if is_selected {
+                                    Toggled::True
+                                } else {
+                                    Toggled::False
+                                })
+                                .w_full()
+                                .min_w_0()
+                                .px(logical_px(7.0))
+                                .py(logical_px(4.5))
+                                .rounded(logical_px(tokens::RADIUS_XS))
+                                .bg(row_bg)
+                                .flex()
+                                .items_center()
+                                .gap(logical_px(6.0))
+                                .child(check_slot)
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .flex_1()
+                                        .text_size(logical_px(tokens::TYPOGRAPHY_SIZE_XS))
+                                        .font_weight(if is_selected {
+                                            gpui::FontWeight::SEMIBOLD
+                                        } else {
+                                            gpui::FontWeight::NORMAL
+                                        })
+                                        .text_color(row_fg)
+                                        .truncate()
+                                        .child(opt),
+                                );
+
+                            if opt_disabled {
+                                item = item.opacity(0.55).cursor(CursorStyle::Arrow);
+                            } else {
+                                item = item.cursor_pointer();
+                                if !is_selected {
+                                    item = item.hover(move |s| s.bg(row_hover_bg));
+                                }
+                                let sel_cb = on_select.clone();
+                                let tog_cb = on_toggle.clone();
+                                item = item.on_click(move |_ev, window, cx| {
+                                    if let Some(cb) = &sel_cb {
+                                        cb(&idx, window, cx);
+                                    }
+                                    if let Some(tcb) = &tog_cb {
+                                        tcb(&false, window, cx);
+                                    }
+                                });
+                            }
+                            item
+                        },
+                    ));
+                }
+
+                root = root.child(menu);
+            }
+
+            return root;
         }
 
         if len == 0 {
@@ -453,5 +836,44 @@ mod tests {
         assert!(!use_compact_stepper(6));
         assert!(use_compact_stepper(7));
         assert!(use_compact_stepper(16));
+    }
+
+    #[test]
+    fn dropdown_trigger_label_and_enabled_navigation_skip_disabled_options() {
+        let opts = vec![
+            SharedString::from("ROTO-CONTROL · 使用中"),
+            SharedString::from("LPD8 mk2 · 未接続"),
+            SharedString::from("nanoKONTROL2 · 待機"),
+        ];
+        assert_eq!(
+            resolve_dropdown_trigger_label(&opts, 0, None, None).as_ref(),
+            "ROTO-CONTROL · 使用中"
+        );
+        let custom = SharedString::from("ROTO (+1) · 使用中");
+        assert_eq!(
+            resolve_dropdown_trigger_label(&opts, 0, Some(&custom), None).as_ref(),
+            "ROTO (+1) · 使用中"
+        );
+        let empty_ph = SharedString::from("物理機材なし");
+        assert_eq!(
+            resolve_dropdown_trigger_label(&[], 0, None, Some(&empty_ph)).as_ref(),
+            "物理機材なし"
+        );
+
+        let disabled = vec![false, true, false];
+        assert_eq!(
+            next_enabled_dropdown_index(3, &disabled, 0, 1),
+            Some(2),
+            "forward step must skip disabled index 1"
+        );
+        assert_eq!(
+            next_enabled_dropdown_index(3, &disabled, 2, -1),
+            Some(0),
+            "backward step must skip disabled index 1"
+        );
+        assert_eq!(
+            next_enabled_dropdown_index(3, &[true, true, true], 0, 1),
+            None
+        );
     }
 }

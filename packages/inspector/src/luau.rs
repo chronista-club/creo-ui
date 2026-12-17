@@ -13,16 +13,45 @@ use mlua::{Function, Lua, RegistryKey, Table, UserData, UserDataMethods, Value, 
 
 pub const BUILTIN_NANOKONTROL2_LUAU: &str = include_str!("../builtin/nanokontrol2.luau");
 pub const BUILTIN_ROTO_LUAU: &str = include_str!("../builtin/roto.luau");
+pub const BUILTIN_LPD8_LUAU: &str = include_str!("../builtin/lpd8.luau");
 const DEFAULT_MEMORY_LIMIT: usize = 4 * 1024 * 1024;
 const INSTRUCTION_LIMIT: usize = 100_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MidiMsg {
-    Cc { channel: u8, cc: u8, value: u8 },
-    NoteOn { channel: u8, note: u8, velocity: u8 },
-    NoteOff { channel: u8, note: u8, velocity: u8 },
-    PitchBend { channel: u8, bend: i16 },
-    SysEx { bytes: Vec<u8> },
+    Cc {
+        channel: u8,
+        cc: u8,
+        value: u8,
+    },
+    NoteOn {
+        channel: u8,
+        note: u8,
+        velocity: u8,
+    },
+    NoteOff {
+        channel: u8,
+        note: u8,
+        velocity: u8,
+    },
+    /// Monophonic Channel Pressure / Aftertouch (`0xD0 | ch, pressure`, 2 bytes).
+    Aftertouch {
+        channel: u8,
+        pressure: u8,
+    },
+    /// Polyphonic Key Pressure / Aftertouch (`0xA0 | ch, note, pressure`, 3 bytes).
+    PolyAftertouch {
+        channel: u8,
+        note: u8,
+        pressure: u8,
+    },
+    PitchBend {
+        channel: u8,
+        bend: i16,
+    },
+    SysEx {
+        bytes: Vec<u8>,
+    },
 }
 
 impl MidiMsg {
@@ -36,11 +65,17 @@ impl MidiMsg {
                 bytes: bytes.to_vec(),
             });
         }
+        let status = bytes[0] & 0xF0;
+        let channel = (bytes[0] & 0x0F) + 1;
+        if status == 0xD0 && bytes.len() >= 2 {
+            return Some(Self::Aftertouch {
+                channel,
+                pressure: bytes[1] & 0x7F,
+            });
+        }
         if bytes.len() < 3 {
             return None;
         }
-        let status = bytes[0] & 0xF0;
-        let channel = (bytes[0] & 0x0F) + 1;
         let d1 = bytes[1] & 0x7F;
         let d2 = bytes[2] & 0x7F;
         match status {
@@ -58,6 +93,11 @@ impl MidiMsg {
                 channel,
                 note: d1,
                 velocity: d2,
+            }),
+            0xA0 => Some(Self::PolyAftertouch {
+                channel,
+                note: d1,
+                pressure: d2,
             }),
             0xB0 => Some(Self::Cc {
                 channel,
@@ -87,6 +127,14 @@ pub struct ScriptEditorState {
     pub has_next_bank: bool,
     pub change_count: usize,
     pub armed_slots: [bool; 8],
+    /// Per-slot RGB color (`[0, 0, 0]` when unoccupied) for full-RGB pad controllers (e.g. AKAI LPD8 mk2).
+    pub slot_rgbs: [[u8; 3]; 8],
+    /// Per-slot active/illuminated flag (`true` when toggled ON or modified from initial baseline).
+    pub slot_active: [bool; 8],
+    /// Per-slot continuous touch/pressure (`0.0..=1.0`) for pressure-sensitive RGB pads (e.g. AKAI LPD8 mk2).
+    pub slot_touches: [f32; 8],
+    /// Per-slot active finger/mouse touch gate (`true` while a pad is held down).
+    pub slot_touch_active: [bool; 8],
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,6 +144,8 @@ pub enum ScriptAction {
     StepEditorTab(i32),
     StepEditorBank(i32),
     SetEditorKnob { slot: u8, value: f64 },
+    PressEditorSlotButton { slot: u8 },
+    SetEditorSlotTouch { slot: u8, value: f64, active: bool },
     SetRotoKnob { seat: u8, value: f64 },
     SendEditorReview,
     ResetAll,
@@ -180,6 +230,39 @@ impl UserData for ActionSink {
                 });
             Ok(())
         });
+        methods.add_method("press_editor_slot_button", |_, this, slot: i64| {
+            if !(1..=8).contains(&slot) {
+                return Err(mlua::Error::RuntimeError(
+                    "press_editor_slot_button: slot must be 1..=8".into(),
+                ));
+            }
+            this.actions
+                .lock()
+                .unwrap()
+                .push(ScriptAction::PressEditorSlotButton { slot: slot as u8 });
+            Ok(())
+        });
+        methods.add_method(
+            "set_editor_slot_touch",
+            |_, this, (slot, value, active_opt): (i64, f64, Option<bool>)| {
+                if !(1..=8).contains(&slot) || !value.is_finite() {
+                    return Err(mlua::Error::RuntimeError(
+                        "set_editor_slot_touch: slot must be 1..=8 and value finite".into(),
+                    ));
+                }
+                let clamped = value.clamp(0.0, 1.0);
+                let active = active_opt.unwrap_or(clamped > 0.0);
+                this.actions
+                    .lock()
+                    .unwrap()
+                    .push(ScriptAction::SetEditorSlotTouch {
+                        slot: slot as u8,
+                        value: if active { clamped } else { 0.0 },
+                        active,
+                    });
+                Ok(())
+            },
+        );
         methods.add_method("set_roto_knob", |_, this, (seat, value): (i64, f64)| {
             if !(1..=32).contains(&seat) || !value.is_finite() {
                 return Err(mlua::Error::RuntimeError(
@@ -467,6 +550,21 @@ fn midi_to_lua(lua: &Lua, msg: &MidiMsg) -> mlua::Result<Table> {
             t.set("note", *note)?;
             t.set("velocity", *velocity)?;
         }
+        MidiMsg::Aftertouch { channel, pressure } => {
+            t.set("kind", "aftertouch")?;
+            t.set("channel", *channel)?;
+            t.set("pressure", *pressure)?;
+        }
+        MidiMsg::PolyAftertouch {
+            channel,
+            note,
+            pressure,
+        } => {
+            t.set("kind", "poly_aftertouch")?;
+            t.set("channel", *channel)?;
+            t.set("note", *note)?;
+            t.set("pressure", *pressure)?;
+        }
         MidiMsg::PitchBend { channel, bend } => {
             t.set("kind", "pitch_bend")?;
             t.set("channel", *channel)?;
@@ -510,6 +608,45 @@ fn state_to_lua(lua: &Lua, editor: &ScriptEditorState) -> mlua::Result<Table> {
     }
     armed.set_readonly(true);
     ed.set("armed_slots", armed)?;
+
+    let rgbs_tbl = lua.create_table()?;
+    for (i, &[r, g, b]) in editor.slot_rgbs.iter().enumerate() {
+        let c = lua.create_table()?;
+        c.set(1, r)?;
+        c.set(2, g)?;
+        c.set(3, b)?;
+        c.set_readonly(true);
+        rgbs_tbl.set(i + 1, c)?;
+    }
+    rgbs_tbl.set_readonly(true);
+    ed.set("slot_rgbs", rgbs_tbl)?;
+
+    let active_tbl = lua.create_table()?;
+    for (i, &is_act) in editor.slot_active.iter().enumerate() {
+        active_tbl.set(i + 1, is_act)?;
+    }
+    active_tbl.set_readonly(true);
+    ed.set("slot_active", active_tbl)?;
+
+    let touches_tbl = lua.create_table()?;
+    for (i, &t_val) in editor.slot_touches.iter().enumerate() {
+        let safe = if t_val.is_finite() {
+            t_val.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        touches_tbl.set(i + 1, f64::from(safe))?;
+    }
+    touches_tbl.set_readonly(true);
+    ed.set("slot_touches", touches_tbl)?;
+
+    let touch_act_tbl = lua.create_table()?;
+    for (i, &t_act) in editor.slot_touch_active.iter().enumerate() {
+        touch_act_tbl.set(i + 1, t_act)?;
+    }
+    touch_act_tbl.set_readonly(true);
+    ed.set("slot_touch_active", touch_act_tbl)?;
+
     ed.set_readonly(true);
 
     root.set("pins", pins)?;
@@ -571,12 +708,19 @@ fn candidate_script_paths(gear_id: &str, custom_dir: Option<&Path>) -> Vec<PathB
 }
 
 fn builtin_script_for(gear_id: &str) -> Option<(&'static str, &'static str)> {
-    match gear_id {
-        "nanokontrol" | "nanokontrol2" => {
-            Some(("builtin/nanokontrol2.luau", BUILTIN_NANOKONTROL2_LUAU))
-        }
-        "roto" => Some(("builtin/roto.luau", BUILTIN_ROTO_LUAU)),
-        _ => None,
+    let lower = gear_id.to_ascii_lowercase();
+    if lower == "nanokontrol" || lower == "nanokontrol2" || lower.starts_with("nanokontrol") {
+        Some(("builtin/nanokontrol2.luau", BUILTIN_NANOKONTROL2_LUAU))
+    } else if lower == "roto" || lower.starts_with("roto-") || lower.starts_with("roto_") {
+        Some(("builtin/roto.luau", BUILTIN_ROTO_LUAU))
+    } else if lower == "lpd8"
+        || lower == "lpd8_mk2"
+        || lower == "lpd8mk2"
+        || lower.starts_with("lpd8")
+    {
+        Some(("builtin/lpd8.luau", BUILTIN_LPD8_LUAU))
+    } else {
+        None
     }
 }
 
@@ -792,6 +936,7 @@ mod tests {
             has_next_bank: true,
             change_count: 3,
             armed_slots: [true, false, false, false, false, false, false, false],
+            ..ScriptEditorState::default()
         };
 
         let acts = host
@@ -1082,5 +1227,158 @@ mod tests {
         assert_eq!(restored, vec![ScriptAction::SendEditorReview]);
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn builtin_lpd8_maps_qlink_knobs_pads_and_emits_56_byte_rgb_sysex() {
+        let mut host =
+            LuauScriptHost::from_source("lpd8.luau", BUILTIN_LPD8_LUAU).expect("compile lpd8");
+        let mut state = ScriptEditorState {
+            open: true,
+            ..ScriptEditorState::default()
+        };
+        state.slot_rgbs[0] = [255, 128, 0];
+        state.slot_active[0] = true;
+        state.slot_rgbs[1] = [0, 200, 100];
+        state.slot_active[1] = false;
+
+        // Factory Q-Link knob 1 (CC 70) -> slot 1
+        let knob_act = host
+            .on_midi(
+                &MidiMsg::Cc {
+                    channel: 1,
+                    cc: 70,
+                    value: 127,
+                },
+                &state,
+            )
+            .expect("lpd8 knob");
+        assert_eq!(
+            knob_act,
+            vec![ScriptAction::SetEditorKnob {
+                slot: 1,
+                value: 1.0,
+            }]
+        );
+
+        // RGB Pad 3 (Note 38) -> SetEditorSlotTouch (velocity 100/127) + PressEditorSlotButton { slot: 3 }
+        let pad_act = host
+            .on_midi(
+                &MidiMsg::NoteOn {
+                    channel: 10,
+                    note: 38,
+                    velocity: 100,
+                },
+                &state,
+            )
+            .expect("lpd8 pad");
+        assert_eq!(
+            pad_act,
+            vec![
+                ScriptAction::SetEditorSlotTouch {
+                    slot: 3,
+                    value: 100.0 / 127.0,
+                    active: true,
+                },
+                ScriptAction::PressEditorSlotButton { slot: 3 },
+            ]
+        );
+
+        // 2-byte Monophonic Channel Pressure (`0xD9 0x60` -> ch 10, pressure 96) modulates held Pad 3!
+        let mono_at = MidiMsg::from_raw(&[0xD9, 96]).expect("2-byte channel aftertouch");
+        assert_eq!(
+            mono_at,
+            MidiMsg::Aftertouch {
+                channel: 10,
+                pressure: 96,
+            }
+        );
+        let at_act = host.on_midi(&mono_at, &state).expect("lpd8 aftertouch");
+        assert_eq!(
+            at_act,
+            vec![ScriptAction::SetEditorSlotTouch {
+                slot: 3,
+                value: 96.0 / 127.0,
+                active: true,
+            }]
+        );
+
+        // 3-byte Polyphonic Key Pressure (`0xA9 37 127` -> Pad 2 full pressure)
+        let poly_at = MidiMsg::from_raw(&[0xA9, 37, 127]).expect("3-byte poly aftertouch");
+        assert_eq!(
+            poly_at,
+            MidiMsg::PolyAftertouch {
+                channel: 10,
+                note: 37,
+                pressure: 127,
+            }
+        );
+        let poly_act = host
+            .on_midi(&poly_at, &state)
+            .expect("lpd8 poly aftertouch");
+        assert_eq!(
+            poly_act,
+            vec![ScriptAction::SetEditorSlotTouch {
+                slot: 2,
+                value: 1.0,
+                active: true,
+            }]
+        );
+
+        // NoteOff on Pad 3 releases touch (`0.0, false`)
+        let rel_act = host
+            .on_midi(
+                &MidiMsg::NoteOff {
+                    channel: 10,
+                    note: 38,
+                    velocity: 0,
+                },
+                &state,
+            )
+            .expect("lpd8 pad release");
+        assert_eq!(
+            rel_act,
+            vec![ScriptAction::SetEditorSlotTouch {
+                slot: 3,
+                value: 0.0,
+                active: false,
+            }]
+        );
+
+        // 56-byte AKAI LPD8 mk2 RGB pad LED SysEx (`F0 47 7F 4C 06 00 30 <48B> F7`)
+        let mut rec = LedReconciler::default();
+        let sysex_msgs = host.render_leds(&state, &mut rec).expect("lpd8 leds");
+        assert_eq!(sysex_msgs.len(), 1);
+        let msg = &sysex_msgs[0];
+        assert_eq!(msg.len(), 56);
+        assert_eq!(&msg[0..7], &[0xF0, 0x47, 0x7F, 0x4C, 0x06, 0x00, 0x30]);
+        assert_eq!(msg[55], 0xF7);
+        // Pad 1 (255, 128, 0, active=true -> 100%): 255=(1,127), 128=(1,0), 0=(0,0)
+        assert_eq!(&msg[7..13], &[1, 127, 1, 0, 0, 0]);
+        // Pad 2 (0, 200, 100, active=false, touch=0.0 -> 25% dim idle = 0, 50, 25)
+        assert_eq!(&msg[13..19], &[0, 0, 0, 50, 0, 25]);
+        // Pad 3 (unoccupied `[0, 0, 0]`) stays dark `[0; 6]`
+        assert_eq!(&msg[19..25], &[0, 0, 0, 0, 0, 0]);
+        // Differential reconciler skips duplicate SysEx when state is unchanged
+        assert!(host.render_leds(&state, &mut rec).unwrap().is_empty());
+
+        // Continuous touch pressure on Pad 2 (`touch = 1.0`) swells RGB LED gain from 25% -> 100% (0, 200, 100)!
+        state.slot_touches[1] = 1.0;
+        state.slot_touch_active[1] = true;
+        let touched_msgs = host
+            .render_leds(&state, &mut rec)
+            .expect("lpd8 touched leds");
+        assert_eq!(touched_msgs.len(), 1);
+        // 200 = (1, 72), 100 = (0, 100)
+        assert_eq!(&touched_msgs[0][13..19], &[0, 0, 1, 72, 0, 100]);
+
+        // Even in Standby (`open = false`), occupied slots still illuminate physical LPD8 pads!
+        state.open = false;
+        let mut rec_standby = LedReconciler::default();
+        let standby_msgs = host
+            .render_leds(&state, &mut rec_standby)
+            .expect("lpd8 standby leds");
+        assert_eq!(&standby_msgs[0][7..13], &[1, 127, 1, 0, 0, 0]);
+        assert_eq!(&standby_msgs[0][19..25], &[0, 0, 0, 0, 0, 0]);
     }
 }

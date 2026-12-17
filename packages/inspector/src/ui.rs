@@ -21,10 +21,11 @@ use creo_ui::designer::{ThemeRole, ThemeSlot, ThemeSlotCategory, WcagLevel};
 use creo_ui_gpui::{
     CreoAppThemeExt, CreoButton, CreoButtonSize, CreoButtonVariant, CreoColorSwatch, CreoEdgeShell,
     CreoIcon, CreoIconName, CreoIconSize, CreoInput, CreoKnobBadge, CreoListGap, CreoPill,
-    CreoPillSize, CreoPillVariant, CreoScrollList, CreoSelect, CreoSlider, CreoSliderHardwareCue,
-    CreoSliderTrackGradient, CreoSpatialExt, CreoSwitch, CreoSwitchSize, CreoThemeGlobal,
-    CreoThemeId, CreoTitlebar, CreoTitlebarButton, CreoWindowThemeExt, DeckDirection, PeekAxis,
-    PresenceDot, PresenceState, SliderSpec, SurfacePadding, WindowFloatRestore,
+    CreoPillSize, CreoPillVariant, CreoRack, CreoScrollList, CreoSelect, CreoSlider,
+    CreoSliderHardwareCue, CreoSliderTrackGradient, CreoSpatialExt, CreoSwitch, CreoSwitchSize,
+    CreoThemeGlobal, CreoThemeId, CreoTitlebar, CreoTitlebarButton, CreoWindowThemeExt,
+    DeckDirection, InspectRack, InspectRackColumns, InspectRackVariant, PeekAxis, PresenceDot,
+    PresenceState, RackLinkState, RackOrientation, SliderSpec, SurfacePadding, WindowFloatRestore,
     WindowThemeOverride, deck_direction, enter_window_mini_float, exit_window_mini_float,
     logical_px, readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
     supports_window_mini_float, to_rgba, tokens,
@@ -40,11 +41,13 @@ use tokio::sync::mpsc;
 
 use crate::{
     bank::{
-        BreadcrumbAction, InspectorAction, InspectorTab, MotorMode, ParallelScopeTabTarget,
-        SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier, build_breadcrumbs,
-        build_ground_key_map_from_slots, build_parallel_scope_tabs, build_surface_tab_descriptors,
-        can_submit_review, collect_review_changes, field_is_modified, field_number_value,
-        parse_hex_rgb, slider_spec_for,
+        BANK_SIZE, BreadcrumbAction, InspectorAction, InspectorTab, MotorMode,
+        ParallelScopeTabTarget, SlotButtonOutcome, SurfaceTabDescriptor, SurfaceTabStore,
+        SurfaceTabVisualTier, build_breadcrumbs, build_ground_key_map_from_slots,
+        build_inspect_rack_slots_with_touch, build_parallel_scope_tabs,
+        build_surface_tab_descriptors, can_submit_review, collect_review_changes,
+        field_is_modified, field_number_value, parse_hex_rgb, resolve_inspect_slot_button_action,
+        slider_spec_for,
     },
     deck::{DeckManager, DeckSourceInfo, DeckSourceKind, ProjectedSurface},
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
@@ -66,7 +69,11 @@ const EXTERNAL_LANE_BIND_TTL: Duration = Duration::from_secs(60);
 
 #[cfg(feature = "midi-io")]
 use crate::{
-    bank::{ROTO_SEAT_COUNT, build_roto_seat_specs_from_slots, build_roto_target_norms_from_slots},
+    bank::{
+        LnxGearSelectEntry, ROTO_SEAT_COUNT, build_lnx_gear_select_model,
+        build_roto_seat_specs_from_slots, build_roto_target_norms_from_slots,
+        detect_inspect_rack_variant,
+    },
     gear_bridge::{GearBridgeHandle, GearBridgeSnapshot, GearHardwareEvent, GearUiCommand},
     luau::{ScriptAction, ScriptEditorState},
 };
@@ -276,7 +283,16 @@ pub struct InspectorPane {
     latent_drawer_open: bool,
     surface_picker_open: bool,
     #[cfg(feature = "midi-io")]
-    show_unplugged_gears: bool,
+    lnx_gear_select_open: bool,
+    #[cfg(feature = "midi-io")]
+    selected_gear_id: Option<String>,
+    show_inspect_rack: bool,
+    inspect_rack_folded: bool,
+    inspect_rack_variant: InspectRackVariant,
+    #[cfg_attr(not(feature = "midi-io"), allow(dead_code))]
+    inspect_rack_variant_manual: bool,
+    inspect_rack_columns: InspectRackColumns,
+    inspect_rack_role_label: SharedString,
     prev_surface_order: Option<usize>,
     last_deck_dir: Option<DeckDirection>,
     deck_anim_seq: u64,
@@ -390,7 +406,15 @@ impl InspectorPane {
             latent_drawer_open: false,
             surface_picker_open: false,
             #[cfg(feature = "midi-io")]
-            show_unplugged_gears: false,
+            lnx_gear_select_open: false,
+            #[cfg(feature = "midi-io")]
+            selected_gear_id: None,
+            show_inspect_rack: true,
+            inspect_rack_folded: false,
+            inspect_rack_variant: InspectRackVariant::Roto,
+            inspect_rack_variant_manual: false,
+            inspect_rack_columns: InspectRackColumns::Grid2x4,
+            inspect_rack_role_label: SharedString::from("INSPECT"),
             prev_surface_order: None,
             last_deck_dir: None,
             deck_anim_seq: 0,
@@ -508,6 +532,11 @@ impl InspectorPane {
         self.latent_drawer_open = !self.latent_drawer_open;
         if self.latent_drawer_open {
             self.surface_picker_open = false;
+        } else {
+            #[cfg(feature = "midi-io")]
+            {
+                self.lnx_gear_select_open = false;
+            }
         }
         cx.notify();
     }
@@ -521,6 +550,10 @@ impl InspectorPane {
         self.surface_picker_open = !self.surface_picker_open;
         if self.surface_picker_open {
             self.latent_drawer_open = false;
+            #[cfg(feature = "midi-io")]
+            {
+                self.lnx_gear_select_open = false;
+            }
         }
         cx.notify();
     }
@@ -529,7 +562,181 @@ impl InspectorPane {
     pub fn close_overlays(&mut self, cx: &mut Context<Self>) {
         self.latent_drawer_open = false;
         self.surface_picker_open = false;
+        #[cfg(feature = "midi-io")]
+        {
+            self.lnx_gear_select_open = false;
+        }
         cx.notify();
+    }
+
+    /// Show or hide the embedded [`InspectRack`] (`ROTO` ⇄ `LPD8`) bay inside this pane.
+    pub fn set_show_inspect_rack(&mut self, show: bool, cx: &mut Context<Self>) {
+        if self.show_inspect_rack != show {
+            self.show_inspect_rack = show;
+            cx.notify();
+        }
+    }
+
+    #[must_use]
+    pub const fn show_inspect_rack(&self) -> bool {
+        self.show_inspect_rack
+    }
+
+    /// Fold or unfold the embedded [`InspectRack`] to its `28px` `1U Faceplate`.
+    pub fn set_inspect_rack_folded(&mut self, folded: bool, cx: &mut Context<Self>) {
+        if self.inspect_rack_folded != folded {
+            self.inspect_rack_folded = folded;
+            cx.notify();
+        }
+    }
+
+    #[must_use]
+    pub const fn inspect_rack_folded(&self) -> bool {
+        self.inspect_rack_folded
+    }
+
+    /// Switch the [`InspectRack`] skin (`ROTO Rack` ⇄ `LPD8 Rack`, sharing the exact same 8-slot KDL Deck).
+    pub fn set_inspect_rack_variant(
+        &mut self,
+        variant: InspectRackVariant,
+        cx: &mut Context<Self>,
+    ) {
+        self.inspect_rack_variant_manual = true;
+        if self.inspect_rack_variant != variant {
+            self.inspect_rack_variant = variant;
+            cx.notify();
+        }
+    }
+
+    #[must_use]
+    pub const fn inspect_rack_variant(&self) -> InspectRackVariant {
+        self.inspect_rack_variant
+    }
+
+    /// Configure `2×4` (narrow vertical Peek) vs `1×8` (wide horizontal Peek) column geometry for `ROTO Rack`.
+    pub fn set_inspect_rack_columns(
+        &mut self,
+        columns: InspectRackColumns,
+        cx: &mut Context<Self>,
+    ) {
+        if self.inspect_rack_columns != columns {
+            self.inspect_rack_columns = columns;
+            cx.notify();
+        }
+    }
+
+    /// Override the `1U Faceplate` domain role tag (defaults to `"INSPECT"`).
+    pub fn set_inspect_rack_role_label(
+        &mut self,
+        role: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let next: SharedString = role.into();
+        if self.inspect_rack_role_label != next {
+            self.inspect_rack_role_label = next;
+            cx.notify();
+        }
+    }
+
+    /// Apply an on-screen virtual knob drag on [`InspectRack`] without corrupting Soft-Takeover
+    /// Pickup state (`last_knob_norm` / `armed`) of any leased non-motorized controller (LPD8 / nK2).
+    pub fn apply_virtual_inspect_knob(
+        &mut self,
+        slot_idx: usize,
+        norm: f64,
+        cx: &mut Context<Self>,
+    ) {
+        if slot_idx >= BANK_SIZE {
+            return;
+        }
+        let Some(raw) = self.current_surface() else {
+            return;
+        };
+        let proj = self.decks.project_surface(&raw);
+        self.active_deck_error = proj.source.error;
+        let next_cmd = {
+            let st = self.tabs_core.state_mut(&raw.surface);
+            let slots = st.knob_slots(
+                &proj.snapshot,
+                proj.global_bank_slots.as_deref(),
+                &proj.node_bank_slots,
+            );
+            let slice = st.bank.active_bank_slots(&slots);
+            slice.get(slot_idx).copied().flatten().and_then(|field| {
+                st.bank
+                    .apply_virtual_rack_knob(slot_idx, norm, field)
+                    .map(|v| (field.clone(), v))
+            })
+        };
+        if let Some((field, next_val)) = next_cmd {
+            let val_str = next_val
+                .as_f64()
+                .map(|n| slider_spec_for(&field).format_value(n))
+                .unwrap_or_else(|| next_val.to_string());
+            self.last_live_readout = Some((field.label.clone(), val_str));
+            self.dispatch_deck_set(&raw.surface, &field.id, next_val, cx);
+        }
+    }
+
+    /// Trigger the paired RGB push-button / pad action on slot `0..8` of the active bank.
+    pub fn press_inspect_slot_button(&mut self, slot_idx: usize, cx: &mut Context<Self>) {
+        if slot_idx >= BANK_SIZE {
+            return;
+        }
+        let Some(raw) = self.current_surface() else {
+            return;
+        };
+        let proj = self.decks.project_surface(&raw);
+        self.active_deck_error = proj.source.error;
+        let outcome = {
+            let st = self.tabs_core.state_mut(&raw.surface);
+            let slots = st.knob_slots(
+                &proj.snapshot,
+                proj.global_bank_slots.as_deref(),
+                &proj.node_bank_slots,
+            );
+            let slice = st.bank.active_bank_slots(&slots);
+            slice.get(slot_idx).copied().flatten().and_then(|field| {
+                let cur = proj.snapshot.values.get(&field.id);
+                resolve_inspect_slot_button_action(field, cur)
+            })
+        };
+        match outcome {
+            Some(SlotButtonOutcome::SetValue { field_id, value }) => {
+                self.dispatch_deck_set(&raw.surface, &field_id, value, cx);
+            }
+            Some(SlotButtonOutcome::ResetField { field_id }) => {
+                self.dispatch_deck_reset(&raw.surface, Some(&field_id), cx);
+            }
+            None => {}
+        }
+    }
+
+    /// Update continuous touch / pressure (`0.0..=1.0`) on slot `0..8` of the active [`InspectRack`] bank.
+    /// Synchronizes both on-screen `LPD8 Rack` pressure gauges and connected physical LPD8 RGB pad brightness.
+    pub fn set_inspect_slot_touch(
+        &mut self,
+        slot_idx: usize,
+        norm: f64,
+        active: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if slot_idx >= BANK_SIZE {
+            return;
+        }
+        let Some(raw) = self.current_surface() else {
+            return;
+        };
+        let changed = self
+            .tabs_core
+            .state_mut(&raw.surface)
+            .bank
+            .set_slot_touch(slot_idx, norm, active);
+        if changed {
+            #[cfg(feature = "midi-io")]
+            self.push_hardware_projection();
+            cx.notify();
+        }
     }
 
     #[must_use]
@@ -597,6 +804,7 @@ impl InspectorPane {
                 let keep = this
                     .update(cx, |pane, cx| {
                         pane.gear_snap = snap;
+                        pane.sync_rack_variant_from_gear();
                         pane.push_hardware_projection();
                         cx.notify();
                     })
@@ -641,6 +849,7 @@ impl InspectorPane {
         }));
 
         self.gear = Some(gear);
+        self.sync_rack_variant_from_gear();
         self.push_hardware_projection();
         cx.notify();
     }
@@ -773,6 +982,9 @@ impl InspectorPane {
                             .unwrap_or_else(|| next_val.to_string());
                         self.last_live_readout = Some((field.label.clone(), val_str));
                         self.dispatch_deck_set(&raw.surface, &field.id, next_val, cx);
+                    } else {
+                        // Repaint Soft-Takeover Pickup ghost dot during pre-crossing approach.
+                        cx.notify();
                     }
                 }
             }
@@ -1293,6 +1505,45 @@ impl InspectorPane {
     }
 
     #[cfg(feature = "midi-io")]
+    fn sync_rack_variant_from_gear(&mut self) {
+        if self.inspect_rack_variant_manual {
+            return;
+        }
+        if let Some(active_variant) = self
+            .gear_snap
+            .gears
+            .iter()
+            .filter(|g| g.held_by_us)
+            .find_map(|g| detect_inspect_rack_variant(&g.gear_id, &g.profile_id))
+        {
+            self.inspect_rack_variant = active_variant;
+        }
+    }
+
+    fn inspect_rack_link_state(&self) -> RackLinkState {
+        #[cfg(feature = "midi-io")]
+        {
+            let target = self.inspect_rack_variant;
+            if let Some(held) = self.gear_snap.gears.iter().find(|g| {
+                g.held_by_us
+                    && detect_inspect_rack_variant(&g.gear_id, &g.profile_id) == Some(target)
+            }) {
+                return if held.is_roto_native {
+                    RackLinkState::linked_with("SETUP 10")
+                } else {
+                    RackLinkState::linked()
+                };
+            }
+            if let Some(present) = self.gear_snap.gears.iter().find(|g| {
+                g.present && detect_inspect_rack_variant(&g.gear_id, &g.profile_id) == Some(target)
+            }) {
+                return RackLinkState::standby_with(present.phase_label.clone());
+            }
+        }
+        RackLinkState::Virtual
+    }
+
+    #[cfg(feature = "midi-io")]
     fn held_gear_short_summary(&self) -> Option<String> {
         let names: Vec<&str> = self
             .gear_snap
@@ -1302,6 +1553,11 @@ impl InspectorPane {
             .map(|g| {
                 if g.is_roto_native {
                     "ROTO"
+                } else if g.profile_id == "lpd8"
+                    || g.gear_id.contains("lpd8")
+                    || g.name.contains("LPD8")
+                {
+                    "LPD8"
                 } else if g.gear_id.contains("nanokontrol") || g.name.contains("nanoKONTROL") {
                     "nK2"
                 } else {
@@ -1323,16 +1579,18 @@ impl InspectorPane {
             if let Some(held) = self.held_gear_short_summary() {
                 return Some((held, true));
             }
-            // If ROTO or nanoKONTROL2 is physically connected on LNX (`present`) while configuring or yielded to a peer app,
-            // surface a quiet muted status pill so the user can see & toggle/reclaim it with 1 click.
             let standby = self.gear_snap.gears.iter().find(|g| {
                 g.present
                     && (g.is_roto_native
+                        || g.profile_id == "lpd8"
+                        || g.gear_id.contains("lpd8")
                         || g.gear_id.contains("nanokontrol")
                         || g.name.contains("nanoKONTROL"))
             })?;
             let short = if standby.is_roto_native {
                 "ROTO"
+            } else if standby.profile_id == "lpd8" || standby.gear_id.contains("lpd8") {
+                "LPD8"
             } else {
                 "nK2"
             };
@@ -1397,6 +1655,22 @@ impl InspectorPane {
                         },
                         cx,
                     );
+                }
+                ScriptAction::PressEditorSlotButton { slot } => {
+                    let idx = (slot.saturating_sub(1)) as usize;
+                    if !self.theme_designer.active {
+                        self.press_inspect_slot_button(idx, cx);
+                    }
+                }
+                ScriptAction::SetEditorSlotTouch {
+                    slot,
+                    value,
+                    active,
+                } => {
+                    let idx = (slot.saturating_sub(1)) as usize;
+                    if !self.theme_designer.active {
+                        self.set_inspect_slot_touch(idx, value, active, cx);
+                    }
                 }
                 ScriptAction::SetRotoKnob { seat, value } => {
                     let seat_idx = (seat.saturating_sub(1)) as usize;
@@ -1505,6 +1779,10 @@ impl InspectorPane {
                 has_next_bank: false,
                 change_count: self.theme_designer.current_overrides().len(),
                 armed_slots: [true; 8],
+                slot_rgbs: [[0; 3]; 8],
+                slot_active: [false; 8],
+                slot_touches: [0.0; 8],
+                slot_touch_active: [false; 8],
             };
             let _ = gear_tx.send(GearUiCommand::SyncEditorState {
                 editor: editor_state,
@@ -1514,6 +1792,7 @@ impl InspectorPane {
             return;
         }
         let roto_held = self.roto_is_held();
+        let any_held = self.any_gear_held();
         let motorized = self.active_motor_mode() == MotorMode::Motorized;
         let surface_opt = self.current_surface();
         let (editor_state, roto_seats, roto_targets) = if let Some(raw_surf) = &surface_opt {
@@ -1540,6 +1819,17 @@ impl InspectorPane {
                 armed_slots[i] =
                     field_opt.is_some() && (roto_held || motorized || !needs_pickup || slot.armed);
             }
+            let slot_touches = tab_state.bank.pad_touch;
+            let slot_touch_active = tab_state.bank.pad_touch_active;
+            let (_, slot_rgbs, slot_active) = build_inspect_rack_slots_with_touch(
+                &slice,
+                surf,
+                &tab_state.bank.pickup,
+                &slot_touches,
+                &slot_touch_active,
+                any_held,
+                motorized,
+            );
             let seats = build_roto_seat_specs_from_slots(&slots);
             let targets = build_roto_target_norms_from_slots(&slots, surf);
             (
@@ -1553,6 +1843,10 @@ impl InspectorPane {
                     has_next_bank: count > 0 && idx + 1 < count,
                     change_count: changes.len(),
                     armed_slots,
+                    slot_rgbs,
+                    slot_active,
+                    slot_touches,
+                    slot_touch_active,
                 },
                 seats,
                 Box::new(targets),
@@ -2139,139 +2433,193 @@ impl InspectorPane {
 
         drawer = drawer.child(infra_row);
 
-        // Row 2: LNX Hardware Gears (Connected gears foregrounded; unplugged hidden unless toggled)
+        // Row 2: 1-Liner LNX Controller `CreoSelect` (`[● LNX] [使用中/選択中コントローラ ▾] [接続/解除]`)
+        // Non-selected, peer-held, and unplugged controllers stay hidden until the dropdown opens.
         #[cfg(feature = "midi-io")]
         {
             if let Some(gear_handle) = &self.gear {
-                let present_gears: Vec<_> = self
+                let raw_entries: Vec<LnxGearSelectEntry> = self
                     .gear_snap
                     .gears
                     .iter()
-                    .filter(|g| g.present || g.held_by_us || g.assigned_to_us)
+                    .map(|g| LnxGearSelectEntry {
+                        gear_id: g.gear_id.clone(),
+                        profile_id: g.profile_id.clone(),
+                        name: g.name.clone(),
+                        present: g.present,
+                        held_by_us: g.held_by_us,
+                        assigned_to_us: g.assigned_to_us,
+                        phase_label: g.phase_label.clone(),
+                    })
                     .collect();
-                let unplugged_gears: Vec<_> = self
-                    .gear_snap
-                    .gears
-                    .iter()
-                    .filter(|g| !g.present && !g.held_by_us && !g.assigned_to_us)
-                    .collect();
+                let model =
+                    build_lnx_gear_select_model(&raw_entries, self.selected_gear_id.as_deref());
+                let any_held = model.entries.iter().any(|g| g.held_by_us);
+                let lnx_dot_state = if !self.gear_snap.lnx_connected {
+                    PresenceState::Offline
+                } else if any_held {
+                    PresenceState::Online
+                } else {
+                    PresenceState::Grace
+                };
+                let select_dot = if !self.gear_snap.lnx_connected {
+                    Some(to_rgba(theme.text_tertiary).alpha(0.45))
+                } else if any_held {
+                    Some(to_rgba(theme.brand_primary))
+                } else {
+                    Some(to_rgba(theme.semantic_warning))
+                };
 
-                let mut gear_section = div().flex().flex_col().gap(logical_px(6.0));
-                let mut header = div().flex().items_center().justify_between().child(
+                let lnx_badge = if let Some(toggle_cb) = self.on_toggle_hardware.clone() {
+                    let hover_bg = to_rgba(theme.surface_bg_emphasis);
                     div()
-                        .text_size(logical_px(11.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(to_rgba(theme.text_secondary))
-                        .child("物理コントローラ (LNX Lease)"),
-                );
+                        .id("latent-hardware-opt-in")
+                        .role(Role::Button)
+                        .aria_label("LNX ハードウェア連携を OFF に切替")
+                        .cursor_pointer()
+                        .flex_shrink_0()
+                        .h(logical_px(26.0))
+                        .px(logical_px(7.0))
+                        .rounded(logical_px(tokens::RADIUS_XS))
+                        .bg(to_rgba(theme.surface_surface))
+                        .border_1()
+                        .border_color(to_rgba(theme.surface_border))
+                        .hover(move |s| s.bg(hover_bg))
+                        .flex()
+                        .items_center()
+                        .gap(logical_px(5.0))
+                        .child(PresenceDot::new("lnx-1liner-dot", lnx_dot_state).diameter(6.5))
+                        .child(
+                            div()
+                                .font(cx.resolve_creo_mono_font())
+                                .text_size(logical_px(10.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(to_rgba(theme.text_primary))
+                                .child("LNX"),
+                        )
+                        .on_click(move |_ev, win, cx| {
+                            toggle_cb(false, win, cx);
+                        })
+                        .into_any_element()
+                } else {
+                    div()
+                        .flex_shrink_0()
+                        .h(logical_px(26.0))
+                        .px(logical_px(6.0))
+                        .flex()
+                        .items_center()
+                        .gap(logical_px(5.0))
+                        .child(PresenceDot::new("lnx-1liner-dot", lnx_dot_state).diameter(6.5))
+                        .child(
+                            div()
+                                .font(cx.resolve_creo_mono_font())
+                                .text_size(logical_px(10.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(to_rgba(theme.text_secondary))
+                                .child("LNX"),
+                        )
+                        .into_any_element()
+                };
 
-                if let Some(toggle_cb) = self.on_toggle_hardware.clone() {
-                    header = header.child(
-                        CreoSwitch::new("latent-hardware-opt-in", true)
-                            .label("LNX ON")
-                            .size(CreoSwitchSize::S)
-                            .on_change(move |next, win, cx| {
-                                toggle_cb(*next, win, cx);
+                let entries_for_sel = model.entries.clone();
+                let tx_sel = gear_handle.cmd_tx.clone();
+                let gear_select = CreoSelect::new(
+                    "latent-lnx-controller-select",
+                    model.option_labels.iter().cloned().map(SharedString::from),
+                    model.selected_index,
+                )
+                .dropdown(self.lnx_gear_select_open)
+                .display_value(SharedString::from(model.display_value))
+                .placeholder("物理機材なし (仮想ラック可)")
+                .disabled_options(model.disabled_mask)
+                .leading_dot(select_dot)
+                .on_toggle_open(cx.listener(|this, open: &bool, _win, cx| {
+                    this.lnx_gear_select_open = *open;
+                    cx.notify();
+                }))
+                .on_select(cx.listener(move |this, idx: &usize, _win, cx| {
+                    if let Some(chosen) = entries_for_sel.get(*idx) {
+                        this.selected_gear_id = Some(chosen.gear_id.clone());
+                        if let Some(v) =
+                            detect_inspect_rack_variant(&chosen.gear_id, &chosen.profile_id)
+                        {
+                            this.inspect_rack_variant = v;
+                            this.inspect_rack_variant_manual = true;
+                        }
+                        if chosen.present && !chosen.held_by_us {
+                            let _ = tx_sel.send(GearUiCommand::SetGearEnabled {
+                                gear_id: chosen.gear_id.clone(),
+                                enabled: true,
+                            });
+                        }
+                        cx.notify();
+                    }
+                }));
+
+                let mut one_liner = div()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .items_start()
+                    .gap(logical_px(6.0))
+                    .child(lnx_badge)
+                    .child(div().flex_1().min_w_0().child(gear_select));
+
+                if let Some((toggle_gid, next_enable)) = model.lease_toggle {
+                    let tx_btn = gear_handle.cmd_tx.clone();
+                    let btn_label = if next_enable { "接続" } else { "解除" };
+                    one_liner = one_liner.child(
+                        CreoButton::new("lnx-selected-lease-toggle", btn_label)
+                            .variant(CreoButtonVariant::Secondary)
+                            .size(CreoButtonSize::S)
+                            .on_click(move |_ev, _win, _cx| {
+                                let _ = tx_btn.send(GearUiCommand::SetGearEnabled {
+                                    gear_id: toggle_gid.clone(),
+                                    enabled: next_enable,
+                                });
                             }),
                     );
                 }
 
-                if !unplugged_gears.is_empty() {
-                    let show_unplugged = self.show_unplugged_gears;
-                    let toggle_label = if show_unplugged {
-                        "未接続を隠す".to_owned()
-                    } else {
-                        format!("未接続 ({})", unplugged_gears.len())
-                    };
-                    let hover_fg = to_rgba(theme.text_primary);
-                    header = header.child(
-                        div()
-                            .id("toggle-unplugged-gears")
-                            .role(Role::Button)
-                            .cursor_pointer()
-                            .text_size(logical_px(11.0))
-                            .text_color(to_rgba(theme.text_tertiary))
-                            .hover(move |s| s.text_color(hover_fg))
-                            .on_click(cx.listener(|this, _ev, _win, cx| {
-                                this.show_unplugged_gears = !this.show_unplugged_gears;
-                                cx.notify();
-                            }))
-                            .child(SharedString::from(toggle_label)),
-                    );
-                }
-                gear_section = gear_section.child(header);
+                drawer = drawer.child(one_liner);
 
-                let mut chips = div().flex().flex_wrap().items_center().gap(logical_px(6.0));
-
-                let visible_gears = present_gears.iter().copied().chain(
-                    unplugged_gears
-                        .iter()
-                        .copied()
-                        .filter(|_| self.show_unplugged_gears),
-                );
-
-                let mut count_rendered = 0usize;
-                for g in visible_gears {
-                    count_rendered += 1;
-                    let gid = g.gear_id.clone();
-                    let next_enable = !g.held_by_us && !g.assigned_to_us;
-                    let tx = gear_handle.cmd_tx.clone();
-                    let btn_label = format!("{} · {}", g.name, g.phase_label);
-                    chips = chips.child(
-                        CreoButton::new(
-                            SharedString::from(format!("gear-{gid}")),
-                            SharedString::from(btn_label),
-                        )
-                        .variant(CreoButtonVariant::Secondary)
-                        .size(CreoButtonSize::S)
-                        .selected(g.held_by_us)
-                        .disabled(!g.present)
-                        .on_click(move |_ev, _win, _cx| {
-                            let _ = tx.send(GearUiCommand::SetGearEnabled {
-                                gear_id: gid.clone(),
-                                enabled: next_enable,
-                            });
-                        }),
-                    );
+                for g in &self.gear_snap.gears {
                     if let Some(err) = &g.luau_error {
-                        chips = chips.child(
-                            CreoPill::new(SharedString::from(format!("Luau: {err}")))
+                        drawer = drawer.child(
+                            CreoPill::new(SharedString::from(format!("{} Luau: {err}", g.name)))
                                 .variant(CreoPillVariant::Error)
                                 .size(CreoPillSize::S),
                         );
                     }
                 }
-
-                if count_rendered == 0 {
-                    chips = chips.child(
-                        div()
-                            .text_size(logical_px(11.0))
-                            .text_color(to_rgba(theme.text_tertiary))
-                            .child(
-                                "接続中の物理機材はありません（USB / MIDI 接続で自動認識します）",
-                            ),
-                    );
-                }
-
-                gear_section = gear_section.child(chips);
-                drawer = drawer.child(gear_section);
             } else if let Some(toggle_cb) = self.on_toggle_hardware.clone() {
                 drawer = drawer.child(
                     div()
+                        .w_full()
                         .flex()
                         .items_center()
                         .justify_between()
                         .gap(logical_px(6.0))
                         .child(
                             div()
-                                .text_size(logical_px(11.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(to_rgba(theme.text_secondary))
-                                .child("物理コントローラ (LNX Lease)"),
+                                .flex()
+                                .items_center()
+                                .gap(logical_px(6.0))
+                                .child(
+                                    PresenceDot::new("lnx-1liner-off-dot", PresenceState::Offline)
+                                        .diameter(6.5),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(logical_px(11.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(to_rgba(theme.text_secondary))
+                                        .child("LNX コントローラ (未接続 · 仮想ラック操作可)"),
+                                ),
                         )
                         .child(
                             CreoSwitch::new("latent-hardware-opt-in", false)
-                                .label("LNX 接続")
+                                .label("LNX ON")
                                 .size(CreoSwitchSize::S)
                                 .on_change(move |next, win, cx| {
                                     toggle_cb(*next, win, cx);
@@ -4782,6 +5130,10 @@ impl Render for InspectorPane {
         }
 
         let motorized = self.active_motor_mode() == MotorMode::Motorized;
+        let rack_motorized = match self.inspect_rack_variant {
+            InspectRackVariant::Lpd8 => false,
+            InspectRackVariant::Roto => motorized,
+        };
         let (
             current_scope,
             modified_only,
@@ -4791,6 +5143,7 @@ impl Render for InspectorPane {
             badge_by_id,
             cue_by_id,
             ground_key_by_id,
+            inspect_rack_slots,
             visible_fields,
             collapsed_groups,
             local_banner,
@@ -4809,6 +5162,15 @@ impl Render for InspectorPane {
             tab_state.bank.sync_bank_option_slots(&slice, &surf);
             let b_count = tab_state.bank.bank_count(slots.len());
             let b_idx = tab_state.bank.clamped_bank_index(slots.len());
+            let (rack_slots, _, _) = build_inspect_rack_slots_with_touch(
+                &slice,
+                &surf,
+                &tab_state.bank.pickup,
+                &tab_state.bank.pad_touch,
+                &tab_state.bank.pad_touch_active,
+                any_gear_held,
+                rack_motorized,
+            );
 
             // Canonical ROTO LCD / Ground UI key map derived from the exact same `slots` slice as `build_roto_seat_specs_from_slots`.
             let ground_keys = build_ground_key_map_from_slots(&slots, &surf.fields);
@@ -4856,6 +5218,7 @@ impl Render for InspectorPane {
                 badges,
                 cues,
                 ground_keys,
+                rack_slots,
                 filtered,
                 tab_state.collapsed_groups.clone(),
                 tab_state.local_banner.clone(),
@@ -5310,6 +5673,67 @@ impl Render for InspectorPane {
 
         // Build Flat Center List Items
         let mut list_items: Vec<AnyElement> = Vec::new();
+
+        // Mount `CreoRack` (`InspectRack`: `ROTO Rack` ⇄ `LPD8 Rack` isomorphic 8-slot Deck)
+        if self.show_inspect_rack
+            && !(current_scope == InspectorTab::Component && effective_sel.is_none())
+            && inspect_rack_slots.iter().any(|s| s.occupied)
+        {
+            let link_state = self.inspect_rack_link_state();
+            let rack_unit = InspectRack::new(
+                SharedString::from(format!("inspect-rack-{surf_id}")),
+                self.inspect_rack_variant,
+                inspect_rack_slots,
+            )
+            .columns(self.inspect_rack_columns)
+            .role_label(self.inspect_rack_role_label.clone())
+            .link_state(link_state)
+            .bank(bank_idx, bank_count.max(1))
+            .folded(self.inspect_rack_folded)
+            .on_knob_change(
+                cx.listener(|this, (slot_num, next_norm): &(u8, f64), _win, cx| {
+                    let idx = (slot_num.saturating_sub(1)) as usize;
+                    this.apply_virtual_inspect_knob(idx, *next_norm, cx);
+                }),
+            )
+            .on_slot_button(cx.listener(|this, slot_num: &u8, _win, cx| {
+                let idx = (slot_num.saturating_sub(1)) as usize;
+                this.press_inspect_slot_button(idx, cx);
+            }))
+            .on_slot_touch(
+                cx.listener(|this, (slot_num, touch_norm): &(u8, f64), _win, cx| {
+                    let idx = (slot_num.saturating_sub(1)) as usize;
+                    this.set_inspect_slot_touch(idx, *touch_norm, *touch_norm > 0.0, cx);
+                }),
+            )
+            .on_step_bank(cx.listener(|this, delta: &i32, _win, cx| {
+                this.dispatch_action(InspectorAction::StepBank(*delta), cx);
+            }))
+            .on_toggle_fold(cx.listener(|this, folded: &bool, _win, cx| {
+                this.inspect_rack_folded = *folded;
+                cx.notify();
+            }))
+            .on_switch_variant(cx.listener(
+                |this, next_var: &InspectRackVariant, _win, cx| {
+                    this.set_inspect_rack_variant(*next_var, cx);
+                },
+            ));
+
+            let rack_bay = div()
+                .w_full()
+                .px(logical_px(10.0))
+                .py(logical_px(8.0))
+                .bg(to_rgba(theme.surface_bg_subtle).alpha(0.32))
+                .border_b_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .child(
+                    CreoRack::new(SharedString::from(format!("creo-rack-bay-{surf_id}")))
+                        .orientation(RackOrientation::Vertical)
+                        .unit(rack_unit),
+                )
+                .into_any_element();
+            list_items.push(rack_bay);
+        }
 
         if current_scope == InspectorTab::Component
             && effective_sel.is_none()

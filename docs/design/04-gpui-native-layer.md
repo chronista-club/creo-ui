@@ -70,7 +70,7 @@ flowchart TD
 | `PresenceDot` | status indicator | `Online / Grace / Reconnecting / Offline`（`Reconnecting` は reduced-motion 対応パルス） |
 | `CreoSlider` + `CreoKnobBadge` | range slider + MIDI badge | 連続・step 丸め数値調整、サブピクセル連続ストリップ表示（`compact_strip` + `initial_value` 原点マーカー＆図と地コントラスト + `ground_key`）、矢印キー（Shift 10 倍）・リセット `↺`・物理ノブ `1..=8` 番号バッジ（待機＝控えめ枠／捕捉中＝ブランド点灯） |
 | `CreoSwitch` | `.creo-switch` / `CreoSwitch` | `S / M` ピル型トグルスイッチ（`Role::Switch`、Space / Enter キー対応） |
-| `CreoSelect` | `.creo-select` | 任意個数の選択肢チップ（7 択以上は `◀ (i/N) ▶` コンパクトステッパーへ自動切替、ROTO ロータリー段数バッジ対応） |
+| `CreoSelect` | `.creo-select` | 任意個数の選択肢チップ（7 択以上は `◀ (i/N) ▶` コンパクトステッパーへ自動切替、`.dropdown(open)` 指定時は狭幅 Peek で非選択項目をドロップダウン内へ隠す 1 ライナー `[選択値 ▾]` モード、ROTO ロータリー段数バッジ対応） |
 | `CreoColorSwatch` | color swatch | CSS `#hex`・`rgb()`・`oklch()` を純 Rust で sRGB プレビュー変換するカラースウォッチ |
 | `CreoIcon` | `@chronista-club/creo-ui-icons-web` / `Image(systemName:)` | 公式 Phosphor Icons (`@phosphor-icons/core`, MIT) 256×256 SVG 69 種 (`fill="#000000"`) + 任意バイト列 `Svg::data` ベクタ描画・`Xs..Xl`/`Custom`・`CreoTheme` 着色 |
 | `CreoSelectableText` | `.creo-text` (selectable) | 読み取り専用複数行折り返しテキスト・ドラッグ範囲選択・ダブルクリック単語選択・ストリーミング追記時選択維持・`Cmd+C` コピー |
@@ -104,6 +104,17 @@ flowchart TD
 - **物理スプリング (`frame::spring`)**: Hooke の法則に基づく `SpringConfig`（`SNAPPY` / `GENTLE` / `BOUNCY` / `CRITICALLY_DAMPED`）に、`gpui::Animation::with_easing` 直結の `settling_duration()`（`80ms..=1200ms`）・`eval_normalized(t)`・`to_animation()`・`lerp_clamped01` と、リアルタイム目標値変更に無条件安定な解析状態遷移行列 `exp(A * dt)` で追従する `SpringState::step` の両モードを備える（`gpui::SpringConfig` との `From` 相互変換にも対応）。
 - **2.5D Depth-Deck & Edge Peek (`frame::spatial`)**: 文字を滲ませない非リフロー `position: relative` オフセット + 不透明度補間（`DeckDirection` / `deck_direction` / `CreoSpatialExt` / `CreoMotionExt` / `CreoMotionTokens`）。`cx.creo_reduced_motion()` が `true` の場合は `with_animation` を完全にバイパスして最終状態の要素を即座に返す。
 
+### 8. `CreoRack` — Peek 縦横マウント機材ラック基盤 (`rack.rs`, `mem_1Ci6sRf7Vx9ZK1wmCiFmwk` / `mem_1Ci6sZzM7RkmacKCTiUMgM`)
+
+- **空間容器 `CreoRack` と共通 `1U Faceplate` (`RackFaceplate`, `CREO_RACK_1U_HEIGHT_PX = 28px`)**:
+  - 左右の縦 Peek（`RackOrientation::Vertical` = 1-Bay 縦積み）にも下・ワイド Peek（`RackOrientation::Horizontal` = Multi-Bay 横並び）にもマウントできる共通ラック筐体。
+  - 各ラックユニット上端の `1U Faceplate` は機材名・ホスト注入ドメインタグ（`role_label`: VP では `"INSPECT"` / `"LANE"`、音楽アプリでは `"TRACK"` 等）・Bank 切替・`RackLinkState`（`LINKED` / `STANDBY` / `VIRTUAL`）・`1U Folded` 折畳みトグル（折畳み時も 8 スロットの稼働 LED ドットが点灯）を備える。実機 LNX 接続時はモーター・LED・パッドが双方向同期し、USB 未接続時も画面上でそのままマウス操作可能な仮想コントローラとして動作する。
+- **系統 ① `InspectRack`（別名 `TuneRack` — 即座の微調整：`ROTO Rack` ⇄ `LPD8 Rack` 同型 8 スロット投影 & 感圧 Touch パッド UI）**:
+  - `8 × [Knob + RGB Button/Pad + 12文字 Mini LCD + Accent Color + pad_touch/touch_active]`（`InspectSlotSpec`）の単一データモデルを共有し、据え置き **ROTO-CONTROL**（`InspectRackVariant::Roto`：各スロットを `[上: 上縁アクセント色＋12文字名＋現在値の Mini OLED LCD] ＋ [中: ロータリーノブ] ＋ [下: RGB プッシュボタン]` の一体カプセル GUI グループとして `2×4` または `1×8` で描画）と、モバイル **AKAI LPD8 mk2**（`InspectRackVariant::Lpd8`：`[左: 2×4 感圧フル RGB パッド] ＋ [右: 2×4 Q-Link ノブ＋外付け液晶 HUD]`）を 1 クリックで相互切替できる。
+  - `LPD8 Rack` の `2×4` RGB パッドは Touch 値（`pad_touch: 0.0..=1.0`, `touch_active: bool`）を考慮した連続感圧 UI（下から立ち上がる圧力ゲージ `PadPressurePaintElement`・枠線/発光強度スケール・`P1..P8` 横の等幅 `%` 読み出し）を備え、`InspectRack::on_slot_touch`（マウス押下＆上下ドラッグで連続圧力変調・リリース時に `0.0` 通知、`on_slot_button` と共存）で仮想タッチ操作と実機 Velocity / Aftertouch を双方向同期できる（`mem_1Ci71XBszkapFcQQoVs8Ah`）。
+- **系統 ② `ChannelRack`（別名 `LaneRack` / `TrackRack` — 8ch コントロール：`nanoKONTROL2`）**:
+  - `[左: Transport クラスタ（LANE/TRACK ◀ ▶、SESSION/MARKER CYC・SET・◀ ▶、◀◀ ▶▶ ■ ▶ ●）] ＋ [右: 8ch ストリップ（#1..#8 見出し＋ノブ＋S/M/R 色付き LED ボタン＋縦フェーダー）]` を提供し、`ChannelRackLabels::vp_lane()`（VP `#1..#8` Lane & Session Control）と `ChannelRackLabels::audio_track()`（音楽アプリの 8ch Track Control）をラベル注入で切り替えられる。
+
 ## ライセンス境界と機械検査 (`packages/gpui/deny.toml`)
 
 - `zed-industries/zed` モノレポ内の GPL-3.0 / AGPL-3.0 クレートは一切参照せず、crates.io の `gpui 0.3.0`（Apache-2.0）のみを使用する。
@@ -115,7 +126,7 @@ flowchart TD
 - **`zed-industries/zed` リポジトリへ git 依存を向ける**: GPL-3.0 / AGPL-3.0 クレート混入事故を防ぐため、必ず crates.io リリース版（または `zed-industries/gpui` Apache-2.0 単体リポジトリ）のみを使い `cargo deny check licenses` を通す。
 - **`creo_ui::tokens` の寸法値に `creo_ui::Scale` を掛けてから `gpui::px()` に渡す**: `gpui::Pixels` は既に論理 px なので Retina 2x / Windows 150% DPI で二重拡大になる。`logical_px(tokens::SPACING_M)` をそのまま渡す。
 - **`CreoInput` 以外で生のキーイベント `Enter` を直接フックしてフォーム送信する**: 日本語 IME の漢字変換確定 `Enter` で誤送信が起きる。必ず `CreoInput::on_submit`（または `input.is_composing()` ガード）を通す。
-- **手書きの 16 進カラー定数（`rgb(0x...)`）をプリミティブ内に書く**: 色はすべて `cx.creo_theme()`（`CreoTheme` 8 プリセット）または `creo_ui::tokens::*` から導出する。
+- **手書きの 16 進カラー定数（`rgb(0x...)`）をプリミティブ内に書く**: 色はすべて `cx.creo_theme_for_window(window)`（`CreoTheme` 8 プリセット + Window 単位上書き）または `creo_ui::tokens::*` から導出する。
 - **Xcode `MetalToolchain` 未導入の macOS 環境で `runtime_shaders` 無しの `gpui_platform` をビルドする**: 開発環境・example では `gpui_platform` に `features = ["font-kit", "runtime_shaders"]` を付けると `xcrun metal` 無しでビルド・実行できる。
 
 ## Status log
@@ -132,3 +143,4 @@ flowchart TD
 - 2026-12-12: `mem_1ChwU1L9qyogckqqqbd2K4` として、`CreoSlider`（`compact_strip` をサブピクセル連続座標・`PaintQuad` 描画へ刷新）・`CreoSelect`・`CreoSwitch` に物理機材トラック LCD と 1:1 対応する地（Ground）キー表示スロット `ground_key` / `ground_accent` を追加し、`EditorFieldSpec` に `.short()` / `.accent()` を追加。
 - 2026-12-13: `mem_1Chxyw3DVYC56SoWZCy1Uw` として、`packages/gpui/src/shells/pane.rs` を新設し、`@creo-ui/layout` の `"s1 | s2/s3"` 表記と `attention` 重みモデルを継承した `PaneLayout` / `PaneStructure` / `PaneColumn` および `CreoPane` / `CreoPaneContainer` / `PaneSplitter` を追加。
 - 2026-12-17: `mem_1Ci5qip7DjFcXFq2uomTGr` / `mem_1Ci5EnpX4dgzpSAiLJeLo2` / `mem_1Ci5ujLH9DS5B1FLSvhXzf`（Route B Step 1 + KDL×Luau Deck）として、`CreoThemeGlobal` / `CreoAppThemeExt` / `CreoWindowThemeExt` に Window 単位の独立 `CreoTheme` 解決（全プリミティブ・シェル適用・`on_window_closed` 冪等回収）を追加し、`packages/gpui/src/controls.rs` に Physical Control Shape 契約（`Knob`/`Fader`/`Button` + `MiniLcd` SSOT + `ControlColor` 量子化）と 1 行 View Mixin（`.controls(...)` / `cx.control(&SPEC)`）および `CreoEditorHost::set_deck`（`SurfaceOutbound::Deck`）を実装。
+- 2026-12-17: `mem_1Ci6sRf7Vx9ZK1wmCiFmwk` / `mem_1Ci6sZzM7RkmacKCTiUMgM` / `mem_1Ci71XBszkapFcQQoVs8Ah` として、`CreoSelect` に狭幅 Peek 向け 1 ライナー展開ドロップダウンモード（`.dropdown(open)` / `.display_value` / `.disabled_options`）を追加し、`packages/gpui/src/rack.rs` に Peek 縦横マウント機材ラック基盤 `CreoRack`（共通 `1U Faceplate` `RackFaceplate`、感圧 Touch パッド UI `pad_touch` / `on_slot_touch` つきの ROTO ⇄ LPD8 同型 8 スロット微調整ラック `InspectRack` / `TuneRack`、および nanoKONTROL2 8ch コントロールラック `ChannelRack` / `LaneRack` / `TrackRack`）を新設。

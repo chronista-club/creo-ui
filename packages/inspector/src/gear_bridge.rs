@@ -29,6 +29,7 @@ const ROTO_ERROR_BACKOFF: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GearPillStatus {
     pub gear_id: String,
+    pub profile_id: String,
     pub name: String,
     pub present: bool,
     pub held_by_us: bool,
@@ -515,7 +516,9 @@ fn build_bridge_snapshot(
     let mut gears = Vec::new();
     for g in snap.gears.iter().filter(|g| is_relevant_gear(g)) {
         let held_by_us = is_held_by_session(g, &snap.session_id);
-        let assigned_to_us = is_assigned_to_inspector(g);
+        let assigned_to_us = is_assigned_to_inspector(g)
+            && g.state.assignment.expected
+            && g.state.phase != Phase::Off;
         let is_roto_native = is_roto_gear(g);
         let luau_error = active_ios
             .get(&g.state.gear_id)
@@ -547,6 +550,7 @@ fn build_bridge_snapshot(
         };
         gears.push(GearPillStatus {
             gear_id: g.state.gear_id.clone(),
+            profile_id: g.state.profile_id.clone(),
             name: g.state.name.clone(),
             present: g.state.present,
             held_by_us,

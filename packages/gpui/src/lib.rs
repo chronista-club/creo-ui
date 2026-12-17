@@ -6,6 +6,7 @@ pub mod controls;
 pub mod editor_host;
 pub mod frame;
 pub mod primitives;
+pub mod rack;
 pub mod shells;
 pub mod theme;
 
@@ -48,6 +49,15 @@ pub use primitives::{
     surface::{CreoSurface, SurfaceElevation, SurfacePadding},
     switch::{CreoSwitch, CreoSwitchSize},
     textarea::{CreoTextarea, TextareaBuffer, TextareaSubmitMode, bind_creo_textarea_keys},
+};
+pub use rack::{
+    CREO_RACK_1U_HEIGHT_PX, CREO_RACK_SLOT_COUNT, ChannelButtonRole, ChannelRack,
+    ChannelRackLabels, ChannelRackLayout, ChannelStripSpec, ChannelTransportAction,
+    ChannelTransportState, CreoRack, InspectRack, InspectRackColumns, InspectRackVariant,
+    InspectSlotSpec, LaneChannelSpec, LaneRack, Lpd8PadOrder, RackFaceplate, RackLinkState,
+    RackOrientation, TrackButtonRole, TrackChannelSpec, TrackRack, TrackTransportAction,
+    TrackTransportState, TuneRack, TuneRackVariant, TuneSlotSpec, lpd8_pad_grid_indices,
+    rack_norm_from_mouse_y,
 };
 pub use shells::{
     CREO_MACOS_TRAFFIC_LIGHT_BUTTON_HEIGHT_PX, CREO_MACOS_TRAFFIC_LIGHT_INSET_PX,

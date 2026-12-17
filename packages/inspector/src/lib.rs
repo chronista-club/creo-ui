@@ -15,8 +15,10 @@ pub mod theme_designer;
 pub mod ui;
 
 pub use bank::{
-    FieldHardwareColors, InspectorAction, InspectorTab, InspectorVerb, MotorMode,
-    quantize_field_hardware_colors,
+    FieldHardwareColors, InspectorAction, InspectorTab, InspectorVerb, LnxGearSelectEntry,
+    LnxGearSelectModel, MotorMode, SlotButtonOutcome, build_inspect_rack_slots,
+    build_inspect_rack_slots_with_touch, build_lnx_gear_select_model, detect_inspect_rack_variant,
+    quantize_field_hardware_colors, resolve_inspect_slot_button_action,
 };
 pub use deck::{
     DeckControlSpec, DeckDefaultValue, DeckManager, DeckPageSpec, DeckSourceInfo, DeckSourceKind,
