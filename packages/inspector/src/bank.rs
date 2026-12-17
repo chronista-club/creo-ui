@@ -4,7 +4,8 @@
 use std::time::{Duration, Instant};
 
 use creo_ui_gpui::{
-    ControlShape, SliderSpec, derive_mini_lcd_label, quantize_rgb_to_monochrome_led,
+    ControlShape, CreoSliderHardwareCue, InspectRackVariant, InspectSlotSpec, SliderSpec,
+    derive_mini_lcd_label, format_mini_lcd_value, quantize_rgb_to_monochrome_led,
     quantize_rgb_to_xtouch8, tokens::Rgb as CreoRgb,
 };
 use lnx_gear::{gear_profile::ParamSpec, roto_palette::closest_index};
@@ -940,6 +941,8 @@ pub struct BankController {
     pub bank_index: usize,
     pub pickup: [PickupSlot; BANK_SIZE],
     pub roto_touched: [bool; BANK_SIZE],
+    pub pad_touch: [f32; BANK_SIZE],
+    pub pad_touch_active: [bool; BANK_SIZE],
 }
 
 impl Default for BankController {
@@ -949,6 +952,8 @@ impl Default for BankController {
             bank_index: 0,
             pickup: std::array::from_fn(|_| PickupSlot::default()),
             roto_touched: [false; BANK_SIZE],
+            pad_touch: [0.0; BANK_SIZE],
+            pad_touch_active: [false; BANK_SIZE],
         }
     }
 }
@@ -970,6 +975,29 @@ pub fn is_hardware_bindable_field(f: &LinkField) -> bool {
 impl BankController {
     pub fn reset_pickup(&mut self) {
         self.pickup = std::array::from_fn(|_| PickupSlot::default());
+        self.pad_touch = [0.0; BANK_SIZE];
+        self.pad_touch_active = [false; BANK_SIZE];
+    }
+
+    /// Update continuous pad touch / pressure (`0.0..=1.0`) and active touch gate for `slot` (`0..8`).
+    /// Returns `true` when the visual/LED touch state changed enough to warrant a UI/hardware sync.
+    pub fn set_slot_touch(&mut self, slot: usize, norm: f64, active: bool) -> bool {
+        if slot >= BANK_SIZE {
+            return false;
+        }
+        let next_touch = if active && norm.is_finite() {
+            (norm.clamp(0.0, 1.0)) as f32
+        } else {
+            0.0
+        };
+        let prev_touch = self.pad_touch[slot];
+        let prev_active = self.pad_touch_active[slot];
+        if prev_active == active && (prev_touch - next_touch).abs() < 0.002 {
+            return false;
+        }
+        self.pad_touch[slot] = next_touch;
+        self.pad_touch_active[slot] = active;
+        true
     }
 
     pub fn set_tab(&mut self, tab: InspectorTab) {
@@ -1096,7 +1124,13 @@ impl BankController {
                     field_id: expected_id.map(str::to_owned),
                     ..PickupSlot::default()
                 };
+                self.pad_touch[slot_idx] = 0.0;
+                self.pad_touch_active[slot_idx] = false;
                 continue;
+            }
+            if field_opt.is_none() {
+                self.pad_touch[slot_idx] = 0.0;
+                self.pad_touch_active[slot_idx] = false;
             }
             if let Some(field) = field_opt
                 && field.field_type == "number"
@@ -1186,6 +1220,69 @@ impl BankController {
                     in_flight_values: vec![snapped],
                     trigger_latched: false,
                 };
+                Some(json!(snapped))
+            }
+            "boolean" => Some(json!(norm >= 0.5)),
+            "trigger" => {
+                if self.pickup[slot].field_id.as_deref() != Some(field.id.as_str()) {
+                    self.pickup[slot] = PickupSlot {
+                        field_id: Some(field.id.clone()),
+                        ..PickupSlot::default()
+                    };
+                }
+                if norm >= 0.5 {
+                    if !self.pickup[slot].trigger_latched {
+                        self.pickup[slot].trigger_latched = true;
+                        Some(json!(true))
+                    } else {
+                        None
+                    }
+                } else {
+                    self.pickup[slot].trigger_latched = false;
+                    None
+                }
+            }
+            "select" => {
+                let opts = field.constraints.as_ref()?.options.as_ref()?;
+                if opts.is_empty() {
+                    return None;
+                }
+                let idx = ((norm * ((opts.len() - 1) as f64)).round() as usize).min(opts.len() - 1);
+                Some(json!(opts[idx]))
+            }
+            _ => None,
+        }
+    }
+
+    /// Apply an on-screen virtual knob drag (`InspectRack`) without falsely arming or overwriting
+    /// a non-motorized physical controller's Soft-Takeover Pickup position (`last_knob_norm`).
+    ///
+    /// Disarms `pickup[slot]` on `"number"` fields while preserving `last_knob_norm` so leased
+    /// LPD8 / nanoKONTROL2 knobs keep their Soft-Takeover Pickup guard (and amber ghost dot),
+    /// while leased ROTO-CONTROL motors still track immediately via `build_roto_target_norms_from_slots`.
+    pub fn apply_virtual_rack_knob(
+        &mut self,
+        slot: usize,
+        knob_norm: f64,
+        field: &LinkField,
+    ) -> Option<Value> {
+        if slot >= BANK_SIZE || !knob_norm.is_finite() {
+            return None;
+        }
+        let norm = knob_norm.clamp(0.0, 1.0);
+        match field.field_type.as_str() {
+            "number" => {
+                let spec = slider_spec_for(field);
+                let snapped = spec.denormalize_and_snap(norm);
+                if self.pickup[slot].field_id.as_deref() == Some(field.id.as_str()) {
+                    self.pickup[slot].armed = false;
+                    self.pickup[slot].in_flight_values.clear();
+                } else {
+                    self.pickup[slot] = PickupSlot {
+                        field_id: Some(field.id.clone()),
+                        ..PickupSlot::default()
+                    };
+                }
                 Some(json!(snapped))
             }
             "boolean" => Some(json!(norm >= 0.5)),
@@ -1511,6 +1608,361 @@ pub fn build_roto_target_norms(
 ) -> [Option<f64>; ROTO_SEAT_COUNT] {
     let slots: Vec<Option<&LinkField>> = fields.iter().copied().map(Some).collect();
     build_roto_target_norms_from_slots(&slots, surface)
+}
+
+/// Outcome of pressing the RGB push-button / pad paired with slot `1..=8` on an [`InspectRack`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum SlotButtonOutcome {
+    /// Set a new field value (e.g. toggle a `boolean`, fire a `trigger`, or cycle a `select`).
+    SetValue { field_id: String, value: Value },
+    /// Reset a continuous `number` field back to its initial baseline.
+    ResetField { field_id: String },
+}
+
+/// Resolve the canonical action when pressing a slot's paired RGB push-button (ROTO) or RGB pad (LPD8).
+#[must_use]
+pub fn resolve_inspect_slot_button_action(
+    field: &LinkField,
+    current_val: Option<&Value>,
+) -> Option<SlotButtonOutcome> {
+    match field.field_type.as_str() {
+        "boolean" => {
+            let cur = current_val
+                .and_then(Value::as_bool)
+                .or_else(|| field.initial.as_bool())
+                .unwrap_or(false);
+            Some(SlotButtonOutcome::SetValue {
+                field_id: field.id.clone(),
+                value: json!(!cur),
+            })
+        }
+        "trigger" => Some(SlotButtonOutcome::SetValue {
+            field_id: field.id.clone(),
+            value: json!(true),
+        }),
+        "select" => {
+            let opts = field
+                .constraints
+                .as_ref()
+                .and_then(|c| c.options.as_ref())
+                .filter(|o| !o.is_empty())?;
+            let cur = current_val
+                .and_then(Value::as_str)
+                .or_else(|| field.initial.as_str())
+                .unwrap_or("");
+            let next_idx = opts
+                .iter()
+                .position(|o| o == cur)
+                .map_or(0, |i| (i + 1) % opts.len());
+            Some(SlotButtonOutcome::SetValue {
+                field_id: field.id.clone(),
+                value: json!(opts[next_idx]),
+            })
+        }
+        "number" => Some(SlotButtonOutcome::ResetField {
+            field_id: field.id.clone(),
+        }),
+        _ => None,
+    }
+}
+
+/// Project an 8-slot active bank slice (`[Option<&LinkField>; 8]`) into isomorphic [`InspectSlotSpec`]s
+/// shared 1:1 between `ROTO Rack` and `LPD8 Rack` (plus raw `(slot_rgbs, slot_active)` for LPD8 SysEx LEDs).
+#[must_use]
+pub fn build_inspect_rack_slots(
+    bank_slice: &[Option<&LinkField>],
+    surface: &SurfaceSnapshot,
+    pickup: &[PickupSlot; BANK_SIZE],
+    any_gear_held: bool,
+    motorized: bool,
+) -> (
+    [InspectSlotSpec; BANK_SIZE],
+    [[u8; 3]; BANK_SIZE],
+    [bool; BANK_SIZE],
+) {
+    build_inspect_rack_slots_with_touch(
+        bank_slice,
+        surface,
+        pickup,
+        &[0.0; BANK_SIZE],
+        &[false; BANK_SIZE],
+        any_gear_held,
+        motorized,
+    )
+}
+
+/// Project an 8-slot active bank slice with live per-slot pad touch / aftertouch (`pad_touch`, `pad_touch_active`)
+/// into isomorphic [`InspectSlotSpec`]s shared 1:1 between `ROTO Rack` and `LPD8 Rack`.
+#[must_use]
+pub fn build_inspect_rack_slots_with_touch(
+    bank_slice: &[Option<&LinkField>],
+    surface: &SurfaceSnapshot,
+    pickup: &[PickupSlot; BANK_SIZE],
+    pad_touch: &[f32; BANK_SIZE],
+    pad_touch_active: &[bool; BANK_SIZE],
+    any_gear_held: bool,
+    motorized: bool,
+) -> (
+    [InspectSlotSpec; BANK_SIZE],
+    [[u8; 3]; BANK_SIZE],
+    [bool; BANK_SIZE],
+) {
+    let mut out = std::array::from_fn(|i| InspectSlotSpec::empty((i + 1) as u8));
+    let mut slot_rgbs = [[0_u8; 3]; BANK_SIZE];
+    let mut slot_active = [false; BANK_SIZE];
+
+    for (idx, field_opt) in bank_slice.iter().take(BANK_SIZE).enumerate() {
+        let slot_num = (idx + 1) as u8;
+        let Some(field) = field_opt else {
+            continue;
+        };
+        let cur = surface.values.get(&field.id);
+        let modified = field_is_modified(field, cur);
+        let label_12 = roto_field_label(field, idx + 1);
+        let hw_colors = quantize_field_hardware_colors(field);
+        let (r, g, b) = hw_colors.rgb;
+        let accent_rgb = CreoRgb::new(r, g, b);
+        slot_rgbs[idx] = [r, g, b];
+        let touch_val = pad_touch[idx];
+        let touch_act = pad_touch_active[idx];
+
+        let cue = if !any_gear_held {
+            CreoSliderHardwareCue::None
+        } else if motorized {
+            CreoSliderHardwareCue::Motorized {
+                centre_indent: field.has_center_detent(),
+            }
+        } else {
+            CreoSliderHardwareCue::Pickup {
+                armed: pickup[idx].armed
+                    || field.field_type != "number"
+                    || !field.resolved_shape().needs_pickup_when_non_motorized(),
+                physical_norm: pickup[idx].last_knob_norm,
+            }
+        };
+
+        match field.field_type.as_str() {
+            "number" => {
+                let spec = slider_spec_for(field);
+                let num = field_number_value(field, cur);
+                let norm = spec.normalize(num);
+                let init_norm = field.initial.as_f64().map(|v| spec.normalize(v));
+                let val_text = format_mini_lcd_value(
+                    &json!(num),
+                    spec.step,
+                    field.constraints.as_ref().and_then(|c| c.unit.as_deref()),
+                );
+                let btn_label = if modified { "RST" } else { "" };
+                slot_active[idx] = modified;
+                out[idx] = InspectSlotSpec::occupied(slot_num, label_12, val_text, norm)
+                    .accent(accent_rgb)
+                    .initial_norm(init_norm)
+                    .center_detent(field.has_center_detent())
+                    .modified(modified)
+                    .button_active(modified)
+                    .button_label(btn_label)
+                    .pad_touch(touch_val)
+                    .touch_active(touch_act)
+                    .hardware_cue(cue);
+            }
+            "boolean" => {
+                let checked = cur
+                    .and_then(Value::as_bool)
+                    .or_else(|| field.initial.as_bool())
+                    .unwrap_or(false);
+                let val_text = if checked { "ON" } else { "OFF" };
+                slot_active[idx] = checked;
+                out[idx] = InspectSlotSpec::occupied(
+                    slot_num,
+                    label_12,
+                    val_text,
+                    if checked { 1.0 } else { 0.0 },
+                )
+                .accent(accent_rgb)
+                .steps(Some(2))
+                .modified(modified)
+                .button_active(checked)
+                .button_label(val_text)
+                .pad_touch(touch_val)
+                .touch_active(touch_act)
+                .hardware_cue(cue);
+            }
+            "trigger" => {
+                slot_active[idx] = false;
+                out[idx] = InspectSlotSpec::occupied(slot_num, label_12, "READY", 0.0)
+                    .accent(accent_rgb)
+                    .steps(Some(2))
+                    .button_active(false)
+                    .button_label("TRIG")
+                    .pad_touch(touch_val)
+                    .touch_active(touch_act)
+                    .hardware_cue(cue);
+            }
+            "select" => {
+                let opts = field.constraints.as_ref().and_then(|c| c.options.as_ref());
+                let cur_str = cur
+                    .and_then(Value::as_str)
+                    .or_else(|| field.initial.as_str())
+                    .unwrap_or("");
+                let (norm, steps) = if let Some(o) = opts.filter(|o| o.len() >= 2) {
+                    let pos = o.iter().position(|x| x == cur_str).unwrap_or(0);
+                    let step_u8 = u8::try_from(o.len().min(16)).ok();
+                    ((pos as f64) / ((o.len() - 1) as f64), step_u8)
+                } else {
+                    (0.0, None)
+                };
+                let val_text =
+                    format_mini_lcd_value(&Value::String(cur_str.to_owned()), None, None);
+                slot_active[idx] = modified;
+                out[idx] = InspectSlotSpec::occupied(slot_num, label_12, val_text, norm)
+                    .accent(accent_rgb)
+                    .steps(steps)
+                    .modified(modified)
+                    .button_active(modified)
+                    .button_label("STEP")
+                    .pad_touch(touch_val)
+                    .touch_active(touch_act)
+                    .hardware_cue(cue);
+            }
+            _ => {}
+        }
+    }
+
+    (out, slot_rgbs, slot_active)
+}
+
+/// Pure projection of an LNX hardware gear entry for the 1-liner `CreoSelect::dropdown` controller row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LnxGearSelectEntry {
+    pub gear_id: String,
+    pub profile_id: String,
+    pub name: String,
+    pub present: bool,
+    pub held_by_us: bool,
+    pub assigned_to_us: bool,
+    pub phase_label: String,
+}
+
+/// Computed 1-liner `CreoSelect::dropdown` view-model for LNX physical controllers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LnxGearSelectModel {
+    /// Sorted entries (`held_by_us` first -> `present` idle/peer -> unplugged last).
+    pub entries: Vec<LnxGearSelectEntry>,
+    /// Option strings passed to `CreoSelect::new(...).dropdown(open)`.
+    pub option_labels: Vec<String>,
+    /// Per-option disabled flags (unplugged gears not held/assigned to us are disabled in dropdown).
+    pub disabled_mask: Vec<bool>,
+    /// Active selected index inside `entries`.
+    pub selected_index: usize,
+    /// Closed 1-line summary string (`display_value`).
+    pub display_value: String,
+    /// Optional `(gear_id, next_enabled)` for an explicit lease connect/release toggle button.
+    pub lease_toggle: Option<(String, bool)>,
+}
+
+/// Detect whether a gear ID / profile ID corresponds to `LPD8` or `ROTO` for [`InspectRackVariant`].
+#[must_use]
+pub fn detect_inspect_rack_variant(gear_id: &str, profile_id: &str) -> Option<InspectRackVariant> {
+    let g = gear_id.to_ascii_lowercase();
+    let p = profile_id.to_ascii_lowercase();
+    if p.contains("lpd8") || g.contains("lpd8") {
+        Some(InspectRackVariant::Lpd8)
+    } else if p.contains("roto") || g.contains("roto") {
+        Some(InspectRackVariant::Roto)
+    } else {
+        None
+    }
+}
+
+/// Build the compact 1-liner `CreoSelect::dropdown` model from an LNX gear list.
+///
+/// Guarantees that multi-device setups (`maru`, `nanoKONTROL2`, `ROTO-CONTROL`, `X-TOUCH`, `LPD8`)
+/// collapse to a single line when closed while keeping every peer-held, idle, and unplugged device
+/// inspectable inside the opened dropdown menu.
+#[must_use]
+pub fn build_lnx_gear_select_model(
+    raw_gears: &[LnxGearSelectEntry],
+    preferred_gear_id: Option<&str>,
+) -> LnxGearSelectModel {
+    if raw_gears.is_empty() {
+        return LnxGearSelectModel {
+            entries: Vec::new(),
+            option_labels: Vec::new(),
+            disabled_mask: Vec::new(),
+            selected_index: 0,
+            display_value: "物理機材なし (仮想ラック可)".into(),
+            lease_toggle: None,
+        };
+    }
+
+    let mut entries = raw_gears.to_vec();
+    entries.sort_by_key(|g| {
+        if g.held_by_us {
+            0_u8
+        } else if g.present {
+            1_u8
+        } else {
+            2_u8
+        }
+    });
+
+    let held_count = entries.iter().filter(|g| g.held_by_us).count();
+    let present_count = entries.iter().filter(|g| g.present).count();
+
+    // Only honor `preferred_gear_id` while that device is connected or actively held (or if 0 devices
+    // are connected at all), so unplugging a previously selected controller immediately falls back
+    // to any leased or connected controller instead of pinning `<Device> · 未接続`.
+    let selected_index = preferred_gear_id
+        .and_then(|pref| {
+            entries.iter().position(|g| {
+                g.gear_id == pref
+                    && (g.present || g.held_by_us || (held_count == 0 && present_count == 0))
+            })
+        })
+        .or_else(|| entries.iter().position(|g| g.held_by_us))
+        .or_else(|| entries.iter().position(|g| g.present))
+        .unwrap_or(0);
+
+    let option_labels: Vec<String> = entries
+        .iter()
+        .map(|g| format!("{} · {}", g.name, g.phase_label))
+        .collect();
+    let disabled_mask: Vec<bool> = entries
+        .iter()
+        .map(|g| !g.present && !g.held_by_us)
+        .collect();
+
+    let selected = &entries[selected_index];
+    let display_value = if held_count > 1 && selected.held_by_us {
+        format!(
+            "{} (+{}) · {}",
+            selected.name,
+            held_count - 1,
+            selected.phase_label
+        )
+    } else if selected.held_by_us || selected.present {
+        format!("{} · {}", selected.name, selected.phase_label)
+    } else if present_count > 0 {
+        format!("{} · {}", selected.name, selected.phase_label)
+    } else {
+        format!("未接続 ({} 台登録)", entries.len())
+    };
+
+    let lease_toggle = if selected.present || selected.held_by_us || selected.assigned_to_us {
+        let next_enable = !selected.held_by_us && !selected.assigned_to_us;
+        Some((selected.gear_id.clone(), next_enable))
+    } else {
+        None
+    };
+
+    LnxGearSelectModel {
+        entries,
+        option_labels,
+        disabled_mask,
+        selected_index,
+        display_value,
+        lease_toggle,
+    }
 }
 
 #[must_use]
@@ -2399,5 +2851,173 @@ mod tests {
         let pspec = to_roto_param_spec(&trigger, Some(&json!(2))).expect("trigger ParamSpec");
         assert_eq!(pspec.steps, 2);
         assert!((pspec.value - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn inspect_rack_slots_and_lnx_1liner_select_model_cover_all_gear_states() {
+        let mut snap = SurfaceSnapshot::new("vp-app#0".into(), "Vantage Point".into());
+        let mut font = sample_number_field("terminal.fontSize", 10.0, 24.0, 1.0, 14.0);
+        font.short = Some("TERM FONT".into());
+        font.accent = Some("#3B82F6".into());
+        let toggle = LinkField {
+            id: "grid.snap".into(),
+            label: "Grid Snap".into(),
+            field_type: "boolean".into(),
+            semantic: "global".into(),
+            scope: None,
+            group: None,
+            order: None,
+            role: None,
+            persistence: None,
+            constraints: None,
+            initial: json!(false),
+            css_var: None,
+            short: Some("GRID SNAP".into()),
+            accent: Some("#10B981".into()),
+            control_shape: Some(ControlShape::Toggle),
+            center_detent: None,
+        };
+        snap.fields = vec![font.clone(), toggle.clone()];
+        snap.values.insert("terminal.fontSize".into(), json!(18.0));
+        snap.values.insert("grid.snap".into(), json!(true));
+
+        let mut slice: [Option<&LinkField>; BANK_SIZE] = [None; BANK_SIZE];
+        slice[0] = Some(&snap.fields[0]);
+        slice[1] = Some(&snap.fields[1]);
+        let pickup: [PickupSlot; BANK_SIZE] = std::array::from_fn(|_| PickupSlot::default());
+
+        let (slots, rgbs, active) = build_inspect_rack_slots(&slice, &snap, &pickup, true, true);
+        assert!(slots[0].occupied);
+        assert_eq!(slots[0].lcd_label.as_ref(), "TERM FONT");
+        assert_eq!(slots[0].lcd_value.as_ref(), "18");
+        assert!(slots[0].modified);
+        assert!(slots[0].button_active);
+        assert_eq!(rgbs[0], [59, 130, 246]);
+        assert!(active[0]);
+
+        assert!(slots[1].occupied);
+        assert_eq!(slots[1].lcd_label.as_ref(), "GRID SNAP");
+        assert_eq!(slots[1].lcd_value.as_ref(), "ON");
+        assert!(slots[1].button_active);
+        assert!(!slots[2].occupied);
+
+        // Slot button actions: number resets to baseline, boolean toggles!
+        assert_eq!(
+            resolve_inspect_slot_button_action(&font, Some(&json!(18.0))),
+            Some(SlotButtonOutcome::ResetField {
+                field_id: "terminal.fontSize".into()
+            })
+        );
+        assert_eq!(
+            resolve_inspect_slot_button_action(&toggle, Some(&json!(true))),
+            Some(SlotButtonOutcome::SetValue {
+                field_id: "grid.snap".into(),
+                value: json!(false),
+            })
+        );
+
+        // 1-liner LNX controller select model sorts leased -> connected -> unplugged
+        let gears = vec![
+            LnxGearSelectEntry {
+                gear_id: "lpd8".into(),
+                profile_id: "lpd8".into(),
+                name: "AKAI LPD8 mk2".into(),
+                present: false,
+                held_by_us: false,
+                assigned_to_us: false,
+                phase_label: "未接続".into(),
+            },
+            LnxGearSelectEntry {
+                gear_id: "maru".into(),
+                profile_id: "maru".into(),
+                name: "Chronista maru".into(),
+                present: true,
+                held_by_us: false,
+                assigned_to_us: false,
+                phase_label: "他アプリ (vp)".into(),
+            },
+            LnxGearSelectEntry {
+                gear_id: "roto".into(),
+                profile_id: "roto".into(),
+                name: "Melbourne Instruments ROTO-CONTROL".into(),
+                present: true,
+                held_by_us: true,
+                assigned_to_us: true,
+                phase_label: "使用中".into(),
+            },
+            LnxGearSelectEntry {
+                gear_id: "nanokontrol".into(),
+                profile_id: "nanokontrol".into(),
+                name: "KORG nanoKONTROL2".into(),
+                present: true,
+                held_by_us: true,
+                assigned_to_us: true,
+                phase_label: "使用中".into(),
+            },
+        ];
+        let model = build_lnx_gear_select_model(&gears, None);
+        assert_eq!(model.entries[0].gear_id, "roto");
+        assert_eq!(model.selected_index, 0);
+        assert_eq!(
+            model.display_value,
+            "Melbourne Instruments ROTO-CONTROL (+1) · 使用中"
+        );
+        assert_eq!(model.disabled_mask, vec![false, false, false, true]);
+        assert_eq!(model.lease_toggle, Some(("roto".into(), false)));
+        assert_eq!(
+            detect_inspect_rack_variant("lpd8-1", "lpd8"),
+            Some(InspectRackVariant::Lpd8)
+        );
+        assert_eq!(
+            detect_inspect_rack_variant("roto", "roto"),
+            Some(InspectRackVariant::Roto)
+        );
+
+        // Preferred unplugged device ("lpd8") yields to actively leased controller ("roto"),
+        // and a released connected device (`held_by_us=false, assigned_to_us=false`) exposes `("接続", true)`.
+        let fallback_model = build_lnx_gear_select_model(&gears, Some("lpd8"));
+        assert_eq!(
+            fallback_model.entries[fallback_model.selected_index].gear_id,
+            "roto"
+        );
+        let released_model = build_lnx_gear_select_model(&gears, Some("maru"));
+        assert_eq!(released_model.lease_toggle, Some(("maru".into(), true)));
+
+        // Virtual mouse drag on `InspectRack` disarms Pickup without wiping physical `last_knob_norm`!
+        let mut ctrl = BankController::default();
+        assert_eq!(
+            ctrl.apply_control_input(0, 0.10, &font, Some(&json!(18.0)), MotorMode::NonMotorized),
+            None
+        );
+        assert_eq!(ctrl.pickup[0].last_knob_norm, Some(0.10));
+        assert_eq!(
+            ctrl.apply_virtual_rack_knob(0, 1.0, &font),
+            Some(json!(24.0))
+        );
+        assert!(!ctrl.pickup[0].armed);
+        assert_eq!(ctrl.pickup[0].last_knob_norm, Some(0.10));
+        // Next tiny physical LPD8 Q-Link tick (0.12) stays blocked by Soft-Takeover Pickup!
+        assert_eq!(
+            ctrl.apply_control_input(0, 0.12, &font, Some(&json!(24.0)), MotorMode::NonMotorized),
+            None
+        );
+
+        // Continuous pad touch state projects into `InspectSlotSpec` and clears on bank reset
+        assert!(ctrl.set_slot_touch(1, 0.85, true));
+        assert!(!ctrl.set_slot_touch(1, 0.8505, true)); // sub-deadband jitter ignored
+        let (touched_slots, _, _) = build_inspect_rack_slots_with_touch(
+            &slice,
+            &snap,
+            &ctrl.pickup,
+            &ctrl.pad_touch,
+            &ctrl.pad_touch_active,
+            true,
+            false,
+        );
+        assert!((touched_slots[1].pad_touch - 0.85).abs() < 1e-4);
+        assert!(touched_slots[1].touch_active);
+        ctrl.reset_pickup();
+        assert_eq!(ctrl.pad_touch[1], 0.0);
+        assert!(!ctrl.pad_touch_active[1]);
     }
 }
