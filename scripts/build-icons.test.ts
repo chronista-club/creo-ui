@@ -18,7 +18,7 @@ describe('shared icon catalog', () => {
   test('every Web and GPUI glyph preserves the exact canonical SVG path', () => {
     const rust = read('packages/gpui/src/primitives/icon_data.rs')
     const swift = read('packages/swift/Sources/CreoUI/Generated/CreoIconName.swift')
-    expect(new Set(catalog.icons.map((icon) => icon.name)).size).toBe(69)
+    expect(new Set(catalog.icons.map((icon) => icon.name)).size).toBe(70)
     for (const icon of catalog.icons) {
       const svg = read(`icons/svg/${icon.name}.svg`).trim()
       const body = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')

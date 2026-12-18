@@ -484,6 +484,13 @@
       "rust": "PianoKeys",
       "constant": "SVG_PIANO_KEYS",
       "source": "regular/piano-keys.svg"
+    },
+    {
+      "name": "palette",
+      "swift": "palette",
+      "rust": "Palette",
+      "constant": "SVG_PALETTE",
+      "source": "regular/palette.svg"
     }
   ]
 }
