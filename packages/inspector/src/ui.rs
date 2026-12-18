@@ -45,10 +45,11 @@ use crate::{
     bank::{
         BANK_SIZE, InspectorAction, InspectorTab, MotorMode, ParallelScopeTabTarget,
         SlotButtonOutcome, SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier,
-        build_ground_key_map_from_slots, build_inspect_rack_slots_with_touch,
-        build_parallel_scope_tabs, build_surface_tab_descriptors, can_submit_review,
-        collect_review_changes, field_is_modified, field_number_value, parse_hex_rgb,
-        resolve_inspect_slot_button_action, slider_spec_for,
+        active_deck_page_index, build_ground_key_map_from_slots,
+        build_inspect_rack_slots_with_touch, build_parallel_scope_tabs_for_deck,
+        build_surface_tab_descriptors, can_submit_review, collect_review_changes,
+        field_is_modified, field_number_value, parse_hex_rgb, resolve_inspect_slot_button_action,
+        slider_spec_for,
     },
     deck::{DeckManager, DeckSourceInfo, DeckSourceKind, ProjectedSurface},
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
@@ -283,6 +284,8 @@ pub struct InspectorPane {
     external_targets: Vec<ExternalTargetCandidate>,
     on_select_external_target: Option<ExternalTargetSelectCallback>,
     on_toggle_hardware: Option<HardwareToggleCallback>,
+    #[cfg(feature = "midi-io")]
+    pending_auto_hardware_enable: bool,
     lane_binder: ExternalLaneBinder,
     latent_drawer_open: bool,
     surface_picker_open: bool,
@@ -414,6 +417,8 @@ impl InspectorPane {
             external_targets: Vec::new(),
             on_select_external_target: None,
             on_toggle_hardware: None,
+            #[cfg(feature = "midi-io")]
+            pending_auto_hardware_enable: initial_any_live,
             lane_binder: ExternalLaneBinder::default(),
             latent_drawer_open: false,
             surface_picker_open: false,
@@ -475,12 +480,16 @@ impl InspectorPane {
         self.set_external_target_handler(cb);
     }
 
-    /// Register a callback for toggling opt-in physical hardware (LNX / ROTO / nK2) from the Latent drawer.
+    /// Register a callback for toggling opt-in physical hardware (LNX / ROTO / nK2) from the Rack settings panel.
     pub fn set_hardware_toggle_handler(
         &mut self,
         cb: impl Fn(bool, &mut Window, &mut App) + 'static,
     ) {
         self.on_toggle_hardware = Some(Arc::new(cb));
+        #[cfg(feature = "midi-io")]
+        if self.gear.is_none() && self.is_live_sync_active() {
+            self.pending_auto_hardware_enable = true;
+        }
     }
 
     /// Synchronize the default VP wire lane address used for Review commits.
@@ -809,6 +818,12 @@ impl InspectorPane {
             if self.inspect_rack_folded {
                 self.hovered_rack_slot = None;
             }
+            #[cfg(feature = "midi-io")]
+            if live && self.gear.is_none() && self.on_toggle_hardware.is_some() {
+                self.pending_auto_hardware_enable = true;
+            } else if !live {
+                self.pending_auto_hardware_enable = false;
+            }
             self.sync_live_gear_state(live);
         }
     }
@@ -852,18 +867,22 @@ impl InspectorPane {
         {
             s.mode = mode;
         }
+        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
-        if live
-            && self.gear.is_none()
-            && let (Some(cb), Some(win)) = (self.on_toggle_hardware.clone(), window)
-        {
-            win.defer(cx, move |w, cx| {
-                cb(true, w, cx);
-            });
+        if live && self.gear.is_none() {
+            if let (Some(cb), Some(win)) = (self.on_toggle_hardware.clone(), window) {
+                self.pending_auto_hardware_enable = false;
+                win.defer(cx, move |w, cx| {
+                    cb(true, w, cx);
+                });
+            } else if self.on_toggle_hardware.is_some() {
+                self.pending_auto_hardware_enable = true;
+            }
+        } else if !live {
+            self.pending_auto_hardware_enable = false;
         }
         #[cfg(not(feature = "midi-io"))]
         let _ = window;
-        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
         cx.notify();
@@ -1020,6 +1039,7 @@ impl InspectorPane {
         }));
 
         self.gear = Some(gear);
+        self.pending_auto_hardware_enable = false;
         self.sync_rack_variant_from_gear();
         self.sync_live_gear_state(self.is_live_sync_active());
         cx.notify();
@@ -1105,20 +1125,28 @@ impl InspectorPane {
             }
             InspectorAction::StepBank(delta) => {
                 if let Some(raw) = self.current_surface() {
+                    if self.theme_designer.active {
+                        self.set_theme_designer_active(false);
+                    }
                     let proj = self.decks.project_surface(&raw);
                     self.active_deck_error = proj.source.error;
-                    let st = self.tabs_core.state_mut(&raw.surface);
-                    let len = st
-                        .knob_slots(
-                            &proj.snapshot,
-                            proj.global_bank_slots.as_deref(),
-                            &proj.node_bank_slots,
-                        )
-                        .len();
-                    let prev_bank = st.bank.bank_index;
-                    st.bank.step_bank(delta, len);
-                    if st.bank.bank_index != prev_bank {
+                    let (prev_bank, next_bank) = {
+                        let st = self.tabs_core.state_mut(&raw.surface);
+                        let len = st
+                            .knob_slots(
+                                &proj.snapshot,
+                                proj.global_bank_slots.as_deref(),
+                                &proj.node_bank_slots,
+                            )
+                            .len();
+                        let prev = st.bank.bank_index;
+                        st.bank.step_bank(delta, len);
+                        (prev, st.bank.bank_index)
+                    };
+                    if next_bank != prev_bank {
                         self.clear_causal_highlights();
+                        self.last_deck_dir = deck_direction(Some(prev_bank), next_bank);
+                        self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
                     }
                     #[cfg(feature = "midi-io")]
                     self.push_hardware_projection();
@@ -1895,14 +1923,15 @@ impl InspectorPane {
                     if let Some(raw) = self.current_surface() {
                         let proj = self.decks.project_surface(&raw);
                         self.active_deck_error = proj.source.error;
-                        let next_cmd = {
+                        let (prev_bank, next_bank, next_cmd) = {
                             let state = self.tabs_core.state_mut(&raw.surface);
                             let slots = state.knob_slots(
                                 &proj.snapshot,
                                 proj.global_bank_slots.as_deref(),
                                 &proj.node_bank_slots,
                             );
-                            state
+                            let prev = state.bank.bank_index;
+                            let cmd = state
                                 .bank
                                 .apply_roto_seat_slots(seat_idx, value, &slots)
                                 .map(|(fid, v)| {
@@ -1913,8 +1942,15 @@ impl InspectorPane {
                                         .find(|f| f.id == fid)
                                         .cloned();
                                     (fid, field_opt, v)
-                                })
+                                });
+                            (prev, state.bank.bank_index, cmd)
                         };
+                        if next_bank != prev_bank {
+                            self.clear_causal_highlights();
+                            self.last_deck_dir = deck_direction(Some(prev_bank), next_bank);
+                            self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
+                            cx.notify();
+                        }
                         if let Some((fid, field_opt, next_val)) = next_cmd {
                             self.pulse_causal_slot(seat_idx % BANK_SIZE, cx);
                             if let Some(field) = field_opt {
@@ -5122,6 +5158,18 @@ impl Drop for InspectorPane {
 
 impl Render for InspectorPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "midi-io")]
+        if self.pending_auto_hardware_enable {
+            self.pending_auto_hardware_enable = false;
+            if self.gear.is_none()
+                && self.is_live_sync_active()
+                && let Some(cb) = self.on_toggle_hardware.clone()
+            {
+                window.defer(cx, move |w, cx| {
+                    cb(true, w, cx);
+                });
+            }
+        }
         let theme = cx.creo_theme_for_window(window);
         let reduced_motion = cx.creo_reduced_motion();
         let any_gear_held = self.any_gear_held();
@@ -5445,11 +5493,23 @@ impl Render for InspectorPane {
                 }
             }
 
-            let filtered: Vec<LinkField> = tab_state
+            let mut filtered: Vec<LinkField> = tab_state
                 .filtered_fields(&surf)
                 .into_iter()
                 .cloned()
                 .collect();
+            // When a multi-page Global KDL Deck is active (and neither search nor modified-only is filtering),
+            // scope the visible parameter list 1:1 to the active Deck page matching the current hardware bank.
+            if proj.global_pages.len() > 1
+                && tab_state.bank.tab == InspectorTab::Global
+                && tab_state.search_query.trim().is_empty()
+                && !tab_state.modified_only
+                && let Some(page) = active_deck_page_index(&proj.global_pages, b_idx)
+                    .and_then(|i| proj.global_pages.get(i))
+            {
+                let page_ids: HashSet<&str> = page.field_ids.iter().map(String::as_str).collect();
+                filtered.retain(|f| page_ids.contains(f.id.as_str()));
+            }
 
             (
                 tab_state.bank.tab,
@@ -5710,11 +5770,13 @@ impl Render for InspectorPane {
                     })),
             );
 
-        let parallel_tabs = build_parallel_scope_tabs(
+        let parallel_tabs = build_parallel_scope_tabs_for_deck(
             &surf,
             current_scope,
             browsing_tree,
             self.theme_designer.active,
+            &proj.global_pages,
+            bank_idx,
         );
         let tab_hover_bg = to_rgba(theme.surface_bg_emphasis);
         let tab_active_bg = to_rgba(theme.surface_surface);
@@ -5782,6 +5844,53 @@ impl Render for InspectorPane {
                             this.theme_designer.active = true;
                             this.sync_theme_live_preview(cx);
                             this.inspect_rack_folded = true;
+                        }
+                        ParallelScopeTabTarget::DeckPage(page_idx) => {
+                            this.set_theme_designer_active(false);
+                            this.clear_causal_highlights();
+                            let (prev_tab, prev_bank) = {
+                                let st = this.tabs_core.state_mut(&surf_for_tab);
+                                (st.bank.tab, st.bank.bank_index)
+                            };
+                            let (target_bank, slots_len) = if let Some(raw) = this.current_surface()
+                            {
+                                let proj = this.decks.project_surface(&raw);
+                                this.active_deck_error = proj.source.error;
+                                let target_bank =
+                                    proj.global_pages.get(*page_idx).map_or(0, |p| p.bank_start);
+                                let st = this.tabs_core.state_mut(&surf_for_tab);
+                                st.set_tab(InspectorTab::Global);
+                                let len = st
+                                    .knob_slots(
+                                        &proj.snapshot,
+                                        proj.global_bank_slots.as_deref(),
+                                        &proj.node_bank_slots,
+                                    )
+                                    .len();
+                                (target_bank, len)
+                            } else {
+                                let st = this.tabs_core.state_mut(&surf_for_tab);
+                                st.set_tab(InspectorTab::Global);
+                                (*page_idx, 0)
+                            };
+                            let next_bank = {
+                                let st = this.tabs_core.state_mut(&surf_for_tab);
+                                st.bank.set_bank_index(target_bank, slots_len);
+                                if picking_now {
+                                    st.pick_cancelled_locally = true;
+                                    let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
+                                        surface: surf_for_tab.clone(),
+                                        cmd: SurfaceInbound::Pick { active: false },
+                                    });
+                                }
+                                st.bank.bank_index
+                            };
+                            if prev_tab != InspectorTab::Global || next_bank != prev_bank {
+                                this.last_deck_dir = deck_direction(Some(prev_bank), next_bank);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
                         }
                         ParallelScopeTabTarget::Global => {
                             this.set_theme_designer_active(false);

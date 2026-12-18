@@ -1059,6 +1059,19 @@ enum DeckReloadSignature {
     Oversized(String),
 }
 
+/// Descriptor for a single Global KDL Deck page and its 8-slot-aligned hardware bank range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectedDeckPage {
+    pub id: String,
+    pub label: String,
+    /// Starting 0-based hardware bank index (`0..`) inside `global_bank_slots`.
+    pub bank_start: usize,
+    /// Number of 8-slot banks spanned by this page (always `>= 1` for Global pages).
+    pub bank_count: usize,
+    /// Ordered materialized field IDs belonging to this page.
+    pub field_ids: Vec<String>,
+}
+
 /// Result of projecting a raw [`SurfaceSnapshot`] through an active [`DeckSpec`].
 #[derive(Debug, Clone)]
 pub struct ProjectedSurface {
@@ -1066,6 +1079,9 @@ pub struct ProjectedSurface {
     pub snapshot: SurfaceSnapshot,
     /// When `Some`, 8-slot page-aligned control IDs (`Some(id)` or `None` padding) for `Global` banks & ROTO seats.
     pub global_bank_slots: Option<Vec<Option<String>>>,
+    /// Ordered Global Deck pages (`page.node.is_none()`) with their aligned hardware bank ranges.
+    /// Empty when no KDL Deck is active or when the Deck has no Global pages.
+    pub global_pages: Vec<ProjectedDeckPage>,
     /// Optional 8-slot page-aligned control IDs per curated component `node` ID.
     pub node_bank_slots: HashMap<String, Vec<Option<String>>>,
     /// Provenance & hot-reload status of the Deck.
@@ -1379,6 +1395,7 @@ impl DeckManager {
             return ProjectedSurface {
                 snapshot: raw.clone(),
                 global_bank_slots: None,
+                global_pages: Vec::new(),
                 node_bank_slots: HashMap::new(),
                 source,
             };
@@ -1394,6 +1411,7 @@ impl DeckManager {
         let mut projected_fields: Vec<LinkField> = Vec::new();
         let mut projected_values: Map<String, Value> = raw.values.clone();
         let mut global_bank_slots: Vec<Option<String>> = Vec::new();
+        let mut global_pages: Vec<ProjectedDeckPage> = Vec::new();
         let mut node_bank_slots: HashMap<String, Vec<Option<String>>> = HashMap::new();
         let mut curated_nodes: HashMap<String, Vec<String>> = HashMap::new();
         let mut covered_raw_ids: HashSet<String> = HashSet::new();
@@ -1404,6 +1422,8 @@ impl DeckManager {
 
         for page in &entry.spec.pages {
             let mut page_slot_ids: Vec<Option<String>> = Vec::new();
+            let mut page_field_ids: Vec<String> = Vec::new();
+            let bank_start = global_bank_slots.len() / BANK_SIZE;
             for ctrl in &page.controls {
                 let bound_raw = resolve_bound_raw_field(ctrl, &raw_by_id);
                 let field = materialize_deck_field(
@@ -1441,16 +1461,25 @@ impl DeckManager {
                         .entry(node_id.clone())
                         .or_default()
                         .push(field.id.clone());
+                } else {
+                    page_field_ids.push(field.id.clone());
                 }
                 projected_fields.push(field);
             }
 
-            // Pad each non-empty KDL `page` to an 8-slot hardware bank boundary so Page 2 never bleeds into Page 1's K6..K8.
+            // Pad each KDL `page` to an 8-slot hardware bank boundary so Page 2 never bleeds into Page 1's K6..K8.
+            // Global pages always reserve at least 1 bank (`BANK_SIZE` slots) so every Global Deck page stays
+            // 1:1 reachable via hardware banks and lower page tabs even if it only contains non-hardware fields.
+            let mut page_bank_count = 0usize;
+            if page.node.is_none() && page_slot_ids.is_empty() {
+                page_slot_ids.resize(BANK_SIZE, None);
+            }
             if !page_slot_ids.is_empty() {
                 let rem = page_slot_ids.len() % BANK_SIZE;
                 if rem != 0 {
                     page_slot_ids.resize(page_slot_ids.len() + (BANK_SIZE - rem), None);
                 }
+                page_bank_count = page_slot_ids.len() / BANK_SIZE;
                 if let Some(node_id) = &page.node {
                     node_bank_slots
                         .entry(node_id.clone())
@@ -1459,6 +1488,16 @@ impl DeckManager {
                 } else {
                     global_bank_slots.extend(page_slot_ids);
                 }
+            }
+
+            if page.node.is_none() {
+                global_pages.push(ProjectedDeckPage {
+                    id: page.id.clone(),
+                    label: page.label.clone(),
+                    bank_start,
+                    bank_count: page_bank_count,
+                    field_ids: page_field_ids,
+                });
             }
         }
 
@@ -1511,6 +1550,7 @@ impl DeckManager {
         ProjectedSurface {
             snapshot,
             global_bank_slots: has_global_pages.then_some(global_bank_slots),
+            global_pages,
             node_bank_slots,
             source,
         }

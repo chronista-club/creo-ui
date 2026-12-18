@@ -364,10 +364,12 @@ pub struct SurfaceTabCoreState {
     pub pick_cancelled_locally: bool,
 }
 
-/// Target of a single parallel scope tab (`Global`, `Theme`, or a component node in `surface.tree`).
+/// Target of a single parallel scope tab (`Global`, `DeckPage`, `Theme`, or a component node in `surface.tree`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParallelScopeTabTarget {
     Global,
+    /// Multi-page KDL Deck page index (`0..global_pages.len()`), synced 1:1 with hardware bank ranges.
+    DeckPage(usize),
     Theme,
     Node(String),
     AllComponents,
@@ -399,6 +401,25 @@ fn collect_tree_tabs_rec(
     }
 }
 
+/// Resolve the active 0-based index into `global_pages` for the given hardware `bank_index`.
+#[must_use]
+pub fn active_deck_page_index(
+    global_pages: &[crate::deck::ProjectedDeckPage],
+    bank_index: usize,
+) -> Option<usize> {
+    if global_pages.is_empty() {
+        return None;
+    }
+    global_pages
+        .iter()
+        .position(|p| {
+            p.bank_count > 0
+                && bank_index >= p.bank_start
+                && bank_index < p.bank_start.saturating_add(p.bank_count)
+        })
+        .or(Some(0))
+}
+
 /// Builds parallel 1-level scope tabs: `Global`, `Theme`, followed by each component node in `surface.tree`.
 #[must_use]
 pub fn build_parallel_scope_tabs(
@@ -407,6 +428,53 @@ pub fn build_parallel_scope_tabs(
     browsing_tree: bool,
     theme_active: bool,
 ) -> Vec<ParallelScopeTab> {
+    build_parallel_scope_tabs_for_deck(surface, scope, browsing_tree, theme_active, &[], 0)
+}
+
+/// Builds parallel 1-level scope tabs, switching to 1:1 KDL Deck page tabs (`Page 1..N` + trailing `Theme`)
+/// whenever a multi-page Global Deck (`global_pages.len() > 1`) is active.
+/// When no Deck is active or only 1 Global page exists, preserves the standard `Global | Theme | <components>` tabs.
+#[must_use]
+pub fn build_parallel_scope_tabs_for_deck(
+    surface: &SurfaceSnapshot,
+    scope: InspectorTab,
+    browsing_tree: bool,
+    theme_active: bool,
+    global_pages: &[crate::deck::ProjectedDeckPage],
+    bank_index: usize,
+) -> Vec<ParallelScopeTab> {
+    if global_pages.len() > 1 {
+        let active_page = active_deck_page_index(global_pages, bank_index);
+        let mut tabs: Vec<ParallelScopeTab> = global_pages
+            .iter()
+            .enumerate()
+            .map(|(idx, page)| ParallelScopeTab {
+                label: page.label.clone(),
+                target: ParallelScopeTabTarget::DeckPage(idx),
+                active: !theme_active && scope == InspectorTab::Global && active_page == Some(idx),
+            })
+            .collect();
+
+        if !theme_active
+            && scope == InspectorTab::Component
+            && !browsing_tree
+            && let Some(sel) = &surface.selection
+        {
+            tabs.push(ParallelScopeTab {
+                label: sel.target_id.clone(),
+                target: ParallelScopeTabTarget::Node(sel.target_id.clone()),
+                active: true,
+            });
+        }
+
+        tabs.push(ParallelScopeTab {
+            label: "Theme".to_owned(),
+            target: ParallelScopeTabTarget::Theme,
+            active: theme_active,
+        });
+        return tabs;
+    }
+
     let mut tabs = vec![
         ParallelScopeTab {
             label: "Global".to_owned(),
@@ -1103,6 +1171,19 @@ impl BankController {
         if next != self.bank_index {
             self.bank_index = next;
             self.reset_pickup();
+        }
+    }
+
+    /// Jump directly to a specific 0-based hardware bank (clamped to valid range), resetting pickup if changed.
+    pub fn set_bank_index(&mut self, index: usize, knob_fields_len: usize) -> bool {
+        let count = self.bank_count(knob_fields_len);
+        let next = if count == 0 { 0 } else { index.min(count - 1) };
+        if next != self.bank_index {
+            self.bank_index = next;
+            self.reset_pickup();
+            true
+        } else {
+            false
         }
     }
 
@@ -3195,5 +3276,146 @@ mod tests {
             Some(InspectRackVariant::Lpd8)
         );
         assert_eq!(resolve_auto_inspect_rack_variant(&[]), None);
+    }
+
+    #[test]
+    fn multi_page_deck_tabs_sync_bidirectionally_with_hardware_banks_and_fall_back_for_single_page()
+    {
+        use crate::deck::ProjectedDeckPage;
+
+        let snap = SurfaceSnapshot {
+            surface: "vp".into(),
+            app: "vp-app".into(),
+            mode: crate::protocol::EditorMode::On,
+            picking: false,
+            fields: vec![],
+            selection: None,
+            values: serde_json::Map::new(),
+            tree: vec![crate::protocol::LinkTreeNode {
+                id: "sidebar".into(),
+                label: "Sidebar".into(),
+                component_id: "sidebar".into(),
+                count: 1,
+                knob_count: 1,
+                children: vec![],
+            }],
+            deck: None,
+            deck_error: None,
+        };
+
+        // 1. Single-page deck preserves legacy `Global | Theme | <components>` tabs.
+        let single_page = vec![ProjectedDeckPage {
+            id: "main".into(),
+            label: "Main".into(),
+            bank_start: 0,
+            bank_count: 1,
+            field_ids: vec!["a".into()],
+        }];
+        let single_tabs = build_parallel_scope_tabs_for_deck(
+            &snap,
+            InspectorTab::Global,
+            false,
+            false,
+            &single_page,
+            0,
+        );
+        assert_eq!(
+            single_tabs
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Global", "Theme", "Sidebar"]
+        );
+
+        // 2. Multi-page deck (4 pages) maps 1:1 to tabs with trailing `Theme`, syncing active tab to bank_index.
+        let four_pages = vec![
+            ProjectedDeckPage {
+                id: "perf".into(),
+                label: "Performance".into(),
+                bank_start: 0,
+                bank_count: 1,
+                field_ids: vec!["f1".into()],
+            },
+            ProjectedDeckPage {
+                id: "shell".into(),
+                label: "Shell & Layout".into(),
+                bank_start: 1,
+                bank_count: 1,
+                field_ids: vec!["f2".into()],
+            },
+            ProjectedDeckPage {
+                id: "sidebar".into(),
+                label: "Sidebar · Chat".into(),
+                bank_start: 2,
+                bank_count: 1,
+                field_ids: vec!["f3".into()],
+            },
+            ProjectedDeckPage {
+                id: "rhythm".into(),
+                label: "Rhythm & Ambient".into(),
+                bank_start: 3,
+                bank_count: 1,
+                field_ids: vec!["f4".into()],
+            },
+        ];
+
+        // Bank 0 -> Page 0 active
+        let tabs_b0 = build_parallel_scope_tabs_for_deck(
+            &snap,
+            InspectorTab::Global,
+            false,
+            false,
+            &four_pages,
+            0,
+        );
+        assert_eq!(
+            tabs_b0.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(),
+            vec![
+                "Performance",
+                "Shell & Layout",
+                "Sidebar · Chat",
+                "Rhythm & Ambient",
+                "Theme",
+            ]
+        );
+        assert!(tabs_b0[0].active);
+        assert_eq!(tabs_b0[0].target, ParallelScopeTabTarget::DeckPage(0));
+        assert!(!tabs_b0[4].active);
+        assert_eq!(tabs_b0[4].target, ParallelScopeTabTarget::Theme);
+
+        // Bank 2 -> Page 2 (`Sidebar · Chat`) active
+        let tabs_b2 = build_parallel_scope_tabs_for_deck(
+            &snap,
+            InspectorTab::Global,
+            false,
+            false,
+            &four_pages,
+            2,
+        );
+        assert_eq!(active_deck_page_index(&four_pages, 2), Some(2));
+        assert!(!tabs_b2[0].active);
+        assert!(tabs_b2[2].active);
+
+        // Theme active -> only trailing `Theme` active
+        let tabs_theme = build_parallel_scope_tabs_for_deck(
+            &snap,
+            InspectorTab::Global,
+            false,
+            true,
+            &four_pages,
+            2,
+        );
+        assert!(tabs_theme.iter().take(4).all(|t| !t.active));
+        assert!(tabs_theme[4].active);
+
+        // `BankController::set_bank_index` clamps & resets pickup only on change
+        let mut ctrl = BankController::default();
+        assert!(ctrl.set_bank_index(3, 32));
+        assert_eq!(ctrl.bank_index, 3);
+        assert!(!ctrl.set_bank_index(3, 32));
+        assert!(!ctrl.set_bank_index(99, 32));
+        assert_eq!(ctrl.bank_index, 3);
+        assert!(ctrl.set_bank_index(1, 32));
+        assert_eq!(ctrl.bank_index, 1);
     }
 }
