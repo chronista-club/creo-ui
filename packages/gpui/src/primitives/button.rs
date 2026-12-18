@@ -117,7 +117,7 @@ pub(crate) const fn button_metrics(size: CreoButtonSize) -> (f32, f32, f32, f32,
 
 impl RenderOnce for CreoButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
 
         let (min_h, pad_x, pad_y, font_px, radius) = button_metrics(self.size);
 

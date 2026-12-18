@@ -4,7 +4,7 @@ import SwiftUI
 
 final class CreoIconTests: XCTestCase {
     func testCatalogHasStableSemanticNamesAndNonemptyVectorPaths() {
-        XCTAssertEqual(CreoIconName.allCases.count, 69)
+        XCTAssertEqual(CreoIconName.allCases.count, 70)
         XCTAssertEqual(CreoIconName.search.rawValue, "search")
         XCTAssertEqual(CreoIconName.microphone.rawValue, "microphone")
         XCTAssertEqual(CreoIconName.stop.rawValue, "stop")

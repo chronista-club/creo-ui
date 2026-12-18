@@ -748,7 +748,7 @@ impl CreoPane {
 
 impl RenderOnce for CreoPane {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let mut root = apply_creo_ui_font(
             div()
                 .id(self.id)
@@ -902,8 +902,8 @@ impl CreoPaneContainer {
 }
 
 impl RenderOnce for CreoPaneContainer {
-    fn render(mut self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.creo_theme_for_window(window);
         let mut root = div()
             .id(self.id.clone())
             .size_full()

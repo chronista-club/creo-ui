@@ -115,7 +115,7 @@ impl CreoSwitch {
 
 impl RenderOnce for CreoSwitch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let (track_w, track_h, thumb_d) = switch_metrics(self.size);
         let focus_ring = to_rgba(theme.focus_ring_color);
 
