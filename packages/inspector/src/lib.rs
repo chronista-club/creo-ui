@@ -15,12 +15,13 @@ pub mod theme_designer;
 pub mod ui;
 
 pub use bank::{
-    FieldHardwareColors, InspectorAction, InspectorTab, InspectorVerb, LnxGearSelectEntry,
-    LnxGearSelectModel, MotorMode, SlotButtonOutcome, active_deck_page_index,
-    build_inspect_rack_slots, build_inspect_rack_slots_with_touch, build_lnx_gear_select_model,
+    FieldHardwareColors, GroupedReviewTargets, InspectorAction, InspectorTab, InspectorVerb,
+    LnxGearSelectEntry, LnxGearSelectModel, MotorMode, ResolvedReviewTarget, ReviewTargetCandidate,
+    SlotButtonOutcome, active_deck_page_index, build_inspect_rack_slots,
+    build_inspect_rack_slots_with_touch, build_lnx_gear_select_model,
     build_parallel_scope_tabs_for_deck, detect_inspect_rack_variant, find_peer_held_inspect_gear,
-    quantize_field_hardware_colors, resolve_auto_inspect_rack_variant,
-    resolve_inspect_slot_button_action,
+    group_review_targets, quantize_field_hardware_colors, resolve_auto_inspect_rack_variant,
+    resolve_inspect_slot_button_action, resolve_review_target,
 };
 pub use deck::{
     DeckControlSpec, DeckDefaultValue, DeckManager, DeckPageSpec, DeckSourceInfo, DeckSourceKind,
