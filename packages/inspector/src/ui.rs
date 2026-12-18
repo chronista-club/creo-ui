@@ -44,12 +44,12 @@ use tokio::sync::mpsc;
 use crate::{
     bank::{
         BANK_SIZE, InspectorAction, InspectorTab, MotorMode, ParallelScopeTabTarget,
-        SlotButtonOutcome, SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier,
-        active_deck_page_index, build_ground_key_map_from_slots,
-        build_inspect_rack_slots_with_touch, build_parallel_scope_tabs_for_deck,
-        build_surface_tab_descriptors, can_submit_review, collect_review_changes,
-        field_is_modified, field_number_value, parse_hex_rgb, resolve_inspect_slot_button_action,
-        slider_spec_for,
+        ResolvedReviewTarget, ReviewTargetCandidate, SlotButtonOutcome, SurfaceTabDescriptor,
+        SurfaceTabStore, SurfaceTabVisualTier, active_deck_page_index,
+        build_ground_key_map_from_slots, build_inspect_rack_slots_with_touch,
+        build_parallel_scope_tabs_for_deck, build_surface_tab_descriptors, can_submit_review,
+        collect_review_changes, field_is_modified, field_number_value, group_review_targets,
+        parse_hex_rgb, resolve_inspect_slot_button_action, resolve_review_target, slider_spec_for,
     },
     deck::{DeckManager, DeckSourceInfo, DeckSourceKind, ProjectedSurface},
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
@@ -281,6 +281,9 @@ pub struct InspectorPane {
     consumed_hub_review_status: Option<String>,
     last_review_surface_id: Option<String>,
     default_review_lane: Option<String>,
+    review_targets: Vec<ReviewTargetCandidate>,
+    review_target_picker_open: bool,
+    review_target_idle_expanded: bool,
     external_targets: Vec<ExternalTargetCandidate>,
     on_select_external_target: Option<ExternalTargetSelectCallback>,
     on_toggle_hardware: Option<HardwareToggleCallback>,
@@ -414,6 +417,9 @@ impl InspectorPane {
             consumed_hub_review_status,
             last_review_surface_id: None,
             default_review_lane: config.default_review_lane,
+            review_targets: Vec::new(),
+            review_target_picker_open: false,
+            review_target_idle_expanded: false,
             external_targets: Vec::new(),
             on_select_external_target: None,
             on_toggle_hardware: None,
@@ -496,6 +502,24 @@ impl InspectorPane {
     pub fn set_default_review_lane(&mut self, lane_wire: Option<String>, cx: &mut Context<Self>) {
         if self.default_review_lane != lane_wire {
             self.default_review_lane = lane_wire;
+            cx.notify();
+        }
+    }
+
+    /// Inject structured Review destination candidates (e.g. VP's running sessions & standby repos)
+    /// for the Review Dock 2-tier grouped picker. When empty, the Dock preserves legacy
+    /// `default_review_lane` / hub lanes behavior.
+    pub fn set_review_targets(
+        &mut self,
+        targets: Vec<ReviewTargetCandidate>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.review_targets != targets {
+            self.review_targets = targets;
+            if self.review_targets.is_empty() {
+                self.review_target_picker_open = false;
+                self.review_target_idle_expanded = false;
+            }
             cx.notify();
         }
     }
@@ -2110,7 +2134,22 @@ impl InspectorPane {
         });
     }
 
+    fn resolve_structured_review_target(&self, surface_id: &str) -> Option<ResolvedReviewTarget> {
+        let manual_override = self
+            .tabs_core
+            .state(surface_id)
+            .and_then(|s| s.selected_lane.as_deref());
+        resolve_review_target(
+            &self.review_targets,
+            manual_override,
+            self.default_review_lane.as_deref(),
+        )
+    }
+
     fn resolve_target_lane(&self, surface_id: &str) -> Option<String> {
+        if let Some(resolved) = self.resolve_structured_review_target(surface_id) {
+            return Some(resolved.wire_address);
+        }
         let preferred = self
             .tabs_core
             .state(surface_id)
@@ -2197,7 +2236,372 @@ impl InspectorPane {
             );
             self.schedule_banner_expiry(cx);
         }
+        // After sending a Review, clear any manual destination override when structured targets
+        // are active so subsequent reviews automatically return to the currently focused session.
+        if !self.review_targets.is_empty() {
+            self.tabs_core.state_mut(surface_id).selected_lane = None;
+            self.review_target_picker_open = false;
+            self.review_target_idle_expanded = false;
+        }
         true
+    }
+
+    fn render_review_target_picker(
+        &self,
+        surf_id: &str,
+        resolved: &ResolvedReviewTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.creo_theme_for_window(window);
+        let mono = cx.resolve_creo_mono_font();
+        let hover_bg = to_rgba(theme.surface_bg_emphasis);
+        let is_open = self.review_target_picker_open;
+
+        let dot_color = if resolved.is_manual_override {
+            to_rgba(theme.semantic_warning)
+        } else if resolved.is_focused {
+            to_rgba(theme.semantic_success)
+        } else {
+            to_rgba(theme.brand_primary)
+        };
+
+        let trigger = div()
+            .id(SharedString::from(format!(
+                "review-target-trigger-{surf_id}"
+            )))
+            .role(Role::Button)
+            .aria_label("Review 送信先を選択")
+            .cursor_pointer()
+            .w_full()
+            .h(logical_px(24.0))
+            .px(logical_px(8.0))
+            .rounded(logical_px(tokens::RADIUS_S))
+            .bg(to_rgba(theme.surface_bg_subtle))
+            .border_1()
+            .border_color(if is_open || resolved.is_manual_override {
+                to_rgba(theme.brand_primary).alpha(0.55)
+            } else {
+                to_rgba(theme.surface_border_subtle)
+            })
+            .hover(move |s| s.bg(hover_bg))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(logical_px(6.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(6.0))
+                    .child(
+                        div()
+                            .w(logical_px(6.0))
+                            .h(logical_px(6.0))
+                            .flex_shrink_0()
+                            .rounded(logical_px(tokens::RADIUS_FULL))
+                            .bg(dot_color),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font(mono.clone())
+                            .text_size(logical_px(11.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(to_rgba(theme.text_primary))
+                            .child(SharedString::from(resolved.display_label.clone())),
+                    ),
+            )
+            .child(
+                CreoIcon::new(if is_open {
+                    CreoIconName::ChevronDown
+                } else {
+                    CreoIconName::ChevronUp
+                })
+                .size(CreoIconSize::Xs)
+                .color(to_rgba(theme.text_tertiary)),
+            )
+            .on_click(cx.listener(|this, _ev, _win, cx| {
+                this.review_target_picker_open = !this.review_target_picker_open;
+                cx.notify();
+            }));
+
+        let mut container = div().w_full().flex().flex_col().gap(logical_px(4.0));
+
+        if is_open {
+            let grouped = group_review_targets(&self.review_targets);
+            let mut list = div()
+                .id(SharedString::from(format!("review-target-list-{surf_id}")))
+                .w_full()
+                .max_h(logical_px(260.0))
+                .overflow_y_scroll()
+                .rounded(logical_px(tokens::RADIUS_S))
+                .bg(to_rgba(theme.surface_surface))
+                .border_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .py(logical_px(4.0))
+                .flex()
+                .flex_col()
+                .gap(logical_px(2.0));
+
+            for (g_idx, (group_name, items)) in grouped.running_groups.iter().enumerate() {
+                if !group_name.is_empty() {
+                    list = list.child(
+                        div()
+                            .w_full()
+                            .px(logical_px(8.0))
+                            .pt(logical_px(if g_idx == 0 { 2.0 } else { 6.0 }))
+                            .pb(logical_px(2.0))
+                            .text_size(logical_px(10.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .truncate()
+                            .child(SharedString::from((*group_name).to_owned())),
+                    );
+                }
+
+                for (i_idx, cand) in items.iter().enumerate() {
+                    let is_selected = cand.wire_address == resolved.wire_address;
+                    let surf_for_pick = surf_id.to_owned();
+                    let wire_for_pick = cand.wire_address.clone();
+                    let cand_focused = cand.focused;
+                    let row_hover = to_rgba(theme.surface_bg_subtle);
+
+                    let mut row = div()
+                        .id(SharedString::from(format!(
+                            "review-target-run-{surf_id}-{g_idx}-{i_idx}"
+                        )))
+                        .role(Role::Button)
+                        .cursor_pointer()
+                        .w_full()
+                        .px(logical_px(8.0))
+                        .py(logical_px(4.0))
+                        .bg(if is_selected {
+                            to_rgba(theme.surface_bg_emphasis).alpha(0.7)
+                        } else {
+                            to_rgba(theme.surface_surface).alpha(0.0)
+                        })
+                        .hover(move |s| s.bg(row_hover))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(logical_px(6.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .gap(logical_px(6.0))
+                                .child(
+                                    div()
+                                        .w(logical_px(5.5))
+                                        .h(logical_px(5.5))
+                                        .flex_shrink_0()
+                                        .rounded(logical_px(tokens::RADIUS_FULL))
+                                        .bg(if cand.focused {
+                                            to_rgba(theme.semantic_success)
+                                        } else {
+                                            to_rgba(theme.brand_primary).alpha(0.75)
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .font(mono.clone())
+                                        .text_size(logical_px(11.0))
+                                        .font_weight(if is_selected {
+                                            FontWeight::SEMIBOLD
+                                        } else {
+                                            FontWeight::MEDIUM
+                                        })
+                                        .text_color(to_rgba(theme.text_primary))
+                                        .child(SharedString::from(cand.row_label())),
+                                )
+                                .when_some(
+                                    cand.detail.as_deref().filter(|d| !d.trim().is_empty()),
+                                    |d, detail| {
+                                        d.child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(logical_px(10.5))
+                                                .text_color(to_rgba(theme.text_secondary))
+                                                .child(SharedString::from(detail.to_owned())),
+                                        )
+                                    },
+                                ),
+                        );
+
+                    if cand.focused {
+                        row = row.child(
+                            div()
+                                .flex_shrink_0()
+                                .px(logical_px(4.5))
+                                .py(logical_px(1.0))
+                                .rounded(logical_px(tokens::RADIUS_FULL))
+                                .bg(to_rgba(theme.semantic_success).alpha(0.14))
+                                .text_size(logical_px(9.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(to_rgba(theme.semantic_success))
+                                .child("現在"),
+                        );
+                    }
+
+                    list = list.child(row.on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.tabs_core.state_mut(&surf_for_pick).selected_lane = if cand_focused {
+                            None
+                        } else {
+                            Some(wire_for_pick.clone())
+                        };
+                        this.review_target_picker_open = false;
+                        cx.notify();
+                    })));
+                }
+            }
+
+            if !grouped.idle_targets.is_empty() {
+                let has_running = !grouped.running_groups.is_empty();
+                let idle_count = grouped.idle_targets.len();
+                let idle_expanded = !has_running || self.review_target_idle_expanded;
+                if has_running {
+                    let idle_hover = to_rgba(theme.surface_bg_subtle);
+                    list = list.child(
+                        div()
+                            .id(SharedString::from(format!(
+                                "review-target-idle-toggle-{surf_id}"
+                            )))
+                            .role(Role::Button)
+                            .cursor_pointer()
+                            .w_full()
+                            .mt(logical_px(4.0))
+                            .pt(logical_px(5.0))
+                            .pb(logical_px(3.0))
+                            .px(logical_px(8.0))
+                            .border_t_1()
+                            .border_color(to_rgba(theme.surface_border_subtle).alpha(0.6))
+                            .hover(move |s| s.bg(idle_hover))
+                            .flex()
+                            .items_center()
+                            .gap(logical_px(4.0))
+                            .child(
+                                CreoIcon::new(if idle_expanded {
+                                    CreoIconName::ChevronDown
+                                } else {
+                                    CreoIconName::ChevronRight
+                                })
+                                .size(CreoIconSize::Xs)
+                                .color(to_rgba(theme.text_tertiary)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(logical_px(10.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(to_rgba(theme.text_tertiary))
+                                    .child(SharedString::from(format!("待機中 ({idle_count})"))),
+                            )
+                            .on_click(cx.listener(|this, _ev, _win, cx| {
+                                this.review_target_idle_expanded =
+                                    !this.review_target_idle_expanded;
+                                cx.notify();
+                            })),
+                    );
+                } else {
+                    list = list.child(
+                        div()
+                            .w_full()
+                            .px(logical_px(8.0))
+                            .pt(logical_px(2.0))
+                            .pb(logical_px(2.0))
+                            .text_size(logical_px(10.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(to_rgba(theme.text_tertiary))
+                            .child(SharedString::from(format!("待機中 ({idle_count})"))),
+                    );
+                }
+
+                if idle_expanded {
+                    for (idx, cand) in grouped.idle_targets.iter().enumerate() {
+                        let is_selected = cand.wire_address == resolved.wire_address;
+                        let surf_for_pick = surf_id.to_owned();
+                        let wire_for_pick = cand.wire_address.clone();
+                        let cand_focused = cand.focused;
+                        let row_hover = to_rgba(theme.surface_bg_subtle);
+                        list = list.child(
+                            div()
+                                .id(SharedString::from(format!(
+                                    "review-target-idle-{surf_id}-{idx}"
+                                )))
+                                .role(Role::Button)
+                                .cursor_pointer()
+                                .w_full()
+                                .px(logical_px(10.0))
+                                .py(logical_px(3.5))
+                                .bg(if is_selected {
+                                    to_rgba(theme.surface_bg_emphasis).alpha(0.6)
+                                } else {
+                                    to_rgba(theme.surface_surface).alpha(0.0)
+                                })
+                                .hover(move |s| s.bg(row_hover))
+                                .flex()
+                                .items_center()
+                                .gap(logical_px(6.0))
+                                .child(
+                                    div()
+                                        .w(logical_px(5.0))
+                                        .h(logical_px(5.0))
+                                        .flex_shrink_0()
+                                        .rounded(logical_px(tokens::RADIUS_FULL))
+                                        .border_1()
+                                        .border_color(to_rgba(theme.text_tertiary).alpha(0.6)),
+                                )
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .font(mono.clone())
+                                        .text_size(logical_px(10.5))
+                                        .text_color(to_rgba(theme.text_secondary))
+                                        .child(SharedString::from(cand.display_label())),
+                                )
+                                .when_some(
+                                    cand.detail.as_deref().filter(|d| !d.trim().is_empty()),
+                                    |d, detail| {
+                                        d.child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(logical_px(10.0))
+                                                .text_color(to_rgba(theme.text_tertiary))
+                                                .child(SharedString::from(detail.to_owned())),
+                                        )
+                                    },
+                                )
+                                .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                    this.tabs_core.state_mut(&surf_for_pick).selected_lane =
+                                        if cand_focused {
+                                            None
+                                        } else {
+                                            Some(wire_for_pick.clone())
+                                        };
+                                    this.review_target_picker_open = false;
+                                    cx.notify();
+                                })),
+                        );
+                    }
+                }
+            }
+
+            container = container.child(list);
+        }
+
+        container.child(trigger).into_any_element()
     }
 
     fn submit_review_for(&mut self, surface_id: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -5715,17 +6119,38 @@ impl Render for InspectorPane {
             );
         }
 
-        // Category Tabs (`Global | Theme | Components...`) + Right Action Tools (`[◎ Pick]` `[🔍 Search]`)
+        // Category Tabs (`Deck Pages` 1:1 with banks, or `Global | Theme | Components...`)
+        // + Right Action Tools (`[🎨 Theme]` on multi-page Deck + `[◎ Pick]` `[🔍 Search]`)
         let is_picking = surf.picking;
         let surf_for_pick = surf_id.clone();
         let tx_pick = self.hub.cmd_tx.clone();
         let surf_for_search_btn = surf_id.clone();
         let search_input_for_clear = search_input.clone();
-        let tab_actions = div()
+        let has_multi_page_deck = proj.global_pages.len() > 1;
+        let theme_active_now = self.theme_designer.active;
+        let mut tab_actions = div()
             .flex()
             .items_center()
             .gap(logical_px(2.0))
-            .flex_shrink_0()
+            .flex_shrink_0();
+        if has_multi_page_deck {
+            tab_actions = tab_actions.child(
+                CreoTitlebarButton::new("ctx-theme-btn", CreoIconName::Palette)
+                    .aria_label("テーマ・カラーパレット編集 (Theme)")
+                    .active(theme_active_now)
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        if this.theme_designer.active {
+                            this.set_theme_designer_active(false);
+                        } else {
+                            this.theme_designer.active = true;
+                            this.sync_theme_live_preview(cx);
+                            this.inspect_rack_folded = true;
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        let tab_actions = tab_actions
             .child(
                 CreoTitlebarButton::new("ctx-pick-btn", CreoIconName::Crosshair)
                     .aria_label("画面から部品を選択 (Pick)")
@@ -6247,7 +6672,13 @@ impl Render for InspectorPane {
                     .gap(logical_px(tokens::SPACING_S))
                     .child(meta_left);
 
-                if is_vp_hub && !self.hub_snap.lanes.is_empty() {
+                if is_vp_hub
+                    && let Some(resolved_target) = self.resolve_structured_review_target(&surf_id)
+                {
+                    let picker =
+                        self.render_review_target_picker(&surf_id, &resolved_target, window, cx);
+                    dock = dock.child(top_meta_row).child(picker);
+                } else if is_vp_hub && !self.hub_snap.lanes.is_empty() {
                     let resolved_lane = self.resolve_target_lane(&surf_id);
                     if self.hub_snap.lanes.len() == 1 {
                         if let Some(single) = resolved_lane {

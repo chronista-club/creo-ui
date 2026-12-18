@@ -431,8 +431,9 @@ pub fn build_parallel_scope_tabs(
     build_parallel_scope_tabs_for_deck(surface, scope, browsing_tree, theme_active, &[], 0)
 }
 
-/// Builds parallel 1-level scope tabs, switching to 1:1 KDL Deck page tabs (`Page 1..N` + trailing `Theme`)
-/// whenever a multi-page Global Deck (`global_pages.len() > 1`) is active.
+/// Builds parallel 1-level scope tabs, switching to strict 1:1 KDL Deck page tabs (`Page 1..N` only,
+/// keeping `1 tab == 1 bank`, while `Theme` moves to the trailing palette icon button) whenever a
+/// multi-page Global Deck (`global_pages.len() > 1`) is active.
 /// When no Deck is active or only 1 Global page exists, preserves the standard `Global | Theme | <components>` tabs.
 #[must_use]
 pub fn build_parallel_scope_tabs_for_deck(
@@ -467,11 +468,6 @@ pub fn build_parallel_scope_tabs_for_deck(
             });
         }
 
-        tabs.push(ParallelScopeTab {
-            label: "Theme".to_owned(),
-            target: ParallelScopeTabTarget::Theme,
-            active: theme_active,
-        });
         return tabs;
     }
 
@@ -962,6 +958,152 @@ pub fn collect_review_changes(surface: &SurfaceSnapshot) -> Vec<ReviewChange> {
 #[must_use]
 pub fn can_submit_review(changes: &[ReviewChange], note: &str) -> bool {
     !changes.is_empty() || !note.trim().is_empty()
+}
+
+/// Structured Review destination candidate injected by an embedding host (e.g. VP `VpShell`
+/// repo/session list) so the Review Dock displays human-readable `(<group>) <short_label>`
+/// labels and a 2-tier grouped picker instead of raw wire addresses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewTargetCandidate {
+    /// Grouping label such as repository display name (e.g. `"Vantage Point"`, `"creo-ui"`).
+    pub group: String,
+    /// Engine / session short handle (e.g. `"agy@smT"`, `"claude@a1b"`, `"Lead"`).
+    pub short_label: String,
+    /// Optional descriptive subtitle (e.g. Japanese session title).
+    pub detail: Option<String>,
+    /// Actual VP wire address sent on Review commit (e.g. `"agent@vantage-point"`).
+    pub wire_address: String,
+    /// `true` when this candidate is the host's currently focused session.
+    pub focused: bool,
+    /// `true` for actively running sessions; `false` for idle/standby repos.
+    pub running: bool,
+}
+
+impl ReviewTargetCandidate {
+    /// Canonical compact label shown on the Review Dock button: `(<group>) <short_label>`.
+    #[must_use]
+    pub fn display_label(&self) -> String {
+        let group = self.group.trim();
+        let short = self.short_label.trim();
+        if !group.is_empty() && !short.is_empty() {
+            format!("({group}) {short}")
+        } else if !short.is_empty() {
+            short.to_owned()
+        } else if !group.is_empty() {
+            group.to_owned()
+        } else {
+            self.wire_address.trim().to_owned()
+        }
+    }
+
+    /// Primary row label inside a grouped running section, falling back to `display_label()`.
+    #[must_use]
+    pub fn row_label(&self) -> String {
+        let short = self.short_label.trim();
+        if !short.is_empty() {
+            short.to_owned()
+        } else {
+            self.display_label()
+        }
+    }
+}
+
+/// Resolved Review destination for display & dispatch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedReviewTarget {
+    pub wire_address: String,
+    pub display_label: String,
+    pub is_manual_override: bool,
+    pub is_focused: bool,
+}
+
+/// Two-tier grouped view of [`ReviewTargetCandidate`]s (running sessions grouped by repo + standby repos).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupedReviewTargets<'a> {
+    pub running_groups: Vec<(&'a str, Vec<&'a ReviewTargetCandidate>)>,
+    pub idle_targets: Vec<&'a ReviewTargetCandidate>,
+}
+
+/// Group [`ReviewTargetCandidate`]s into running-by-repo groups (preserving first-seen group order)
+/// and standby/idle targets.
+#[must_use]
+pub fn group_review_targets(targets: &[ReviewTargetCandidate]) -> GroupedReviewTargets<'_> {
+    let mut running_groups: Vec<(&str, Vec<&ReviewTargetCandidate>)> = Vec::new();
+    let mut idle_targets: Vec<&ReviewTargetCandidate> = Vec::new();
+
+    for cand in targets {
+        if cand.running {
+            let group_key = cand.group.trim();
+            if let Some((_, list)) = running_groups.iter_mut().find(|(g, _)| *g == group_key) {
+                list.push(cand);
+            } else {
+                running_groups.push((group_key, vec![cand]));
+            }
+        } else {
+            idle_targets.push(cand);
+        }
+    }
+
+    GroupedReviewTargets {
+        running_groups,
+        idle_targets,
+    }
+}
+
+/// Resolve the active Review destination from structured `targets` (when non-empty),
+/// honoring an explicit `manual_override` first, then the host-`focused` session,
+/// then `default_review_lane`, then the first running or first available candidate.
+#[must_use]
+pub fn resolve_review_target(
+    targets: &[ReviewTargetCandidate],
+    manual_override: Option<&str>,
+    default_review_lane: Option<&str>,
+) -> Option<ResolvedReviewTarget> {
+    if targets.is_empty() {
+        return None;
+    }
+
+    if let Some(override_addr) = manual_override
+        && let Some(cand) = targets.iter().find(|c| c.wire_address == override_addr)
+    {
+        return Some(ResolvedReviewTarget {
+            wire_address: cand.wire_address.clone(),
+            display_label: cand.display_label(),
+            is_manual_override: !cand.focused,
+            is_focused: cand.focused,
+        });
+    }
+
+    if let Some(focused) = targets.iter().find(|c| c.focused) {
+        return Some(ResolvedReviewTarget {
+            wire_address: focused.wire_address.clone(),
+            display_label: focused.display_label(),
+            is_manual_override: false,
+            is_focused: true,
+        });
+    }
+
+    if let Some(def) = default_review_lane.map(str::trim).filter(|s| !s.is_empty())
+        && let Some(cand) = targets.iter().find(|c| c.wire_address == def)
+    {
+        return Some(ResolvedReviewTarget {
+            wire_address: cand.wire_address.clone(),
+            display_label: cand.display_label(),
+            is_manual_override: false,
+            is_focused: cand.focused,
+        });
+    }
+
+    let fallback = targets
+        .iter()
+        .find(|c| c.running)
+        .or_else(|| targets.first())?;
+    Some(ResolvedReviewTarget {
+        wire_address: fallback.wire_address.clone(),
+        display_label: fallback.display_label(),
+        is_manual_override: false,
+        is_focused: fallback.focused,
+    })
 }
 
 /// 接続中 Surface の `全体` (`global`) / `部品` (`component` または選択中部品) の表示対象件数を返す。
@@ -3327,7 +3469,8 @@ mod tests {
             vec!["Global", "Theme", "Sidebar"]
         );
 
-        // 2. Multi-page deck (4 pages) maps 1:1 to tabs with trailing `Theme`, syncing active tab to bank_index.
+        // 2. Multi-page deck (4 pages) maps strictly 1:1 to 4 Deck page tabs (1 tab == 1 bank;
+        //    `Theme` lives on the trailing palette icon button).
         let four_pages = vec![
             ProjectedDeckPage {
                 id: "perf".into(),
@@ -3359,7 +3502,7 @@ mod tests {
             },
         ];
 
-        // Bank 0 -> Page 0 active
+        // Bank 0 -> Page 0 active (strictly 4 tabs)
         let tabs_b0 = build_parallel_scope_tabs_for_deck(
             &snap,
             InspectorTab::Global,
@@ -3375,13 +3518,10 @@ mod tests {
                 "Shell & Layout",
                 "Sidebar · Chat",
                 "Rhythm & Ambient",
-                "Theme",
             ]
         );
         assert!(tabs_b0[0].active);
         assert_eq!(tabs_b0[0].target, ParallelScopeTabTarget::DeckPage(0));
-        assert!(!tabs_b0[4].active);
-        assert_eq!(tabs_b0[4].target, ParallelScopeTabTarget::Theme);
 
         // Bank 2 -> Page 2 (`Sidebar · Chat`) active
         let tabs_b2 = build_parallel_scope_tabs_for_deck(
@@ -3396,7 +3536,7 @@ mod tests {
         assert!(!tabs_b2[0].active);
         assert!(tabs_b2[2].active);
 
-        // Theme active -> only trailing `Theme` active
+        // Theme active -> all 4 Deck page tabs inactive (palette icon button shows active)
         let tabs_theme = build_parallel_scope_tabs_for_deck(
             &snap,
             InspectorTab::Global,
@@ -3405,8 +3545,7 @@ mod tests {
             &four_pages,
             2,
         );
-        assert!(tabs_theme.iter().take(4).all(|t| !t.active));
-        assert!(tabs_theme[4].active);
+        assert!(tabs_theme.iter().all(|t| !t.active));
 
         // `BankController::set_bank_index` clamps & resets pickup only on change
         let mut ctrl = BankController::default();
@@ -3417,5 +3556,109 @@ mod tests {
         assert_eq!(ctrl.bank_index, 3);
         assert!(ctrl.set_bank_index(1, 32));
         assert_eq!(ctrl.bank_index, 1);
+    }
+
+    #[test]
+    fn review_target_candidates_group_resolve_and_format_consistently() {
+        let targets = vec![
+            ReviewTargetCandidate {
+                group: "Vantage Point".into(),
+                short_label: "agy@smT".into(),
+                detail: Some("Chat画像プレビューとBoard導線".into()),
+                wire_address: "agent@vantage-point/chat-media-preview".into(),
+                focused: true,
+                running: true,
+            },
+            ReviewTargetCandidate {
+                group: "creo-ui".into(),
+                short_label: "claude@a1b".into(),
+                detail: Some("Inspector Rack ROOT 固定".into()),
+                wire_address: "agent@creo-ui".into(),
+                focused: false,
+                running: true,
+            },
+            ReviewTargetCandidate {
+                group: "Vantage Point".into(),
+                short_label: "Lead".into(),
+                detail: None,
+                wire_address: "agent@vantage-point".into(),
+                focused: false,
+                running: true,
+            },
+            ReviewTargetCandidate {
+                group: "FleetStage".into(),
+                short_label: "Lead".into(),
+                detail: None,
+                wire_address: "agent@fleetstage".into(),
+                focused: false,
+                running: false,
+            },
+        ];
+
+        assert_eq!(targets[0].display_label(), "(Vantage Point) agy@smT");
+        assert_eq!(targets[1].display_label(), "(creo-ui) claude@a1b");
+
+        // Grouping preserves first-seen repo order and splits running vs standby
+        let grouped = group_review_targets(&targets);
+        assert_eq!(grouped.running_groups.len(), 2);
+        assert_eq!(grouped.running_groups[0].0, "Vantage Point");
+        assert_eq!(grouped.running_groups[0].1.len(), 2);
+        assert_eq!(grouped.running_groups[1].0, "creo-ui");
+        assert_eq!(grouped.running_groups[1].1.len(), 1);
+        assert_eq!(grouped.idle_targets.len(), 1);
+        assert_eq!(grouped.idle_targets[0].group, "FleetStage");
+
+        // Default resolution tracks `focused == true`
+        let res_default = resolve_review_target(&targets, None, Some("agent@vantage-point"))
+            .expect("focused target");
+        assert_eq!(
+            res_default.wire_address,
+            "agent@vantage-point/chat-media-preview"
+        );
+        assert_eq!(res_default.display_label, "(Vantage Point) agy@smT");
+        assert!(res_default.is_focused);
+        assert!(!res_default.is_manual_override);
+
+        // Manual override selects alternate session and marks `is_manual_override`
+        let res_override =
+            resolve_review_target(&targets, Some("agent@creo-ui"), Some("agent@vantage-point"))
+                .expect("override target");
+        assert_eq!(res_override.wire_address, "agent@creo-ui");
+        assert_eq!(res_override.display_label, "(creo-ui) claude@a1b");
+        assert!(!res_override.is_focused);
+        assert!(res_override.is_manual_override);
+
+        // Stale manual override (closed session) falls back cleanly to focused session
+        let res_stale =
+            resolve_review_target(&targets, Some("agent@closed-repo"), None).expect("fallback");
+        assert_eq!(
+            res_stale.wire_address,
+            "agent@vantage-point/chat-media-preview"
+        );
+        assert!(res_stale.is_focused);
+        assert!(!res_stale.is_manual_override);
+
+        // Empty targets -> None (caller uses legacy default_review_lane / hub lanes)
+        assert!(resolve_review_target(&[], None, Some("agent@vantage-point")).is_none());
+
+        // Edge cases: empty group/short_label falls back to wire_address; focused == 0 with empty or
+        // unknown default_review_lane falls back cleanly to running -> first idle target.
+        let bare = ReviewTargetCandidate {
+            group: "  ".into(),
+            short_label: "".into(),
+            detail: None,
+            wire_address: "agent@bare-repo".into(),
+            focused: false,
+            running: false,
+        };
+        assert_eq!(bare.display_label(), "agent@bare-repo");
+        assert_eq!(bare.row_label(), "agent@bare-repo");
+
+        let idle_only = vec![bare];
+        let res_empty_def = resolve_review_target(&idle_only, None, Some("   ")).expect("idle");
+        assert_eq!(res_empty_def.wire_address, "agent@bare-repo");
+        let res_unknown_def =
+            resolve_review_target(&idle_only, None, Some("agent@missing")).expect("idle");
+        assert_eq!(res_unknown_def.wire_address, "agent@bare-repo");
     }
 }

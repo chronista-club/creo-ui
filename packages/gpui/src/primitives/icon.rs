@@ -49,6 +49,7 @@ pub enum CreoIconName {
     Refresh,
     ExternalLink,
     Sparkles,
+    Palette,
     Warning,
     Info,
     TreeStructure,
@@ -123,6 +124,7 @@ impl CreoIconName {
         Self::Refresh,
         Self::ExternalLink,
         Self::Sparkles,
+        Self::Palette,
         Self::Warning,
         Self::Info,
         Self::TreeStructure,
@@ -198,6 +200,7 @@ impl CreoIconName {
             Self::Refresh => "refresh",
             Self::ExternalLink => "external-link",
             Self::Sparkles => "sparkles",
+            Self::Palette => "palette",
             Self::Warning => "warning",
             Self::Info => "info",
             Self::TreeStructure => "tree-structure",
@@ -274,6 +277,7 @@ impl CreoIconName {
             Self::Refresh => SVG_REFRESH,
             Self::ExternalLink => SVG_EXTERNAL_LINK,
             Self::Sparkles => SVG_SPARKLES,
+            Self::Palette => SVG_PALETTE,
             Self::Warning => SVG_WARNING,
             Self::Info => SVG_INFO,
             Self::TreeStructure => SVG_TREE_STRUCTURE,
@@ -469,7 +473,7 @@ mod tests {
 
     #[test]
     fn all_phosphor_icons_parse_and_rasterize_opaque_masks_in_resvg() {
-        assert_eq!(CreoIconName::ALL.len(), 69);
+        assert_eq!(CreoIconName::ALL.len(), 70);
         let opts = Options::default();
         let mut names = HashSet::new();
 
