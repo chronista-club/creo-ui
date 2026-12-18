@@ -30,8 +30,8 @@ futures-util = "0.3"
 gpui = { version = "0.3.0", default-features = false }
 gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "runtime_shaders"], optional = true }
 kdl = { version = "6.7", default-features = false }
-lnx-client = { git = "https://github.com/chronista-club/lnx.git", tag = "v0.4.1", optional = true }
-lnx-gear = { git = "https://github.com/chronista-club/lnx.git", tag = "v0.4.1" }
+lnx-client = { git = "https://github.com/chronista-club/lnx.git", rev = "f81ad29b70f306c23470c0c480961693b605035a", optional = true }
+lnx-gear = { git = "https://github.com/chronista-club/lnx.git", rev = "f81ad29b70f306c23470c0c480961693b605035a" }
 midir = { version = "0.11", optional = true }
 mlua = { version = "0.12", features = ["luau", "send"] }
 serde = { version = "1", features = ["derive"] }
