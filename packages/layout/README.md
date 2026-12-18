@@ -1,5 +1,7 @@
 # @chronista-club/creo-ui-layout
 
+> **Agent クイック入口**: 全体地図・他パッケージとの選び方は [`docs/guide/00-agent-entry.md`](../../docs/guide/00-agent-entry.md) を参照してください。
+
 Layout Engine — attention 連続場 + 構造 + scrub の protocol core。
 
 - **設計 SSOT**: [docs/design/layout-engine.md](../../docs/design/layout-engine.md)（LE-1〜LE-20）

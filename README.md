@@ -4,6 +4,8 @@
 
 **Creo ID** がテナントのアイデンティティ（「誰の空間か」）を表すのに対して、**creo-ui** はビジュアルアイデンティティ（「どう見えるか」）を担います。
 
+> **AI Agent / Consumer 向け入口**: まず [`docs/guide/00-agent-entry.md`](./docs/guide/00-agent-entry.md)（全 11 パッケージ横断の 1 枚地図・設計原則・Shell 選び方）と [`docs/guide/creo-inspector.md`](./docs/guide/creo-inspector.md)（最新 Editor Mode・KDL Deck・`CreoRack`・Review ピッカーガイド）を参照してください。
+
 ## 対応 Platform
 
 Support Tier（約束の強さの段階）の定義と運用は [docs/design/support-tiers.md](./docs/design/support-tiers.md) を参照。
