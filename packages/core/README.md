@@ -1,5 +1,7 @@
 # creo-ui
 
+> **Agent クイック入口**: Web / Apple / Rust 横断の全体地図と設計原則は [`docs/guide/00-agent-entry.md`](../../docs/guide/00-agent-entry.md) を参照してください。
+
 creo-ui の Web 向け Design Token + Component 配布パッケージ。
 
 Creo ecosystem (creo-memories / vantage-point / fleetstage 他) の Web app に、共通の **色 / 余白 / typography / radius / shadow** を **CSS custom properties** + **class-based component CSS** + **SolidJS shells / controls** として提供。

@@ -4,6 +4,11 @@
 
 常駐運用ルールの正本は [`AGENTS.md`](../AGENTS.md)、全体概要は [`README.md`](../README.md)、変更履歴は [`CHANGELOG.md`](../CHANGELOG.md) を参照してください。
 
+## 🧭 Consumer Agent 向け入口ガイド（最初に読む）
+
+- [`guide/00-agent-entry.md`](./guide/00-agent-entry.md) — **1 枚地図**: 設計哲学（図と地・Token SSOT・5-tier）・Principal Layout Shells・全 11 パッケージ早見表・やりがちな NG 集
+- [`guide/creo-inspector.md`](./guide/creo-inspector.md) — **最新 Editor Mode & Inspector ガイド**: 3 層構造（App View `.controls()` / `editor-host` → KDL×Luau Deck → `InspectorPane` / `CreoRack` ROOT / One-Tap Live / 1 タブ = 1 バンク / Review 2 層ピッカー）
+
 ## Living Documentation の 3 正本
 
 | 正本 | 役割 | 機械検証 |

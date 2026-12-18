@@ -218,6 +218,27 @@ if (existsSync(distTokensCss)) {
   }
 }
 
+// 6. Consumer Agent entry coverage (every packages/* has README.md & is indexed in 00-agent-entry.md)
+const agentEntryPath = path.join(ROOT, 'docs/guide/00-agent-entry.md')
+if (!existsSync(agentEntryPath)) {
+  errors.push('docs/guide/00-agent-entry.md が存在しません')
+} else {
+  const agentEntry = readFileSync(agentEntryPath, 'utf8')
+  const pkgDirs = readdirSync(path.join(ROOT, 'packages'), { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+    .map((d) => d.name)
+    .sort()
+  for (const pkg of pkgDirs) {
+    if (!existsSync(path.join(ROOT, 'packages', pkg, 'README.md'))) {
+      errors.push(`packages/${pkg}/README.md が欠落しています (Consumer Agent 入口必須)`)
+    }
+    if (!agentEntry.includes(`packages/${pkg}`)) {
+      errors.push(`docs/guide/00-agent-entry.md に packages/${pkg} が未掲載です`)
+    }
+  }
+  notes.push(`Agent entry: ${pkgDirs.length} packages covered`)
+}
+
 const elapsedMs = (performance.now() - t0).toFixed(1)
 if (errors.length > 0) {
   console.error(`✗ health check failed (${errors.length} issues, ${elapsedMs}ms):`)
