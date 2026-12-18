@@ -139,9 +139,12 @@ pub struct RackFaceplate {
     bank_index: usize,
     bank_count: usize,
     folded: bool,
+    settings_open: bool,
     activity_dots: Vec<Option<Rgb>>,
     switch_chip: Option<(SharedString, Rc<dyn Fn(&mut Window, &mut App) + 'static>)>,
+    live_toggle: Option<(bool, FoldToggleHandler)>,
     on_step_bank: Option<BankStepHandler>,
+    on_toggle_settings: Option<FoldToggleHandler>,
     on_toggle_fold: Option<FoldToggleHandler>,
 }
 
@@ -157,9 +160,12 @@ impl RackFaceplate {
             bank_index: 0,
             bank_count: 1,
             folded: false,
+            settings_open: false,
             activity_dots: Vec::new(),
             switch_chip: None,
+            live_toggle: None,
             on_step_bank: None,
+            on_toggle_settings: None,
             on_toggle_fold: None,
         }
     }
@@ -195,6 +201,12 @@ impl RackFaceplate {
         self
     }
 
+    #[must_use]
+    pub const fn settings_open(mut self, open: bool) -> Self {
+        self.settings_open = open;
+        self
+    }
+
     /// Optional 8-slot activity LED colors rendered quietly when `folded == true` so a collapsed
     /// 1U unit keeps showing live slot/channel state in the rack.
     #[must_use]
@@ -213,9 +225,29 @@ impl RackFaceplate {
         self
     }
 
+    /// Replace the static telemetry pill with an interactive `[● Live / ○ Standby]` One-Tap Live Sync button.
+    #[must_use]
+    pub fn live_toggle(
+        mut self,
+        is_live: bool,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.live_toggle = Some((is_live, Rc::new(handler)));
+        self
+    }
+
     #[must_use]
     pub fn on_step_bank(mut self, handler: impl Fn(&i32, &mut Window, &mut App) + 'static) -> Self {
         self.on_step_bank = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_toggle_settings(
+        mut self,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_toggle_settings = Some(Rc::new(handler));
         self
     }
 
@@ -288,7 +320,10 @@ impl RenderOnce for RackFaceplate {
                     .child(self.title),
             );
 
-        if let Some(role) = self.role_label {
+        if let Some(role) = self.role_label
+            && self.live_toggle.is_none()
+            && self.on_toggle_settings.is_none()
+        {
             left = left.child(
                 div()
                     .flex_shrink_0()
@@ -304,12 +339,15 @@ impl RenderOnce for RackFaceplate {
             );
         }
 
-        if self.folded && !self.activity_dots.is_empty() {
+        if self.folded
+            && !self.activity_dots.is_empty()
+            && (self.live_toggle.is_none() || self.bank_count <= 1)
+        {
             let mut leds = div()
                 .flex()
                 .items_center()
-                .gap(logical_px(2.5))
-                .px(logical_px(3.0))
+                .gap(logical_px(2.0))
+                .px(logical_px(2.0))
                 .flex_shrink_0();
             for maybe_rgb in self.activity_dots.into_iter().take(CREO_RACK_SLOT_COUNT) {
                 let c = match maybe_rgb {
@@ -318,8 +356,8 @@ impl RenderOnce for RackFaceplate {
                 };
                 leds = leds.child(
                     div()
-                        .w(logical_px(4.5))
-                        .h(logical_px(4.5))
+                        .w(logical_px(3.5))
+                        .h(logical_px(3.5))
                         .rounded(logical_px(tokens::RADIUS_FULL))
                         .bg(c),
                 );
@@ -330,7 +368,7 @@ impl RenderOnce for RackFaceplate {
         let mut right = div()
             .flex()
             .items_center()
-            .gap(logical_px(4.0))
+            .gap(logical_px(3.0))
             .flex_shrink_0();
 
         if let Some((chip_label, switch_cb)) = self.switch_chip {
@@ -370,7 +408,7 @@ impl RenderOnce for RackFaceplate {
                 .id((self.id.clone(), SharedString::from("bank-prev")))
                 .role(Role::Button)
                 .aria_label("前のバンク")
-                .w(logical_px(16.0))
+                .w(logical_px(14.0))
                 .h(logical_px(18.0))
                 .rounded(logical_px(3.0))
                 .flex()
@@ -394,7 +432,7 @@ impl RenderOnce for RackFaceplate {
                 .id((self.id.clone(), SharedString::from("bank-next")))
                 .role(Role::Button)
                 .aria_label("次のバンク")
-                .w(logical_px(16.0))
+                .w(logical_px(14.0))
                 .h(logical_px(18.0))
                 .rounded(logical_px(3.0))
                 .flex()
@@ -430,71 +468,175 @@ impl RenderOnce for RackFaceplate {
                 .child(next_btn);
         }
 
-        // LINKED / STANDBY / VIRTUAL telemetry badge
-        right = right.child(
-            div()
-                .h(logical_px(18.0))
-                .px(logical_px(5.5))
-                .rounded(logical_px(tokens::RADIUS_FULL))
-                .bg(link_bg)
-                .border_1()
-                .border_color(link_border)
-                .flex()
-                .items_center()
-                .gap(logical_px(4.0))
-                .child(
-                    div()
-                        .w(logical_px(5.0))
-                        .h(logical_px(5.0))
-                        .rounded(logical_px(tokens::RADIUS_FULL))
-                        .bg(link_dot),
-                )
-                .child(
-                    div()
-                        .max_w(logical_px(84.0))
-                        .truncate()
-                        .font(mono)
-                        .text_size(logical_px(9.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(link_fg)
-                        .child(self.link_state.badge_text()),
-                ),
-        );
+        // Interactive `[● Live / ○ Standby]` toggle (when wired) or static `LINKED / STANDBY / VIRTUAL` badge
+        if let Some((is_live, live_cb)) = self.live_toggle {
+            let live_dot = if !is_live {
+                to_rgba(theme.text_tertiary).alpha(0.45)
+            } else {
+                match &self.link_state {
+                    RackLinkState::Linked { .. } => to_rgba(theme.brand_primary),
+                    RackLinkState::Standby { .. } => to_rgba(theme.semantic_warning),
+                    RackLinkState::Virtual => to_rgba(theme.brand_primary).alpha(0.8),
+                }
+            };
+            let live_bg = if is_live {
+                to_rgba(theme.brand_primary_subtle)
+            } else {
+                to_rgba(theme.surface_surface)
+            };
+            let live_fg = if is_live {
+                readable_brand_text(&theme, theme.brand_primary_subtle)
+            } else {
+                to_rgba(theme.text_tertiary)
+            };
+            let live_border = if is_live {
+                to_rgba(theme.brand_primary).alpha(0.55)
+            } else {
+                to_rgba(theme.surface_border_subtle)
+            };
+            let link_desc = self.link_state.badge_text();
+            let aria = if is_live {
+                format!("Live 稼働中 ({link_desc}) — クリックで待機・LNX解放")
+            } else {
+                format!("Standby 待機中 ({link_desc}) — クリックでLive起動・LNX自動接続")
+            };
+            right = right.child(
+                div()
+                    .id((self.id.clone(), SharedString::from("live-toggle")))
+                    .role(Role::Button)
+                    .aria_label(SharedString::from(aria))
+                    .cursor_pointer()
+                    .h(logical_px(18.0))
+                    .px(logical_px(6.0))
+                    .rounded(logical_px(tokens::RADIUS_FULL))
+                    .bg(live_bg)
+                    .border_1()
+                    .border_color(live_border)
+                    .hover(move |s| s.bg(hover_bg))
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(4.0))
+                    .child(
+                        div()
+                            .w(logical_px(5.0))
+                            .h(logical_px(5.0))
+                            .rounded(logical_px(tokens::RADIUS_FULL))
+                            .bg(live_dot),
+                    )
+                    .child(
+                        div()
+                            .font(mono)
+                            .text_size(logical_px(9.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(live_fg)
+                            .child(if is_live { "Live" } else { "Idle" }),
+                    )
+                    .on_click(move |_ev, win, cx| {
+                        let next = !is_live;
+                        live_cb(&next, win, cx);
+                    }),
+            );
+        } else {
+            right = right.child(
+                div()
+                    .h(logical_px(18.0))
+                    .px(logical_px(5.5))
+                    .rounded(logical_px(tokens::RADIUS_FULL))
+                    .bg(link_bg)
+                    .border_1()
+                    .border_color(link_border)
+                    .flex()
+                    .items_center()
+                    .gap(logical_px(4.0))
+                    .child(
+                        div()
+                            .w(logical_px(5.0))
+                            .h(logical_px(5.0))
+                            .rounded(logical_px(tokens::RADIUS_FULL))
+                            .bg(link_dot),
+                    )
+                    .child(
+                        div()
+                            .max_w(logical_px(84.0))
+                            .truncate()
+                            .font(mono)
+                            .text_size(logical_px(9.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(link_fg)
+                            .child(self.link_state.badge_text()),
+                    ),
+            );
+        }
+
+        if let Some(settings_cb) = self.on_toggle_settings {
+            let is_open = self.settings_open;
+            right = right.child(
+                div()
+                    .id((self.id.clone(), SharedString::from("rack-settings")))
+                    .role(Role::Button)
+                    .aria_label(if is_open {
+                        "ラック設定を閉じる"
+                    } else {
+                        "ラック設定を開く（LNX / Deck 構成）"
+                    })
+                    .cursor_pointer()
+                    .w(logical_px(18.0))
+                    .h(logical_px(18.0))
+                    .rounded(logical_px(4.0))
+                    .when(is_open, |d| d.bg(to_rgba(theme.brand_primary_subtle)))
+                    .hover(move |s| s.bg(hover_bg))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        CreoIcon::new(CreoIconName::Gear)
+                            .size(CreoIconSize::Xs)
+                            .color(if is_open {
+                                readable_brand_text(&theme, theme.brand_primary_subtle)
+                            } else {
+                                to_rgba(theme.text_tertiary)
+                            }),
+                    )
+                    .on_click(move |_ev, win, cx| {
+                        let next = !is_open;
+                        settings_cb(&next, win, cx);
+                    }),
+            );
+        }
 
         let is_folded = self.folded;
-        let mut fold_btn = div()
-            .id((self.id.clone(), SharedString::from("fold-1u")))
-            .role(Role::Button)
-            .aria_label(if is_folded {
-                "ラックユニットを展開"
-            } else {
-                "1U に折りたたむ"
-            })
-            .w(logical_px(18.0))
-            .h(logical_px(18.0))
-            .rounded(logical_px(4.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                CreoIcon::new(if is_folded {
-                    CreoIconName::ChevronDown
-                } else {
-                    CreoIconName::ChevronUp
-                })
-                .size(CreoIconSize::Xs)
-                .color(to_rgba(theme.text_tertiary)),
-            );
         if let Some(fold_cb) = self.on_toggle_fold {
-            fold_btn = fold_btn
+            let fold_btn = div()
+                .id((self.id.clone(), SharedString::from("fold-1u")))
+                .role(Role::Button)
+                .aria_label(if is_folded {
+                    "ラックユニットを展開"
+                } else {
+                    "1U に折りたたむ"
+                })
+                .w(logical_px(18.0))
+                .h(logical_px(18.0))
+                .rounded(logical_px(4.0))
+                .flex()
+                .items_center()
+                .justify_center()
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover_bg))
                 .on_click(move |_ev, win, cx| {
                     let next = !is_folded;
                     fold_cb(&next, win, cx);
-                });
+                })
+                .child(
+                    CreoIcon::new(if is_folded {
+                        CreoIconName::ChevronDown
+                    } else {
+                        CreoIconName::ChevronUp
+                    })
+                    .size(CreoIconSize::Xs)
+                    .color(to_rgba(theme.text_tertiary)),
+                );
+            right = right.child(fold_btn);
         }
-        right = right.child(fold_btn);
 
         apply_creo_ui_font(
             div()
@@ -503,7 +645,7 @@ impl RenderOnce for RackFaceplate {
                 .h(logical_px(CREO_RACK_1U_HEIGHT_PX))
                 .px(logical_px(8.0))
                 .bg(to_rgba(theme.surface_bg_subtle))
-                .when(!is_folded, |d| {
+                .when(!is_folded || self.settings_open, |d| {
                     d.border_b_1()
                         .border_color(to_rgba(theme.surface_border_subtle))
                 })
@@ -1414,12 +1556,16 @@ pub struct InspectRack {
     bank_index: usize,
     bank_count: usize,
     folded: bool,
+    settings_open: bool,
+    settings_panel: Option<AnyElement>,
+    live_toggle: Option<(bool, FoldToggleHandler)>,
     slots: [InspectSlotSpec; CREO_RACK_SLOT_COUNT],
     on_knob_change: Option<InspectKnobHandler>,
     on_slot_button: Option<InspectButtonHandler>,
     on_slot_touch: Option<InspectKnobHandler>,
     on_slot_hover: Option<InspectHoverHandler>,
     on_step_bank: Option<BankStepHandler>,
+    on_toggle_settings: Option<FoldToggleHandler>,
     on_toggle_fold: Option<FoldToggleHandler>,
     on_switch_variant: Option<VariantSwitchHandler>,
 }
@@ -1454,12 +1600,16 @@ impl InspectRack {
             bank_index: 0,
             bank_count: 1,
             folded: false,
+            settings_open: false,
+            settings_panel: None,
+            live_toggle: None,
             slots: arr,
             on_knob_change: None,
             on_slot_button: None,
             on_slot_touch: None,
             on_slot_hover: None,
             on_step_bank: None,
+            on_toggle_settings: None,
             on_toggle_fold: None,
             on_switch_variant: None,
         }
@@ -1529,6 +1679,31 @@ impl InspectRack {
         self
     }
 
+    /// Control whether the rack's inline settings panel (`⚙`: LNX / Deck config) is expanded.
+    #[must_use]
+    pub const fn settings_open(mut self, open: bool) -> Self {
+        self.settings_open = open;
+        self
+    }
+
+    /// Optional inline settings panel rendered inside the rack frame when [`InspectRack::settings_open`] is `true`.
+    #[must_use]
+    pub fn settings_panel(mut self, panel: impl IntoElement) -> Self {
+        self.settings_panel = Some(panel.into_any_element());
+        self
+    }
+
+    /// Mount an interactive `[● Live / ○ Standby]` One-Tap Live Sync toggle on the rack's `1U Faceplate`.
+    #[must_use]
+    pub fn live_toggle(
+        mut self,
+        is_live: bool,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.live_toggle = Some((is_live, Rc::new(handler)));
+        self
+    }
+
     #[must_use]
     pub fn on_knob_change(
         mut self,
@@ -1572,6 +1747,15 @@ impl InspectRack {
     #[must_use]
     pub fn on_step_bank(mut self, handler: impl Fn(&i32, &mut Window, &mut App) + 'static) -> Self {
         self.on_step_bank = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_toggle_settings(
+        mut self,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_toggle_settings = Some(Rc::new(handler));
         self
     }
 
@@ -2012,7 +2196,7 @@ fn render_lpd8_body(
                 .overflow_hidden()
                 .flex_1()
                 .min_w_0()
-                .h(logical_px(42.0))
+                .h(logical_px(44.0))
                 .px(logical_px(2.5))
                 .py(logical_px(3.0))
                 .rounded(logical_px(5.0))
@@ -2135,7 +2319,7 @@ fn render_lpd8_body(
                 )
                     .into(),
                 SharedString::from(format!("LPD8 Q-Link {slot}: {}", spec.lcd_label)),
-                26.0,
+                24.0,
                 spec.occupied,
                 spec.norm,
                 spec.center_detent,
@@ -2153,10 +2337,9 @@ fn render_lpd8_body(
                 ))
                 .flex_1()
                 .min_w_0()
-                .h(logical_px(42.0))
-                .px(logical_px(2.5))
-                .py(logical_px(2.0))
+                .h(logical_px(44.0))
                 .rounded(logical_px(5.0))
+                .overflow_hidden()
                 .bg(if spec.occupied && spec.highlighted {
                     to_rgba(theme.surface_bg_emphasis).alpha(0.55)
                 } else {
@@ -2170,31 +2353,53 @@ fn render_lpd8_body(
                 })
                 .flex()
                 .flex_col()
-                .items_center()
-                .justify_between()
-                .child(knob_el)
                 .child(
                     div()
                         .w_full()
-                        .font(mono.clone())
-                        .text_size(logical_px(8.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if spec.occupied {
-                            to_rgba(theme.text_primary)
-                        } else {
-                            to_rgba(theme.text_tertiary).alpha(0.4)
-                        })
-                        .text_center()
-                        .truncate()
-                        .child(if spec.occupied {
-                            if pad_order == Lpd8PadOrder::HardwareTop5To8 {
-                                SharedString::from(format!("K{slot} {}", spec.lcd_value))
-                            } else {
-                                spec.lcd_value.clone()
-                            }
-                        } else {
-                            SharedString::from(format!("K{slot}"))
+                        .h(logical_px(2.0))
+                        .child(ValueBarPaintElement {
+                            occupied: spec.occupied,
+                            value_bar_linked: spec.value_bar_linked,
+                            center_detent: spec.center_detent,
+                            norm: spec.norm,
+                            accent: to_rgba(spec.accent),
+                            track_bg: to_rgba(theme.surface_border_subtle),
                         }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .w_full()
+                        .px(logical_px(2.5))
+                        .py(logical_px(1.5))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_between()
+                        .child(knob_el)
+                        .child(
+                            div()
+                                .w_full()
+                                .font(mono.clone())
+                                .text_size(logical_px(8.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(if spec.occupied {
+                                    to_rgba(theme.text_primary)
+                                } else {
+                                    to_rgba(theme.text_tertiary).alpha(0.4)
+                                })
+                                .text_center()
+                                .truncate()
+                                .child(if spec.occupied {
+                                    if pad_order == Lpd8PadOrder::HardwareTop5To8 {
+                                        SharedString::from(format!("K{slot} {}", spec.lcd_value))
+                                    } else {
+                                        spec.lcd_value.clone()
+                                    }
+                                } else {
+                                    SharedString::from(format!("K{slot}"))
+                                }),
+                        ),
                 );
 
             if spec.occupied
@@ -2228,21 +2433,24 @@ impl RenderOnce for InspectRack {
         let title = self
             .title
             .unwrap_or_else(|| SharedString::from(self.variant.default_title()));
-        let activity_dots: Vec<Option<Rgb>> = self
-            .slots
-            .iter()
-            .map(|s| {
-                if s.occupied
-                    && (s.modified || s.button_active || s.touch_active || s.pad_touch > 0.005)
-                {
-                    Some(s.accent)
-                } else if s.occupied {
-                    Some(Rgb::with_alpha(s.accent.r, s.accent.g, s.accent.b, 96))
-                } else {
-                    None
-                }
-            })
-            .collect();
+        let activity_dots: Vec<Option<Rgb>> = if self.slots.iter().any(|s| s.occupied) {
+            self.slots
+                .iter()
+                .map(|s| {
+                    if s.occupied
+                        && (s.modified || s.button_active || s.touch_active || s.pad_touch > 0.005)
+                    {
+                        Some(s.accent)
+                    } else if s.occupied {
+                        Some(Rgb::with_alpha(s.accent.r, s.accent.g, s.accent.b, 96))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
 
         let mut faceplate =
             RackFaceplate::new((self.id.clone(), SharedString::from("faceplate")), title)
@@ -2254,10 +2462,18 @@ impl RenderOnce for InspectRack {
                 .link_state(self.link_state)
                 .bank(self.bank_index, self.bank_count)
                 .folded(self.folded)
+                .settings_open(self.settings_open)
                 .activity_dots(activity_dots);
 
         if let Some(step_cb) = self.on_step_bank {
             faceplate = faceplate.on_step_bank(move |d, win, cx| step_cb(d, win, cx));
+        }
+        if let Some((is_live, live_cb)) = self.live_toggle {
+            faceplate = faceplate.live_toggle(is_live, move |next, win, cx| live_cb(next, win, cx));
+        }
+        if let Some(settings_cb) = self.on_toggle_settings {
+            faceplate =
+                faceplate.on_toggle_settings(move |open, win, cx| settings_cb(open, win, cx));
         }
         if let Some(fold_cb) = self.on_toggle_fold {
             faceplate = faceplate.on_toggle_fold(move |f, win, cx| fold_cb(f, win, cx));
@@ -2289,6 +2505,21 @@ impl RenderOnce for InspectRack {
             window,
             cx,
         );
+
+        if self.settings_open
+            && let Some(panel) = self.settings_panel
+        {
+            unit = unit.child(
+                div()
+                    .w_full()
+                    .bg(to_rgba(theme.surface_bg_subtle).alpha(0.65))
+                    .when(!self.folded, |d| {
+                        d.border_b_1()
+                            .border_color(to_rgba(theme.surface_border_subtle))
+                    })
+                    .child(panel),
+            );
+        }
 
         if self.folded {
             return unit;
