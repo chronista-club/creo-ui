@@ -1,0 +1,35 @@
+{
+  "rhythm": {
+    "tempo": {
+      "bpm": {
+        "$type": "number",
+        "$value": 82.7,
+        "$description": "Shared scene tempo from creo-rhythm (anycreative.tech src/lib/tempo.ts)."
+      }
+    },
+    "presence": {
+      "enter-beats": {
+        "$type": "number",
+        "$value": 3.25,
+        "$description": "creo-rhythm Presence entry in beats."
+      },
+      "exit-beats": {
+        "$type": "number",
+        "$value": 2.1,
+        "$description": "creo-rhythm Presence exit in beats."
+      }
+    },
+    "interaction": {
+      "enter-beats": {
+        "$type": "number",
+        "$value": 0.5,
+        "$description": "Responsive controls enter on an eighth-note envelope; input is never delayed."
+      },
+      "exit-beats": {
+        "$type": "number",
+        "$value": 0.25,
+        "$description": "Responsive controls exit on a sixteenth-note envelope."
+      }
+    }
+  }
+}

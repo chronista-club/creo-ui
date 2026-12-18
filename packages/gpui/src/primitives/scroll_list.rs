@@ -109,7 +109,7 @@ impl ParentElement for CreoScrollList {
 
 impl RenderOnce for CreoScrollList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let show_empty = should_show_empty_state(self.children.len(), self.empty_text.is_some());
 
         let mut list = apply_creo_ui_font(

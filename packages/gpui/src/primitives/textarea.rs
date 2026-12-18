@@ -1438,7 +1438,7 @@ impl Element for CreoTextareaElement {
                 let content_height = if text.is_empty() {
                     line_height
                 } else {
-                    let theme = cx.creo_theme();
+                    let theme = cx.creo_theme_for_window(window);
                     let run = TextRun {
                         len: text.len(),
                         font: cx.resolve_creo_text_style_font(&text_style),
@@ -1482,7 +1482,7 @@ impl Element for CreoTextareaElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let text_style = window.text_style();
         let font_size = text_style.font_size.to_pixels(window.rem_size());
         let line_height = window.line_height();
@@ -1688,7 +1688,7 @@ impl Element for CreoTextareaElement {
 
 impl Render for CreoTextarea {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let is_focused = !self.disabled && self.focus_handle.is_focused(window);
         let border_color = if is_focused {
             to_rgba(theme.focus_ring_color)

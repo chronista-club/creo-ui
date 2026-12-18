@@ -1,6 +1,7 @@
 export type { CreoIconProps } from './core/CreoIcon'
 export { CreoIcon } from './core/CreoIcon'
 export type { IconName, IconPrefix, PhosphorWeight } from './core/types'
+export { SHARED, type SharedIconKey } from './generated/catalog'
 export { BRAND, type BrandIconKey } from './registry/brand'
 export { EDITOR, type EditorIconKey } from './registry/editor'
 export { EMOJI, type EmojiIconKey } from './registry/emoji'

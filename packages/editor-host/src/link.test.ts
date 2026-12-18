@@ -516,6 +516,38 @@ describe('installLink / inbound', () => {
     dispose()
     expect(props.size).toBe(0)
   })
+
+  test('advertises optional app-bundled deck KDL and controlShape metadata on connect and get', () => {
+    const host = createEditorHost()
+    host.register([
+      numberField({
+        id: 'rhythm.dirX',
+        controlShape: 'knob',
+        centerDetent: true,
+        constraints: { min: -1, max: 1, step: 0.05 },
+        initial: 0,
+      }),
+    ])
+    const fake = fakeTransport({ open: true })
+    const dispose = installLink(host, {
+      transport: fake.transport,
+      app: 'vp-app',
+      deck: {
+        kdl: 'deck "vp-app" { page "main" { knob "dir_x" bind="rhythm.dirX" detent=#true } }',
+        luau: 'return { apply = function() return nil end }',
+      },
+    })
+
+    expect(kinds(fake.sent)).toContain('deck')
+    const fieldsMsg = fake.sent.find((m) => m.t === 'fields')
+    expect(fieldsMsg && fieldsMsg.t === 'fields' ? fieldsMsg.fields[0]?.controlShape : null).toBe(
+      'knob',
+    )
+    expect(fieldsMsg && fieldsMsg.t === 'fields' ? fieldsMsg.fields[0]?.centerDetent : null).toBe(
+      true,
+    )
+    dispose()
+  })
 })
 
 describe('defaults', () => {

@@ -18,7 +18,7 @@ run = "bun install"
 
 [tasks.build]
 description = "Build all token outputs (web + swift + rust)"
-depends = ["build:web", "build:swift", "build:rust"]
+depends = ["build:icons", "build:web", "build:swift", "build:rust"]
 
 [tasks."build:protocol"]
 description = "Compile Creo Theme Protocol v1 KDL themes into DTCG JSON"
@@ -70,3 +70,11 @@ run = "bun x biome check . --write"
 [tasks.health]
 description = "Fast repository self-check (<0.2s)"
 run = "bun scripts/check-health.ts"
+
+[tasks."build:icons"]
+description = "Generate the shared Phosphor catalog for Swift, Web and GPUI"
+run = "bun run build:icons"
+
+[tasks."check:icons"]
+description = "Verify shared icon catalog freshness and platform parity"
+run = "bun test scripts/build-icons.test.ts"

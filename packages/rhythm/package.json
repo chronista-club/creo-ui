@@ -1,0 +1,72 @@
+{
+  "name": "@chronista-club/creo-ui-rhythm",
+  "version": "0.1.0",
+  "description": "Shared pulse, presence handoff and staged spatial transitions driven by beats",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./solid": {
+      "types": "./dist/solid-entry.d.ts",
+      "import": "./dist/solid-entry.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chronista-club/creo-ui.git",
+    "directory": "packages/rhythm"
+  },
+  "bugs": {
+    "url": "https://github.com/chronista-club/creo-ui/issues"
+  },
+  "homepage": "https://github.com/chronista-club/creo-ui#readme",
+  "keywords": [
+    "creo-ui",
+    "rhythm",
+    "animation",
+    "solid-js"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build",
+    "test": "bun test --conditions browser src/",
+    "typecheck:build": "tsc -p tsconfig.build.json --noEmit",
+    "prepublishOnly": "bun run build"
+  },
+  "peerDependencies": {
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^20.12.0",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@solidjs/web": "^2.0.4",
+    "happy-dom": "^20.12.0",
+    "solid-js": "^2.0.4",
+    "@typescript/typescript6": "^6.0.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.2",
+    "vite-plugin-dts": "^5.0.3"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@chronista-club/creo-ui-frame": "^0.5.0"
+  }
+}

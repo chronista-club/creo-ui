@@ -229,15 +229,28 @@ impl EmbeddedHub {
                         let Ok(clamped) = coerce_and_clamp_field_value(&field, value) else {
                             return;
                         };
-                        rec.snapshot.values.insert(id.clone(), clamped.clone());
+                        let stored =
+                            if field.field_type == "trigger" && clamped == Value::Bool(true) {
+                                let prev = rec
+                                    .snapshot
+                                    .values
+                                    .get(&id)
+                                    .and_then(Value::as_u64)
+                                    .unwrap_or(0);
+                                let next = prev.wrapping_add(1);
+                                Value::from(if next == 0 { 1 } else { next })
+                            } else {
+                                clamped.clone()
+                            };
+                        rec.snapshot.values.insert(id.clone(), stored.clone());
                         let _ = rec.tx.send(SurfaceInbound::Set {
                             id: id.clone(),
-                            value: clamped.clone(),
+                            value: clamped,
                         });
                         Self::broadcast_surface_event(
                             &inner,
                             &surface,
-                            &SurfaceOutbound::Set { id, value: clamped },
+                            &SurfaceOutbound::Set { id, value: stored },
                         );
                     }
                     SurfaceInbound::Mode { mode } => {
@@ -794,6 +807,8 @@ mod tests {
                         css_var: Some("--_card__pad".into()),
                         short: None,
                         accent: None,
+                        control_shape: None,
+                        center_detent: None,
                     }],
                 },
                 SurfaceOutbound::Values {

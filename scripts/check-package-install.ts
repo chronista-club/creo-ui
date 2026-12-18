@@ -127,6 +127,15 @@ run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], consumer)
 run('npm', ['run', 'typecheck'], consumer)
 run('npm', ['run', 'build'], consumer)
 
+const checkRegistry = `
+  import { getIcon } from 'iconify-icon';
+  import { SYSTEM } from '@chronista-club/creo-ui-icons-web/registry/system';
+  for (const name of [SYSTEM.search, SYSTEM.microphone, SYSTEM.stop]) {
+    if (!getIcon(name)) throw new Error('Unregistered shared icon: ' + name);
+  }
+`
+run('node', ['--input-type=module', '-e', checkRegistry], consumer)
+
 const locked = join(scratch, 'locked-consumer')
 mkdirSync(locked)
 for (const file of [
@@ -146,6 +155,7 @@ run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], locked)
 assert.equal(digest(join(locked, 'package-lock.json')), lockHash, 'npm ci changed the lockfile')
 run('npm', ['run', 'typecheck'], locked)
 run('npm', ['run', 'build'], locked)
+run('node', ['--input-type=module', '-e', checkRegistry], locked)
 console.log(
   `PASS: ${exportsChecked} packed exports; fresh install and locked reinstall both typecheck and build`,
 )

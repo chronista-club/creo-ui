@@ -172,7 +172,10 @@ impl ThemeDesignerState {
         self.spec.roles = RoleBindings::recommend(&self.spec.palette);
         self.clear_all_overrides_and_heroes();
         self.palette_dirty_for_recommend = false;
-        self.status_notice = Some((true, "5 色の明度・彩度からおすすめ役割を割り当てました".into()));
+        self.status_notice = Some((
+            true,
+            "5 色の明度・彩度からおすすめ役割を割り当てました".into(),
+        ));
     }
 
     pub fn shuffle_palette(&mut self) {
@@ -255,7 +258,12 @@ impl ThemeDesignerState {
     #[must_use]
     pub fn available_kdl_themes(&self) -> Vec<String> {
         let Ok(rd) = std::fs::read_dir(&self.protocol_dir) else {
-            return vec!["mint".into(), "sora".into(), "contrast".into(), "oldschool".into()];
+            return vec![
+                "mint".into(),
+                "sora".into(),
+                "contrast".into(),
+                "oldschool".into(),
+            ];
         };
         let mut ids: Vec<String> = rd
             .flatten()
@@ -266,7 +274,12 @@ impl ThemeDesignerState {
             .collect();
         ids.sort();
         if ids.is_empty() {
-            vec!["mint".into(), "sora".into(), "contrast".into(), "oldschool".into()]
+            vec![
+                "mint".into(),
+                "sora".into(),
+                "contrast".into(),
+                "oldschool".into(),
+            ]
         } else {
             ids
         }
@@ -493,7 +506,11 @@ impl ThemeDesignerState {
 
     /// Apply a normalized `0.0..=1.0` hardware knob input to seat `index` (`0..8`) for the active step.
     /// Returns `Some((label, value_text))` when state changed.
-    pub fn apply_hardware_knob_norm(&mut self, index: usize, norm: f64) -> Option<(String, String)> {
+    pub fn apply_hardware_knob_norm(
+        &mut self,
+        index: usize,
+        norm: f64,
+    ) -> Option<(String, String)> {
         if !norm.is_finite() || index >= 8 {
             return None;
         }

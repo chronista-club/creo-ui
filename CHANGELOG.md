@@ -5,6 +5,28 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## 共有アイコン SSOT・creo-ui-rhythm・CreoRack ROOT 統合・Review 2層ピッカー (2026-12-18) — web v0.35.0 / editor-host v0.15.0 / icons-web v0.2.0 / rust v0.12.0 / rhythm v0.1.0
+
+> **web `0.35.0`** / **editor-host `0.15.0`** / **icons-web `0.2.0`** / **rust `0.12.0`** / **rhythm `0.1.0`（新規）** を release。`layout` (`0.4.0`) / `frame` (`0.5.0`) は機能変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`) もあわせて `main` へ昇格。
+
+- **共有アイコンカタログ SSOT & icons-web (`@chronista-club/creo-ui-icons-web` 0.2.0)**:
+  - `icons/catalog.json` + `icons/svg/*.svg` を SSOT とし、`scripts/build-icons.ts` で Web・Swift・GPUI の 3 プラットフォームへ Phosphor 70 アイコン（`palette` 追加含む）を自動生成する基盤を整備 (#249, #257)。
+  - registry 単独利用時の未登録問題を解消 (#249)。
+- **共通拍動 & Presence (`@chronista-club/creo-ui-rhythm` 0.1.0 / `web` 0.35.0 / `rust` 0.12.0)**:
+  - `tokens/rhythm/presence.json` を追加し、`tokens.css`（`web` 0.35.0）・`packages/rust/src/generated/tokens.rs`（`rust` 0.12.0）・Swift へ生成反映 (#249)。
+  - Solid 2 向けの共通拍動・Presence パッケージ `@chronista-club/creo-ui-rhythm`（core 計算層 / TempoRuler / PresenceStage / Reduced Motion 対応）を新設 (#250)。
+- **editor-host (`@chronista-club/creo-ui-editor-host` 0.15.0)**:
+  - Editor Link プロトコル（`installLink` / `SurfaceOutbound::Deck`）にアプリ同梱 KDL×Luau `deck` ペイロード配信を追加 (#251)。
+- **GPUI & 埋め込み Inspector (`packages/gpui` / `packages/inspector`)**:
+  - タイトルバー無し・0 Idle CPU・Window 単位テーマ対応の埋め込み共通 `InspectorPane` と、KDL 卓モデリング × サンドボックス Luau 紐付け (`deck.rs`)・Physical Control Shape 1 行 Mixin (`controls.rs`) を実装 (#251)。
+  - 1 ライナー LNX `CreoSelect::dropdown`、`CreoRack` / `InspectRack`（`ROTO` ⇄ `LPD8` 感圧パッド + 56-byte RGB SysEx）・`ChannelRack` / `LaneRack` を実装 (#252)。
+  - One-Tap Live Sync（`Live` ON で `ROTO > LPD8` 自動 Lease & `GearBridge` 全経路自動起動、OFF で即時解放）・ROTO / LPD8 上端連続値バー（padding 内角丸トラック）・双方向因果ハイライトを実装 (#253, #255, #256)。
+  - `InspectRack` を `InspectorPane` 最上部 ROOT 固定へ移設し、`[● Live]`・モノクロ `[⚙]` インライン設定パネルを統合、前座と独立 `Inspector テーマ` 切替を撤去。LPD8 単体環境（mitomac 等）も自動最適表示 (#254)。
+  - 複数ページ KDL Deck 時は下部テキストタブを厳密に **1 タブ = 1 バンク**（Deck ページのみ）として物理 ROTO 4 バンク・画面 Rack と双方向 1:1:1 同期し、`Theme` を右端の `CreoIconName::Palette` ボタンへ移設 (#256, #257)。
+  - `ReviewTargetCandidate` / `InspectorPane::set_review_targets` を追加し、Review Dock を `(<group>) <short_label>` 表記＋稼働中 Repo グループ／折りたたみ `待機中 (N)` の 2 層ピッカー＆送信後フォーカス自動復帰へ刷新 (#257)。
+- **Swift (`packages/swift` — `CreoUI`)**:
+  - 共有 Phosphor 70 アイコン（`CreoIconName`）と入力用 rhythm を追加 (#249, #257)。
+
 ## Creo Theme Protocol v1 (KDL SSOT・5色パレット)・2段 Theme Studio・Swift Principal Shells (2026-12-14) — web v0.34.0 / editor-host v0.14.0 / rust v0.11.0
 
 > **web `0.34.0`** / **editor-host `0.14.0`** / **rust `0.11.0`** を release。`layout` (`0.4.0`) / `frame` (`0.5.0`) / `icons-web` (`0.1.0`) は機能変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`) もあわせて `main` へ昇格。

@@ -13,6 +13,7 @@
         "happy-dom": "^20.12.0",
         "solid-js": "^2.0.4",
         "style-dictionary": "^5.5.2",
+        "svgpath": "^2.7.2",
         "typescript": "^7.0.2",
         "vite": "^8.2.2",
         "vitest": "^5.0.0",
@@ -131,6 +132,28 @@
         "solid-js": "^2.0.0",
       },
     },
+    "packages/rhythm": {
+      "name": "@chronista-club/creo-ui-rhythm",
+      "version": "0.1.0",
+      "dependencies": {
+        "@chronista-club/creo-ui-frame": "^0.5.0",
+      },
+      "devDependencies": {
+        "@happy-dom/global-registrator": "^20.12.0",
+        "@solidjs/vite-plugin": "^3.0.1",
+        "@solidjs/web": "^2.0.4",
+        "@typescript/typescript6": "^6.0.2",
+        "happy-dom": "^20.12.0",
+        "solid-js": "^2.0.4",
+        "typescript": "^7.0.2",
+        "vite": "^8.2.2",
+        "vite-plugin-dts": "^5.0.3",
+      },
+      "peerDependencies": {
+        "@solidjs/web": "^2.0.0",
+        "solid-js": "^2.0.0",
+      },
+    },
     "packages/vision": {
       "name": "creo-ui-vision",
       "version": "0.1.0",
@@ -192,6 +215,8 @@
     "@chronista-club/creo-ui-icons-web": ["@chronista-club/creo-ui-icons-web@workspace:packages/icons-web"],
 
     "@chronista-club/creo-ui-layout": ["@chronista-club/creo-ui-layout@workspace:packages/layout"],
+
+    "@chronista-club/creo-ui-rhythm": ["@chronista-club/creo-ui-rhythm@workspace:packages/rhythm"],
 
     "@cloudflare/build-output-utils": ["@cloudflare/build-output-utils@1.0.0-rc.1", "", { "dependencies": { "@cloudflare/config": "1.0.0-rc.1" } }, "sha512-IrzZL1UEdVMZPRarrKu2VpnL3MIeNVhCItTebB88SwQ1YJ4mLAe1kQtXmIH7MpdgDYnxAsTZXMtuw9q5jRWCcw=="],
 
@@ -838,6 +863,8 @@
     "style-dictionary": ["style-dictionary@5.5.2", "", { "dependencies": { "@bundled-es-modules/deepmerge": "^4.3.2", "@bundled-es-modules/glob": "^13.0.6", "@bundled-es-modules/memfs": "^4.17.0", "@zip.js/zip.js": "^2.7.44", "chalk": "^5.3.0", "change-case": "^5.3.0", "colorjs.io": "^0.5.2", "commander": "^12.1.0", "is-plain-obj": "^4.1.0", "json5": "^2.2.2", "path-unified": "^0.2.0", "prettier": "^3.3.3", "tinycolor2": "^1.6.0" }, "bin": { "style-dictionary": "bin/style-dictionary.js" } }, "sha512-OPXsfLzy+8YZrUmlgOGDmTlykL8xWLvhb70bHUvBKkPCY75eQabQsl+Jd4JO8nC/uuz/6UdikCHxagiBdUugtw=="],
 
     "supports-color": ["supports-color@10.2.2", "", {}, "sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g=="],
+
+    "svgpath": ["svgpath@2.7.2", "", {}, "sha512-Kco39JH2URPopW2sMRJLfD0aVW0RL+SJezgcomjfQk7OJD+0YJjG63yJ6TUyaX3PcKk92mlAlyuNwO5JN3/Z2g=="],
 
     "thingies": ["thingies@2.6.0", "", { "peerDependencies": { "tslib": "^2" } }, "sha512-rMHRjmlFLM1R96UYPvpmnc3LYtdFrT33JIB7L9hetGue1qAPfn1N2LJeEjxUSidu1Iku+haLZXDuEXUHNGO/lg=="],
 

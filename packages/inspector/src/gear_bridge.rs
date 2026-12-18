@@ -29,11 +29,14 @@ const ROTO_ERROR_BACKOFF: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GearPillStatus {
     pub gear_id: String,
+    pub profile_id: String,
     pub name: String,
     pub present: bool,
     pub held_by_us: bool,
     pub is_roto_native: bool,
     pub assigned_to_us: bool,
+    /// `true` when another LNX client actively holds or expects this gear (`AutoGearCandidate::is_owned_or_active_by_peer`).
+    pub peer_occupied: bool,
     pub phase_label: String,
     pub luau_error: Option<String>,
 }
@@ -51,8 +54,14 @@ pub enum GearUiCommand {
         gear_id: String,
         enabled: bool,
     },
-    /// Re-arm automatic ROTO / nanoKONTROL2 interlock after external peer `Quiesce` when the user actively focuses Inspector.
+    /// Re-arm automatic Inspect gear interlock after external peer `Quiesce` when the user actively focuses Inspector.
     ReclaimAutoGears,
+    /// Synchronize `Live` (EditorMode ON/OFF) state with LNX:
+    /// - `active == true`: auto-claim present Inspect-dedicated gear (`ROTO` first, `LPD8` fallback) if idle/unassigned.
+    /// - `active == false`: cleanly release all Inspect-dedicated gears held by `creo-inspector` so peers (e.g. `ladyland`) can use them immediately.
+    SetLiveSync {
+        active: bool,
+    },
     SyncEditorState {
         editor: ScriptEditorState,
         roto_seats: Vec<RotoSeatSpec>,
@@ -98,10 +107,23 @@ impl AutoGearCandidate {
         }
     }
 
+    /// Inspect-dedicated controller priority (`0` = `ROTO-CONTROL`, `1` = `AKAI LPD8`, `None` = non-Inspect gear such as `nanoKONTROL2` / `X-Touch`).
+    #[must_use]
+    pub fn inspect_priority(&self) -> Option<u8> {
+        let p = self.profile_id.to_ascii_lowercase();
+        let g = self.gear_id.to_ascii_lowercase();
+        if p.contains("roto") || g.contains("roto") {
+            Some(0)
+        } else if p.contains("lpd8") || g.contains("lpd8") {
+            Some(1)
+        } else {
+            None
+        }
+    }
+
     #[must_use]
     pub fn is_primary_controller(&self) -> bool {
-        matches!(self.profile_id.as_str(), "roto" | "nanokontrol")
-            || matches!(self.gear_id.as_str(), "roto" | "nanokontrol")
+        self.inspect_priority().is_some()
     }
 
     /// Returns `true` when another LNX client actively holds or expects this gear, so automatic
@@ -133,16 +155,33 @@ impl AutoGearCandidate {
     }
 }
 
-/// Pure state machine managing automatic LNX takeover for primary controllers (`roto`, `nanokontrol`)
-/// while honoring manual user disables in the Latent drawer and external peer `Event::Quiesce` yields.
+/// Pure state machine managing One-Tap Live Sync LNX lease acquisition for Inspect-dedicated
+/// controllers (`ROTO` priority 0, `LPD8` priority 1) while leaving Lane controllers (`nanoKONTROL2`)
+/// untouched and honoring manual user disables in the Latent drawer and external peer `Event::Quiesce` yields.
 #[derive(Debug, Default)]
 pub struct AutoGearInterlock {
+    live_active: bool,
     manual_disabled: HashSet<String>,
     yielded_to_peer: HashSet<String>,
     last_attempt: HashMap<String, (u64, Instant)>,
 }
 
 impl AutoGearInterlock {
+    /// Update whether Inspector is currently in `Live` (`EditorMode::On` / Theme Live Preview).
+    /// Entering `Live` clears prior peer-yield guards and cooldowns so One-Tap Live Sync links promptly.
+    pub fn set_live_active(&mut self, active: bool) {
+        if active && !self.live_active {
+            self.yielded_to_peer.clear();
+            self.last_attempt.clear();
+        }
+        self.live_active = active;
+    }
+
+    #[must_use]
+    pub const fn is_live_active(&self) -> bool {
+        self.live_active
+    }
+
     /// Record an explicit user click on a gear pill in the Latent drawer.
     pub fn note_manual_set(&mut self, gear_id: &str, enabled: bool) {
         self.last_attempt.remove(gear_id);
@@ -160,34 +199,70 @@ impl AutoGearInterlock {
         self.yielded_to_peer.insert(gear_id.to_owned());
     }
 
-    /// Re-arm peer-yielded primary controllers when the user explicitly re-activates or focuses `creo-inspector`
+    /// Re-arm peer-yielded Inspect controllers when the user explicitly re-activates or focuses `creo-inspector`
     /// (does NOT override explicit manual OFF toggles made by the user in the Latent drawer).
     pub fn reclaim_on_user_focus(&mut self) {
         self.yielded_to_peer.clear();
         self.last_attempt.clear();
     }
 
-    /// Plan `SetEnabled` requests for idle/unassigned primary controllers (`roto`, `nanokontrol`).
+    /// Plan `SetEnabled(false)` release requests for all Inspect-dedicated gears (`ROTO` / `LPD8`)
+    /// currently leased or expected by `creo-inspector` when `Live` transitions OFF.
+    pub fn plan_live_off_releases(&mut self, candidates: &[AutoGearCandidate]) -> Vec<SetEnabled> {
+        let mut out = Vec::new();
+        for c in candidates {
+            if c.inspect_priority().is_none() || !c.assigned_to_us {
+                continue;
+            }
+            if c.has_lease || c.expected || c.phase != Phase::Off {
+                self.last_attempt.remove(&c.gear_id);
+                out.push(SetEnabled {
+                    gear_id: c.gear_id.clone(),
+                    enabled: false,
+                    expected_revision: c.revision,
+                    takeover: false,
+                });
+            }
+        }
+        out
+    }
+
+    /// Plan `SetEnabled` requests for idle/unassigned Inspect-dedicated controllers (`ROTO` > `LPD8`)
+    /// while `live_active == true`.
     ///
     /// Never issues automatic `takeover: true` against a gear actively leased or `expected: true`
-    /// by another LNX client (such as `vp`). Users may still explicitly take over any gear via
-    /// the Latent drawer (`GearUiCommand::SetGearEnabled`).
+    /// by another LNX client (such as `vp` or `ladyland`). Users may still explicitly take over any
+    /// gear via the 1-click Takeover CTA or Latent drawer (`GearUiCommand::SetGearEnabled`).
     pub fn plan_acquisitions(
         &mut self,
         candidates: &[AutoGearCandidate],
         now: Instant,
     ) -> Vec<SetEnabled> {
-        let mut out = Vec::new();
-        for c in candidates {
-            if !c.present || !c.is_primary_controller() {
-                continue;
-            }
+        if !self.live_active {
+            return Vec::new();
+        }
+        let mut inspect_gears: Vec<&AutoGearCandidate> = candidates
+            .iter()
+            .filter(|c| c.present && c.inspect_priority().is_some())
+            .collect();
+        inspect_gears.sort_by(|a, b| {
+            a.inspect_priority()
+                .unwrap_or(u8::MAX)
+                .cmp(&b.inspect_priority().unwrap_or(u8::MAX))
+                .then_with(|| a.gear_id.cmp(&b.gear_id))
+        });
+
+        // If an Inspect-dedicated gear is already held/active by us, do not auto-claim a lower-priority backup.
+        for c in &inspect_gears {
             if c.assigned_to_us
                 && (c.has_lease || c.phase == Phase::Active || c.phase == Phase::Waiting)
             {
                 self.last_attempt.remove(&c.gear_id);
-                continue;
+                return Vec::new();
             }
+        }
+
+        for c in inspect_gears {
             if !c.is_eligible_for_auto_claim() {
                 continue;
             }
@@ -200,26 +275,29 @@ impl AutoGearInterlock {
                 && prev_rev == c.revision
                 && now.duration_since(since) < AUTO_CLAIM_COOLDOWN
             {
-                continue;
+                return Vec::new();
             }
             self.last_attempt
                 .insert(c.gear_id.clone(), (c.revision, now));
-            out.push(SetEnabled {
+            return vec![SetEnabled {
                 gear_id: c.gear_id.clone(),
                 enabled: true,
                 expected_revision: c.revision,
                 // Only needed when reassigning a completely idle (`Phase::Off`, `!expected`, no lease)
                 // gear whose stale `assignment.client_id` still references another client.
                 takeover: c.assigned_to_peer,
-            });
+            }];
         }
-        out
+        Vec::new()
     }
 }
 
 #[derive(Debug, Clone)]
 pub enum GearHardwareEvent {
-    Script(ScriptAction),
+    Script {
+        action: ScriptAction,
+        motor_mode: crate::bank::MotorMode,
+    },
 }
 
 #[derive(Clone)]
@@ -512,7 +590,10 @@ fn build_bridge_snapshot(
     let mut gears = Vec::new();
     for g in snap.gears.iter().filter(|g| is_relevant_gear(g)) {
         let held_by_us = is_held_by_session(g, &snap.session_id);
-        let assigned_to_us = is_assigned_to_inspector(g);
+        let assigned_to_us = is_assigned_to_inspector(g)
+            && g.state.assignment.expected
+            && g.state.phase != Phase::Off;
+        let peer_occupied = AutoGearCandidate::from_gear_view(g).is_owned_or_active_by_peer();
         let is_roto_native = is_roto_gear(g);
         let luau_error = active_ios
             .get(&g.state.gear_id)
@@ -544,11 +625,13 @@ fn build_bridge_snapshot(
         };
         gears.push(GearPillStatus {
             gear_id: g.state.gear_id.clone(),
+            profile_id: g.state.profile_id.clone(),
             name: g.state.name.clone(),
             present: g.state.present,
             held_by_us,
             is_roto_native,
             assigned_to_us,
+            peer_occupied,
             phase_label,
             luau_error,
         });
@@ -1034,8 +1117,20 @@ pub fn spawn_gear_bridge_with_cleanup(
                                             io.reconciler.reset();
                                         }
                                         if let Ok(acts) = io.host.on_midi(&msg, &latest_editor) {
-                                            for act in acts {
-                                                let _ = ev_tx.send(GearHardwareEvent::Script(act));
+                                            let gid_lower = gear_id.to_ascii_lowercase();
+                                            let motor_mode = if io.roto.is_some()
+                                                || gid_lower.contains("xtouch")
+                                                || gid_lower.contains("x-touch")
+                                            {
+                                                crate::bank::MotorMode::Motorized
+                                            } else {
+                                                crate::bank::MotorMode::NonMotorized
+                                            };
+                                            for action in acts {
+                                                let _ = ev_tx.send(GearHardwareEvent::Script {
+                                                    action,
+                                                    motor_mode,
+                                                });
                                             }
                                         }
                                     }
@@ -1099,6 +1194,60 @@ pub fn spawn_gear_bridge_with_cleanup(
                                     Some(GearUiCommand::ReclaimAutoGears) => {
                                         auto_interlock.reclaim_on_user_focus();
                                         apply_auto_interlock(&client, &mut snapshot, &mut auto_interlock).await;
+                                        reconcile_active_gears(&snapshot, &mut active_ios, &raw_tx);
+                                        sync_roto_setup_and_project(
+                                            &client,
+                                            &mut snapshot,
+                                            &mut active_ios,
+                                            &latest_editor,
+                                            &latest_roto_seats,
+                                            &latest_roto_targets,
+                                        )
+                                        .await;
+                                        let _ = state_tx.send(build_bridge_snapshot(&snapshot, &active_ios));
+                                    }
+                                    Some(GearUiCommand::SetLiveSync { active }) => {
+                                        auto_interlock.set_live_active(active);
+                                        if active {
+                                            apply_auto_interlock(&client, &mut snapshot, &mut auto_interlock).await;
+                                        } else {
+                                            let candidates: Vec<AutoGearCandidate> = snapshot
+                                                .gears
+                                                .iter()
+                                                .map(AutoGearCandidate::from_gear_view)
+                                                .collect();
+                                            let releases = auto_interlock.plan_live_off_releases(&candidates);
+                                            for req in releases {
+                                                active_ios.remove(&req.gear_id);
+                                                match client.set_enabled(&req).await {
+                                                    Ok(next_snap) => snapshot = next_snap,
+                                                    Err(_) => {
+                                                        // Retry once against fresh snapshot on transient revision mismatch
+                                                        if let Ok(fresh) = client.snapshot().await {
+                                                            snapshot = fresh;
+                                                            if let Some(g) = snapshot
+                                                                .gears
+                                                                .iter()
+                                                                .find(|g| {
+                                                                    g.state.gear_id == req.gear_id
+                                                                        && is_assigned_to_inspector(g)
+                                                                })
+                                                            {
+                                                                let retry = SetEnabled {
+                                                                    gear_id: req.gear_id.clone(),
+                                                                    enabled: false,
+                                                                    expected_revision: g.state.assignment.revision,
+                                                                    takeover: false,
+                                                                };
+                                                                if let Ok(next_snap) = client.set_enabled(&retry).await {
+                                                                    snapshot = next_snap;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                         reconcile_active_gears(&snapshot, &mut active_ios, &raw_tx);
                                         sync_roto_setup_and_project(
                                             &client,
@@ -1199,6 +1348,9 @@ pub fn spawn_gear_bridge_with_cleanup(
                             }
                             Some(GearUiCommand::ReclaimAutoGears) => {
                                 auto_interlock.reclaim_on_user_focus();
+                            }
+                            Some(GearUiCommand::SetLiveSync { active }) => {
+                                auto_interlock.set_live_active(active);
                             }
                             Some(GearUiCommand::Shutdown) | None => return,
                         }
@@ -1347,6 +1499,15 @@ mod tests {
             },
         ];
 
+        // Standby (`live_active == false`): MUST NOT auto-claim ROTO or LPD8 until `Live` is pressed!
+        assert!(
+            interlock
+                .plan_acquisitions(&initial_candidates, t0)
+                .is_empty()
+        );
+
+        // Press `Live` ON: auto-claims highest-priority Inspect gear (`ROTO` priority 0 over `LPD8` priority 1)
+        interlock.set_live_active(true);
         let reqs = interlock.plan_acquisitions(&initial_candidates, t0);
         assert_eq!(reqs.len(), 1);
         assert_eq!(reqs[0].gear_id, "roto");
@@ -1360,10 +1521,41 @@ mod tests {
                 .is_empty()
         );
 
+        // When ROTO is absent or occupied by a peer, `Live` ON falls back to present idle `LPD8`:
+        let lpd8_fallback_candidates = vec![
+            AutoGearCandidate {
+                gear_id: "roto".into(),
+                profile_id: "roto".into(),
+                present: true,
+                phase: Phase::Active,
+                assigned_to_us: false,
+                assigned_to_peer: true,
+                expected: true,
+                has_lease: true,
+                revision: 8,
+            },
+            AutoGearCandidate {
+                gear_id: "lpd8".into(),
+                profile_id: "lpd8".into(),
+                present: true,
+                phase: Phase::Off,
+                assigned_to_us: false,
+                assigned_to_peer: false,
+                expected: false,
+                has_lease: false,
+                revision: 2,
+            },
+        ];
+        let lpd8_reqs =
+            interlock.plan_acquisitions(&lpd8_fallback_candidates, t0 + Duration::from_secs(1));
+        assert_eq!(lpd8_reqs.len(), 1);
+        assert_eq!(lpd8_reqs[0].gear_id, "lpd8");
+        assert!(lpd8_reqs[0].enabled && !lpd8_reqs[0].takeover);
+
         // Peer gear with `expected: true` (even if currently `Phase::Off`, e.g. peer restarting) MUST NOT be stolen:
         let peer_expected_off = vec![AutoGearCandidate {
-            gear_id: "nanokontrol".into(),
-            profile_id: "nanokontrol".into(),
+            gear_id: "roto".into(),
+            profile_id: "roto".into(),
             present: true,
             phase: Phase::Off,
             assigned_to_us: false,
@@ -1386,7 +1578,7 @@ mod tests {
         );
 
         // Once peer explicitly disables it (`Phase::Off`, `expected: false`, `has_lease: false`),
-        // Inspector may politely claim the idle gear (and respects `manual_disabled` / `yielded_to_peer`):
+        // Inspector may politely claim the idle ROTO (while leaving `nanokontrol` as Lane-dedicated):
         let idle_peer_gear = vec![
             AutoGearCandidate {
                 gear_id: "roto".into(),
@@ -1412,14 +1604,13 @@ mod tests {
             },
         ];
         interlock.note_quiesced("roto");
-        interlock.note_manual_set("nanokontrol", false);
         assert!(
             interlock
                 .plan_acquisitions(&idle_peer_gear, t0 + Duration::from_secs(4))
                 .is_empty()
         );
 
-        // `reclaim_on_user_focus` re-arms yielded idle ROTO while honoring manual OFF on nanoKONTROL2:
+        // `reclaim_on_user_focus` re-arms yielded idle ROTO while never claiming Lane-dedicated nanoKONTROL2:
         interlock.reclaim_on_user_focus();
         let reclaimed = interlock.plan_acquisitions(&idle_peer_gear, t0 + Duration::from_secs(5));
         assert_eq!(reclaimed.len(), 1);
@@ -1441,10 +1632,10 @@ mod tests {
                 revision: 10,
             },
             AutoGearCandidate {
-                gear_id: "nanokontrol".into(),
-                profile_id: "nanokontrol".into(),
+                gear_id: "lpd8".into(),
+                profile_id: "lpd8".into(),
                 present: true,
-                phase: Phase::Releasing,
+                phase: Phase::Off,
                 assigned_to_us: false,
                 assigned_to_peer: false,
                 expected: false,
@@ -1457,5 +1648,13 @@ mod tests {
                 .plan_acquisitions(&active_or_releasing, t0 + Duration::from_secs(7))
                 .is_empty()
         );
+
+        // Pressing `Live` OFF cleanly releases our leased ROTO so `ladyland` / peers can use it immediately!
+        interlock.set_live_active(false);
+        let releases = interlock.plan_live_off_releases(&active_or_releasing);
+        assert_eq!(releases.len(), 1);
+        assert_eq!(releases[0].gear_id, "roto");
+        assert!(!releases[0].enabled && !releases[0].takeover);
+        assert_eq!(releases[0].expected_revision, 10);
     }
 }

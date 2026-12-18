@@ -401,7 +401,7 @@ impl CreoSelectableText {
     }
 
     fn resolve_typography(&self, window: &Window, cx: &App) -> (Font, Pixels, Pixels, Hsla, Hsla) {
-        let theme = cx.creo_theme();
+        let theme = cx.creo_theme_for_window(window);
         let style = window.text_style();
         let resolved_font = resolve_selectable_text_font(
             self.font_family.as_ref(),

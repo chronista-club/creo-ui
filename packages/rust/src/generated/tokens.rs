@@ -313,6 +313,16 @@ pub const RADIUS_L: f32 = 17.5_f32;
 pub const RADIUS_XL: f32 = 21.5_f32;
 /// Fully rounded — pill shapes and circles (special, outside 5 tier rule)
 pub const RADIUS_FULL: f32 = 9999_f32;
+/// Shared scene tempo from creo-rhythm (anycreative.tech src/lib/tempo.ts).
+pub const RHYTHM_TEMPO_BPM: f32 = 82.7_f32;
+/// creo-rhythm Presence entry in beats.
+pub const RHYTHM_PRESENCE_ENTER_BEATS: f32 = 3.25_f32;
+/// creo-rhythm Presence exit in beats.
+pub const RHYTHM_PRESENCE_EXIT_BEATS: f32 = 2.1_f32;
+/// Responsive controls enter on an eighth-note envelope; input is never delayed.
+pub const RHYTHM_INTERACTION_ENTER_BEATS: f32 = 0.5_f32;
+/// Responsive controls exit on a sixteenth-note envelope.
+pub const RHYTHM_INTERACTION_EXIT_BEATS: f32 = 0.25_f32;
 /// No shadow
 pub const SHADOW_NONE: &str = "none";
 /// Small elevation — quiet lift for subtle layers

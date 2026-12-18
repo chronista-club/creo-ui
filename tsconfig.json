@@ -17,7 +17,10 @@
     "sourceMap": true,
     "types": [],
     "jsx": "preserve",
-    "jsxImportSource": "@solidjs/web"
+    "jsxImportSource": "@solidjs/web",
+    "paths": {
+      "@chronista-club/creo-ui-frame/motion": ["./packages/frame/src/motion/index.ts"]
+    }
   },
   "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"],
   "exclude": [
