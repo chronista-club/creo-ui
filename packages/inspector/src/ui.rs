@@ -822,6 +822,16 @@ impl InspectorPane {
             || (self.theme_designer.active && self.theme_designer.live_preview)
     }
 
+    #[cfg(feature = "midi-io")]
+    fn sync_roto_hardware_page(&self, bank_index: usize) {
+        if let Ok(page) = u8::try_from(bank_index)
+            && page < crate::gear_bridge::ROTO_MAX_PAGES
+            && let Some(gear) = &self.gear
+        {
+            let _ = gear.cmd_tx.send(GearUiCommand::SelectRotoPage { page });
+        }
+    }
+
     fn sync_live_gear_state(&mut self, live: bool) {
         self.last_live_sync_active = Some(live);
         #[cfg(feature = "midi-io")]
@@ -1173,7 +1183,10 @@ impl InspectorPane {
                         self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
                     }
                     #[cfg(feature = "midi-io")]
-                    self.push_hardware_projection();
+                    {
+                        self.push_hardware_projection();
+                        self.sync_roto_hardware_page(next_bank);
+                    }
                     cx.notify();
                 }
             }
@@ -6141,10 +6154,21 @@ impl Render for InspectorPane {
                     .on_click(cx.listener(move |this, _ev, _win, cx| {
                         if this.theme_designer.active {
                             this.set_theme_designer_active(false);
+                            #[cfg(feature = "midi-io")]
+                            {
+                                let cur_bank = this
+                                    .active_surface_id()
+                                    .and_then(|sid| this.tabs_core.state(&sid))
+                                    .map_or(0, |st| st.bank.bank_index);
+                                this.push_hardware_projection();
+                                this.sync_roto_hardware_page(cur_bank);
+                            }
                         } else {
                             this.theme_designer.active = true;
                             this.sync_theme_live_preview(cx);
                             this.inspect_rack_folded = true;
+                            #[cfg(feature = "midi-io")]
+                            this.sync_roto_hardware_page(0);
                         }
                         cx.notify();
                     })),
@@ -6269,6 +6293,8 @@ impl Render for InspectorPane {
                             this.theme_designer.active = true;
                             this.sync_theme_live_preview(cx);
                             this.inspect_rack_folded = true;
+                            #[cfg(feature = "midi-io")]
+                            this.sync_roto_hardware_page(0);
                         }
                         ParallelScopeTabTarget::DeckPage(page_idx) => {
                             this.set_theme_designer_active(false);
@@ -6315,7 +6341,10 @@ impl Render for InspectorPane {
                                 this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
                             }
                             #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
+                            {
+                                this.push_hardware_projection();
+                                this.sync_roto_hardware_page(next_bank);
+                            }
                         }
                         ParallelScopeTabTarget::Global => {
                             this.set_theme_designer_active(false);
@@ -6335,7 +6364,12 @@ impl Render for InspectorPane {
                                 });
                             }
                             #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
+                            let cur_bank = st.bank.bank_index;
+                            #[cfg(feature = "midi-io")]
+                            {
+                                this.push_hardware_projection();
+                                this.sync_roto_hardware_page(cur_bank);
+                            }
                         }
                         ParallelScopeTabTarget::Node(nid) => {
                             this.set_theme_designer_active(false);
@@ -6344,6 +6378,8 @@ impl Render for InspectorPane {
                             let prev_idx = st.bank.tab.index();
                             st.set_tab(InspectorTab::Component);
                             st.browsing_tree = false;
+                            #[cfg(feature = "midi-io")]
+                            let cur_bank = st.bank.bank_index;
                             if prev_idx != 1 {
                                 this.last_deck_dir = deck_direction(Some(prev_idx), 1);
                                 this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
@@ -6353,7 +6389,10 @@ impl Render for InspectorPane {
                                 cmd: SurfaceInbound::SelectNode { id: nid.clone() },
                             });
                             #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
+                            {
+                                this.push_hardware_projection();
+                                this.sync_roto_hardware_page(cur_bank);
+                            }
                         }
                         ParallelScopeTabTarget::AllComponents => {
                             this.set_theme_designer_active(false);
@@ -6362,12 +6401,17 @@ impl Render for InspectorPane {
                             let prev_idx = st.bank.tab.index();
                             st.set_tab(InspectorTab::Component);
                             st.browsing_tree = true;
+                            #[cfg(feature = "midi-io")]
+                            let cur_bank = st.bank.bank_index;
                             if prev_idx != 1 {
                                 this.last_deck_dir = deck_direction(Some(prev_idx), 1);
                                 this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
                             }
                             #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
+                            {
+                                this.push_hardware_projection();
+                                this.sync_roto_hardware_page(cur_bank);
+                            }
                         }
                     }
                     cx.notify();
