@@ -1752,7 +1752,6 @@ pub fn build_inspect_rack_slots_with_touch(
                     spec.step,
                     field.constraints.as_ref().and_then(|c| c.unit.as_deref()),
                 );
-                let btn_label = if modified { "RST" } else { "" };
                 slot_active[idx] = modified;
                 out[idx] = InspectSlotSpec::occupied(slot_num, label_12, val_text, norm)
                     .accent(accent_rgb)
@@ -1760,7 +1759,8 @@ pub fn build_inspect_rack_slots_with_touch(
                     .center_detent(field.has_center_detent())
                     .modified(modified)
                     .button_active(modified)
-                    .button_label(btn_label)
+                    .button_label("RESET")
+                    .value_bar_linked(true)
                     .pad_touch(touch_val)
                     .touch_active(touch_act)
                     .hardware_cue(cue);
@@ -1819,7 +1819,7 @@ pub fn build_inspect_rack_slots_with_touch(
                     .steps(steps)
                     .modified(modified)
                     .button_active(modified)
-                    .button_label("STEP")
+                    .button_label("NEXT")
                     .pad_touch(touch_val)
                     .touch_active(touch_act)
                     .hardware_cue(cue);
@@ -1832,7 +1832,7 @@ pub fn build_inspect_rack_slots_with_touch(
 }
 
 /// Pure projection of an LNX hardware gear entry for the 1-liner `CreoSelect::dropdown` controller row.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LnxGearSelectEntry {
     pub gear_id: String,
     pub profile_id: String,
@@ -1840,6 +1840,8 @@ pub struct LnxGearSelectEntry {
     pub present: bool,
     pub held_by_us: bool,
     pub assigned_to_us: bool,
+    /// `true` when another LNX client actively holds or expects this gear (`AutoGearCandidate::is_owned_or_active_by_peer`).
+    pub peer_occupied: bool,
     pub phase_label: String,
 }
 
@@ -1872,6 +1874,35 @@ pub fn detect_inspect_rack_variant(gear_id: &str, profile_id: &str) -> Option<In
     } else {
         None
     }
+}
+
+/// Find the highest-priority present Inspect-dedicated gear (`ROTO` > `LPD8`) currently held by another
+/// LNX client when Inspector itself holds no Inspect-dedicated gear — used to surface a 1-click Takeover CTA.
+#[must_use]
+pub fn find_peer_held_inspect_gear(entries: &[LnxGearSelectEntry]) -> Option<&LnxGearSelectEntry> {
+    if entries.iter().any(|g| {
+        (g.held_by_us || g.assigned_to_us)
+            && detect_inspect_rack_variant(&g.gear_id, &g.profile_id).is_some()
+    }) {
+        return None;
+    }
+    let mut best: Option<(u8, &LnxGearSelectEntry)> = None;
+    for g in entries {
+        if !g.present || g.held_by_us || g.assigned_to_us || !g.peer_occupied {
+            continue;
+        }
+        let Some(var) = detect_inspect_rack_variant(&g.gear_id, &g.profile_id) else {
+            continue;
+        };
+        let prio = match var {
+            InspectRackVariant::Roto => 0,
+            InspectRackVariant::Lpd8 => 1,
+        };
+        if best.is_none_or(|(b_prio, _)| prio < b_prio) {
+            best = Some((prio, g));
+        }
+    }
+    best.map(|(_, g)| g)
 }
 
 /// Build the compact 1-liner `CreoSelect::dropdown` model from an LNX gear list.
@@ -2892,6 +2923,8 @@ mod tests {
         assert_eq!(slots[0].lcd_value.as_ref(), "18");
         assert!(slots[0].modified);
         assert!(slots[0].button_active);
+        assert_eq!(slots[0].button_label.as_deref(), Some("RESET"));
+        assert!(slots[0].value_bar_linked);
         assert_eq!(rgbs[0], [59, 130, 246]);
         assert!(active[0]);
 
@@ -2899,6 +2932,8 @@ mod tests {
         assert_eq!(slots[1].lcd_label.as_ref(), "GRID SNAP");
         assert_eq!(slots[1].lcd_value.as_ref(), "ON");
         assert!(slots[1].button_active);
+        assert_eq!(slots[1].button_label.as_deref(), Some("ON"));
+        assert!(!slots[1].value_bar_linked);
         assert!(!slots[2].occupied);
 
         // Slot button actions: number resets to baseline, boolean toggles!
@@ -2925,6 +2960,7 @@ mod tests {
                 present: false,
                 held_by_us: false,
                 assigned_to_us: false,
+                peer_occupied: false,
                 phase_label: "未接続".into(),
             },
             LnxGearSelectEntry {
@@ -2934,6 +2970,7 @@ mod tests {
                 present: true,
                 held_by_us: false,
                 assigned_to_us: false,
+                peer_occupied: true,
                 phase_label: "他アプリ (vp)".into(),
             },
             LnxGearSelectEntry {
@@ -2943,6 +2980,7 @@ mod tests {
                 present: true,
                 held_by_us: true,
                 assigned_to_us: true,
+                peer_occupied: false,
                 phase_label: "使用中".into(),
             },
             LnxGearSelectEntry {
@@ -2952,6 +2990,7 @@ mod tests {
                 present: true,
                 held_by_us: true,
                 assigned_to_us: true,
+                peer_occupied: false,
                 phase_label: "使用中".into(),
             },
         ];
@@ -3019,5 +3058,59 @@ mod tests {
         ctrl.reset_pickup();
         assert_eq!(ctrl.pad_touch[1], 0.0);
         assert!(!ctrl.pad_touch_active[1]);
+
+        // `find_peer_held_inspect_gear` picks present peer-held ROTO > LPD8 when we hold none,
+        // and ignores idle (`待機`), releasing (`引継中`), or errored (`エラー`) gears with `peer_occupied == false`!
+        let non_peer_gears = vec![
+            LnxGearSelectEntry {
+                gear_id: "roto".into(),
+                profile_id: "roto".into(),
+                name: "ROTO-CONTROL".into(),
+                present: true,
+                held_by_us: false,
+                assigned_to_us: false,
+                peer_occupied: false,
+                phase_label: "待機".into(),
+            },
+            LnxGearSelectEntry {
+                gear_id: "lpd8".into(),
+                profile_id: "lpd8".into(),
+                name: "AKAI LPD8 mk2".into(),
+                present: true,
+                held_by_us: false,
+                assigned_to_us: false,
+                peer_occupied: false,
+                phase_label: "引継中".into(),
+            },
+        ];
+        assert!(find_peer_held_inspect_gear(&non_peer_gears).is_none());
+
+        let peer_gears = vec![
+            LnxGearSelectEntry {
+                gear_id: "lpd8".into(),
+                profile_id: "lpd8".into(),
+                name: "AKAI LPD8 mk2".into(),
+                present: true,
+                held_by_us: false,
+                assigned_to_us: false,
+                peer_occupied: true,
+                phase_label: "他アプリ (ladyland)".into(),
+            },
+            LnxGearSelectEntry {
+                gear_id: "roto".into(),
+                profile_id: "roto".into(),
+                name: "ROTO-CONTROL".into(),
+                present: true,
+                held_by_us: false,
+                assigned_to_us: false,
+                peer_occupied: true,
+                phase_label: "他アプリ (vp)".into(),
+            },
+        ];
+        assert_eq!(
+            find_peer_held_inspect_gear(&peer_gears).map(|g| g.gear_id.as_str()),
+            Some("roto")
+        );
+        assert!(find_peer_held_inspect_gear(&gears).is_none());
     }
 }

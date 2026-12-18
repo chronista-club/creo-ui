@@ -1041,6 +1041,132 @@ impl Element for PadPressurePaintElement {
     }
 }
 
+/// Pure geometry for a ROTO capsule's top `2.5px` accent value bar (`(start_px, width_px)` relative to `0..width_px`).
+///
+/// - `center_detent == false`: unipolar `0.0 -> width_px * norm`.
+/// - `center_detent == true`: bipolar expanding left/right from center `width_px * 0.5`.
+#[must_use]
+pub(crate) fn value_bar_span_px(width_px: f32, norm: f64, center_detent: bool) -> (f32, f32) {
+    if !width_px.is_finite() || width_px <= 0.0 || !norm.is_finite() {
+        return (0.0, 0.0);
+    }
+    let t = norm.clamp(0.0, 1.0) as f32;
+    if center_detent {
+        let mid = width_px * 0.5;
+        let pos = width_px * t;
+        if (t - 0.5).abs() <= 0.005 {
+            return (mid, 0.0);
+        }
+        if pos < mid {
+            let span = (mid - pos).max(1.5).min(mid);
+            (mid - span, span)
+        } else {
+            let span = (pos - mid).max(1.5).min(width_px - mid);
+            (mid, span)
+        }
+    } else {
+        let fill_w = (width_px * t).clamp(0.0, width_px);
+        (0.0, if fill_w > 0.5 { fill_w } else { 0.0 })
+    }
+}
+
+struct ValueBarPaintElement {
+    occupied: bool,
+    value_bar_linked: bool,
+    center_detent: bool,
+    norm: f64,
+    accent: Rgba,
+    track_bg: Rgba,
+}
+
+impl Element for ValueBarPaintElement {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let mut style = Style::default();
+        style.size.width = relative(1.0).into();
+        style.size.height = relative(1.0).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Self::PrepaintState {
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        _prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        _cx: &mut App,
+    ) {
+        let w = f32::from(bounds.size.width);
+        let h = f32::from(bounds.size.height);
+        if !w.is_finite() || !h.is_finite() || w <= 1.0 || h <= 0.5 {
+            return;
+        }
+        let left = f32::from(bounds.left());
+        let top = f32::from(bounds.top());
+
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            if !self.occupied {
+                window.paint_quad(fill(bounds, self.track_bg));
+                return;
+            }
+            if !self.value_bar_linked {
+                window.paint_quad(fill(bounds, self.accent));
+                return;
+            }
+
+            // Track background (tinted subtly with the slot's accent)
+            window.paint_quad(fill(bounds, self.track_bg));
+            window.paint_quad(fill(bounds, self.accent.alpha(0.18)));
+
+            if self.center_detent {
+                // Subtle center 50% reference tick
+                let cx = left + w * 0.5 - 0.5;
+                window.paint_quad(fill(
+                    Bounds::new(point(px(cx), px(top)), size(px(1.0), px(h))),
+                    self.accent.alpha(0.5),
+                ));
+            }
+
+            let (start_x, span_w) = value_bar_span_px(w, self.norm, self.center_detent);
+            if span_w > 0.0 {
+                window.paint_quad(fill(
+                    Bounds::new(point(px(left + start_x), px(top)), size(px(span_w), px(h))),
+                    self.accent,
+                ));
+            }
+        });
+    }
+}
+
 // ──────────────────────────────────────────────────────────────────────────────
 // Purpose ①: `InspectRack` (`TuneRack`) — ROTO Rack ⇄ LPD8 Rack Isomorphic 8-Slot Deck
 // ──────────────────────────────────────────────────────────────────────────────
@@ -1121,6 +1247,10 @@ pub struct InspectSlotSpec {
     pub pad_touch: f32,
     /// `true` while a finger or mouse is actively pressing the pad (even at low pressure).
     pub touch_active: bool,
+    /// When `true`, links the ROTO Mini OLED top accent bar width to `norm` (`0.0..=1.0`, bipolar when `center_detent == true`).
+    pub value_bar_linked: bool,
+    /// Causal highlight ring when this slot (or its corresponding control strip below) is hovered or actively operated.
+    pub highlighted: bool,
     pub hardware_cue: CreoSliderHardwareCue,
 }
 
@@ -1142,6 +1272,8 @@ impl InspectSlotSpec {
             button_label: None,
             pad_touch: 0.0,
             touch_active: false,
+            value_bar_linked: false,
+            highlighted: false,
             hardware_cue: CreoSliderHardwareCue::None,
         }
     }
@@ -1174,6 +1306,8 @@ impl InspectSlotSpec {
             button_label: None,
             pad_touch: 0.0,
             touch_active: false,
+            value_bar_linked: false,
+            highlighted: false,
             hardware_cue: CreoSliderHardwareCue::None,
         }
     }
@@ -1239,6 +1373,20 @@ impl InspectSlotSpec {
         self
     }
 
+    /// Link the ROTO capsule top accent bar width to `norm` (`0.0..=1.0`, bipolar on `center_detent`).
+    #[must_use]
+    pub const fn value_bar_linked(mut self, linked: bool) -> Self {
+        self.value_bar_linked = linked;
+        self
+    }
+
+    /// Highlight this slot when hovered or actively driven by physical/virtual controls.
+    #[must_use]
+    pub const fn highlighted(mut self, highlighted: bool) -> Self {
+        self.highlighted = highlighted;
+        self
+    }
+
     #[must_use]
     pub const fn hardware_cue(mut self, cue: CreoSliderHardwareCue) -> Self {
         self.hardware_cue = cue;
@@ -1248,6 +1396,7 @@ impl InspectSlotSpec {
 
 type InspectKnobHandler = Rc<dyn Fn(&(u8, f64), &mut Window, &mut App) + 'static>;
 type InspectButtonHandler = Rc<dyn Fn(&u8, &mut Window, &mut App) + 'static>;
+type InspectHoverHandler = Rc<dyn Fn(&(u8, bool), &mut Window, &mut App) + 'static>;
 
 /// 8-slot immediate micro-tuning rack (`ROTO Rack` ⇄ `LPD8 Rack`), sharing 100% isomorphic
 /// `[Knob + RGB Button/Pad + 12-char Mini LCD + Accent Color]` slots.
@@ -1269,6 +1418,7 @@ pub struct InspectRack {
     on_knob_change: Option<InspectKnobHandler>,
     on_slot_button: Option<InspectButtonHandler>,
     on_slot_touch: Option<InspectKnobHandler>,
+    on_slot_hover: Option<InspectHoverHandler>,
     on_step_bank: Option<BankStepHandler>,
     on_toggle_fold: Option<FoldToggleHandler>,
     on_switch_variant: Option<VariantSwitchHandler>,
@@ -1308,6 +1458,7 @@ impl InspectRack {
             on_knob_change: None,
             on_slot_button: None,
             on_slot_touch: None,
+            on_slot_hover: None,
             on_step_bank: None,
             on_toggle_fold: None,
             on_switch_variant: None,
@@ -1404,6 +1555,17 @@ impl InspectRack {
         handler: impl Fn(&(u8, f64), &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_slot_touch = Some(Rc::new(handler));
+        self
+    }
+
+    /// Receive hover enter/leave notifications for occupied slots (`&(slot, hovered)`) to drive
+    /// bidirectional causal highlighting between the rack and control strips below.
+    #[must_use]
+    pub fn on_slot_hover(
+        mut self,
+        handler: impl Fn(&(u8, bool), &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_slot_hover = Some(Rc::new(handler));
         self
     }
 
@@ -1516,17 +1678,25 @@ fn render_roto_slot_capsule(
     mono: gpui::Font,
     on_knob: Option<InspectKnobHandler>,
     on_btn: Option<InspectButtonHandler>,
-) -> Div {
+    on_hover: Option<InspectHoverHandler>,
+) -> impl IntoElement {
     let slot = spec.slot;
     let accent_rgba = to_rgba(spec.accent);
     let hover_bg = to_rgba(theme.surface_bg_emphasis);
-    let capsule_border = if spec.occupied && (spec.modified || spec.button_active) {
+    let capsule_border = if spec.occupied && spec.highlighted {
+        accent_rgba
+    } else if spec.occupied && (spec.modified || spec.button_active) {
         accent_rgba.alpha(0.62)
     } else {
         to_rgba(theme.surface_border_subtle)
     };
+    let capsule_bg = if spec.occupied && spec.highlighted {
+        to_rgba(theme.surface_bg_emphasis).alpha(0.55)
+    } else {
+        to_rgba(theme.surface_surface)
+    };
 
-    // 1. Top: Mini OLED LCD (accent top edge + 12-char ASCII label + value, derived purely from window theme)
+    // 1. Top: Mini OLED LCD (continuous value-linked accent top bar + 12-char ASCII label + value)
     let oled_bg = to_rgba(theme.surface_bg_subtle);
     let oled_label_fg =
         to_rgba(theme.text_secondary).alpha(if spec.occupied { 0.92 } else { 0.36 });
@@ -1540,11 +1710,19 @@ fn render_roto_slot_capsule(
         .border_color(to_rgba(theme.surface_border_subtle).alpha(0.5))
         .flex()
         .flex_col()
-        .child(div().w_full().h(logical_px(2.5)).bg(if spec.occupied {
-            accent_rgba
-        } else {
-            to_rgba(theme.surface_border_subtle)
-        }))
+        .child(
+            div()
+                .w_full()
+                .h(logical_px(2.5))
+                .child(ValueBarPaintElement {
+                    occupied: spec.occupied,
+                    value_bar_linked: spec.value_bar_linked,
+                    center_detent: spec.center_detent,
+                    norm: spec.norm,
+                    accent: accent_rgba,
+                    track_bg: to_rgba(theme.surface_border_subtle),
+                }),
+        )
         .child(
             div()
                 .px(logical_px(4.5))
@@ -1672,11 +1850,15 @@ fn render_roto_slot_capsule(
             });
     }
 
-    div()
+    let mut capsule = div()
+        .id((
+            base_id.clone(),
+            SharedString::from(format!("roto-slot-{slot}")),
+        ))
         .flex_1()
         .min_w_0()
         .rounded(logical_px(6.0))
-        .bg(to_rgba(theme.surface_surface))
+        .bg(capsule_bg)
         .border_1()
         .border_color(capsule_border)
         .flex()
@@ -1694,7 +1876,17 @@ fn render_roto_slot_capsule(
                 .gap(logical_px(4.0))
                 .child(knob_el)
                 .child(rgb_btn),
-        )
+        );
+
+    if spec.occupied
+        && let Some(hcb) = on_hover
+    {
+        capsule = capsule.on_hover(move |hovered, win, cx| {
+            hcb(&(slot, *hovered), win, cx);
+        });
+    }
+
+    capsule
 }
 
 fn render_lpd8_body(
@@ -1706,6 +1898,7 @@ fn render_lpd8_body(
     on_knob: Option<InspectKnobHandler>,
     on_btn: Option<InspectButtonHandler>,
     on_touch: Option<InspectKnobHandler>,
+    on_hover: Option<InspectHoverHandler>,
 ) -> Div {
     let rows = lpd8_pad_grid_indices(pad_order);
 
@@ -1738,7 +1931,7 @@ fn render_lpd8_body(
             };
             let pad_border = if !spec.occupied {
                 to_rgba(theme.surface_border_subtle).alpha(0.45)
-            } else if spec.button_active {
+            } else if spec.button_active || spec.highlighted {
                 acc
             } else if touch_on {
                 acc.alpha((0.68 + 0.32 * touch).clamp(0.0, 1.0))
@@ -1790,6 +1983,18 @@ fn render_lpd8_body(
                         .text_color(pad_fg.alpha(0.95))
                         .truncate()
                         .child(SharedString::from(format!("{pct}%"))),
+                );
+            } else if spec.occupied
+                && let Some(action_lbl) = &spec.button_label
+            {
+                top_bar = top_bar.child(
+                    div()
+                        .font(mono.clone())
+                        .text_size(logical_px(7.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(pad_fg.alpha(if spec.button_active { 0.95 } else { 0.72 }))
+                        .truncate()
+                        .child(action_lbl.clone()),
                 );
             }
 
@@ -1892,6 +2097,11 @@ fn render_lpd8_body(
                         tcb(&(slot, init_touch), win, cx);
                     });
                 }
+                if let Some(hcb) = on_hover.clone() {
+                    pad = pad.on_hover(move |hovered, win, cx| {
+                        hcb(&(slot, *hovered), win, cx);
+                    });
+                }
             }
 
             pad_row = pad_row.child(pad);
@@ -1936,16 +2146,28 @@ fn render_lpd8_body(
                 knob_cb,
             );
 
-            let cell = div()
+            let mut cell = div()
+                .id((
+                    base_id.clone(),
+                    SharedString::from(format!("lpd8-qlink-cell-{slot}")),
+                ))
                 .flex_1()
                 .min_w_0()
                 .h(logical_px(42.0))
                 .px(logical_px(2.5))
                 .py(logical_px(2.0))
                 .rounded(logical_px(5.0))
-                .bg(to_rgba(theme.surface_surface))
+                .bg(if spec.occupied && spec.highlighted {
+                    to_rgba(theme.surface_bg_emphasis).alpha(0.55)
+                } else {
+                    to_rgba(theme.surface_surface)
+                })
                 .border_1()
-                .border_color(to_rgba(theme.surface_border_subtle).alpha(0.65))
+                .border_color(if spec.occupied && spec.highlighted {
+                    to_rgba(spec.accent)
+                } else {
+                    to_rgba(theme.surface_border_subtle).alpha(0.65)
+                })
                 .flex()
                 .flex_col()
                 .items_center()
@@ -1974,6 +2196,14 @@ fn render_lpd8_body(
                             SharedString::from(format!("K{slot}"))
                         }),
                 );
+
+            if spec.occupied
+                && let Some(hcb) = on_hover.clone()
+            {
+                cell = cell.on_hover(move |hovered, win, cx| {
+                    hcb(&(slot, *hovered), win, cx);
+                });
+            }
 
             q_row = q_row.child(cell);
         }
@@ -2081,6 +2311,7 @@ impl RenderOnce for InspectRack {
                             mono.clone(),
                             self.on_knob_change.clone(),
                             self.on_slot_button.clone(),
+                            self.on_slot_hover.clone(),
                         ));
                     }
                     row
@@ -2102,6 +2333,7 @@ impl RenderOnce for InspectRack {
                                 mono.clone(),
                                 self.on_knob_change.clone(),
                                 self.on_slot_button.clone(),
+                                self.on_slot_hover.clone(),
                             ));
                         }
                         grid = grid.child(row);
@@ -2118,6 +2350,7 @@ impl RenderOnce for InspectRack {
                 self.on_knob_change,
                 self.on_slot_button,
                 self.on_slot_touch,
+                self.on_slot_hover,
             ),
         };
 
@@ -3152,6 +3385,21 @@ mod tests {
                 .pad_touch,
             0.0
         );
+
+        // Top value bar geometry: unipolar `0..width` and bipolar `center_detent` from 50%
+        assert_eq!(value_bar_span_px(100.0, 0.0, false), (0.0, 0.0));
+        assert_eq!(value_bar_span_px(100.0, 0.75, false), (0.0, 75.0));
+        assert_eq!(value_bar_span_px(100.0, 0.5, true), (50.0, 0.0));
+        assert_eq!(value_bar_span_px(100.0, 0.8, true), (50.0, 30.0));
+        assert_eq!(value_bar_span_px(100.0, 0.25, true), (25.0, 25.0));
+        // Tiny negative/positive offsets stay strictly on their respective side of 50%
+        let (neg_start, neg_span) = value_bar_span_px(100.0, 0.49, true);
+        assert_eq!((neg_start, neg_span), (48.5, 1.5));
+        assert!(neg_start + neg_span <= 50.0);
+        let (pos_start, pos_span) = value_bar_span_px(100.0, 0.51, true);
+        assert_eq!((pos_start, pos_span), (50.0, 1.5));
+        assert!(pos_start >= 50.0);
+        assert_eq!(value_bar_span_px(100.0, f64::NAN, false), (0.0, 0.0));
 
         assert_eq!(
             lpd8_pad_grid_indices(Lpd8PadOrder::LogicalTop1To4),
