@@ -81,12 +81,12 @@ flowchart LR
    - **地（Ground — 静かな調整卓の器・未変更パラメーター）**:
      - カード in カードの多重枠線と `[-]` / `[+]` ボタン箱を撤去し、64 セグメント隙間ゼロの連続 6px ピルバー `CreoSlider::compact_strip(true)` でグループ見出し付きのフラット行として整列させることで、**1 ハードウェアバンク＝8 パラメーターが `760px` ウィンドウ 1 画面内にスクロールなしで収まる**密度を確保する。
      - 物理 MIDI 機材を lease していない間は `1..8` ノブ番号バッジ自体を非表示にし、Hub 正常接続時も緑ピルを常時主張させない。
-     - **横 1/3 幅（`380〜450px`）基準の 3 段固定ヘッダー（折り返しゼロ・計 `~92px`）**:
-       1. **Titlebar (`34px`)**: 左にコンパクトな対象アプリ切替ボタン（`[● Vantage Point ▾]`、複数接続時のみドロップダウン展開）、右に 2 アイコン（`[🎛]` 機材・テーマ設定＋`[📌]` 最前面固定、計 `56px`）へ集約。
-       2. **ステータス ＋ Breadcrumb ＋ ツール行 (`28px`)**: 左にクリック起動兼用の `[● Live / ○ Standby]` とコンパクト Breadcrumb（`Global` / `Global › 親 › 選択中部品`）、右に `Pick`・バンク `1/2 ‹ ›`・`検索` を配置（`全リセット` は変更あり時のみ下部 Send Dock へ移動）。
-       3. **並列タブ 1 行横スクロール帯 (`30px`)**: 横幅 100% を使い `Global` と各コンポーネントを折り返しなしの 1 行横スクロールタブで並べる。
-   - **裏（Latent — 物理機材ルーティング・テーマ設定）**:
-     - LNX 機材 lease 操作と Creo 8 テーマ切替はタイトルバー右端の `Faders` トグル（または lease 中の `[🎛 ROTO]` ピル）から開く折りたたみドロワーへ退避する。複数コントローラ接続時も画面縦領域を圧迫しないよう **`[● LNX] [使用中/選択中コントローラ ▾ (CreoSelect.dropdown)] [接続/解除]` の 1 ライナー表示** に集約し、他アプリ使用中・非選択・未接続の機材はドロップダウンを開いた時だけ表示する。
+     - **Rack 最上部 ROOT 固定の 1 枚岩レイアウト (`mem_1Ci8Tax2ByrSrUe5JfqWuP`)**:
+       1. **最上部固定 ROOT (`CreoRack` / `InspectRack`)**: `ROTO-CONTROL` / `AKAI LPD8`（`resolve_auto_inspect_rack_variant` により LPD8 のみ接続環境でも自動 `LPD8` フェイス）がスクロール領域の外側最上部に常駐し、フェイスプレートに `[⇄ LPD8/ROTO]`・`<B1/N>`・`[● Live / ○ Standby]`・`[⚙]`・`^`（1U 折畳み）を統合する。`show_embedded_header = false`（VP R-Peek 埋め込み等）時は前座バーゼロで即座に Rack から始まる。
+       2. **カテゴリタブ ＋ 右アクション帯 (`30px`)**: Rack 直下に `Global | Theme | 各コンポーネント...` の横スクロール並列タブと右端 `[◎ Pick]` `[🔍 検索]` を 1 行に収める。
+   - **裏（Latent — Rack 内 `⚙` 設定パネル）**:
+     - 独立した前座設定ドロワー（旧 `render_latent_drawer`）および独立 `Inspector テーマ` 切替は廃止（Window の `CreoTheme` へそのまま追従）。
+     - Rack ヘッダの `⚙` を開いた時だけ Rack 内側に VP Hub / LNX 状態・1 ライナー `CreoSelect::dropdown`（`[● LNX] [使用中/選択中コントローラ ▾] [接続/解除]`）・`Deck 構成 (KDL × Luau)` ＋ `[KDL を書き出す]` を展開する。
 7. **埋め込み共通 `InspectorPane` と Target ピッカー拡張口・Motorized 自動適応・5 基本動作契約（`ui.rs`, `bank.rs`, `mem_1Ci5qip7DjFcXFq2uomTGr`）**:
    - **タイトルバー無しの埋め込み本体 `InspectorPane` と薄い単体ラッパー `InspectorView` の分離**: 単体 `creo-inspector` と VP R-Peek Inspector の二重実装を解消するため、`InspectorPane` を 0 Idle CPU（`watch::changed().await` + `poll_fn` 完全イベント駆動）・オプトイン `GearBridge`（`attach_gear_bridge` / `detach_gear_bridge`）・Window 単位テーマ解決（Theme Studio Live Preview も自ウィンドウのみ適用・解除時復元）として公開。単体 `InspectorView` は `InspectorPane` を内包し `CreoTitlebar` / Always-on-Top / Mini Float HUD / IPC 前面化だけを担う。
    - **VP Target ピッカー拡張口 (`ExternalTargetCandidate` / `ExternalLaneBinder`)**: 接続済み `/link` Surface に加え、ホスト（VP）から稼働中 lane の Local URLs 等を未接続候補として注入できる。候補クリック時にホスト側コールバック（ブラウザ起動等）を発火し、対応する `lane_wire_address` を新規接続された Surface の Review 送信先 lane へ自動紐付けする。
@@ -96,7 +96,7 @@ flowchart LR
    - **3 段階 Deck 解決優先順と無停止ホットリロード**:
      1. **ローカル上書き (`~/.config/creo/decks/<stem>.kdl` ＋任意 `<stem>.luau`)**: `mtime` 変化で再ビルドなしに UI と ROTO 32 席へ即時ホットリロード（構文エラー時は直前の正常 Deck を維持しつつエラーバナーを表示、削除時は下位層へ自動復帰）。
      2. **App 同梱 Deck (`SurfaceOutbound::Deck` / `InspectorPane::set_bundled_deck`)**: アプリ側が同梱した KDL（＋任意 Luau、各 `256 KiB` 上限。超過時は拒否して直前の有効 Deck を保持しつつ `DeckSourceInfo.error` / `last_error` にエラー通知）を接続時に自動適用。
-     3. **自動構成 (`AutoDerived`)**: 未定義アプリは `.controls()` からそのまま動作し、Latent ドロワーの **`KDL を書き出す` (Eject)** ボタン 1 クリックで `~/.config/creo/decks/<stem>.kdl` を生成して編集を始められる。
+     3. **自動構成 (`AutoDerived`)**: 未定義アプリは `.controls()` からそのまま動作し、Rack 内設定パネルの **`KDL を書き出す` (Eject)** ボタン 1 クリックで `~/.config/creo/decks/<stem>.kdl` を生成して編集を始められる。
    - **8 スロット境界ページ整列と Review 差分の正本維持**: KDL の各 `page` は 8 スロット（`BANK_SIZE = 8`）境界へ自動パディングされるため、Page 1（例: 5 ノブ）の空き席に Page 2 の項目が混ざらず ROTO の Page 1..4 と 1:1 に一致する。また Luau `apply(control_id, val, app)`（`kdl.deck(DECK_KDL)` による `readonly` テーブル注入・4 MiB メモリ上限・100,000 interrupt 回数上限・単一 C 呼び出しバックトラックを防ぐ `string.find/match/gmatch/gsub/rep` 無効化サンドボックス）で仮想マクロノブから複数の実 App フィールドを駆動した場合も、Review 差分（`collect_review_changes`）は常に実 App フィールドの変更差分を出力する。
 9. **1 ライナー LNX セレクト & `CreoRack`（`InspectRack`: `ROTO` ⇄ `LPD8`）仮想・実機双方向ラック（`ui.rs`, `bank.rs`, `builtin/lpd8.luau`, `mem_1Ci6sZzM7RkmacKCTiUMgM`）**:
    - `build_lnx_gear_select_model` により、複数接続された物理機材（`ROTO-CONTROL` / `LPD8 mk2` / `nanoKONTROL2` / `X-TOUCH` / `maru` 等）を `使用中 → 接続待機/他アプリ → 未接続（disabled）` 順に整列した **1 ライナー `CreoSelect::dropdown`** へ集約し、狭幅 R-Peek（`~328px`）での複数段折り返しをゼロにする。
@@ -124,3 +124,4 @@ flowchart LR
 - 2026-12-17: `mem_1Ci5qip7DjFcXFq2uomTGr` / `mem_1Ci5ujLH9DS5B1FLSvhXzf`（Route B Step 1 + KDL×Luau Deck）として、タイトルバー無し・0 Idle CPU・オプトイン `GearBridge`・Window 単位テーマ対応（`on_release` 自動復元付き）・`ExternalTargetCandidate` Target ピッカー拡張口を備えた埋め込み共通 `InspectorPane` を抽出し、単体 `InspectorView` を薄いラッパーへ整理。あわせて `packages/inspector/src/deck.rs` を新設し、KDL 卓モデリング（8 スロット境界 `page`・12 文字 LCD・LED 色・1クリック Eject）× サンドボックス Luau 紐付け（`kdl.deck(DECK_KDL)` + `apply` マクロ展開、ローカル `~/.config/creo/decks/` ＞ App 同梱 ＞ `.controls()` 自動構成の 3 段階ホットリロード）、`MotorMode` 実経路一本化、`Trigger` 立ち上がりラッチ、および `InspectorVerb` / `InspectorAction` 5 基本動作契約を実装。
 - 2026-12-17: `mem_1Ci6sRf7Vx9ZK1wmCiFmwk` / `mem_1Ci6sZzM7RkmacKCTiUMgM` / `mem_1Ci71XBszkapFcQQoVs8Ah` として、Latent ドロワーの物理コントローラ一覧を 1 ライナー `CreoSelect::dropdown`（`build_lnx_gear_select_model`）へ集約し、`InspectorPane` に `CreoRack` / `InspectRack`（`ROTO Rack` カプセル ⇄ `LPD8 Rack` 感圧 Touch パッド＆外付け液晶 HUD、`1U Faceplate` 折畳み・仮想/LNX 双方向連動）および `builtin/lpd8.luau`（Velocity / Aftertouch 感圧連携＋AKAI LPD8 mk2 56-byte フル RGB パッド SysEx 対応）を統合。
 - 2026-12-18: `mem_1Ci8PciYBURabrAN5Tgudp` / `mem_1Ci8PsRyS9TnaH1JspsTb7` として、`InspectorPane` / `GearBridge` に One-Tap Live Sync（`Live` ON で `ROTO` 優先・次点 `LPD8` 自動 Lease＆`InspectRack` 自動展開・他アプリ占有時 1 クリック Takeover 導線、`Live` OFF で即時解放＆1U 折畳み）、ROTO 上端連続値バー連動、ボタン動作ラベル（`RESET`/`ON`/`OFF`/`TRIG`/`NEXT`）、および物理／画面スロット⇄コントロール行の双方向因果ハイライトを実装。
+- 2026-12-18: `mem_1Ci8Tax2ByrSrUe5JfqWuP` として、`InspectorPane` の `Live` より上の前座パネルおよび独立 `Inspector テーマ` 切替を廃止し、`CreoRack`（`ROTO-CONTROL` / `AKAI LPD8`）を最上部 ROOT 固定へ移設して `[● Live]` と `[⚙]`（LNX / VP Hub / Deck 構成 KDL×Luau 書き出し）を Rack 自身へ統合。Rack 直下にカテゴリタブ＋`[◎][🔍]` を配置し、`resolve_auto_inspect_rack_variant` により LPD8 のみ接続環境（mitomac 等）でも完全に同等の最上部固定 `LPD8 Rack` 体験を担保。

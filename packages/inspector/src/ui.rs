@@ -1,14 +1,16 @@
 //! GPUI native 1-Window Inspector (`InspectorView`) organized by Figure / Ground / Latent cognitive layers.
 //!
 //! ## Perceptual Architecture ("図と地")
-//! - **Ground (`地`)**: Unified 34px `CreoTitlebar` hosting parallel process tabs, 1-row scope/context strip,
-//!   and flat borderless parameter strips (8 items / 1 hardware bank visible in a single 760px viewport).
-//!   Healthy infrastructure (`VP Hub :32000`, `LNX`) stays quiet in the background.
+//! - **Root (`最上部固定`)**: `CreoRack` (`InspectRack`: ROTO-CONTROL / AKAI LPD8) sits permanently at the
+//!   top of `InspectorPane`, integrating `[● Live / ○ Idle]`, Bank switching, `1U` folding, and the monochrome
+//!   `⚙` inline settings panel (VP Hub / LNX status, 1-liner LNX dropdown, Deck KDL × Luau & Eject).
+//! - **Ground (`地`)**: 1-row Category Tabs (`Global | Theme | Components...`) with `[◎ Pick]` / `[🔍 Search]`
+//!   right below the Rack, and flat borderless parameter strips (8 items / 1 hardware bank visible).
+//!   Healthy infrastructure (`VP Hub :32000`, `LNX`) stays quiet inside the Rack `⚙` panel, and Inspector
+//!   always follows the host Window's `CreoTheme`.
 //! - **Figure (`図`)**: Modified parameters (`brand_primary` continuous bar + origin marker + emphasized value),
-//!   currently active process tab & picked component, error/disconnect alerts, and the bottom Send Dock
+//!   currently active category & picked component, error/disconnect alerts, and the bottom Send Dock
 //!   (`down_edge`) which surfaces **only** when unsent changes (`change_count >= 1`) or status feedback exist.
-//! - **Latent (`裏`)**: LNX hardware gear lease controls (hiding unplugged gears by default) and Creo 8-theme
-//!   switching tucked inside a collapsible top drawer opened from the trailing titlebar button.
 // Action: mem_1ChsNosTLfPnoePjUn4KnC / mem_1ChwNCrP8fQJnFizoBuLa1
 
 use std::collections::{HashMap, HashSet};
@@ -23,11 +25,11 @@ use creo_ui_gpui::{
     CreoIcon, CreoIconName, CreoIconSize, CreoInput, CreoKnobBadge, CreoListGap, CreoPill,
     CreoPillSize, CreoPillVariant, CreoRack, CreoScrollList, CreoSelect, CreoSlider,
     CreoSliderHardwareCue, CreoSliderTrackGradient, CreoSpatialExt, CreoSwitch, CreoSwitchSize,
-    CreoThemeGlobal, CreoThemeId, CreoTitlebar, CreoTitlebarButton, CreoWindowThemeExt,
-    DeckDirection, InspectRack, InspectRackColumns, InspectRackVariant, PeekAxis, PresenceDot,
-    PresenceState, RackLinkState, RackOrientation, SliderSpec, SurfacePadding, WindowFloatRestore,
-    WindowThemeOverride, deck_direction, enter_window_mini_float, exit_window_mini_float,
-    logical_px, readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
+    CreoThemeGlobal, CreoTitlebar, CreoTitlebarButton, DeckDirection, InspectRack,
+    InspectRackColumns, InspectRackVariant, PeekAxis, PresenceDot, PresenceState, RackLinkState,
+    RackOrientation, SliderSpec, SurfacePadding, WindowFloatRestore, WindowThemeOverride,
+    deck_direction, enter_window_mini_float, exit_window_mini_float, logical_px,
+    readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
     supports_window_mini_float, to_rgba, tokens,
 };
 use gpui::{
@@ -41,13 +43,12 @@ use tokio::sync::mpsc;
 
 use crate::{
     bank::{
-        BANK_SIZE, BreadcrumbAction, InspectorAction, InspectorTab, MotorMode,
-        ParallelScopeTabTarget, SlotButtonOutcome, SurfaceTabDescriptor, SurfaceTabStore,
-        SurfaceTabVisualTier, build_breadcrumbs, build_ground_key_map_from_slots,
-        build_inspect_rack_slots_with_touch, build_parallel_scope_tabs,
-        build_surface_tab_descriptors, can_submit_review, collect_review_changes,
-        field_is_modified, field_number_value, parse_hex_rgb, resolve_inspect_slot_button_action,
-        slider_spec_for,
+        BANK_SIZE, InspectorAction, InspectorTab, MotorMode, ParallelScopeTabTarget,
+        SlotButtonOutcome, SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier,
+        build_ground_key_map_from_slots, build_inspect_rack_slots_with_touch,
+        build_parallel_scope_tabs, build_surface_tab_descriptors, can_submit_review,
+        collect_review_changes, field_is_modified, field_number_value, parse_hex_rgb,
+        resolve_inspect_slot_button_action, slider_spec_for,
     },
     deck::{DeckManager, DeckSourceInfo, DeckSourceKind, ProjectedSurface},
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
@@ -75,6 +76,7 @@ use crate::{
         LnxGearSelectEntry, ROTO_SEAT_COUNT, build_lnx_gear_select_model,
         build_roto_seat_specs_from_slots, build_roto_target_norms_from_slots,
         detect_inspect_rack_variant, find_peer_held_inspect_gear,
+        resolve_auto_inspect_rack_variant,
     },
     gear_bridge::{GearBridgeHandle, GearBridgeSnapshot, GearHardwareEvent, GearUiCommand},
     luau::{ScriptAction, ScriptEditorState},
@@ -546,18 +548,31 @@ impl InspectorPane {
         cx.notify();
     }
 
-    /// Toggle the collapsible Latent drawer (physical gear leases + theme picker).
+    /// Toggle the inline rack settings panel (`⚙`: VP Hub / LNX controller selector + KDL×Luau Deck config).
     pub fn toggle_latent_drawer(&mut self, cx: &mut Context<Self>) {
-        self.latent_drawer_open = !self.latent_drawer_open;
-        if self.latent_drawer_open {
-            self.surface_picker_open = false;
-        } else {
-            #[cfg(feature = "midi-io")]
-            {
-                self.lnx_gear_select_open = false;
+        let next = !self.latent_drawer_open;
+        self.set_rack_settings_open(next, cx);
+    }
+
+    /// Open or close the inline rack settings panel (`⚙`: VP Hub / LNX controller selector + KDL×Luau Deck config).
+    pub fn set_rack_settings_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.latent_drawer_open != open {
+            self.latent_drawer_open = open;
+            if open {
+                self.surface_picker_open = false;
+            } else {
+                #[cfg(feature = "midi-io")]
+                {
+                    self.lnx_gear_select_open = false;
+                }
             }
+            cx.notify();
         }
-        cx.notify();
+    }
+
+    #[must_use]
+    pub const fn rack_settings_open(&self) -> bool {
+        self.latent_drawer_open
     }
 
     /// Toggle the `[● Target ▾]` picker dropdown.
@@ -1692,13 +1707,22 @@ impl InspectorPane {
         if self.inspect_rack_variant_manual {
             return;
         }
-        if let Some(active_variant) = self
+        let entries: Vec<LnxGearSelectEntry> = self
             .gear_snap
             .gears
             .iter()
-            .filter(|g| g.held_by_us)
-            .find_map(|g| detect_inspect_rack_variant(&g.gear_id, &g.profile_id))
-        {
+            .map(|g| LnxGearSelectEntry {
+                gear_id: g.gear_id.clone(),
+                profile_id: g.profile_id.clone(),
+                name: g.name.clone(),
+                present: g.present,
+                held_by_us: g.held_by_us,
+                assigned_to_us: g.assigned_to_us,
+                peer_occupied: g.peer_occupied,
+                phase_label: g.phase_label.clone(),
+            })
+            .collect();
+        if let Some(active_variant) = resolve_auto_inspect_rack_variant(&entries) {
             self.inspect_rack_variant = active_variant;
         }
     }
@@ -2515,26 +2539,10 @@ impl InspectorPane {
                 }));
         }
 
-        let drawer_open = self.latent_drawer_open;
-        let gear_pill = self.titlebar_gear_pill();
-        let gear_active = gear_pill.as_ref().is_some_and(|(_, active)| *active);
-        let gear_aria = match &gear_pill {
-            Some((summary, true)) => format!("物理機材・テーマ設定 ({summary} 連動中)"),
-            Some((summary, false)) => format!("物理機材・テーマ設定 ({summary})"),
-            None => "物理機材・テーマ設定".to_owned(),
-        };
-        let gear_btn =
-            CreoTitlebarButton::new("embedded-toggle-latent-drawer", CreoIconName::Faders)
-                .aria_label(gear_aria)
-                .active(drawer_open || gear_active)
-                .on_click(cx.listener(|this, _ev, _win, cx| {
-                    this.toggle_latent_drawer(cx);
-                }));
-
         div()
             .id("inspector-embedded-header")
             .w_full()
-            .h(logical_px(30.0))
+            .h(logical_px(28.0))
             .px(logical_px(10.0))
             .bg(to_rgba(theme.surface_bg_subtle).alpha(0.5))
             .border_b_1()
@@ -2544,13 +2552,15 @@ impl InspectorPane {
             .justify_between()
             .gap(logical_px(6.0))
             .child(target_btn)
-            .child(gear_btn)
             .into_any_element()
     }
 
-    fn render_latent_drawer(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_rack_settings_panel(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.creo_theme_for_window(window);
-        let theme_id = cx.creo_theme_id_for_window(window);
         let reduced_motion = cx.creo_reduced_motion();
 
         let (conn_state, conn_text) = match &self.hub_snap.mode {
@@ -2564,27 +2574,15 @@ impl InspectorPane {
             HubConnectionMode::Disconnected { reason } => (PresenceState::Offline, reason.clone()),
         };
 
-        let theme_opts: Vec<SharedString> = CreoThemeId::ALL
-            .iter()
-            .map(|t| SharedString::from(t.as_str()))
-            .collect();
-        let theme_idx = CreoThemeId::ALL
-            .iter()
-            .position(|&t| t == theme_id)
-            .unwrap_or(0);
-
         let mut drawer = div()
             .w_full()
-            .px(logical_px(14.0))
-            .py(logical_px(10.0))
-            .bg(to_rgba(theme.surface_bg_subtle))
-            .border_b_1()
-            .border_color(to_rgba(theme.surface_border_subtle))
+            .px(logical_px(10.0))
+            .py(logical_px(8.0))
             .flex()
             .flex_col()
             .gap(logical_px(tokens::SPACING_S));
 
-        // Row 1: Quiet Hub & LNX telemetry + Theme picker
+        // Row 1: Quiet Hub & LNX telemetry
         #[cfg_attr(not(feature = "midi-io"), allow(unused_mut))]
         let mut infra_row = div()
             .flex()
@@ -2879,25 +2877,8 @@ impl InspectorPane {
             drawer = drawer.child(deck_row);
         }
 
-        // Row 3: Compact Per-Window Theme Switcher
-        drawer = drawer.child(
-            CreoSelect::new("inspector-theme-select", theme_opts, theme_idx)
-                .label("Inspector テーマ")
-                .on_select(cx.listener(|this, idx: &usize, win, cx| {
-                    if let Some(&chosen) = CreoThemeId::ALL.get(*idx) {
-                        win.set_creo_theme_id(chosen, cx);
-                        if this.pre_live_window_theme.is_some() {
-                            this.pre_live_window_theme = Some(Some(WindowThemeOverride {
-                                theme_id: Some(chosen),
-                                theme: *chosen.theme(),
-                            }));
-                        }
-                    }
-                })),
-        );
-
         drawer.with_panel_reveal(
-            "latent-gear-theme-drawer",
+            "rack-settings-inline-panel",
             PeekAxis::Vertical,
             reduced_motion,
         )
@@ -5198,14 +5179,58 @@ impl Render for InspectorPane {
             up_stack =
                 up_stack.child(self.render_target_picker_dropdown(&tab_descriptors, window, cx));
         }
-        if self.latent_drawer_open {
-            up_stack = up_stack.child(self.render_latent_drawer(window, cx));
-        }
 
         // ──────────────────────────────────────────────────────────────────────
         // 2. EMPTY WAITING STATE (When 0 target processes are connected)
         // ──────────────────────────────────────────────────────────────────────
         let (Some(raw_surf), Some(proj)) = (active_raw_surface, projected_active) else {
+            if self.show_inspect_rack {
+                let link_state = self.inspect_rack_link_state();
+                let mut waiting_rack = InspectRack::new(
+                    "inspect-rack-waiting",
+                    self.inspect_rack_variant,
+                    std::iter::empty(),
+                )
+                .role_label(self.inspect_rack_role_label.clone())
+                .link_state(link_state)
+                .folded(true)
+                .settings_open(self.latent_drawer_open)
+                .on_toggle_settings(cx.listener(|this, open: &bool, _win, cx| {
+                    this.set_rack_settings_open(*open, cx);
+                }))
+                .on_switch_variant(cx.listener(
+                    |this, next_var: &InspectRackVariant, _win, cx| {
+                        this.set_inspect_rack_variant(*next_var, cx);
+                    },
+                ));
+                if self.latent_drawer_open {
+                    let panel = self.render_rack_settings_panel(window, cx);
+                    waiting_rack = waiting_rack.settings_panel(panel);
+                }
+                up_stack = up_stack.child(
+                    div()
+                        .w_full()
+                        .px(logical_px(8.0))
+                        .py(logical_px(6.0))
+                        .bg(to_rgba(theme.surface_bg_subtle).alpha(0.32))
+                        .border_b_1()
+                        .border_color(to_rgba(theme.surface_border_subtle))
+                        .child(
+                            CreoRack::new("creo-rack-bay-waiting")
+                                .orientation(RackOrientation::Vertical)
+                                .unit(waiting_rack),
+                        ),
+                );
+            } else if self.latent_drawer_open {
+                up_stack = up_stack.child(
+                    div()
+                        .w_full()
+                        .bg(to_rgba(theme.surface_bg_subtle))
+                        .border_b_1()
+                        .border_color(to_rgba(theme.surface_border_subtle))
+                        .child(self.render_rack_settings_panel(window, cx)),
+                );
+            }
             if self.theme_designer.active {
                 let standby_tabs = div()
                     .id("standby-theme-tabs")
@@ -5452,455 +5477,23 @@ impl Render for InspectorPane {
         }
 
         // ──────────────────────────────────────────────────────────────────────
-        // Narrow 1/3-Screen Header (2 fixed single-line strips, zero wrapping):
-        //   Row 2 (28px): [● Live/Standby] + Breadcrumb + Right Tools (Pick / Bank / Search)
-        //   Row 3 (30px): Full-width horizontal-scroll parallel tabs (Global + components)
+        // Unified 1-Piece Hierarchy (`mem_1Ci8Tax2ByrSrUe5JfqWuP`):
+        //   1. FIXED TOP ROOT: `CreoRack` (`ROTO-CONTROL` / `LPD8`) with `[● Live]` + `[⚙]` inline settings
+        //   2. Category Tabs + `[◎ Pick]` / `[🔍 Search]` single-row strip (`30px`)
+        //   3. Scrollable parameter strips below (`CreoScrollList`)
         // ──────────────────────────────────────────────────────────────────────
         let browsing_tree = self.tabs_core.state_mut(&surf_id).browsing_tree;
         let is_live = surf.mode == EditorMode::On;
-        let surf_for_mode = surf_id.clone();
-        let next_live = !is_live;
-        let status_bg = if is_live {
-            to_rgba(theme.surface_bg_subtle)
-        } else {
-            to_rgba(theme.surface_bg_subtle).alpha(0.0)
-        };
-        let status_fg = if is_live {
-            to_rgba(theme.text_secondary)
-        } else {
-            to_rgba(theme.text_tertiary)
-        };
-        let status_hover_bg = to_rgba(theme.surface_bg_emphasis);
-
-        let status_chip = div()
-            .id("inspector-status-toggle")
-            .role(Role::Button)
-            .aria_label(if is_live {
-                "Creo Inspector 稼働中（クリックで待機へ切替・LNX解放）"
-            } else {
-                "Creo Inspector 待機中（クリックでLive起動・LNX自動接続）"
-            })
-            .cursor_pointer()
-            .flex_shrink_0()
-            .h(logical_px(22.0))
-            .px(logical_px(6.0))
-            .rounded(logical_px(5.0))
-            .bg(status_bg)
-            .border_1()
-            .border_color(to_rgba(theme.surface_border_subtle))
-            .hover(move |s| s.bg(status_hover_bg))
-            .flex()
-            .items_center()
-            .gap(logical_px(4.0))
-            .child(
-                PresenceDot::new(
-                    "inspector-status-dot",
-                    if is_live {
-                        PresenceState::Online
-                    } else {
-                        PresenceState::Offline
-                    },
-                )
-                .diameter(6.0),
-            )
-            .child(
-                div()
-                    .font(cx.resolve_creo_mono_font())
-                    .text_size(logical_px(10.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(status_fg)
-                    .child(if is_live { "Live" } else { "Standby" }),
-            )
-            .on_click(cx.listener(move |this, _ev, win, cx| {
-                this.set_surface_live_mode(&surf_for_mode, next_live, Some(win), cx);
-            }));
-
-        let breadcrumbs = build_breadcrumbs(&surf, current_scope, browsing_tree);
         let effective_sel = if current_scope == InspectorTab::Component && !browsing_tree {
             surf.selection.as_ref()
         } else {
             None
         };
-        let mut crumb_trail = div()
-            .flex()
-            .items_center()
-            .gap(logical_px(2.0))
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden();
 
-        let crumb_hover_bg = to_rgba(theme.surface_bg_emphasis);
-        let crumb_hover_fg = to_rgba(theme.text_primary);
-        for (idx, item) in breadcrumbs.into_iter().enumerate() {
-            if idx > 0 {
-                crumb_trail = crumb_trail.child(
-                    CreoIcon::new(CreoIconName::ChevronRight)
-                        .size(CreoIconSize::Xs)
-                        .color(to_rgba(theme.text_tertiary)),
-                );
-            }
-            if let Some(action) = item.action {
-                let surf_for_crumb = surf_id.clone();
-                let tx_crumb = self.hub.cmd_tx.clone();
-                let picking_now = surf.picking;
-                crumb_trail = crumb_trail.child(
-                    div()
-                        .id(SharedString::from(format!("crumb-{surf_id}-{idx}")))
-                        .role(Role::Button)
-                        .cursor_pointer()
-                        .px(logical_px(4.0))
-                        .py(logical_px(1.0))
-                        .rounded(logical_px(4.0))
-                        .text_size(logical_px(11.0))
-                        .text_color(to_rgba(theme.text_secondary))
-                        .hover(move |s| s.bg(crumb_hover_bg).text_color(crumb_hover_fg))
-                        .truncate()
-                        .child(SharedString::from(item.label))
-                        .on_click(cx.listener(move |this, _ev, _win, cx| {
-                            this.set_theme_designer_active(false);
-                            match &action {
-                                BreadcrumbAction::SelectGlobal => {
-                                    let st = this.tabs_core.state_mut(&surf_for_crumb);
-                                    let prev_idx = st.bank.tab.index();
-                                    st.set_tab(InspectorTab::Global);
-                                    if prev_idx != 0 {
-                                        this.last_deck_dir = deck_direction(Some(prev_idx), 0);
-                                        this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
-                                    }
-                                    #[cfg(feature = "midi-io")]
-                                    this.push_hardware_projection();
-                                }
-                                BreadcrumbAction::ShowComponentTree => {
-                                    let st = this.tabs_core.state_mut(&surf_for_crumb);
-                                    st.set_tab(InspectorTab::Component);
-                                    st.browsing_tree = true;
-                                    if picking_now {
-                                        st.pick_cancelled_locally = true;
-                                        let _ = tx_crumb.send(ControllerInbound::SurfaceCmd {
-                                            surface: surf_for_crumb.clone(),
-                                            cmd: SurfaceInbound::Pick { active: false },
-                                        });
-                                    }
-                                    #[cfg(feature = "midi-io")]
-                                    this.push_hardware_projection();
-                                }
-                                BreadcrumbAction::SelectTreeNode(nid) => {
-                                    let st = this.tabs_core.state_mut(&surf_for_crumb);
-                                    st.set_tab(InspectorTab::Component);
-                                    st.browsing_tree = false;
-                                    let _ = tx_crumb.send(ControllerInbound::SurfaceCmd {
-                                        surface: surf_for_crumb.clone(),
-                                        cmd: SurfaceInbound::SelectNode { id: nid.clone() },
-                                    });
-                                }
-                            }
-                            cx.notify();
-                        })),
-                );
-            } else {
-                crumb_trail = crumb_trail.child(
-                    div()
-                        .px(logical_px(4.0))
-                        .py(logical_px(1.0))
-                        .text_size(logical_px(11.0))
-                        .font_weight(if item.is_current {
-                            FontWeight::SEMIBOLD
-                        } else {
-                            FontWeight::NORMAL
-                        })
-                        .text_color(if item.is_current {
-                            to_rgba(theme.text_primary)
-                        } else {
-                            to_rgba(theme.text_secondary)
-                        })
-                        .truncate()
-                        .child(SharedString::from(item.label)),
-                );
-            }
-        }
-
-        let is_picking = surf.picking;
-        let surf_for_pick = surf_id.clone();
-        let tx_pick = self.hub.cmd_tx.clone();
-        let mut right_tools = div()
-            .flex()
-            .items_center()
-            .gap(logical_px(2.0))
-            .flex_shrink_0()
-            .child(
-                CreoTitlebarButton::new("ctx-pick-btn", CreoIconName::Crosshair)
-                    .aria_label("画面から部品を選択 (Pick)")
-                    .active(is_picking)
-                    .on_click(cx.listener(move |this, _ev, _win, cx| {
-                        this.set_theme_designer_active(false);
-                        let st = this.tabs_core.state_mut(&surf_for_pick);
-                        st.pick_cancelled_locally = is_picking;
-                        let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_for_pick.clone(),
-                            cmd: SurfaceInbound::Pick {
-                                active: !is_picking,
-                            },
-                        });
-                        if !is_picking {
-                            st.set_tab(InspectorTab::Component);
-                            #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
-                        }
-                        cx.notify();
-                    })),
-            );
-
-        if bank_count > 1 || any_gear_held {
-            right_tools = right_tools
-                .child(
-                    div()
-                        .font(cx.resolve_creo_mono_font())
-                        .text_size(logical_px(10.5))
-                        .text_color(to_rgba(theme.text_tertiary))
-                        .px(logical_px(3.0))
-                        .child(SharedString::from(format!(
-                            "{}/{}",
-                            if bank_count == 0 { 0 } else { bank_idx + 1 },
-                            bank_count
-                        ))),
-                )
-                .child(
-                    CreoTitlebarButton::new("ctx-bank-prev", CreoIconName::ChevronLeft)
-                        .aria_label("前のバンク")
-                        .disabled(bank_idx == 0)
-                        .on_click(cx.listener(|this, _ev, _win, cx| {
-                            this.dispatch_action(InspectorAction::StepBank(-1), cx);
-                        })),
-                )
-                .child(
-                    CreoTitlebarButton::new("ctx-bank-next", CreoIconName::ChevronRight)
-                        .aria_label("次のバンク")
-                        .disabled(bank_idx + 1 >= bank_count)
-                        .on_click(cx.listener(|this, _ev, _win, cx| {
-                            this.dispatch_action(InspectorAction::StepBank(1), cx);
-                        })),
-                );
-        }
-
-        let surf_for_search_btn = surf_id.clone();
-        let search_input_for_clear = search_input.clone();
-        right_tools = right_tools.child(
-            CreoTitlebarButton::new("ctx-search-toggle", CreoIconName::Search)
-                .aria_label("絞り込み検索")
-                .active(search_open)
-                .on_click(cx.listener(move |this, _ev, win, cx| {
-                    let next_open = {
-                        let st = this.tabs_core.state_mut(&surf_for_search_btn);
-                        st.search_open = !st.search_open;
-                        if !st.search_open {
-                            st.search_query.clear();
-                        }
-                        st.search_open
-                    };
-                    if !next_open {
-                        search_input_for_clear.update(cx, |inp, cx| {
-                            inp.set_text("", win, cx);
-                        });
-                    }
-                    cx.notify();
-                })),
-        );
-
-        let status_crumb_bar = div()
-            .w_full()
-            .h(logical_px(28.0))
-            .px(logical_px(10.0))
-            .bg(to_rgba(theme.surface_bg_base))
-            .border_b_1()
-            .border_color(to_rgba(theme.surface_border_subtle))
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(logical_px(6.0))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(logical_px(6.0))
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .child(status_chip)
-                    .child(crumb_trail),
-            )
-            .child(right_tools);
-
-        up_stack = up_stack.child(status_crumb_bar);
-
-        // Row 3 (30px): Full-width single-row horizontal-scroll parallel tabs (`Global` + `Theme` + each component)
-        let parallel_tabs = build_parallel_scope_tabs(
-            &surf,
-            current_scope,
-            browsing_tree,
-            self.theme_designer.active,
-        );
-        let tab_hover_bg = to_rgba(theme.surface_bg_emphasis);
-        let tab_active_bg = to_rgba(theme.surface_surface);
-        let tab_active_fg = readable_brand_text(&theme, theme.surface_surface);
-        let tab_active_border = to_rgba(theme.surface_border_subtle);
-        let tab_idle_fg = to_rgba(theme.text_secondary);
-
-        let mut tabs_strip = div()
-            .id(SharedString::from(format!("parallel-scope-tabs-{surf_id}")))
-            .w_full()
-            .h(logical_px(30.0))
-            .px(logical_px(10.0))
-            .bg(to_rgba(theme.surface_bg_subtle).alpha(0.35))
-            .border_b_1()
-            .border_color(to_rgba(theme.surface_border_subtle))
-            .overflow_x_scroll()
-            .flex()
-            .flex_nowrap()
-            .items_center()
-            .gap(logical_px(4.0));
-
-        for (tab_idx, tab) in parallel_tabs.into_iter().enumerate() {
-            let surf_for_tab = surf_id.clone();
-            let tx_tab = self.hub.cmd_tx.clone();
-            let picking_now = surf.picking;
-            let is_active = tab.active;
-            let target = tab.target;
-            let mut pill = div()
-                .id(SharedString::from(format!("scope-tab-{surf_id}-{tab_idx}")))
-                .role(Role::Button)
-                .cursor_pointer()
-                .flex_shrink_0()
-                .whitespace_nowrap()
-                .px(logical_px(9.0))
-                .py(logical_px(2.0))
-                .rounded(logical_px(tokens::RADIUS_S))
-                .border_1()
-                .border_color(if is_active {
-                    tab_active_border
-                } else {
-                    to_rgba(theme.surface_border_subtle).alpha(0.0)
-                })
-                .bg(if is_active {
-                    tab_active_bg
-                } else {
-                    to_rgba(theme.surface_bg_subtle).alpha(0.0)
-                })
-                .text_size(logical_px(11.5))
-                .font_weight(if is_active {
-                    FontWeight::SEMIBOLD
-                } else {
-                    FontWeight::MEDIUM
-                })
-                .text_color(if is_active {
-                    tab_active_fg
-                } else {
-                    tab_idle_fg
-                })
-                .child(SharedString::from(tab.label));
-
-            if !is_active {
-                pill = pill.hover(move |s| s.bg(tab_hover_bg));
-            }
-
-            tabs_strip =
-                tabs_strip.child(pill.on_click(cx.listener(move |this, _ev, _win, cx| {
-                    match &target {
-                        ParallelScopeTabTarget::Theme => {
-                            this.theme_designer.active = true;
-                            this.sync_theme_live_preview(cx);
-                        }
-                        ParallelScopeTabTarget::Global => {
-                            this.set_theme_designer_active(false);
-                            this.clear_causal_highlights();
-                            let st = this.tabs_core.state_mut(&surf_for_tab);
-                            let prev_idx = st.bank.tab.index();
-                            st.set_tab(InspectorTab::Global);
-                            if prev_idx != 0 {
-                                this.last_deck_dir = deck_direction(Some(prev_idx), 0);
-                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
-                            }
-                            if picking_now {
-                                st.pick_cancelled_locally = true;
-                                let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
-                                    surface: surf_for_tab.clone(),
-                                    cmd: SurfaceInbound::Pick { active: false },
-                                });
-                            }
-                            #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
-                        }
-                        ParallelScopeTabTarget::Node(nid) => {
-                            this.set_theme_designer_active(false);
-                            this.clear_causal_highlights();
-                            let st = this.tabs_core.state_mut(&surf_for_tab);
-                            let prev_idx = st.bank.tab.index();
-                            st.set_tab(InspectorTab::Component);
-                            st.browsing_tree = false;
-                            if prev_idx != 1 {
-                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
-                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
-                            }
-                            let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
-                                surface: surf_for_tab.clone(),
-                                cmd: SurfaceInbound::SelectNode { id: nid.clone() },
-                            });
-                            #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
-                        }
-                        ParallelScopeTabTarget::AllComponents => {
-                            this.set_theme_designer_active(false);
-                            this.clear_causal_highlights();
-                            let st = this.tabs_core.state_mut(&surf_for_tab);
-                            let prev_idx = st.bank.tab.index();
-                            st.set_tab(InspectorTab::Component);
-                            st.browsing_tree = true;
-                            if prev_idx != 1 {
-                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
-                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
-                            }
-                            #[cfg(feature = "midi-io")]
-                            this.push_hardware_projection();
-                        }
-                    }
-                    cx.notify();
-                })));
-        }
-
-        up_stack = up_stack.child(tabs_strip);
-
-        if self.theme_designer.active {
-            let center = self.render_theme_designer_center(window, cx);
-            let dock = self.render_theme_designer_dock(window, cx);
-            return CreoEdgeShell::new()
-                .id("creo-inspector-pane-shell")
-                .up_edge(up_stack)
-                .center(center)
-                .down_edge(dock);
-        }
-
-        if search_open {
-            up_stack = up_stack.child(
-                div()
-                    .w_full()
-                    .px(logical_px(12.0))
-                    .py(logical_px(6.0))
-                    .bg(to_rgba(theme.surface_bg_subtle))
-                    .border_b_1()
-                    .border_color(to_rgba(theme.surface_border_subtle))
-                    .child(search_input),
-            );
-        }
-
-        // Build Flat Center List Items
-        let mut list_items: Vec<AnyElement> = Vec::new();
-
-        // Mount `CreoRack` (`InspectRack`: `ROTO Rack` ⇄ `LPD8 Rack` isomorphic 8-slot Deck)
-        if self.show_inspect_rack
-            && !(current_scope == InspectorTab::Component && effective_sel.is_none())
-            && inspect_rack_slots.iter().any(|s| s.occupied)
-        {
+        if self.show_inspect_rack {
             let link_state = self.inspect_rack_link_state();
-            let rack_unit = InspectRack::new(
+            let surf_for_live = surf_id.clone();
+            let mut rack_unit = InspectRack::new(
                 SharedString::from(format!("inspect-rack-{surf_id}")),
                 self.inspect_rack_variant,
                 inspect_rack_slots,
@@ -5910,6 +5503,16 @@ impl Render for InspectorPane {
             .link_state(link_state)
             .bank(bank_idx, bank_count.max(1))
             .folded(self.inspect_rack_folded)
+            .settings_open(self.latent_drawer_open)
+            .live_toggle(
+                is_live,
+                cx.listener(move |this, next_live: &bool, win, cx| {
+                    this.set_surface_live_mode(&surf_for_live, *next_live, Some(win), cx);
+                }),
+            )
+            .on_toggle_settings(cx.listener(|this, open: &bool, _win, cx| {
+                this.set_rack_settings_open(*open, cx);
+            }))
             .on_knob_change(
                 cx.listener(|this, (slot_num, next_norm): &(u8, f64), _win, cx| {
                     let idx = (slot_num.saturating_sub(1)) as usize;
@@ -5954,11 +5557,16 @@ impl Render for InspectorPane {
                 },
             ));
 
+            if self.latent_drawer_open {
+                let settings_panel = self.render_rack_settings_panel(window, cx);
+                rack_unit = rack_unit.settings_panel(settings_panel);
+            }
+
             #[cfg_attr(not(feature = "midi-io"), allow(unused_mut))]
             let mut rack_bay = div()
                 .w_full()
-                .px(logical_px(10.0))
-                .py(logical_px(8.0))
+                .px(logical_px(8.0))
+                .py(logical_px(6.0))
                 .bg(to_rgba(theme.surface_bg_subtle).alpha(0.32))
                 .border_b_1()
                 .border_color(to_rgba(theme.surface_border_subtle))
@@ -6035,8 +5643,244 @@ impl Render for InspectorPane {
                 }
             }
 
-            list_items.push(rack_bay.into_any_element());
+            up_stack = up_stack.child(rack_bay);
+        } else if self.latent_drawer_open {
+            up_stack = up_stack.child(
+                div()
+                    .w_full()
+                    .bg(to_rgba(theme.surface_bg_subtle))
+                    .border_b_1()
+                    .border_color(to_rgba(theme.surface_border_subtle))
+                    .child(self.render_rack_settings_panel(window, cx)),
+            );
         }
+
+        // Category Tabs (`Global | Theme | Components...`) + Right Action Tools (`[◎ Pick]` `[🔍 Search]`)
+        let is_picking = surf.picking;
+        let surf_for_pick = surf_id.clone();
+        let tx_pick = self.hub.cmd_tx.clone();
+        let surf_for_search_btn = surf_id.clone();
+        let search_input_for_clear = search_input.clone();
+        let tab_actions = div()
+            .flex()
+            .items_center()
+            .gap(logical_px(2.0))
+            .flex_shrink_0()
+            .child(
+                CreoTitlebarButton::new("ctx-pick-btn", CreoIconName::Crosshair)
+                    .aria_label("画面から部品を選択 (Pick)")
+                    .active(is_picking)
+                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.set_theme_designer_active(false);
+                        let st = this.tabs_core.state_mut(&surf_for_pick);
+                        st.pick_cancelled_locally = is_picking;
+                        let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
+                            surface: surf_for_pick.clone(),
+                            cmd: SurfaceInbound::Pick {
+                                active: !is_picking,
+                            },
+                        });
+                        if !is_picking {
+                            st.set_tab(InspectorTab::Component);
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                        cx.notify();
+                    })),
+            )
+            .child(
+                CreoTitlebarButton::new("ctx-search-toggle", CreoIconName::Search)
+                    .aria_label("絞り込み検索")
+                    .active(search_open)
+                    .on_click(cx.listener(move |this, _ev, win, cx| {
+                        let next_open = {
+                            let st = this.tabs_core.state_mut(&surf_for_search_btn);
+                            st.search_open = !st.search_open;
+                            if !st.search_open {
+                                st.search_query.clear();
+                            }
+                            st.search_open
+                        };
+                        if !next_open {
+                            search_input_for_clear.update(cx, |inp, cx| {
+                                inp.set_text("", win, cx);
+                            });
+                        }
+                        cx.notify();
+                    })),
+            );
+
+        let parallel_tabs = build_parallel_scope_tabs(
+            &surf,
+            current_scope,
+            browsing_tree,
+            self.theme_designer.active,
+        );
+        let tab_hover_bg = to_rgba(theme.surface_bg_emphasis);
+        let tab_active_bg = to_rgba(theme.surface_surface);
+        let tab_active_fg = readable_brand_text(&theme, theme.surface_surface);
+        let tab_active_border = to_rgba(theme.surface_border_subtle);
+        let tab_idle_fg = to_rgba(theme.text_secondary);
+
+        let mut tabs_scroll = div()
+            .id(SharedString::from(format!("parallel-scope-tabs-{surf_id}")))
+            .flex_1()
+            .min_w_0()
+            .overflow_x_scroll()
+            .flex()
+            .flex_nowrap()
+            .items_center()
+            .gap(logical_px(4.0));
+
+        for (tab_idx, tab) in parallel_tabs.into_iter().enumerate() {
+            let surf_for_tab = surf_id.clone();
+            let tx_tab = self.hub.cmd_tx.clone();
+            let picking_now = surf.picking;
+            let is_active = tab.active;
+            let target = tab.target;
+            let mut pill = div()
+                .id(SharedString::from(format!("scope-tab-{surf_id}-{tab_idx}")))
+                .role(Role::Button)
+                .cursor_pointer()
+                .flex_shrink_0()
+                .whitespace_nowrap()
+                .px(logical_px(9.0))
+                .py(logical_px(2.0))
+                .rounded(logical_px(tokens::RADIUS_S))
+                .border_1()
+                .border_color(if is_active {
+                    tab_active_border
+                } else {
+                    to_rgba(theme.surface_border_subtle).alpha(0.0)
+                })
+                .bg(if is_active {
+                    tab_active_bg
+                } else {
+                    to_rgba(theme.surface_bg_subtle).alpha(0.0)
+                })
+                .text_size(logical_px(11.5))
+                .font_weight(if is_active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .text_color(if is_active {
+                    tab_active_fg
+                } else {
+                    tab_idle_fg
+                })
+                .child(SharedString::from(tab.label));
+
+            if !is_active {
+                pill = pill.hover(move |s| s.bg(tab_hover_bg));
+            }
+
+            tabs_scroll =
+                tabs_scroll.child(pill.on_click(cx.listener(move |this, _ev, _win, cx| {
+                    match &target {
+                        ParallelScopeTabTarget::Theme => {
+                            this.theme_designer.active = true;
+                            this.sync_theme_live_preview(cx);
+                            this.inspect_rack_folded = true;
+                        }
+                        ParallelScopeTabTarget::Global => {
+                            this.set_theme_designer_active(false);
+                            this.clear_causal_highlights();
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Global);
+                            if prev_idx != 0 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 0);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            if picking_now {
+                                st.pick_cancelled_locally = true;
+                                let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
+                                    surface: surf_for_tab.clone(),
+                                    cmd: SurfaceInbound::Pick { active: false },
+                                });
+                            }
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                        ParallelScopeTabTarget::Node(nid) => {
+                            this.set_theme_designer_active(false);
+                            this.clear_causal_highlights();
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Component);
+                            st.browsing_tree = false;
+                            if prev_idx != 1 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            let _ = tx_tab.send(ControllerInbound::SurfaceCmd {
+                                surface: surf_for_tab.clone(),
+                                cmd: SurfaceInbound::SelectNode { id: nid.clone() },
+                            });
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                        ParallelScopeTabTarget::AllComponents => {
+                            this.set_theme_designer_active(false);
+                            this.clear_causal_highlights();
+                            let st = this.tabs_core.state_mut(&surf_for_tab);
+                            let prev_idx = st.bank.tab.index();
+                            st.set_tab(InspectorTab::Component);
+                            st.browsing_tree = true;
+                            if prev_idx != 1 {
+                                this.last_deck_dir = deck_direction(Some(prev_idx), 1);
+                                this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
+                            }
+                            #[cfg(feature = "midi-io")]
+                            this.push_hardware_projection();
+                        }
+                    }
+                    cx.notify();
+                })));
+        }
+
+        up_stack = up_stack.child(
+            div()
+                .w_full()
+                .h(logical_px(30.0))
+                .px(logical_px(10.0))
+                .bg(to_rgba(theme.surface_bg_subtle).alpha(0.35))
+                .border_b_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(logical_px(6.0))
+                .child(tabs_scroll)
+                .child(tab_actions),
+        );
+
+        if self.theme_designer.active {
+            let center = self.render_theme_designer_center(window, cx);
+            let dock = self.render_theme_designer_dock(window, cx);
+            return CreoEdgeShell::new()
+                .id("creo-inspector-pane-shell")
+                .up_edge(up_stack)
+                .center(center)
+                .down_edge(dock);
+        }
+
+        if search_open {
+            up_stack = up_stack.child(
+                div()
+                    .w_full()
+                    .px(logical_px(12.0))
+                    .py(logical_px(6.0))
+                    .bg(to_rgba(theme.surface_bg_subtle))
+                    .border_b_1()
+                    .border_color(to_rgba(theme.surface_border_subtle))
+                    .child(search_input),
+            );
+        }
+
+        // Build Flat Center List Items (Rack is fixed at the top root in `up_stack`)
+        let mut list_items: Vec<AnyElement> = Vec::new();
 
         if current_scope == InspectorTab::Component
             && effective_sel.is_none()
@@ -6669,12 +6513,12 @@ impl Render for InspectorView {
 
         let gear_active = gear_pill.as_ref().is_some_and(|(_, active)| *active);
         let gear_aria = match &gear_pill {
-            Some((summary, true)) => format!("物理機材・テーマ設定 ({summary} 連動中)"),
-            Some((summary, false)) => format!("物理機材・テーマ設定 ({summary})"),
-            None => "物理機材・テーマ設定".to_owned(),
+            Some((summary, true)) => format!("ラック・LNX・Deck 設定 ({summary} 連動中)"),
+            Some((summary, false)) => format!("ラック・LNX・Deck 設定 ({summary})"),
+            None => "ラック・LNX・Deck 設定".to_owned(),
         };
         titlebar = titlebar.right_child(
-            CreoTitlebarButton::new("toggle-latent-drawer", CreoIconName::Faders)
+            CreoTitlebarButton::new("toggle-latent-drawer", CreoIconName::Gear)
                 .aria_label(gear_aria)
                 .active(drawer_open || gear_active)
                 .on_click(cx.listener(|this, _ev, _win, cx| {

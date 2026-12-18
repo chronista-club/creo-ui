@@ -18,7 +18,7 @@ pub use bank::{
     FieldHardwareColors, InspectorAction, InspectorTab, InspectorVerb, LnxGearSelectEntry,
     LnxGearSelectModel, MotorMode, SlotButtonOutcome, build_inspect_rack_slots,
     build_inspect_rack_slots_with_touch, build_lnx_gear_select_model, detect_inspect_rack_variant,
-    find_peer_held_inspect_gear, quantize_field_hardware_colors,
+    find_peer_held_inspect_gear, quantize_field_hardware_colors, resolve_auto_inspect_rack_variant,
     resolve_inspect_slot_button_action,
 };
 pub use deck::{

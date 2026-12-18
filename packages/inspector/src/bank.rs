@@ -1876,6 +1876,40 @@ pub fn detect_inspect_rack_variant(gear_id: &str, profile_id: &str) -> Option<In
     }
 }
 
+/// Resolve the automatic [`InspectRackVariant`] (`ROTO` > `LPD8`) from connected LNX gears:
+/// 1. Prefer any actively leased (`held_by_us`) Inspect gear (`ROTO` priority 0 > `LPD8` priority 1).
+/// 2. Fall back to any physically connected (`present`) Inspect gear (`ROTO` > `LPD8`), so
+///    LPD8-only environments (e.g. mitomac without ROTO) immediately display `AKAI LPD8` at the top root.
+#[must_use]
+pub fn resolve_auto_inspect_rack_variant(
+    entries: &[LnxGearSelectEntry],
+) -> Option<InspectRackVariant> {
+    let pick_best = |only_held: bool| -> Option<InspectRackVariant> {
+        let mut best: Option<(u8, InspectRackVariant)> = None;
+        for g in entries {
+            if only_held {
+                if !g.held_by_us {
+                    continue;
+                }
+            } else if !g.present {
+                continue;
+            }
+            let Some(var) = detect_inspect_rack_variant(&g.gear_id, &g.profile_id) else {
+                continue;
+            };
+            let prio = match var {
+                InspectRackVariant::Roto => 0,
+                InspectRackVariant::Lpd8 => 1,
+            };
+            if best.is_none_or(|(b_prio, _)| prio < b_prio) {
+                best = Some((prio, var));
+            }
+        }
+        best.map(|(_, var)| var)
+    };
+    pick_best(true).or_else(|| pick_best(false))
+}
+
 /// Find the highest-priority present Inspect-dedicated gear (`ROTO` > `LPD8`) currently held by another
 /// LNX client when Inspector itself holds no Inspect-dedicated gear — used to surface a 1-click Takeover CTA.
 #[must_use]
@@ -3112,5 +3146,54 @@ mod tests {
             Some("roto")
         );
         assert!(find_peer_held_inspect_gear(&gears).is_none());
+
+        // `resolve_auto_inspect_rack_variant`: LPD8-only present (mitomac) auto-selects `Lpd8`,
+        // while held or dual-present prefers `Roto` > `Lpd8`.
+        let lpd8_only = vec![LnxGearSelectEntry {
+            gear_id: "lpd8".into(),
+            profile_id: "lpd8".into(),
+            name: "AKAI LPD8 mk2".into(),
+            present: true,
+            held_by_us: false,
+            assigned_to_us: false,
+            peer_occupied: false,
+            phase_label: "待機".into(),
+        }];
+        assert_eq!(
+            resolve_auto_inspect_rack_variant(&lpd8_only),
+            Some(InspectRackVariant::Lpd8)
+        );
+        assert_eq!(
+            resolve_auto_inspect_rack_variant(&peer_gears),
+            Some(InspectRackVariant::Roto)
+        );
+        // Actively held LPD8 overrides unheld present ROTO; empty/non-inspect gears return None
+        let held_lpd8_with_idle_roto = vec![
+            LnxGearSelectEntry {
+                gear_id: "roto".into(),
+                profile_id: "roto".into(),
+                name: "ROTO-CONTROL".into(),
+                present: true,
+                held_by_us: false,
+                assigned_to_us: false,
+                peer_occupied: false,
+                phase_label: "待機".into(),
+            },
+            LnxGearSelectEntry {
+                gear_id: "lpd8".into(),
+                profile_id: "lpd8".into(),
+                name: "AKAI LPD8 mk2".into(),
+                present: true,
+                held_by_us: true,
+                assigned_to_us: true,
+                peer_occupied: false,
+                phase_label: "使用中".into(),
+            },
+        ];
+        assert_eq!(
+            resolve_auto_inspect_rack_variant(&held_lpd8_with_idle_roto),
+            Some(InspectRackVariant::Lpd8)
+        );
+        assert_eq!(resolve_auto_inspect_rack_variant(&[]), None);
     }
 }
