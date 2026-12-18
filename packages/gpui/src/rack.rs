@@ -1275,19 +1275,26 @@ impl Element for ValueBarPaintElement {
         let left = f32::from(bounds.left());
         let top = f32::from(bounds.top());
 
+        let pill_radii = gpui::Corners::all(px(h * 0.5));
+        let paint_pill = |window: &mut Window, rect: Bounds<Pixels>, color: Rgba| {
+            let mut quad = fill(rect, color);
+            quad.corner_radii = pill_radii;
+            window.paint_quad(quad);
+        };
+
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if !self.occupied {
-                window.paint_quad(fill(bounds, self.track_bg));
+                paint_pill(window, bounds, self.track_bg);
                 return;
             }
             if !self.value_bar_linked {
-                window.paint_quad(fill(bounds, self.accent));
+                paint_pill(window, bounds, self.accent);
                 return;
             }
 
             // Track background (tinted subtly with the slot's accent)
-            window.paint_quad(fill(bounds, self.track_bg));
-            window.paint_quad(fill(bounds, self.accent.alpha(0.18)));
+            paint_pill(window, bounds, self.track_bg);
+            paint_pill(window, bounds, self.accent.alpha(0.18));
 
             if self.center_detent {
                 // Subtle center 50% reference tick
@@ -1300,10 +1307,11 @@ impl Element for ValueBarPaintElement {
 
             let (start_x, span_w) = value_bar_span_px(w, self.norm, self.center_detent);
             if span_w > 0.0 {
-                window.paint_quad(fill(
+                paint_pill(
+                    window,
                     Bounds::new(point(px(left + start_x), px(top)), size(px(span_w), px(h))),
                     self.accent,
-                ));
+                );
             }
         });
     }
@@ -1892,12 +1900,18 @@ fn render_roto_slot_capsule(
         .bg(oled_bg)
         .border_b_1()
         .border_color(to_rgba(theme.surface_border_subtle).alpha(0.5))
+        .px(logical_px(4.5))
+        .pt(logical_px(3.5))
+        .pb(logical_px(2.5))
         .flex()
         .flex_col()
+        .gap(logical_px(1.5))
         .child(
             div()
                 .w_full()
                 .h(logical_px(2.5))
+                .rounded(logical_px(tokens::RADIUS_FULL))
+                .overflow_hidden()
                 .child(ValueBarPaintElement {
                     occupied: spec.occupied,
                     value_bar_linked: spec.value_bar_linked,
@@ -1909,8 +1923,6 @@ fn render_roto_slot_capsule(
         )
         .child(
             div()
-                .px(logical_px(4.5))
-                .py(logical_px(2.5))
                 .flex()
                 .flex_col()
                 .gap(logical_px(1.0))
@@ -2337,7 +2349,7 @@ fn render_lpd8_body(
                 ))
                 .flex_1()
                 .min_w_0()
-                .h(logical_px(44.0))
+                .h(logical_px(46.0))
                 .rounded(logical_px(5.0))
                 .overflow_hidden()
                 .bg(if spec.occupied && spec.highlighted {
@@ -2351,12 +2363,19 @@ fn render_lpd8_body(
                 } else {
                     to_rgba(theme.surface_border_subtle).alpha(0.65)
                 })
+                .px(logical_px(3.5))
+                .pt(logical_px(3.0))
+                .pb(logical_px(2.0))
                 .flex()
                 .flex_col()
+                .items_center()
+                .justify_between()
                 .child(
                     div()
                         .w_full()
                         .h(logical_px(2.0))
+                        .rounded(logical_px(tokens::RADIUS_FULL))
+                        .overflow_hidden()
                         .child(ValueBarPaintElement {
                             occupied: spec.occupied,
                             value_bar_linked: spec.value_bar_linked,
@@ -2366,40 +2385,29 @@ fn render_lpd8_body(
                             track_bg: to_rgba(theme.surface_border_subtle),
                         }),
                 )
+                .child(knob_el)
                 .child(
                     div()
-                        .flex_1()
                         .w_full()
-                        .px(logical_px(2.5))
-                        .py(logical_px(1.5))
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .justify_between()
-                        .child(knob_el)
-                        .child(
-                            div()
-                                .w_full()
-                                .font(mono.clone())
-                                .text_size(logical_px(8.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(if spec.occupied {
-                                    to_rgba(theme.text_primary)
-                                } else {
-                                    to_rgba(theme.text_tertiary).alpha(0.4)
-                                })
-                                .text_center()
-                                .truncate()
-                                .child(if spec.occupied {
-                                    if pad_order == Lpd8PadOrder::HardwareTop5To8 {
-                                        SharedString::from(format!("K{slot} {}", spec.lcd_value))
-                                    } else {
-                                        spec.lcd_value.clone()
-                                    }
-                                } else {
-                                    SharedString::from(format!("K{slot}"))
-                                }),
-                        ),
+                        .font(mono.clone())
+                        .text_size(logical_px(8.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if spec.occupied {
+                            to_rgba(theme.text_primary)
+                        } else {
+                            to_rgba(theme.text_tertiary).alpha(0.4)
+                        })
+                        .text_center()
+                        .truncate()
+                        .child(if spec.occupied {
+                            if pad_order == Lpd8PadOrder::HardwareTop5To8 {
+                                SharedString::from(format!("K{slot} {}", spec.lcd_value))
+                            } else {
+                                spec.lcd_value.clone()
+                            }
+                        } else {
+                            SharedString::from(format!("K{slot}"))
+                        }),
                 );
 
             if spec.occupied
