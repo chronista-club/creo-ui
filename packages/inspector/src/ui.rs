@@ -65,6 +65,8 @@ const MINI_FLOAT_WIDTH_PX: f64 = 320.0;
 const MINI_FLOAT_HEIGHT_PX: f64 = 118.0;
 const MINI_FLOAT_MARGIN_PX: f64 = 14.0;
 const BANNER_EXPIRE_TIMER_DURATION: Duration = Duration::from_millis(5_100);
+const CAUSAL_SLOT_PULSE_DURATION: Duration = Duration::from_millis(1_200);
+const PENDING_LIVE_MODE_TTL: Duration = Duration::from_secs(2);
 const EXTERNAL_LANE_BIND_TTL: Duration = Duration::from_secs(60);
 
 #[cfg(feature = "midi-io")]
@@ -72,7 +74,7 @@ use crate::{
     bank::{
         LnxGearSelectEntry, ROTO_SEAT_COUNT, build_lnx_gear_select_model,
         build_roto_seat_specs_from_slots, build_roto_target_norms_from_slots,
-        detect_inspect_rack_variant,
+        detect_inspect_rack_variant, find_peer_held_inspect_gear,
     },
     gear_bridge::{GearBridgeHandle, GearBridgeSnapshot, GearHardwareEvent, GearUiCommand},
     luau::{ScriptAction, ScriptEditorState},
@@ -293,6 +295,13 @@ pub struct InspectorPane {
     inspect_rack_variant_manual: bool,
     inspect_rack_columns: InspectRackColumns,
     inspect_rack_role_label: SharedString,
+    last_live_sync_active: Option<bool>,
+    pending_live_modes: HashMap<String, (EditorMode, Instant)>,
+    hovered_rack_slot: Option<usize>,
+    hovered_strip_slot: Option<usize>,
+    causal_pulse_seq: u64,
+    active_hardware_slot: Option<(usize, u64)>,
+    active_slot_task: Option<Task<()>>,
     prev_surface_order: Option<usize>,
     last_deck_dir: Option<DeckDirection>,
     deck_anim_seq: u64,
@@ -371,6 +380,7 @@ impl InspectorPane {
         })
         .detach();
 
+        let initial_any_live = hub_snap.surfaces.iter().any(|s| s.mode == EditorMode::On);
         Self {
             hub,
             hub_snap,
@@ -410,11 +420,18 @@ impl InspectorPane {
             #[cfg(feature = "midi-io")]
             selected_gear_id: None,
             show_inspect_rack: true,
-            inspect_rack_folded: false,
+            inspect_rack_folded: !initial_any_live,
             inspect_rack_variant: InspectRackVariant::Roto,
             inspect_rack_variant_manual: false,
             inspect_rack_columns: InspectRackColumns::Grid2x4,
             inspect_rack_role_label: SharedString::from("INSPECT"),
+            last_live_sync_active: Some(initial_any_live),
+            pending_live_modes: HashMap::new(),
+            hovered_rack_slot: None,
+            hovered_strip_slot: None,
+            causal_pulse_seq: 0,
+            active_hardware_slot: None,
+            active_slot_task: None,
             prev_surface_order: None,
             last_deck_dir: None,
             deck_anim_seq: 0,
@@ -483,6 +500,7 @@ impl InspectorPane {
     ) {
         self.decks
             .set_host_bundled_deck(app_or_stem.as_ref(), kdl, luau);
+        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
         cx.notify();
@@ -504,6 +522,7 @@ impl InspectorPane {
             Instant::now(),
         );
         self.schedule_banner_expiry(cx);
+        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
         cx.notify();
@@ -586,6 +605,9 @@ impl InspectorPane {
     pub fn set_inspect_rack_folded(&mut self, folded: bool, cx: &mut Context<Self>) {
         if self.inspect_rack_folded != folded {
             self.inspect_rack_folded = folded;
+            if folded {
+                self.hovered_rack_slot = None;
+            }
             cx.notify();
         }
     }
@@ -604,6 +626,7 @@ impl InspectorPane {
         self.inspect_rack_variant_manual = true;
         if self.inspect_rack_variant != variant {
             self.inspect_rack_variant = variant;
+            self.hovered_rack_slot = None;
             cx.notify();
         }
     }
@@ -669,6 +692,7 @@ impl InspectorPane {
             })
         };
         if let Some((field, next_val)) = next_cmd {
+            self.pulse_causal_slot(slot_idx, cx);
             let val_str = next_val
                 .as_f64()
                 .map(|n| slider_spec_for(&field).format_value(n))
@@ -701,6 +725,9 @@ impl InspectorPane {
                 resolve_inspect_slot_button_action(field, cur)
             })
         };
+        if outcome.is_some() {
+            self.pulse_causal_slot(slot_idx, cx);
+        }
         match outcome {
             Some(SlotButtonOutcome::SetValue { field_id, value }) => {
                 self.dispatch_deck_set(&raw.surface, &field_id, value, cx);
@@ -732,11 +759,140 @@ impl InspectorPane {
             .state_mut(&raw.surface)
             .bank
             .set_slot_touch(slot_idx, norm, active);
+        if active {
+            self.pulse_causal_slot(slot_idx, cx);
+        }
         if changed {
             #[cfg(feature = "midi-io")]
             self.push_hardware_projection();
             cx.notify();
         }
+    }
+
+    fn is_live_sync_active(&self) -> bool {
+        self.is_any_surface_live()
+            || (self.theme_designer.active && self.theme_designer.live_preview)
+    }
+
+    fn sync_live_gear_state(&mut self, live: bool) {
+        self.last_live_sync_active = Some(live);
+        #[cfg(feature = "midi-io")]
+        {
+            if let Some(gear) = &self.gear {
+                let _ = gear
+                    .cmd_tx
+                    .send(GearUiCommand::SetLiveSync { active: live });
+            }
+            self.push_hardware_projection();
+        }
+    }
+
+    fn sync_live_edge_from_state(&mut self) {
+        let live = self.is_live_sync_active();
+        if self.last_live_sync_active != Some(live) {
+            self.inspect_rack_folded = !live;
+            if self.inspect_rack_folded {
+                self.hovered_rack_slot = None;
+            }
+            self.sync_live_gear_state(live);
+        }
+    }
+
+    fn set_theme_designer_active(&mut self, active: bool) {
+        if self.theme_designer.active != active {
+            self.theme_designer.active = active;
+            self.sync_live_edge_from_state();
+        }
+    }
+
+    /// One-Tap Live Sync:
+    /// - `live == true`: sets `EditorMode::On`, auto-expands `InspectRack`, attaches/leases Inspect-dedicated
+    ///   LNX gear (`ROTO` > `LPD8`) when idle, and syncs all physical motors, mini LCDs, and RGB buttons.
+    /// - `live == false`: sets `EditorMode::Off`, cleanly releases Inspect-dedicated LNX leases, and folds
+    ///   `InspectRack` to `1U`.
+    pub fn set_surface_live_mode(
+        &mut self,
+        surface_id: &str,
+        live: bool,
+        window: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
+        let mode = if live {
+            EditorMode::On
+        } else {
+            EditorMode::Off
+        };
+        self.send_surface_cmd(surface_id, SurfaceInbound::Mode { mode });
+        // Optimistically reflect the requested mode in `hub_snap` + `pending_live_modes` so an
+        // in-flight `on_hub_snapshot` or deferred `attach_gear_bridge` never oscillates `SetLiveSync`.
+        self.pending_live_modes.insert(
+            surface_id.to_owned(),
+            (mode, Instant::now() + PENDING_LIVE_MODE_TTL),
+        );
+        if let Some(s) = self
+            .hub_snap
+            .surfaces
+            .iter_mut()
+            .find(|s| s.surface == surface_id)
+        {
+            s.mode = mode;
+        }
+        #[cfg(feature = "midi-io")]
+        if live
+            && self.gear.is_none()
+            && let (Some(cb), Some(win)) = (self.on_toggle_hardware.clone(), window)
+        {
+            win.defer(cx, move |w, cx| {
+                cb(true, w, cx);
+            });
+        }
+        #[cfg(not(feature = "midi-io"))]
+        let _ = window;
+        self.sync_live_edge_from_state();
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
+        cx.notify();
+    }
+
+    fn clear_causal_highlights(&mut self) {
+        self.hovered_rack_slot = None;
+        self.hovered_strip_slot = None;
+        self.active_hardware_slot = None;
+        self.active_slot_task = None;
+    }
+
+    fn pulse_causal_slot(&mut self, slot_idx: usize, cx: &mut Context<Self>) {
+        if slot_idx >= BANK_SIZE {
+            return;
+        }
+        self.causal_pulse_seq = self.causal_pulse_seq.wrapping_add(1);
+        let seq = self.causal_pulse_seq;
+        self.active_hardware_slot = Some((slot_idx, seq));
+        self.active_slot_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(CAUSAL_SLOT_PULSE_DURATION)
+                .await;
+            let _ = this.update(cx, |pane, cx| {
+                if pane.active_hardware_slot == Some((slot_idx, seq)) {
+                    pane.active_hardware_slot = None;
+                    pane.active_slot_task = None;
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    fn active_causal_slot(&self, pad_touch_active: &[bool; BANK_SIZE]) -> Option<usize> {
+        if let Some(s) = self.hovered_rack_slot {
+            return Some(s);
+        }
+        if let Some(s) = self.hovered_strip_slot {
+            return Some(s);
+        }
+        if let Some(s) = pad_touch_active.iter().position(|&a| a) {
+            return Some(s);
+        }
+        self.active_hardware_slot.map(|(s, _)| s)
     }
 
     #[must_use]
@@ -850,7 +1006,7 @@ impl InspectorPane {
 
         self.gear = Some(gear);
         self.sync_rack_variant_from_gear();
-        self.push_hardware_projection();
+        self.sync_live_gear_state(self.is_live_sync_active());
         cx.notify();
     }
 
@@ -887,17 +1043,13 @@ impl InspectorPane {
             }
             InspectorAction::ToggleMode => {
                 if let Some(s) = self.current_surface() {
-                    let next = if s.mode == EditorMode::On {
-                        EditorMode::Off
-                    } else {
-                        EditorMode::On
-                    };
-                    self.send_surface_cmd(&s.surface, SurfaceInbound::Mode { mode: next });
+                    let next_live = s.mode != EditorMode::On;
+                    self.set_surface_live_mode(&s.surface, next_live, None, cx);
                 }
             }
             InspectorAction::SetMode(mode) => {
                 if let Some(s) = self.current_surface() {
-                    self.send_surface_cmd(&s.surface, SurfaceInbound::Mode { mode });
+                    self.set_surface_live_mode(&s.surface, mode == EditorMode::On, None, cx);
                 }
             }
             InspectorAction::TogglePick => {
@@ -908,12 +1060,13 @@ impl InspectorPane {
                 }
             }
             InspectorAction::StepScope(delta) => {
-                self.theme_designer.active = false;
+                self.set_theme_designer_active(false);
                 if let Some(id) = self.active_surface_id() {
                     let prev_idx = self.tabs_core.state_mut(&id).bank.tab.index();
                     self.tabs_core.state_mut(&id).step_tab(delta);
                     let next_idx = self.tabs_core.state_mut(&id).bank.tab.index();
                     if prev_idx != next_idx {
+                        self.clear_causal_highlights();
                         self.last_deck_dir = deck_direction(Some(prev_idx), next_idx);
                         self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
                     }
@@ -924,7 +1077,8 @@ impl InspectorPane {
             }
             InspectorAction::SelectNode(node_id) => {
                 if let Some(id) = self.active_surface_id() {
-                    self.theme_designer.active = false;
+                    self.set_theme_designer_active(false);
+                    self.clear_causal_highlights();
                     let st = self.tabs_core.state_mut(&id);
                     st.set_tab(InspectorTab::Component);
                     st.browsing_tree = false;
@@ -946,7 +1100,11 @@ impl InspectorPane {
                             &proj.node_bank_slots,
                         )
                         .len();
+                    let prev_bank = st.bank.bank_index;
                     st.bank.step_bank(delta, len);
+                    if st.bank.bank_index != prev_bank {
+                        self.clear_causal_highlights();
+                    }
                     #[cfg(feature = "midi-io")]
                     self.push_hardware_projection();
                     cx.notify();
@@ -976,6 +1134,7 @@ impl InspectorPane {
                         })
                     };
                     if let Some((field, next_val)) = next_cmd {
+                        self.pulse_causal_slot(slot, cx);
                         let val_str = next_val
                             .as_f64()
                             .map(|n| slider_spec_for(&field).format_value(n))
@@ -983,6 +1142,7 @@ impl InspectorPane {
                         self.last_live_readout = Some((field.label.clone(), val_str));
                         self.dispatch_deck_set(&raw.surface, &field.id, next_val, cx);
                     } else {
+                        self.pulse_causal_slot(slot, cx);
                         // Repaint Soft-Takeover Pickup ghost dot during pre-crossing approach.
                         cx.notify();
                     }
@@ -1045,7 +1205,24 @@ impl InspectorPane {
         }));
     }
 
-    fn on_hub_snapshot(&mut self, snap: HubStateSnapshot, cx: &mut Context<Self>) {
+    fn on_hub_snapshot(&mut self, mut snap: HubStateSnapshot, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        // Preserve in-flight optimistic `set_surface_live_mode` transitions until the surface echoes
+        // the requested `EditorMode` (or TTL expires) so intermediate snapshots never oscillate LNX lease.
+        self.pending_live_modes.retain(|surf_id, (desired, until)| {
+            if now >= *until {
+                return false;
+            }
+            let Some(s) = snap.surfaces.iter_mut().find(|s| s.surface == *surf_id) else {
+                return false;
+            };
+            if s.mode == *desired {
+                false
+            } else {
+                s.mode = *desired;
+                true
+            }
+        });
         self.hub_snap = snap;
 
         let live_ids: HashSet<String> = self
@@ -1089,6 +1266,7 @@ impl InspectorPane {
             }
         }
 
+        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
         cx.notify();
@@ -1157,6 +1335,7 @@ impl InspectorPane {
             self.restore_pre_live_window_theme(cx);
             self.clear_all_surfaces_theme();
         }
+        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
     }
@@ -1166,6 +1345,7 @@ impl InspectorPane {
         self.restore_pre_live_window_theme(cx);
         self.clear_all_surfaces_theme();
         self.theme_designer.status_notice = Some((true, "ライブ適用をリセットしました".into()));
+        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
     }
@@ -1284,6 +1464,7 @@ impl InspectorPane {
             }
             self.prev_surface_order = Some(next_ord);
         }
+        self.clear_causal_highlights();
         self.tabs_core.select_surface(surface_id.clone());
         let _ = self.hub.cmd_tx.send(ControllerInbound::Focus {
             surface: surface_id,
@@ -1422,6 +1603,7 @@ impl InspectorPane {
         for cmd in cmds {
             self.send_surface_cmd(surface_id, cmd);
         }
+        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
         cx.notify();
@@ -1454,6 +1636,7 @@ impl InspectorPane {
         for cmd in cmds {
             self.send_surface_cmd(surface_id, cmd);
         }
+        self.sync_live_edge_from_state();
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
         cx.notify();
@@ -1629,7 +1812,7 @@ impl InspectorPane {
                     self.dispatch_action(InspectorAction::TogglePick, cx);
                 }
                 ScriptAction::StepEditorTab(delta) => {
-                    self.theme_designer.active = false;
+                    self.set_theme_designer_active(false);
                     self.dispatch_action(InspectorAction::StepScope(delta), cx);
                 }
                 ScriptAction::StepEditorBank(delta) => {
@@ -1709,6 +1892,7 @@ impl InspectorPane {
                                 })
                         };
                         if let Some((fid, field_opt, next_val)) = next_cmd {
+                            self.pulse_causal_slot(seat_idx % BANK_SIZE, cx);
                             if let Some(field) = field_opt {
                                 let val_str = next_val
                                     .as_f64()
@@ -2449,6 +2633,7 @@ impl InspectorPane {
                         present: g.present,
                         held_by_us: g.held_by_us,
                         assigned_to_us: g.assigned_to_us,
+                        peer_occupied: g.peer_occupied,
                         phase_label: g.phase_label.clone(),
                     })
                     .collect();
@@ -2830,6 +3015,7 @@ impl InspectorPane {
         out
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_field_strip(
         &mut self,
         surface: &SurfaceSnapshot,
@@ -2837,6 +3023,8 @@ impl InspectorPane {
         badge: Option<CreoKnobBadge>,
         hardware_cue: CreoSliderHardwareCue,
         ground_key: Option<&str>,
+        slot_idx: Option<usize>,
+        causal_highlight: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -3113,20 +3301,31 @@ impl InspectorPane {
             }
         };
 
-        // Flat Ground strip with Figure left-margin accent bar only when `modified == true`.
+        // Flat Ground strip with Figure left-margin accent bar (`modified` or causal slot highlight).
         let hover_bg = to_rgba(theme.surface_bg_subtle).alpha(0.6);
-        let row_bg = if modified {
+        let causal_accent = ground_accent.unwrap_or_else(|| to_rgba(theme.brand_primary));
+        let row_bg = if causal_highlight {
+            causal_accent.alpha(0.14)
+        } else if modified {
             to_rgba(theme.brand_primary_subtle).alpha(0.22)
         } else {
             to_rgba(theme.surface_bg_base).alpha(0.0)
         };
-        let accent_bar = if modified {
+        let accent_bar = if causal_highlight {
+            causal_accent
+        } else if modified {
             to_rgba(theme.brand_primary)
         } else {
             to_rgba(theme.surface_bg_base).alpha(0.0)
         };
+        let border_col = if causal_highlight {
+            causal_accent.alpha(0.55)
+        } else {
+            to_rgba(theme.surface_border_subtle).alpha(0.45)
+        };
 
-        div()
+        let mut strip_row = div()
+            .id(SharedString::from(format!("field-strip-{surf_id}-{fid}")))
             .w_full()
             .relative()
             .pl(logical_px(14.0))
@@ -3134,20 +3333,37 @@ impl InspectorPane {
             .py(logical_px(7.0))
             .bg(row_bg)
             .border_b_1()
-            .border_color(to_rgba(theme.surface_border_subtle).alpha(0.45))
+            .border_color(border_col)
             .hover(move |s| s.bg(hover_bg))
             .child(
                 div()
                     .absolute()
                     .left(logical_px(0.0))
-                    .top(logical_px(4.0))
-                    .bottom(logical_px(4.0))
-                    .w(logical_px(2.0))
+                    .top(logical_px(3.0))
+                    .bottom(logical_px(3.0))
+                    .w(logical_px(if causal_highlight { 3.0 } else { 2.0 }))
                     .rounded(logical_px(2.0))
                     .bg(accent_bar),
             )
-            .child(control_el)
-            .into_any_element()
+            .child(control_el);
+
+        if let Some(s_idx) = slot_idx {
+            strip_row = strip_row.on_hover(cx.listener(move |this, hovered: &bool, _win, cx| {
+                let next = if *hovered {
+                    Some(s_idx)
+                } else if this.hovered_strip_slot == Some(s_idx) {
+                    None
+                } else {
+                    return;
+                };
+                if this.hovered_strip_slot != next {
+                    this.hovered_strip_slot = next;
+                    cx.notify();
+                }
+            }));
+        }
+
+        strip_row.into_any_element()
     }
 
     fn render_theme_designer_center(
@@ -4600,12 +4816,7 @@ impl InspectorPane {
 
         if let Some(surf) = &surf_opt {
             let surf_for_mode = surf.surface.clone();
-            let next_mode = if is_live {
-                EditorMode::Off
-            } else {
-                EditorMode::On
-            };
-            let tx_mode = self.hub.cmd_tx.clone();
+            let next_live = !is_live;
             header_left = header_left.child(
                 div()
                     .id("mini-hud-live-toggle")
@@ -4630,11 +4841,8 @@ impl InspectorPane {
                     .child(if is_live { "Live" } else { "Standby" })
                     .occlude()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |_this, _ev, _win, _cx| {
-                        let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
-                            surface: surf_for_mode.clone(),
-                            cmd: SurfaceInbound::Mode { mode: next_mode },
-                        });
+                    .on_click(cx.listener(move |this, _ev, win, cx| {
+                        this.set_surface_live_mode(&surf_for_mode, next_live, Some(win), cx);
                     })),
             );
         }
@@ -5024,7 +5232,7 @@ impl Render for InspectorPane {
                             .hover(|s| s.bg(to_rgba(theme.surface_bg_emphasis)))
                             .child("待機中")
                             .on_click(cx.listener(|this, _ev, _win, cx| {
-                                this.theme_designer.active = false;
+                                this.set_theme_designer_active(false);
                                 #[cfg(feature = "midi-io")]
                                 this.push_hardware_projection();
                                 cx.notify();
@@ -5143,7 +5351,9 @@ impl Render for InspectorPane {
             badge_by_id,
             cue_by_id,
             ground_key_by_id,
-            inspect_rack_slots,
+            slot_by_field_id,
+            pad_touch_active_snap,
+            mut inspect_rack_slots,
             visible_fields,
             collapsed_groups,
             local_banner,
@@ -5174,6 +5384,13 @@ impl Render for InspectorPane {
 
             // Canonical ROTO LCD / Ground UI key map derived from the exact same `slots` slice as `build_roto_seat_specs_from_slots`.
             let ground_keys = build_ground_key_map_from_slots(&slots, &surf.fields);
+
+            let mut slot_map: HashMap<String, usize> = HashMap::new();
+            for (slot_i, field_opt) in slice.iter().take(BANK_SIZE).enumerate() {
+                if let Some(f) = field_opt {
+                    slot_map.insert(f.id.clone(), slot_i);
+                }
+            }
 
             let mut badges: HashMap<String, CreoKnobBadge> = HashMap::new();
             let mut cues: HashMap<String, CreoSliderHardwareCue> = HashMap::new();
@@ -5218,12 +5435,21 @@ impl Render for InspectorPane {
                 badges,
                 cues,
                 ground_keys,
+                slot_map,
+                tab_state.bank.pad_touch_active,
                 rack_slots,
                 filtered,
                 tab_state.collapsed_groups.clone(),
                 tab_state.local_banner.clone(),
             )
         };
+        let causal_slot = self.active_causal_slot(&pad_touch_active_snap);
+        if let Some(s_idx) = causal_slot
+            && s_idx < BANK_SIZE
+            && inspect_rack_slots[s_idx].occupied
+        {
+            inspect_rack_slots[s_idx].highlighted = true;
+        }
 
         // ──────────────────────────────────────────────────────────────────────
         // Narrow 1/3-Screen Header (2 fixed single-line strips, zero wrapping):
@@ -5233,7 +5459,7 @@ impl Render for InspectorPane {
         let browsing_tree = self.tabs_core.state_mut(&surf_id).browsing_tree;
         let is_live = surf.mode == EditorMode::On;
         let surf_for_mode = surf_id.clone();
-        let tx_mode = self.hub.cmd_tx.clone();
+        let next_live = !is_live;
         let status_bg = if is_live {
             to_rgba(theme.surface_bg_subtle)
         } else {
@@ -5250,9 +5476,9 @@ impl Render for InspectorPane {
             .id("inspector-status-toggle")
             .role(Role::Button)
             .aria_label(if is_live {
-                "Creo Inspector 稼働中（クリックで待機へ切替）"
+                "Creo Inspector 稼働中（クリックで待機へ切替・LNX解放）"
             } else {
-                "Creo Inspector 待機中（クリックで起動）"
+                "Creo Inspector 待機中（クリックでLive起動・LNX自動接続）"
             })
             .cursor_pointer()
             .flex_shrink_0()
@@ -5285,17 +5511,8 @@ impl Render for InspectorPane {
                     .text_color(status_fg)
                     .child(if is_live { "Live" } else { "Standby" }),
             )
-            .on_click(cx.listener(move |_this, _ev, _win, _cx| {
-                let _ = tx_mode.send(ControllerInbound::SurfaceCmd {
-                    surface: surf_for_mode.clone(),
-                    cmd: SurfaceInbound::Mode {
-                        mode: if is_live {
-                            EditorMode::Off
-                        } else {
-                            EditorMode::On
-                        },
-                    },
-                });
+            .on_click(cx.listener(move |this, _ev, win, cx| {
+                this.set_surface_live_mode(&surf_for_mode, next_live, Some(win), cx);
             }));
 
         let breadcrumbs = build_breadcrumbs(&surf, current_scope, browsing_tree);
@@ -5340,7 +5557,7 @@ impl Render for InspectorPane {
                         .truncate()
                         .child(SharedString::from(item.label))
                         .on_click(cx.listener(move |this, _ev, _win, cx| {
-                            this.theme_designer.active = false;
+                            this.set_theme_designer_active(false);
                             match &action {
                                 BreadcrumbAction::SelectGlobal => {
                                     let st = this.tabs_core.state_mut(&surf_for_crumb);
@@ -5415,7 +5632,7 @@ impl Render for InspectorPane {
                     .aria_label("画面から部品を選択 (Pick)")
                     .active(is_picking)
                     .on_click(cx.listener(move |this, _ev, _win, cx| {
-                        this.theme_designer.active = false;
+                        this.set_theme_designer_active(false);
                         let st = this.tabs_core.state_mut(&surf_for_pick);
                         st.pick_cancelled_locally = is_picking;
                         let _ = tx_pick.send(ControllerInbound::SurfaceCmd {
@@ -5593,7 +5810,8 @@ impl Render for InspectorPane {
                             this.sync_theme_live_preview(cx);
                         }
                         ParallelScopeTabTarget::Global => {
-                            this.theme_designer.active = false;
+                            this.set_theme_designer_active(false);
+                            this.clear_causal_highlights();
                             let st = this.tabs_core.state_mut(&surf_for_tab);
                             let prev_idx = st.bank.tab.index();
                             st.set_tab(InspectorTab::Global);
@@ -5612,7 +5830,8 @@ impl Render for InspectorPane {
                             this.push_hardware_projection();
                         }
                         ParallelScopeTabTarget::Node(nid) => {
-                            this.theme_designer.active = false;
+                            this.set_theme_designer_active(false);
+                            this.clear_causal_highlights();
                             let st = this.tabs_core.state_mut(&surf_for_tab);
                             let prev_idx = st.bank.tab.index();
                             st.set_tab(InspectorTab::Component);
@@ -5629,7 +5848,8 @@ impl Render for InspectorPane {
                             this.push_hardware_projection();
                         }
                         ParallelScopeTabTarget::AllComponents => {
-                            this.theme_designer.active = false;
+                            this.set_theme_designer_active(false);
+                            this.clear_causal_highlights();
                             let st = this.tabs_core.state_mut(&surf_for_tab);
                             let prev_idx = st.bank.tab.index();
                             st.set_tab(InspectorTab::Component);
@@ -5706,12 +5926,27 @@ impl Render for InspectorPane {
                     this.set_inspect_slot_touch(idx, *touch_norm, *touch_norm > 0.0, cx);
                 }),
             )
+            .on_slot_hover(
+                cx.listener(|this, (slot_num, hovered): &(u8, bool), _win, cx| {
+                    let idx = (slot_num.saturating_sub(1)) as usize;
+                    let next = if *hovered {
+                        Some(idx)
+                    } else if this.hovered_rack_slot == Some(idx) {
+                        None
+                    } else {
+                        return;
+                    };
+                    if this.hovered_rack_slot != next {
+                        this.hovered_rack_slot = next;
+                        cx.notify();
+                    }
+                }),
+            )
             .on_step_bank(cx.listener(|this, delta: &i32, _win, cx| {
                 this.dispatch_action(InspectorAction::StepBank(*delta), cx);
             }))
             .on_toggle_fold(cx.listener(|this, folded: &bool, _win, cx| {
-                this.inspect_rack_folded = *folded;
-                cx.notify();
+                this.set_inspect_rack_folded(*folded, cx);
             }))
             .on_switch_variant(cx.listener(
                 |this, next_var: &InspectRackVariant, _win, cx| {
@@ -5719,20 +5954,88 @@ impl Render for InspectorPane {
                 },
             ));
 
-            let rack_bay = div()
+            #[cfg_attr(not(feature = "midi-io"), allow(unused_mut))]
+            let mut rack_bay = div()
                 .w_full()
                 .px(logical_px(10.0))
                 .py(logical_px(8.0))
                 .bg(to_rgba(theme.surface_bg_subtle).alpha(0.32))
                 .border_b_1()
                 .border_color(to_rgba(theme.surface_border_subtle))
+                .flex()
+                .flex_col()
+                .gap(logical_px(6.0))
                 .child(
                     CreoRack::new(SharedString::from(format!("creo-rack-bay-{surf_id}")))
                         .orientation(RackOrientation::Vertical)
                         .unit(rack_unit),
-                )
-                .into_any_element();
-            list_items.push(rack_bay);
+                );
+
+            // Clear 1-click Takeover CTA when `Live` is ON but a peer app currently holds ROTO / LPD8
+            #[cfg(feature = "midi-io")]
+            if is_live && let Some(gear_handle) = &self.gear {
+                let raw_entries: Vec<LnxGearSelectEntry> = self
+                    .gear_snap
+                    .gears
+                    .iter()
+                    .map(|g| LnxGearSelectEntry {
+                        gear_id: g.gear_id.clone(),
+                        profile_id: g.profile_id.clone(),
+                        name: g.name.clone(),
+                        present: g.present,
+                        held_by_us: g.held_by_us,
+                        assigned_to_us: g.assigned_to_us,
+                        peer_occupied: g.peer_occupied,
+                        phase_label: g.phase_label.clone(),
+                    })
+                    .collect();
+                if let Some(peer_gear) = find_peer_held_inspect_gear(&raw_entries) {
+                    let gid = peer_gear.gear_id.clone();
+                    let tx_takeover = gear_handle.cmd_tx.clone();
+                    let label_text = format!(
+                        "{} ({}) — 引き継いで LINK できます",
+                        peer_gear.name, peer_gear.phase_label
+                    );
+                    rack_bay = rack_bay.child(
+                        div()
+                            .w_full()
+                            .px(logical_px(8.0))
+                            .py(logical_px(5.0))
+                            .rounded(logical_px(tokens::RADIUS_XS))
+                            .bg(to_rgba(theme.surface_surface))
+                            .border_1()
+                            .border_color(to_rgba(theme.semantic_warning).alpha(0.55))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(logical_px(6.0))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(logical_px(10.5))
+                                    .text_color(to_rgba(theme.text_secondary))
+                                    .child(SharedString::from(label_text)),
+                            )
+                            .child(
+                                CreoButton::new("rack-peer-takeover", "引き継ぐ")
+                                    .variant(CreoButtonVariant::Secondary)
+                                    .size(CreoButtonSize::S)
+                                    .on_click(cx.listener(move |this, _ev, _win, cx| {
+                                        this.selected_gear_id = Some(gid.clone());
+                                        let _ = tx_takeover.send(GearUiCommand::SetGearEnabled {
+                                            gear_id: gid.clone(),
+                                            enabled: true,
+                                        });
+                                        cx.notify();
+                                    })),
+                            ),
+                    );
+                }
+            }
+
+            list_items.push(rack_bay.into_any_element());
         }
 
         if current_scope == InspectorTab::Component
@@ -5840,7 +6143,19 @@ impl Render for InspectorPane {
                 .copied()
                 .unwrap_or(CreoSliderHardwareCue::None);
             let gkey = ground_key_by_id.get(&field.id).map(String::as_str);
-            let strip = self.render_field_strip(&surf, field, badge, cue, gkey, window, cx);
+            let slot_idx = slot_by_field_id.get(&field.id).copied();
+            let causal_highlight = slot_idx.is_some() && slot_idx == causal_slot;
+            let strip = self.render_field_strip(
+                &surf,
+                field,
+                badge,
+                cue,
+                gkey,
+                slot_idx,
+                causal_highlight,
+                window,
+                cx,
+            );
             list_items.push(strip);
         }
 
