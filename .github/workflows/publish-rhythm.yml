@@ -1,0 +1,68 @@
+# npm Trusted Publishing (OIDC); configure this workflow as a trusted publisher in npm.
+name: Publish @chronista-club/creo-ui-rhythm to npm
+
+on:
+  push:
+    tags: ["rhythm-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (must match package.json, or leave blank to use current)"
+        required: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC (npm Trusted Publishing、冒頭コメント参照)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: creo-ui
+    steps:
+      - name: Checkout creo-ui
+        uses: actions/checkout@v4
+        with:
+          path: creo-ui
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies (root workspace)
+        run: bun install --frozen-lockfile
+
+      - name: Build frame dependency
+        working-directory: creo-ui/packages/frame
+        run: bun run build
+
+      - name: Test rhythm
+        working-directory: creo-ui/packages/rhythm
+        run: bun run test
+
+      - name: Typecheck rhythm
+        working-directory: creo-ui/packages/rhythm
+        run: bun run typecheck:build
+
+      - name: Build rhythm (vite lib)
+        working-directory: creo-ui/packages/rhythm
+        # vite + vite-plugin-solid で Provider / Slot の JSX を事前 compile、vite-plugin-dts で .d.ts 生成。
+        # 出力は packages/rhythm/dist/ (gitignore) に入る。
+        run: bun run build
+
+      - name: Verify dist artifacts
+        run: |
+          test -s packages/rhythm/dist/index.js
+          test -s packages/rhythm/dist/index.d.ts
+          test -s packages/rhythm/dist/solid-entry.js
+          test -s packages/rhythm/dist/solid-entry.d.ts
+
+      - name: Publish to npm
+        working-directory: creo-ui/packages/rhythm
+        run: npm publish --access public

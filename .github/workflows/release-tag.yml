@@ -89,6 +89,10 @@ jobs:
             "$(jqv packages/frame/package.json)" \
             publish-frame.yml npm "@chronista-club/creo-ui-frame"
 
+          release_one rhythm \
+            "$(jqv packages/rhythm/package.json)" \
+            publish-rhythm.yml npm "@chronista-club/creo-ui-rhythm"
+
           release_one icons-web \
             "$(jqv packages/icons-web/package.json)" \
             publish-icons-web.yml npm "@chronista-club/creo-ui-icons-web"
