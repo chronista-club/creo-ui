@@ -166,6 +166,37 @@ CUEdgeShell {
 - **Route SSOT (`PL-4`)**: `selectRailId(pathname:registry:)` (path-segment 境界の最長 prefix 一致)、`cuRailsByOrder`、`cuRailById`、`CURailState.isExpanded`
 - **3 時間視点レンズ (`CUStageLens`)**: `.compose` / `.perform` (`isPerformanceLocked == true`) / `.produce` + `CUStageLensPicker`
 
+### ピン留めタブバー (`CUPinnableTabBar` / `CUPinnableTabState`)
+
+VS Code やブラウザのプレビュータブと同じ「ピン留めタブ × N ＋ 選択に追従するプレビュー × 1」のタブバーです。
+状態は純粋な値型 `CUPinnableTabState` が持ち、`CUPinnableTabBar` は表示だけを担います。
+
+```swift
+@State private var tabs = CUPinnableTabState<String>()
+
+// 一覧で選択したら追従プレビュー枠を置き換える
+tabs.focus(selectedTrackID)
+
+CUPinnableTabBar(
+    items: tabs.orderedIDs.map { id in
+        CUPinnableTabItem(id: id, title: title(of: id), subtitle: "Kbd", isPinned: tabs.isPinned(id))
+    },
+    activeID: tabs.activeID,
+    onSelect: { tabs.focus($0) },
+    onTogglePin: { tabs.togglePin($0) },
+    onClose: { tabs.close($0) },
+    leading: { Text("Focus").creoText(.bodyCaption) }
+)
+
+// 元データから要素が消えたら孤児タブを掃除する
+tabs.prune(keeping: Set(tracks.map(\.id)))
+```
+
+- **遷移**: `focus`（未ピンならプレビュー枠を置き換え）/ `pin`（プレビューを昇格）/ `unpin`（表示中ならプレビューへ降格して表示を保つ）/ `togglePin` / `close`（表示中なら右隣、無ければ左隣へ）/ `prune(keeping:)`
+- **不変条件**: ピン留めは重複なし、プレビューはピン留めと重複しない、タブがあれば `activeID` は必ずその中のどれか。`Codable` で保存した値が壊れていても読み込み時に正規化します
+- **角の規律**: バー外帯は直角（区画）、タブチップは `radiusS` の角丸（クリックできる個体）。未ピンのプレビューは破線枠＋イタリックで区別します
+- `leading` / `trailing` はどちらも省略できます（ラベル付きで渡してください）。アニメーションは `rhythm`（既定 `.interaction`）に従い、Reduce Motion では止まります
+
 ## 提供するトークン
 
 | Category | 命名 | 型 |
