@@ -164,6 +164,7 @@ CUEdgeShell {
 
 - **位置語彙 SSOT (`PL-2`)**: `CUEdgeRegion` (`leftEdge` / `rightEdge` / `upEdge` / `downEdge`) / `CUCornerRegion` / `CURegion` / `CURailRegion`
 - **Route SSOT (`PL-4`)**: `selectRailId(pathname:registry:)` (path-segment 境界の最長 prefix 一致)、`cuRailsByOrder`、`cuRailById`、`CURailState.isExpanded`
+- **ホバー即応ピルラベル**: macOS / iPadOS でアイコンにポインタを載せた瞬間（遅延 0 秒）、`center` 側（`leftEdge` は右、`rightEdge` は左）へラベル名の角丸ピルが浮かびます。ピルはクリックを受けないので、隣の peek や `center` の操作を邪魔しません。OS 標準ツールチップ（`.help`）と二重にならないよう、ピルを使う設定（既定）では `.help` を空にしています。従来の OS ツールチップに戻したいときは `CURail(..., showsHoverLabel: false)` を渡してください。判定ロジックは `CURailHoverCallout`（`isVisible` / `expansionEdge` / `gap` / `helpText`）です。`CUEdgeShell` は左右 edge を `center` より手前（`zIndex(10)`）に重ねるので、peek が閉じていてもピルが `center` の下に隠れません
 - **3 時間視点レンズ (`CUStageLens`)**: `.compose` / `.perform` (`isPerformanceLocked == true`) / `.produce` + `CUStageLensPicker`
 
 ### ピン留めタブバー (`CUPinnableTabBar` / `CUPinnableTabState`)

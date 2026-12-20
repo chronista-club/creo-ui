@@ -116,6 +116,59 @@ final class CreoUIShellsTests: XCTestCase {
         XCTAssertFalse(CURailState.isExpanded(pathname: "/unknown", registry: registry, peekOpen: true))
     }
 
+    // MARK: - CURail ホバー即応ピルラベル (CURailHoverCallout)
+
+    func testHoverCalloutVisibleOnlyWhenEnabledHoveredAndLabeled() {
+        XCTAssertTrue(CURailHoverCallout.isVisible(showsHoverLabel: true, isHovered: true, label: "Inspector"))
+        // ホバーしていなければ出さない
+        XCTAssertFalse(CURailHoverCallout.isVisible(showsHoverLabel: true, isHovered: false, label: "Inspector"))
+        // opt-out (showsHoverLabel == false) なら出さない
+        XCTAssertFalse(CURailHoverCallout.isVisible(showsHoverLabel: false, isHovered: true, label: "Inspector"))
+        // 空ラベルなら空のピルを出さない
+        XCTAssertFalse(CURailHoverCallout.isVisible(showsHoverLabel: true, isHovered: true, label: ""))
+    }
+
+    func testHoverCalloutExpandsTowardCenter() {
+        // leftEdge の Rail は右 (trailing) へ、rightEdge の Rail は左 (leading) へ飛び出す
+        XCTAssertEqual(CURailHoverCallout.expansionEdge(for: .leftEdge), .trailing)
+        XCTAssertEqual(CURailHoverCallout.expansionEdge(for: .rightEdge), .leading)
+    }
+
+    func testHoverCalloutClearsColumnEdge() {
+        // 48pt 列 / 40pt アイコン: アイコン端から列端まで 4pt + 外側の余白 spacingXs(4pt)
+        XCTAssertEqual(
+            CURailHoverCallout.gap(columnWidth: 48, iconSide: 40),
+            4 + CreoUITokens.spacingXs
+        )
+        // 列がアイコンより狭くても負の間隔にはしない
+        XCTAssertEqual(
+            CURailHoverCallout.gap(columnWidth: 32, iconSide: 40),
+            CreoUITokens.spacingXs
+        )
+    }
+
+    func testHoverCalloutSuppressesDelayedSystemTooltip() {
+        // ピルを出す設定なら 1.5 秒遅れの OS ツールチップと二重にならないよう help は空にする
+        XCTAssertEqual(CURailHoverCallout.helpText(showsHoverLabel: true, label: "Inspector"), "")
+        // opt-out 時は従来どおり OS ツールチップに委ねる
+        XCTAssertEqual(CURailHoverCallout.helpText(showsHoverLabel: false, label: "Inspector"), "Inspector")
+    }
+
+    @MainActor
+    func testRailWithHoverLabelOptOutStillConstructs() {
+        let rails = [makeRail("inspector", route: "/inspector", order: 0)]
+        let rail = CURail(
+            registry: rails,
+            pathname: "/inspector",
+            onNavigate: { _ in },
+            region: .rightEdge,
+            showsHoverLabel: false
+        )
+        .creoTheme(.soraDark)
+        let renderer = ImageRenderer(content: rail.frame(width: 320, height: 400))
+        XCTAssertNotNil(renderer.cgImage)
+    }
+
     // MARK: - 4兄弟共有 3時間視点レンズ (CUStageLens: Compose -> Perform -> Produce)
 
     func testStageLensTriadAndPerformanceLock() {
