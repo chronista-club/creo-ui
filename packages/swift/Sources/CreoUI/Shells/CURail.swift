@@ -5,6 +5,8 @@ import SwiftUI
 /// - 選択中 Rail は `pathname` から `selectRailId` (最長 prefix 一致) で一意に導出する (`PL-4`)。
 /// - `region == .rightEdge` では column と peek の並び・境界線を自動反転し、どちらの端でも peek は `center` 側に向かって開く。
 /// - `resizing == true` の間は幅アニメーションを抑止し、ドラッグリサイズの手触り遅延を防ぐ (`PL-5`)。
+/// - `showsHoverLabel == true` (既定) のとき、アイコンにホバーした瞬間に `center` 側へラベルのピルを浮かべる
+///   (`CURailHoverCallout`)。ピルはヒットテストを持たず、peek / `center` のクリックを妨げない。
 public struct CURail: View {
     public static let defaultColumnWidth: CGFloat = 48
     public static let defaultPeekWidth: CGFloat = 240
@@ -21,6 +23,7 @@ public struct CURail: View {
     private let columnCenter: AnyView?
     private let columnBottom: AnyView?
     private let peekFooter: AnyView?
+    private let showsHoverLabel: Bool
 
     @Environment(\.creoTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,7 +40,8 @@ public struct CURail: View {
         peekOpen: Bool = true,
         columnCenter: AnyView? = nil,
         columnBottom: AnyView? = nil,
-        peekFooter: AnyView? = nil
+        peekFooter: AnyView? = nil,
+        showsHoverLabel: Bool = true
     ) {
         self.registry = registry
         self.pathname = pathname
@@ -51,6 +55,7 @@ public struct CURail: View {
         self.columnCenter = columnCenter
         self.columnBottom = columnBottom
         self.peekFooter = peekFooter
+        self.showsHoverLabel = showsHoverLabel
     }
 
     private var orderedRails: [CURailDef] {
@@ -79,12 +84,14 @@ public struct CURail: View {
 
     public var body: some View {
         HStack(spacing: 0) {
+            // ホバーピルは列の外 (peek 側) へはみ出すため、列を peek より手前に重ねる。
+            // 列には `.clipped()` を掛けないこと (ピルが切れる)。
             if region == .leftEdge {
-                columnView
-                peekView
+                columnView.zIndex(2)
+                peekView.zIndex(1)
             } else {
-                peekView
-                columnView
+                peekView.zIndex(1)
+                columnView.zIndex(2)
             }
         }
         .frame(maxHeight: .infinity)
@@ -105,6 +112,8 @@ public struct CURail: View {
                         label: label(for: rail),
                         isSelected: rail.id == selectedId,
                         region: region,
+                        columnWidth: columnWidth,
+                        showsHoverLabel: showsHoverLabel,
                         onTap: { onNavigate(rail.route) }
                     )
                 }
@@ -130,6 +139,8 @@ public struct CURail: View {
                             label: label(for: rail),
                             isSelected: rail.id == selectedId,
                             region: region,
+                            columnWidth: columnWidth,
+                            showsHoverLabel: showsHoverLabel,
                             onTap: { onNavigate(rail.route) }
                         )
                     }
@@ -179,7 +190,11 @@ private struct CURailIconButton: View {
     let label: String
     let isSelected: Bool
     let region: CURailRegion
+    let columnWidth: CGFloat
+    let showsHoverLabel: Bool
     let onTap: () -> Void
+
+    private static let iconSide: CGFloat = 40
 
     @Environment(\.creoTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -190,7 +205,7 @@ private struct CURailIconButton: View {
             ZStack(alignment: .topTrailing) {
                 rail.icon()
                     .foregroundColor(foregroundColor)
-                    .frame(width: 40, height: 40)
+                    .frame(width: Self.iconSide, height: Self.iconSide)
                     .background(
                         RoundedRectangle(cornerRadius: CreoUITokens.radiusM)
                             .fill(backgroundColor)
@@ -218,12 +233,49 @@ private struct CURailIconButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .help(label)
+        .help(CURailHoverCallout.helpText(showsHoverLabel: showsHoverLabel, label: label))
         #if os(macOS) || os(iOS)
         .onHover { hovering in
             isHovered = hovering
         }
         #endif
+        .overlay(alignment: calloutAlignment) {
+            if CURailHoverCallout.isVisible(showsHoverLabel: showsHoverLabel, isHovered: isHovered, label: label) {
+                hoverCallout
+            }
+        }
+        .zIndex(isHovered ? 1 : 0)
+    }
+
+    /// ピルをボタンの「center 側の端」に揃え、そこから `gap` だけ外へ押し出す。
+    private var calloutAlignment: Alignment {
+        CURailHoverCallout.expansionEdge(for: region) == .trailing ? .trailing : .leading
+    }
+
+    private var hoverCallout: some View {
+        let gap = CURailHoverCallout.gap(columnWidth: columnWidth, iconSide: Self.iconSide)
+        return Text(label)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(theme.textPrimary)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: CreoUITokens.radiusS)
+                    .fill(theme.surfaceSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: CreoUITokens.radiusS)
+                    .stroke(theme.surfaceBorder, lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.18), radius: 4, x: 0, y: 1)
+            // trailing 展開: ピル leading をボタン trailing + gap へ / leading 展開: ピル trailing をボタン leading - gap へ。
+            // 互いのガイドを上書きし合うので、`d[.leading]` / `d[.trailing]` ではなく `d.width` 基準で書く。
+            .alignmentGuide(HorizontalAlignment.trailing) { _ in -gap }
+            .alignmentGuide(HorizontalAlignment.leading) { d in d.width + gap }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var backgroundColor: Color {

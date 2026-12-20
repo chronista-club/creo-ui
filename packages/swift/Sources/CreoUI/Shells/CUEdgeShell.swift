@@ -53,9 +53,11 @@ public struct CUEdgeShell<
                 upEdge
             }
 
+            // 左右の Rail (`CURail`) はホバーピルを `center` 側へはみ出させるため、`center` 列 (zIndex 0) より手前に重ねる。
             HStack(spacing: 0) {
                 if LeftEdge.self != EmptyView.self {
                     leftEdge
+                        .zIndex(10)
                 }
 
                 VStack(spacing: 0) {
@@ -74,6 +76,7 @@ public struct CUEdgeShell<
 
                 if RightEdge.self != EmptyView.self {
                     rightEdge
+                        .zIndex(10)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
