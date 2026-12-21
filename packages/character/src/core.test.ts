@@ -144,6 +144,25 @@ describe('CharacterType & Catalog v1 contract', () => {
     expect(
       validateCharacterType({
         ...CREO_CLOUD_TYPE,
+        presets: [
+          {
+            id: 'bad-fl-key',
+            name: 'Bad Face Key',
+            faceLayout: { 'eye-size': 0.2 } as unknown as CharacterType['faceLayout'],
+          },
+        ],
+      }).ok,
+    ).toBe(false)
+    expect(
+      validateCharacterType({
+        ...CREO_CLOUD_TYPE,
+        presets: [{ id: 'bad-fl-range', name: 'Huge Eye', faceLayout: { eyeSize: 6 } }],
+      }).ok,
+    ).toBe(false)
+    expect(validateCharacterType({ ...CREO_CLOUD_TYPE, shader: 'toon' }).ok).toBe(true)
+    expect(
+      validateCharacterType({
+        ...CREO_CLOUD_TYPE,
         cloud: { ...CREO_CLOUD_TYPE.cloud, spread: Number.NaN },
       }).ok,
     ).toBe(false)

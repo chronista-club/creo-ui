@@ -8,15 +8,19 @@ export function createFluffyMaterial(
 ): THREE.ShaderMaterial {
   const isGlossy = shader === 'glossy'
   const isMatte = shader === 'matte'
+  const isToon = shader === 'toon'
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(color) },
       uOpacity: { value: opacity },
       uNoiseAmp: { value: shader === 'fluffy' ? 0.12 : isMatte || isGlossy ? 0.03 : 0 },
-      uTransmittance: { value: shader === 'fluffy' ? 0.35 : isGlossy ? 0.25 : 0.14 },
+      uTransmittance: {
+        value: shader === 'fluffy' ? 0.35 : isGlossy ? 0.25 : isToon ? 0.08 : 0.14,
+      },
       uSpecular: { value: isGlossy ? 0.55 : 0.0 },
-      uRimStrength: { value: isMatte ? 0.18 : 0.4 },
+      uToon: { value: isToon ? 1.0 : 0.0 },
+      uRimStrength: { value: isMatte || isToon ? 0.18 : 0.4 },
       uBacklightColor: { value: new THREE.Color(0xf5c842) },
     },
     vertexShader: `
@@ -86,6 +90,7 @@ export function createFluffyMaterial(
       uniform float uOpacity;
       uniform float uTransmittance;
       uniform float uSpecular;
+      uniform float uToon;
       uniform float uRimStrength;
       uniform vec3 uBacklightColor;
       varying vec3 vNormal;
@@ -95,7 +100,8 @@ export function createFluffyMaterial(
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
         float rim = 1.0 - max(dot(viewDir, vNormal), 0.0);
         rim = pow(rim, 2.0) * uRimStrength;
-        float topLight = vNormal.y * 0.15 + 0.85;
+        float rawTop = vNormal.y * 0.15 + 0.85;
+        float topLight = uToon > 0.5 ? (vNormal.y > -0.15 ? 1.0 : 0.76) : rawTop;
         vec3 lightDir = normalize(vec3(0.3, 0.8, -0.5));
         float transmit = max(0.0, dot(-viewDir, lightDir));
         transmit = pow(transmit, 2.0) * uTransmittance;

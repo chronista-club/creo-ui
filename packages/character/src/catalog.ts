@@ -6,7 +6,7 @@ export type CharacterPartRole = 'back' | 'back-light' | 'body' | 'face' | 'tail'
 
 export type MouthStyle = 'smile' | 'cat' | 'line' | 'dot'
 
-export type CharacterShaderKind = 'fluffy' | 'smooth' | 'matte' | 'glossy'
+export type CharacterShaderKind = 'fluffy' | 'smooth' | 'matte' | 'glossy' | 'toon'
 
 export interface CharacterPalette {
   body: string
@@ -110,7 +110,20 @@ const PALETTE_ALL_KEYS = [...PALETTE_REQUIRED_KEYS, 'accent'] as const
 const VALID_PART_KINDS = new Set<string>(['puff', 'sphere', 'ellipsoid', 'capsule'])
 const VALID_PART_ROLES = new Set<string>(['back', 'back-light', 'body', 'face', 'tail', 'accent'])
 const VALID_MOUTH_STYLES = new Set<string>(['smile', 'cat', 'line', 'dot'])
-const VALID_SHADERS = new Set<string>(['fluffy', 'smooth', 'matte', 'glossy'])
+const VALID_SHADERS = new Set<string>(['fluffy', 'smooth', 'matte', 'glossy', 'toon'])
+const FACE_LAYOUT_KEYS = new Set<string>([
+  'eyeLeft',
+  'eyeRight',
+  'eyeSize',
+  'pupilSize',
+  'highlightOpacity',
+  'mouthStyle',
+  'mouthSize',
+  'cheekOpacity',
+  'mouthPosition',
+  'cheekLeft',
+  'cheekRight',
+])
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 
 export const defaultCloudParams: CloudParams = {
@@ -904,6 +917,11 @@ function validatePartialFaceLayout(
     errors.push(`${prefix} must be an object`)
     return undefined
   }
+  for (const k of Object.keys(raw)) {
+    if (!FACE_LAYOUT_KEYS.has(k)) {
+      errors.push(`${prefix}.${k} is unknown`)
+    }
+  }
   const copyVec = (v: Vec3Object): Vec3Object => ({ x: v.x, y: v.y, z: v.z })
   const out: Partial<CharacterFaceLayout> = {}
   for (const vecKey of [
@@ -923,8 +941,8 @@ function validatePartialFaceLayout(
   }
   for (const posKey of ['eyeSize', 'pupilSize', 'mouthSize'] as const) {
     if (raw[posKey] !== undefined) {
-      if (!isFiniteNumber(raw[posKey]) || raw[posKey] <= 0) {
-        errors.push(`${prefix}.${posKey} must be > 0`)
+      if (!isFiniteNumber(raw[posKey]) || raw[posKey] <= 0 || raw[posKey] > 5) {
+        errors.push(`${prefix}.${posKey} must be in (0, 5]`)
       } else {
         out[posKey] = raw[posKey]
       }
@@ -967,7 +985,7 @@ export function validateCharacterType(input: unknown): ValidationResult<Characte
     errors.push('description must be a string')
   }
   if (typeof input.shader !== 'string' || !VALID_SHADERS.has(input.shader)) {
-    errors.push('shader must be fluffy | smooth | matte | glossy')
+    errors.push('shader must be fluffy | smooth | matte | glossy | toon')
   }
   if (!isFiniteNumber(input.scale) || input.scale <= 0 || input.scale > 50) {
     errors.push('scale must be a positive finite number <= 50')
@@ -1093,10 +1111,19 @@ export function validateCharacterType(input: unknown): ValidationResult<Characte
   if (!isRecord(fl)) {
     errors.push('faceLayout must be an object')
   } else {
+    for (const k of Object.keys(fl)) {
+      if (!FACE_LAYOUT_KEYS.has(k)) {
+        errors.push(`faceLayout.${k} is unknown`)
+      }
+    }
     if (!isVec3Object(fl.eyeLeft)) errors.push('faceLayout.eyeLeft must be {x, y, z}')
     if (!isVec3Object(fl.eyeRight)) errors.push('faceLayout.eyeRight must be {x, y, z}')
-    if (!isFiniteNumber(fl.eyeSize) || fl.eyeSize <= 0) errors.push('faceLayout.eyeSize > 0')
-    if (!isFiniteNumber(fl.pupilSize) || fl.pupilSize <= 0) errors.push('faceLayout.pupilSize > 0')
+    if (!isFiniteNumber(fl.eyeSize) || fl.eyeSize <= 0 || fl.eyeSize > 5) {
+      errors.push('faceLayout.eyeSize must be in (0, 5]')
+    }
+    if (!isFiniteNumber(fl.pupilSize) || fl.pupilSize <= 0 || fl.pupilSize > 5) {
+      errors.push('faceLayout.pupilSize must be in (0, 5]')
+    }
     if (
       !isFiniteNumber(fl.highlightOpacity) ||
       fl.highlightOpacity < 0 ||
@@ -1107,7 +1134,9 @@ export function validateCharacterType(input: unknown): ValidationResult<Characte
     if (typeof fl.mouthStyle !== 'string' || !VALID_MOUTH_STYLES.has(fl.mouthStyle)) {
       errors.push('faceLayout.mouthStyle must be smile | cat | line | dot')
     }
-    if (!isFiniteNumber(fl.mouthSize) || fl.mouthSize <= 0) errors.push('faceLayout.mouthSize > 0')
+    if (!isFiniteNumber(fl.mouthSize) || fl.mouthSize <= 0 || fl.mouthSize > 5) {
+      errors.push('faceLayout.mouthSize must be in (0, 5]')
+    }
     if (!isFiniteNumber(fl.cheekOpacity) || fl.cheekOpacity < 0 || fl.cheekOpacity > 1) {
       errors.push('faceLayout.cheekOpacity must be in [0, 1]')
     }
