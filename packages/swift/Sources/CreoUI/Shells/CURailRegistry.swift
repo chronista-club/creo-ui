@@ -132,3 +132,35 @@ public enum CURailState {
         return selected.peek != nil
     }
 }
+
+/// `CURail` のホバー即応ピルラベル (コールアウト) に関する純粋導出ヘルパ。
+///
+/// OS 標準の `.help` ツールチップは表示まで約 1.5 秒かかるため、48pt のアイコンのみ列では
+/// 「どのアイコンが何か」が分かりにくい。ホバーした瞬間 (遅延 0 秒) に列の外側 (`center` 側) へ
+/// 1 行のピルラベルを浮かべる。
+public enum CURailHoverCallout {
+    /// ピルを描画すべきかを返す。opt-in 済み・ホバー中・ラベルが空でない、の 3 条件をすべて満たすときのみ表示する。
+    public static func isVisible(showsHoverLabel: Bool, isHovered: Bool, label: String) -> Bool {
+        showsHoverLabel && isHovered && !label.isEmpty
+    }
+
+    /// ピルが飛び出す向き。peek と同じく常に `center` 側へ向かう
+    /// (`leftEdge` → trailing / 右、`rightEdge` → leading / 左)。
+    public static func expansionEdge(for region: CURailRegion) -> HorizontalEdge {
+        switch region {
+        case .leftEdge: .trailing
+        case .rightEdge: .leading
+        }
+    }
+
+    /// アイコン端からピル端までの距離。列 (`columnWidth`) の境界をまたいだうえで `spacingXs` だけ離す。
+    public static func gap(columnWidth: CGFloat, iconSide: CGFloat) -> CGFloat {
+        max(0, (columnWidth - iconSide) / 2) + CreoUITokens.spacingXs
+    }
+
+    /// アイコンボタンに付ける `.help` 文字列。ピルを出す設定なら遅れて出る OS ツールチップと
+    /// 二重表示にならないよう空にし、opt-out 時は従来どおりラベルを OS ツールチップに委ねる。
+    public static func helpText(showsHoverLabel: Bool, label: String) -> String {
+        showsHoverLabel ? "" : label
+    }
+}

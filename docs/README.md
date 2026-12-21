@@ -4,6 +4,11 @@
 
 常駐運用ルールの正本は [`AGENTS.md`](../AGENTS.md)、全体概要は [`README.md`](../README.md)、変更履歴は [`CHANGELOG.md`](../CHANGELOG.md) を参照してください。
 
+## 🧭 Consumer Agent 向け入口ガイド（最初に読む）
+
+- [`guide/00-agent-entry.md`](./guide/00-agent-entry.md) — **1 枚地図**: 設計哲学（図と地・Token SSOT・5-tier）・Principal Layout Shells・全 12 パッケージ早見表・やりがちな NG 集
+- [`guide/creo-inspector.md`](./guide/creo-inspector.md) — **最新 Editor Mode & Inspector ガイド**: 3 層構造（App View `.controls()` / `editor-host` → KDL×Luau Deck → `InspectorPane` / `CreoRack` ROOT / One-Tap Live / 1 タブ = 1 バンク / Review 2 層ピッカー）
+
 ## Living Documentation の 3 正本
 
 | 正本 | 役割 | 機械検証 |
@@ -37,6 +42,8 @@
 - [`design/principal-layout.md`](./design/principal-layout.md) — Principal Layout（Edge Ring + `CURail` / `CUPageShell` / `CUEdgeShell` / `CUFacetGrid`）
 - [`design/layout-engine.md`](./design/layout-engine.md) — 2D Pane レイアウトエンジン（`@chronista-club/creo-ui-layout`）と `PaneStage`
 - [`design/frame-system.md`](./design/frame-system.md) — 3D Frame system（`@chronista-club/creo-ui-frame`：FLIP / spring / timeline）
+- [`design/rhythm.md`](./design/rhythm.md) — 共通拍動・Presence・`PresenceStage`（`@chronista-club/creo-ui-rhythm`）
+- [`design/creo-character.md`](./design/creo-character.md) — `CreoPersona` v1・`CharacterType` カタログ描画・直交感情/存在/注意軸・Solid 編集 UI（`@chronista-club/creo-character`）
 - [`design/vision-input.md`](./design/vision-input.md) / [`design/vision-cross-platform.md`](./design/vision-cross-platform.md) — MediaPipe + One-Euro Filter によるオンデバイス Vision 入力
 - [`design/04-gpui-native-layer.md`](./design/04-gpui-native-layer.md) — 純 Rust ネイティブデスクトップ GUI 部品層（`creo-ui-gpui` / GPUI 0.3）
 - [`design/05-creo-inspector.md`](./design/05-creo-inspector.md) — 単体ネイティブ Inspector（`creo-inspector`）と LNX（ROTO / nanoKONTROL2）・Luau・VP `wire` 統合

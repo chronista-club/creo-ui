@@ -1,0 +1,6 @@
+name "Creo UI"
+icon "assets/brand/icon.luau"
+
+creo {
+    atlas "creo-ui"
+}

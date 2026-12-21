@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use lnx_client::{
     ApplyGearSetup, Client, ControlMode, Event, GearView, Hello, KnobConfig, KnobHaptics, Quiesced,
-    SetEnabled, SetGearSetups, SetupContent, Snapshot, SwitchAction, SwitchConfig,
+    SelectGearPage, SetEnabled, SetGearSetups, SetupContent, Snapshot, SwitchAction, SwitchConfig,
     protocol::{PROTOCOL_VERSION, Phase},
 };
 use lnx_gear::roto_palette::closest_index;
@@ -25,6 +25,62 @@ use crate::{
 pub const INSPECTOR_CLIENT_ID: &str = "creo-inspector";
 const ROTO_APPLY_DEBOUNCE: Duration = Duration::from_millis(350);
 const ROTO_ERROR_BACKOFF: Duration = Duration::from_secs(3);
+/// ROTO-CONTROL exposes 4 hardware pages (`0..=3` = Page 1..4 / `B1/4..B4/4`).
+pub const ROTO_MAX_PAGES: u8 = 4;
+
+/// Pure page-sync state machine for a single leased ROTO-CONTROL unit.
+/// - UI tab / `< B1/4 >` switches call [`Self::note_ui_page`] to schedule a `SelectGearPage` RPC.
+/// - Physical ROTO touch-to-follow (`SetRotoKnob`) calls [`Self::note_hardware_page`] so we never
+///   echo `SelectGearPage` back to a hardware unit that is already on that page.
+/// - Fresh leases and completed `ApplyGearSetup` calls invoke [`Self::reset_hardware_page`] so the
+///   physical ROTO immediately aligns with the UI's currently displayed page (`0..=3`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct RotoPageSync {
+    known_hardware_page: Option<u8>,
+    desired_page: Option<u8>,
+}
+
+impl RotoPageSync {
+    pub(crate) fn note_ui_page(&mut self, page: u8) {
+        if page < ROTO_MAX_PAGES {
+            self.desired_page = Some(page);
+        }
+    }
+
+    pub(crate) fn seed_ui_page_if_unset(&mut self, page: u8) {
+        if self.desired_page.is_none() && page < ROTO_MAX_PAGES {
+            self.desired_page = Some(page);
+        }
+    }
+
+    pub(crate) fn note_hardware_page(&mut self, page: u8) {
+        if page < ROTO_MAX_PAGES {
+            self.known_hardware_page = Some(page);
+            self.desired_page = Some(page);
+        }
+    }
+
+    pub(crate) fn reset_hardware_page(&mut self) {
+        self.known_hardware_page = None;
+        self.desired_page = None;
+    }
+
+    #[must_use]
+    pub(crate) fn pending_select_page(&self) -> Option<u8> {
+        let desired = self.desired_page?;
+        if desired < ROTO_MAX_PAGES && self.known_hardware_page != Some(desired) {
+            Some(desired)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn mark_page_sent(&mut self, page: u8) {
+        if page < ROTO_MAX_PAGES {
+            self.known_hardware_page = Some(page);
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GearPillStatus {
@@ -66,6 +122,11 @@ pub enum GearUiCommand {
         editor: ScriptEditorState,
         roto_seats: Vec<RotoSeatSpec>,
         roto_targets: Box<[Option<f64>; ROTO_SEAT_COUNT]>,
+    },
+    /// Explicitly switch the physical ROTO-CONTROL hardware page (`0..=3` = `B1/4..B4/4`)
+    /// when initiated by UI Deck tab click or `< B1/4 >` bank stepping (never on ROTO touch-to-follow).
+    SelectRotoPage {
+        page: u8,
     },
     Shutdown,
 }
@@ -347,6 +408,7 @@ impl GearBridgeHandle {
 struct RotoHardwareState {
     setup_slot: u8,
     motor_sync: RotoMidiSync,
+    page_sync: RotoPageSync,
     applied_content: Option<SetupContent>,
     in_flight_content: Option<SetupContent>,
     pending_content: Option<(SetupContent, Instant)>,
@@ -360,6 +422,7 @@ impl RotoHardwareState {
         Self {
             setup_slot,
             motor_sync: RotoMidiSync::default(),
+            page_sync: RotoPageSync::default(),
             applied_content: None,
             in_flight_content: None,
             pending_content: None,
@@ -718,6 +781,7 @@ fn reconcile_active_gears(
                             roto.applied_content = Some(done);
                         }
                         roto.motor_sync.forget_sent();
+                        roto.page_sync.reset_hardware_page();
                         existing.reconciler.reset();
                     } else {
                         roto.in_flight_content = None;
@@ -727,6 +791,7 @@ fn reconcile_active_gears(
                 if g.current_setup != roto.last_current_setup {
                     roto.last_current_setup = g.current_setup;
                     roto.motor_sync.forget_sent();
+                    roto.page_sync.reset_hardware_page();
                     existing.reconciler.reset();
                 }
                 roto.was_configuring = g.configuring;
@@ -867,6 +932,7 @@ async fn sync_roto_setup_and_project(
                         } else if !has_err {
                             roto.applied_content = Some(req.content);
                             roto.motor_sync.forget_sent();
+                            roto.page_sync.reset_hardware_page();
                             io.reconciler.reset();
                         } else {
                             roto.backoff_until = Some(Instant::now() + ROTO_ERROR_BACKOFF);
@@ -890,6 +956,52 @@ async fn sync_roto_setup_and_project(
             .is_some_and(|g| g.configuring);
         if now_configuring {
             continue;
+        }
+
+        // Align physical ROTO page (`0..=3`) after setup is applied and whenever the UI switches banks/tabs.
+        let mut page_req: Option<SelectGearPage> = None;
+        if let Some(io) = active.get_mut(&gear_id)
+            && let Some(roto) = &mut io.roto
+        {
+            if editor.bank_index > 0
+                && let Ok(ui_page) = u8::try_from(editor.bank_index - 1)
+            {
+                roto.page_sync.seed_ui_page_if_unset(ui_page);
+            }
+            let backoff_clear = roto
+                .backoff_until
+                .is_none_or(|until| Instant::now() >= until);
+            if setup_registered
+                && roto.in_flight_content.is_none()
+                && roto.applied_content.is_some()
+                && backoff_clear
+                && let Some(page) = roto.page_sync.pending_select_page()
+            {
+                page_req = Some(SelectGearPage {
+                    gear_id: gear_id.clone(),
+                    lease_token: io.lease_token.clone(),
+                    page,
+                });
+            }
+        }
+        if let Some(req) = page_req {
+            match client.select_gear_page(&req).await {
+                Ok(next_snap) => {
+                    *snapshot = next_snap;
+                    if let Some(io) = active.get_mut(&gear_id)
+                        && let Some(roto) = &mut io.roto
+                    {
+                        roto.page_sync.mark_page_sent(req.page);
+                    }
+                }
+                Err(_) => {
+                    if let Some(io) = active.get_mut(&gear_id)
+                        && let Some(roto) = &mut io.roto
+                    {
+                        roto.backoff_until = Some(Instant::now() + ROTO_ERROR_BACKOFF);
+                    }
+                }
+            }
         }
 
         if let Some(io) = active.get_mut(&gear_id) {
@@ -1127,6 +1239,12 @@ pub fn spawn_gear_bridge_with_cleanup(
                                                 crate::bank::MotorMode::NonMotorized
                                             };
                                             for action in acts {
+                                                if let ScriptAction::SetRotoKnob { seat, .. } = &action
+                                                    && let Some(roto) = &mut io.roto
+                                                {
+                                                    let hw_page = (seat.saturating_sub(1) / 8) as u8;
+                                                    roto.page_sync.note_hardware_page(hw_page);
+                                                }
                                                 let _ = ev_tx.send(GearHardwareEvent::Script {
                                                     action,
                                                     motor_mode,
@@ -1274,6 +1392,25 @@ pub fn spawn_gear_bridge_with_cleanup(
                                         )
                                         .await;
                                     }
+                                    Some(GearUiCommand::SelectRotoPage { page }) => {
+                                        if page < ROTO_MAX_PAGES {
+                                            latest_editor.bank_index = usize::from(page) + 1;
+                                        }
+                                        for io in active_ios.values_mut() {
+                                            if let Some(roto) = &mut io.roto {
+                                                roto.page_sync.note_ui_page(page);
+                                            }
+                                        }
+                                        sync_roto_setup_and_project(
+                                            &client,
+                                            &mut snapshot,
+                                            &mut active_ios,
+                                            &latest_editor,
+                                            &latest_roto_seats,
+                                            &latest_roto_targets,
+                                        )
+                                        .await;
+                                    }
                                     Some(GearUiCommand::Shutdown) | None => {
                                         shutdown = true;
                                         break;
@@ -1351,6 +1488,11 @@ pub fn spawn_gear_bridge_with_cleanup(
                             }
                             Some(GearUiCommand::SetLiveSync { active }) => {
                                 auto_interlock.set_live_active(active);
+                            }
+                            Some(GearUiCommand::SelectRotoPage { page }) => {
+                                if page < ROTO_MAX_PAGES {
+                                    latest_editor.bank_index = usize::from(page) + 1;
+                                }
                             }
                             Some(GearUiCommand::Shutdown) | None => return,
                         }
@@ -1656,5 +1798,42 @@ mod tests {
         assert_eq!(releases[0].gear_id, "roto");
         assert!(!releases[0].enabled && !releases[0].takeover);
         assert_eq!(releases[0].expected_revision, 10);
+    }
+
+    #[test]
+    fn roto_page_sync_deduplicates_suppresses_hardware_loopback_and_realigns_after_setup() {
+        let mut sync = RotoPageSync::default();
+        assert_eq!(sync.pending_select_page(), None);
+
+        // Fresh lease seeds from currently displayed UI page (e.g. Page 3 = index 2)
+        sync.seed_ui_page_if_unset(2);
+        assert_eq!(sync.pending_select_page(), Some(2));
+        sync.mark_page_sent(2);
+        // Same page does not re-send
+        sync.note_ui_page(2);
+        assert_eq!(sync.pending_select_page(), None);
+
+        // UI switches to Page 4 (index 3) -> sends once
+        sync.note_ui_page(3);
+        assert_eq!(sync.pending_select_page(), Some(3));
+        sync.mark_page_sent(3);
+        assert_eq!(sync.pending_select_page(), None);
+
+        // Out-of-range page (>= 4) is ignored
+        sync.note_ui_page(4);
+        assert_eq!(sync.pending_select_page(), None);
+
+        // Physical ROTO touch-to-follow on Page 1 (index 0) updates both known & desired -> zero loopback!
+        sync.note_hardware_page(0);
+        assert_eq!(sync.pending_select_page(), None);
+
+        // After ApplyGearSetup completes or setup slot switches (e.g. Deck Page 3 -> Theme / Page 1),
+        // both known & desired reset so we re-seed from the fresh UI bank (Page 1 = 0) instead of stale Page 3!
+        sync.note_ui_page(2);
+        sync.mark_page_sent(2);
+        sync.reset_hardware_page();
+        assert_eq!(sync.pending_select_page(), None);
+        sync.seed_ui_page_if_unset(0);
+        assert_eq!(sync.pending_select_page(), Some(0));
     }
 }
