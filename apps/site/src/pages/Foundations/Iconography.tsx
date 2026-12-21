@@ -11,8 +11,8 @@ type AxisRow = {
 const OPERATIONAL: readonly AxisRow[] = [
   {
     system: 'creo-ui-icon (CSS-only)',
-    source: 'Nerd Font glyph (~10k、 root stack の UDEV Gothic 35NF が供給)',
-    fidelity: 'mono color (currentColor)、 font-based、 軽量',
+    source: 'Nerd Font glyph (~10k、root stack の UDEV Gothic 35NF が供給)',
+    fidelity: 'mono color (currentColor)、font-based、軽量',
     useCase:
       'inline mark / dense list / button leading icon / dev tool aesthetic — text-flow に並ぶ',
   },
@@ -20,7 +20,7 @@ const OPERATIONAL: readonly AxisRow[] = [
     system: '<Icon> (@chronista-club/creo-ui-icons-web、 Iconify-based)',
     source:
       'Iconify 9 set (mingcute/iconoir/ph/svg-spinners/codicon/simple-icons/flagpack/noto/bi)',
-    fidelity: 'multi-color、 SVG-based、 stroke 制御可、 dynamic',
+    fidelity: 'multi-color、SVG-based、stroke 制御可、dynamic',
     useCase: 'hero / illustration / brand-specific icon / status / onboarding — visual anchor',
   },
 ] as const
@@ -76,18 +76,18 @@ const RUBRIC: readonly RubricItem[] = [
     category: '5 tier convention (size scale)',
     criteria: [
       'typography.icon.{xs/s/m/l/xl} を strict (Tailwind 流 sm/md/lg 命名禁止)',
-      '中央 s が default (24px、 button leading) — 認知負荷の下限近く',
-      '新 size 追加禁止、 5 tier 内で組合せ',
-      'icon scale は typography.size scale (body 用 xs/s/m/l/xl の 12-20px) と独立、 visual hierarchy が違う',
+      '中央 s が default (24px、button leading) — 認知負荷の下限近く',
+      '新 size 追加禁止、5 tier 内で組合せ',
+      'icon scale は typography.size scale (body 用 xs/s/m/l/xl の 12-20px) と独立、visual hierarchy が違う',
     ],
   },
   {
     category: 'System 選択 (creo-ui-icon vs Iconify)',
     criteria: [
-      'inline / dense / mono color → .creo-ui-icon (Nerd Font、 軽量、 CSS-only)',
-      'hero / multi-color / brand specific → Iconify (@chronista-club/creo-ui-icons-web、 SVG)',
-      '同 icon が 2 system にあるとき: 文脈で選ぶ (button leading は creo-ui-icon、 hero は Iconify)',
-      'mixed の場合は両 system 利用可、 ただし 1 surface 内では 1 system に統一推奨',
+      'inline / dense / mono color → .creo-ui-icon (Nerd Font、軽量、CSS-only)',
+      'hero / multi-color / brand specific → Iconify (@chronista-club/creo-ui-icons-web、SVG)',
+      '同 icon が 2 system にあるとき: 文脈で選ぶ (button leading は creo-ui-icon、hero は Iconify)',
+      'mixed の場合は両 system 利用可、ただし 1 surface 内では 1 system に統一推奨',
     ],
   },
   {
@@ -95,8 +95,8 @@ const RUBRIC: readonly RubricItem[] = [
     criteria: [
       'creo-ui-icon default: `currentColor` (text-color から継承)',
       'creo-ui-icon variant: data-variant で semantic 変更 (primary / success / warning / error 等)',
-      'Iconify: multi-color SVG は brand identity 表現用、 mono color SVG は currentColor',
-      'theme switch で色追従 (token alias 経由、 hardcode 禁止)',
+      'Iconify: multi-color SVG は brand identity 表現用、mono color SVG は currentColor',
+      'theme switch で色追従 (token alias 経由、hardcode 禁止)',
     ],
   },
   {
@@ -105,7 +105,7 @@ const RUBRIC: readonly RubricItem[] = [
       '装飾 icon: aria-hidden="true" (screen reader 読み飛ばし)',
       '機能 icon (button-only など): aria-label 必須',
       'icon-only button は visible label or aria-label で意味を articulate',
-      'tap target は icon size + spacing で 44px 確保 (.creo-btn 内 icon は OK、 standalone icon-button は別途確保)',
+      'tap target は icon size + spacing で 44px 確保 (.creo-btn 内 icon は OK、standalone icon-button は別途確保)',
     ],
   },
 ] as const
@@ -118,10 +118,10 @@ export default function Iconography() {
         <h1>Iconography</h1>
         <p class="docs-page-lead">
           Iconography は <strong>2 system 並走</strong> (Nerd Font glyph + Iconify SVG) を 4 axis
-          (System / Source / Fidelity / Use-case) で articulate。 size scale は{' '}
-          <A href="/foundations/typography">typography.icon</A> の 5 tier を bind。 inline / dense
-          は <code>.creo-ui-icon</code> CSS class、 hero / multi-color は{' '}
-          <code>@chronista-club/creo-ui-icons-web</code> の <code>&lt;Icon&gt;</code> を judge。
+          (System / Source / Fidelity / Use-case) で articulate しています。size scale は{' '}
+          <A href="/foundations/typography">typography.icon</A> の 5 tier を bind します。inline /
+          dense は <code>.creo-ui-icon</code> CSS class、hero / multi-color は{' '}
+          <code>@chronista-club/creo-ui-icons-web</code> の <code>&lt;Icon&gt;</code> を選択します。
         </p>
       </header>
 
@@ -129,8 +129,9 @@ export default function Iconography() {
         <h2 class="docs-section-title">2 system operational definition — 4 axis</h2>
         <p class="docs-page-helper">
           各 system を <strong>System</strong> × <strong>Source (icon source)</strong> ×{' '}
-          <strong>Fidelity (色 / 表現力)</strong> × <strong>Use-case</strong> で articulate。
-          「inline か hero か」 「mono か multi-color か」 で judge する rubric ベース選択。
+          <strong>Fidelity (色 / 表現力)</strong> × <strong>Use-case</strong> で articulate
+          しています。「inline か hero か」「mono か multi-color か」で判断する rubric
+          ベースの選択です。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -163,8 +164,8 @@ export default function Iconography() {
       <section>
         <h2 class="docs-section-title">Size scale — typography.icon 5 tier</h2>
         <p class="docs-page-helper">
-          5 tier convention strict、 typography.size scale (body 用) と独立。 icon は visual
-          hierarchy がより gross-grain で、 12-96px の wide range が必要。
+          5 tier convention に厳密に従い、typography.size scale (body 用) とは独立しています。icon
+          は visual hierarchy がより gross-grain であり、12-96px の wide range が必要です。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -217,7 +218,7 @@ export default function Iconography() {
       <section>
         <h2 class="docs-section-title">Live preview — 5 size × variant</h2>
         <p class="docs-page-helper">
-          各 size の visual + semantic variant で color articulate を視認確認。
+          各 size の見た目と semantic variant による color articulate を視認確認できます。
         </p>
         <div
           class="docs-component-preview"

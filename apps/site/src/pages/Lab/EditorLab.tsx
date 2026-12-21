@@ -19,11 +19,11 @@ export default function EditorLab() {
         <p class="docs-page-eyebrow">Lab</p>
         <h1>Editor surface — Live design surface</h1>
         <p class="docs-page-lead">
-          <code>@chronista-club/creo-ui-editor-host</code> の reference runtime を動かす実演 area。
-          Editor Mode を ON にして field を操作すると、 下の preview と{' '}
-          <strong>token CSS variable</strong> がリアルタイム連動する。 DevTools Console から{' '}
-          <code>window.creoEditor</code> 経由で field を増やすことも可能。 →{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> も参照。
+          <code>@chronista-club/creo-ui-editor-host</code> の reference runtime を動かす実演 area
+          です。Editor Mode を ON にして field を操作すると、下の preview と{' '}
+          <strong>token CSS variable</strong> がリアルタイム連動します。DevTools Console から{' '}
+          <code>window.creoEditor</code> 経由で field を増やすことも可能です。→{' '}
+          <A href="/concepts/editor-mode">Editor Mode protocol</A> も参照してください。
         </p>
       </header>
 
@@ -31,14 +31,16 @@ export default function EditorLab() {
         <h2 class="docs-section-title">操作方法</h2>
         <ul class="docs-bullet-list">
           <li>
-            <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) で Editor Mode toggle
+            <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) で Editor Mode を toggle します
           </li>
-          <li>右下に出る floating button からも切替</li>
-          <li>RIGHT panel の field を操作 → 下の preview が live 反映</li>
+          <li>右下に出る floating button からも切替できます</li>
+          <li>RIGHT panel の field を操作すると、下の preview に live 反映されます</li>
           <li>
-            DevTools Console: <code>creoEditor.help()</code> で REPL コマンド一覧
+            DevTools Console: <code>creoEditor.help()</code> で REPL コマンド一覧を確認できます
           </li>
-          <li>URL hash に share 形式で state encode、 別 tab で同 URL 開くと再現</li>
+          <li>
+            URL hash に share 形式で state を encode するため、別 tab で同 URL を開くと再現できます
+          </li>
         </ul>
       </section>
 
@@ -48,8 +50,8 @@ export default function EditorLab() {
           <PlaygroundDemo />
         </div>
         <p class="docs-page-helper">
-          Editor host は site 全体で 1 つ (App root の provider)。 この page の bind() も同じ host
-          に載る。 docs site の他 page には影響しない (provider context の境界)。
+          Editor host は site 全体で 1 つです (App root の provider)。この page の bind() も同じ
+          host に載りますが、docs site の他 page には影響しません (provider context の境界)。
         </p>
       </section>
 
@@ -104,20 +106,21 @@ function Demo() {
         </h2>
         <ul class="docs-bullet-list">
           <li>
-            <strong>Console REPL</strong> — <code>window.creoEditor</code> で REPL、 sugar (slider /
-            picker / chooser / flip)、 inspection (fields / values / describe)、 mode 制御
+            <strong>Console REPL</strong> — <code>window.creoEditor</code> で REPL、sugar (slider /
+            picker / chooser / flip)、inspection (fields / values / describe)、mode 制御を行えます
           </li>
           <li>
             <strong>DOM auto-discover</strong> — 既知 prefix の CSS variable を scan して自動 bind
+            します
           </li>
           <li>
-            <strong>URL share</strong> — current state を hash に encode、 別 tab で再現
+            <strong>URL share</strong> — current state を hash に encode し、別 tab で再現できます
           </li>
           <li>
-            <strong>Cross-tab sync</strong> — BroadcastChannel で複数 tab の field 値を同期
+            <strong>Cross-tab sync</strong> — BroadcastChannel で複数 tab の field 値を同期します
           </li>
           <li>
-            <strong>Export to CSS patch</strong> — 変更分を CSS / JSON で書き出し
+            <strong>Export to CSS patch</strong> — 変更分を CSS / JSON で書き出せます
           </li>
         </ul>
       </section>

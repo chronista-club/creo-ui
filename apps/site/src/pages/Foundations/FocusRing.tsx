@@ -14,7 +14,7 @@ const OPERATIONAL: readonly AxisRow[] = [
     token: 'focus-ring.width',
     aesthetic: '2px solid — 細すぎず厚すぎず',
     visibility: 'WCAG 2.4.11 minimum 2 CSS px (perimeter)',
-    behavior: 'theme 非依存 fixed value、 8 theme 共通',
+    behavior: 'theme 非依存 fixed value、8 theme 共通',
     themeIntegration: 'scaffold (theme 不変) — :root に 1 set',
   },
   {
@@ -29,7 +29,7 @@ const OPERATIONAL: readonly AxisRow[] = [
     aesthetic: '4px subtle bg tint で ring を「包む glow」',
     visibility: 'box-shadow で実装 (outline 外側の layer)',
     behavior: 'alpha 0.18 (or contrast theme 0.20) で控えめ',
-    themeIntegration: 'scaffold (theme 不変、 color は theme 別)',
+    themeIntegration: 'scaffold (theme 不変、color は theme 別)',
   },
   {
     token: 'color.focus-ring.color',
@@ -41,9 +41,9 @@ const OPERATIONAL: readonly AxisRow[] = [
   {
     token: 'color.focus-ring.halo',
     aesthetic: 'focus-ring color と同 hue + alpha',
-    visibility: 'subtle bg tint、 ring を 補完する layer',
+    visibility: 'subtle bg tint、ring を補完する layer',
     behavior: '0.18 (mint/sora/oldschool) / 0.20 (contrast) で more assertive',
-    themeIntegration: 'theme 別、 alpha は family identity で articulate',
+    themeIntegration: 'theme 別、alpha は family identity で articulate',
   },
 ] as const
 
@@ -95,7 +95,7 @@ const RUBRIC: readonly RubricItem[] = [
       '原則: 個別 component CSS で :focus-visible を override しない (a11y consistency)',
       '例外 1: switch (track sibling 経由) — selector が `~` で policy で cover 不可',
       '例外 2: table sortable cell — cell 内側に ring 巻く特殊 layout',
-      '例外時は新 token (--focus-ring-* / --color-focus-ring-*) を使い、 hardcode 値禁止',
+      '例外時は新 token (--focus-ring-* / --color-focus-ring-*) を使い、hardcode 値禁止',
     ],
   },
 ] as const
@@ -150,18 +150,18 @@ export default function FocusRing() {
         <h1>Focus Ring</h1>
         <p class="docs-page-lead">
           a11y baseline (WCAG 2.4.7 Focus Visible / 2.4.11 Focus Appearance) を満たす{' '}
-          <strong>Sophisticated layered</strong> な focus ring。 outer 2px solid brand ring + inner
-          4px halo の dual-layer で 「assertive but calm」 を articulate、 8 theme で family hue と
-          整合。 keyboard-only 表示 (Radix-pattern の <code>:focus-visible</code>) で mouse 操作時は
-          ring 出さない。
+          <strong>Sophisticated layered</strong> な focus ring です。outer 2px solid brand ring +
+          inner 4px halo の dual-layer で「assertive but calm」を articulate し、8 theme で family
+          hue と整合させます。keyboard-only 表示 (Radix-pattern の <code>:focus-visible</code>)
+          により、mouse 操作時は ring を出しません。
         </p>
       </header>
 
       <section>
         <h2 class="docs-section-title">Live preview — keyboard で Tab を試す</h2>
         <p class="docs-page-helper">
-          以下の interactive element に Tab key で focus すると ring が現れます。 Header の theme
-          switcher で family を切替えると、 ring 色も brand と整合した hue に追従。
+          以下の interactive element に Tab key で focus すると ring が現れます。Header の theme
+          switcher で family を切り替えると、ring 色も brand と整合した hue に追従します。
         </p>
         <div
           class="docs-component-preview"
@@ -198,8 +198,8 @@ export default function FocusRing() {
         <p class="docs-page-helper">
           各 token を <strong>Aesthetic (見た目)</strong> × <strong>Visibility (見える条件)</strong>{' '}
           × <strong>Behavior (反応)</strong> × <strong>Theme integration (theme 追従)</strong> で
-          articulate。 a11y baseline (WCAG) を measurable 基準で記述、 design intent (Sophisticated
-          layered) と分けて articulate。
+          articulate します。a11y baseline (WCAG) を measurable な基準で記述し、design intent
+          (Sophisticated layered) と分けて articulate しています。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -235,7 +235,7 @@ export default function FocusRing() {
         <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
         <p class="docs-page-helper">
           a11y compliance / :focus-visible policy / aesthetic / theme integration / component
-          override 規約 の 5 軸で rubric を articulate。 PR review でこの基準と照合する。
+          override 規約の 5 軸で rubric を articulate しています。PR review でこの基準と照合します。
         </p>
         <dl class="docs-rubric">
           <For each={RUBRIC}>
@@ -258,7 +258,7 @@ export default function FocusRing() {
       <section>
         <h2 class="docs-section-title">Scaffold tokens (theme 非依存)</h2>
         <p class="docs-page-helper">
-          width / offset / halo-width / style は 8 theme 共通の固定値。
+          width / offset / halo-width / style は 8 theme 共通の固定値です。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -294,8 +294,8 @@ export default function FocusRing() {
       <section>
         <h2 class="docs-section-title">Color tokens (theme 別)</h2>
         <p class="docs-page-helper">
-          Header の theme switcher で family / light-dark を切替えると、 値が動的に変化。 詳細は{' '}
-          <A href="/foundations/theming">Theming</A> page。
+          Header の theme switcher で family / light-dark を切り替えると、値が動的に変化します。
+          詳細は <A href="/foundations/theming">Theming</A> page を参照してください。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">

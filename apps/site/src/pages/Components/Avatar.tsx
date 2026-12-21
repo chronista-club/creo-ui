@@ -54,12 +54,13 @@ export default function Avatar() {
       title="Avatar"
       lead={
         <>
-          User / account / project 等の visual identity を{' '}
-          <strong>小さな円形 (または rounded square)</strong> に 凝縮する token。 list / header /
-          comment thread で頻出。 image or initials fallback。
+          User / account / project などの visual identity を
+          <strong>小さな円形（または rounded square）</strong>
+          に凝縮するコンポーネントです。list / header / comment thread で頻出し、image または
+          initials fallback で表示します。
         </>
       }
-      playgroundHint="playground avatar の size / shape / initials を即時編集できる。"
+      playgroundHint="playground avatar の size / shape / initials を即時編集できます。"
       preview={
         <>
           <AvatarLivePreview />
@@ -128,13 +129,15 @@ export default function Avatar() {
       tokens={TOKENS}
       accessibility={[
         <>
-          <code>&lt;img&gt;</code> には必ず <code>alt</code> 属性
+          <code>&lt;img&gt;</code> には必ず <code>alt</code> 属性を指定します。
         </>,
         <>
-          initials fallback は <code>aria-label</code> で name を明示 (M だけでは読み取れない)
+          initials fallback には <code>aria-label</code> で名前を明示します（"M"
+          だけでは読み上げ時に判別できません）。
         </>,
         <>
-          status dot は装飾なので <code>aria-hidden="true"</code>、 状態は別途 text で伝える
+          status dot は装飾のため <code>aria-hidden="true"</code> を付け、状態は別途 text
+          で伝えます。
         </>,
       ]}
       code={CODE}

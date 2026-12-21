@@ -72,8 +72,8 @@ export default function Header() {
   return (
     <ComponentDoc
       title="Header"
-      lead="page 上部の navigation bar — logo / nav / actions の 3-slot ViewBuilder。 default variant は product app 用 slim、 marketing variant は landing page 用 大胆 layout。 sticky で scroll 中も top 固定可能、 elevation で page との視覚分離。"
-      playgroundHint="playground header の variant / elevation / logo / CTA label を即時編集できる。"
+      lead="page 上部の navigation bar であり、logo / nav / actions の 3-slot ViewBuilder で構成します。default variant は product app 向けの slim な構成、marketing variant は landing page 向けの大胆な layout です。sticky 指定で scroll 中も上部に固定でき、elevation で page 本体との視覚的な分離を行います。"
+      playgroundHint="playground header の variant / elevation / logo / CTA label を即時編集できます。"
       preview={
         <>
           <HeaderLivePreview />
@@ -134,29 +134,33 @@ export default function Header() {
         <DocSection title="3-slot 構造">
           <ul class="docs-bullet-list">
             <li>
-              <strong>logo</strong> (left) — brand identity、 home に link
+              <strong>logo</strong>（left）— brand identity を配置し、home への link とします。
             </li>
             <li>
-              <strong>nav</strong> (center) — primary navigation、 link 群 (3-7 項目)
+              <strong>nav</strong>（center）— primary navigation として 3〜7 項目の link
+              群を配置します。
             </li>
             <li>
-              <strong>actions</strong> (right) — sign-in / cart / search / user menu 等の CTA
+              <strong>actions</strong>（right）— sign-in / cart / search / user menu などの CTA
+              を配置します。
             </li>
-            <li>mobile では nav が折り畳み (hamburger button → drawer / popover で展開)</li>
+            <li>
+              mobile では nav を折り畳み、hamburger button から drawer や popover で展開します。
+            </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          wrapper は <code>&lt;header&gt;</code> (page-level)、 nav 部分は{' '}
-          <code>&lt;nav aria-label="primary"&gt;</code>
+          wrapper には page-level の <code>&lt;header&gt;</code>、nav 部分には{' '}
+          <code>&lt;nav aria-label="primary"&gt;</code> を使います。
         </>,
         <>
-          logo link は <code>aria-label</code> ("creo-ui、 home へ" 等)
+          logo link には <code>aria-label</code>（「creo-ui、home へ」等）を付けます。
         </>,
-        'sticky 時 z-index 設計 (modal / drawer の下、 page content の上)',
-        'nav 数 ≤ 7、 8+ なら "More" menu に折り畳み',
-        'mobile breakpoint で nav → hamburger menu へ転換',
+        'sticky 時の z-index は modal / drawer の下、page content の上になるよう設計しています。',
+        'nav 項目数は 7 個以下に留め、8 個以上になる場合は "More" menu に折り畳みます。',
+        'mobile breakpoint では nav を hamburger menu へ切り替えます。',
       ]}
       code={CODE}
     />

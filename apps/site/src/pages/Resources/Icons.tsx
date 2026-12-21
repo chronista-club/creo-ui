@@ -78,10 +78,11 @@ export default function Icons() {
         <p class="docs-page-eyebrow">Resources</p>
         <h1>Icons</h1>
         <p class="docs-page-lead">
-          Iconify-based icon adapter (<code>@chronista-club/creo-ui-icons-web</code>)。 8 つの
-          semantic category に整理された universal registry。{' '}
-          <code>{'<CreoIcon name="..." size={24} />'}</code> で render、 色は{' '}
-          <code>currentColor</code> 経由で <A href="/foundations/color">creo-ui token</A> に追従。
+          Iconify-based icon adapter (<code>@chronista-club/creo-ui-icons-web</code>) です。8 つの
+          semantic category に整理された universal registry を提供します。{' '}
+          <code>{'<CreoIcon name="..." size={24} />'}</code> で render し、色は{' '}
+          <code>currentColor</code> 経由で <A href="/foundations/color">creo-ui token</A>{' '}
+          に追従します。
         </p>
       </header>
 
@@ -136,20 +137,23 @@ export default function Icons() {
         <h2 class="docs-section-title">設計</h2>
         <ul class="docs-bullet-list">
           <li>
-            <strong>Iconify Web Component</strong> (<code>iconify-icon</code>) を thin wrap、
-            customElements + currentColor で <code>1em</code> default サイズ
+            <strong>Iconify Web Component</strong> (<code>iconify-icon</code>) を thin wrap
+            しており、customElements + currentColor で <code>1em</code> を default
+            サイズとしています
           </li>
           <li>
-            Registry は <code>const</code> map で <strong>tree-shake 効く</strong> — 使った key だけ
-            bundle に乗る (registry import は metadata のみ、 svg は CDN)
+            Registry は <code>const</code> map で <strong>tree-shake が効きます</strong> — 使った
+            key だけが bundle に乗ります (registry import は metadata のみ、svg は CDN
+            から取得します)
           </li>
           <li>
-            8 category は <strong>semantic 分類</strong> (icon set 横断) — 「success」 が mingcute
-            から、 「github」 が logos から、 同じ意味で違う source を統合
+            8 category は <strong>semantic 分類</strong> (icon set 横断) です — 「success」は
+            mingcute から、「github」は logos からというように、同じ意味で違う source
+            を統合しています
           </li>
           <li>
-            将来 platform abstract: SwiftUI / Rust 側で同じ semantic key 経由で SF Symbols / 別 set
-            に backing 切替予定 (multi-platform parity)
+            将来的な platform abstract: SwiftUI / Rust 側でも同じ semantic key 経由で SF Symbols /
+            別 set に backing を切替える予定です (multi-platform parity)
           </li>
         </ul>
       </section>

@@ -88,13 +88,13 @@ export default function Pagination() {
       title="Pagination"
       lead={
         <>
-          page 群を行き来する numbered navigation。 native <code>&lt;nav&gt;</code> +{' '}
-          <code>&lt;ol&gt;</code> + 順序付き list で a11y 確保、 <code>aria-current="page"</code>{' '}
-          で現在 page を明示。 prev/next の chevron は <code>data-action</code> で示し、 ellipsis (
-          <code>…</code>) で長 list を圧縮。
+          page 群を行き来する numbered navigation です。native <code>&lt;nav&gt;</code> +{' '}
+          <code>&lt;ol&gt;</code> + 順序付き list で a11y を確保し、<code>aria-current="page"</code>{' '}
+          で現在 page を明示します。prev/next の chevron は <code>data-action</code>{' '}
+          で示し、ellipsis (<code>…</code>) で長 list を圧縮します。
         </>
       }
-      playgroundHint="playground pagination の variant / size / current page を即時編集できる。"
+      playgroundHint="playground pagination の variant / size / current page を即時編集できます。"
       preview={
         <>
           <PaginationLivePreview />
@@ -229,20 +229,22 @@ export default function Pagination() {
       tokens={TOKENS}
       accessibility={[
         <>
-          wrapper は <code>&lt;nav aria-label="pagination"&gt;</code>、 list は順序付き{' '}
-          <code>&lt;ol&gt;</code>
+          wrapper は <code>&lt;nav aria-label="pagination"&gt;</code>、list は順序付き{' '}
+          <code>&lt;ol&gt;</code> にします。
         </>,
         <>
-          現在 page に <code>aria-current="page"</code>、 visual + screen reader 両方
+          現在 page に <code>aria-current="page"</code> を付与し、visual + screen reader
+          の両方に対応します。
         </>,
         <>
-          prev / next は icon-only なら <code>aria-label</code> 必須 (例:{' '}
-          <code>aria-label="previous page"</code>)
+          prev / next は icon-only なら <code>aria-label</code> が必須です (例:{' '}
+          <code>aria-label="previous page"</code>)。
         </>,
         <>
-          ellipsis は装飾、 <code>aria-hidden="true"</code> で screen reader 読み飛ばし
+          ellipsis は装飾のため、<code>aria-hidden="true"</code> で screen reader
+          に読み飛ばさせます。
         </>,
-        'tap target ≥ 44pt (l variant) を mobile-first で守る',
+        'tap target ≥ 44pt (l variant) を mobile-first で守ります。',
       ]}
       code={CODE}
     />

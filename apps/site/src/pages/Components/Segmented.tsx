@@ -69,13 +69,13 @@ export default function Segmented() {
       title="Segmented"
       lead={
         <>
-          Mutually exclusive options bar (SwiftUI Picker / iOS UISegmentedControl 系)。 radio group
-          の semantic + 視覚的に「同 group の選択肢」 を一目で示す pill / capsule design。 同 name
-          の <code>&lt;input type="radio"&gt;</code> + visually-hidden で a11y を 確保しつつ custom
-          visual を描く。
+          Mutually exclusive options bar (SwiftUI Picker / iOS UISegmentedControl 系) です。radio
+          group の semantic を持ちつつ、視覚的に「同 group の選択肢」を一目で示す pill / capsule
+          design です。同 name の <code>&lt;input type="radio"&gt;</code> + visually-hidden で a11y
+          を確保しつつ custom visual を描きます。
         </>
       }
-      playgroundHint="playground segmented の selected / size / width / option label を即時編集できる。"
+      playgroundHint="playground segmented の selected / size / width / option label を即時編集できます。"
       preview={
         <>
           <SegmentedLivePreview />
@@ -144,27 +144,28 @@ export default function Segmented() {
         <DocSection title="Segmented vs Tabs vs Radio">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Segmented</strong> — 2-5 個の compact toggle、 同位の view mode 切替 (Day/
-              Week)、 即時反映
+              <strong>Segmented</strong> — 2-5 個の compact toggle で、同位の view mode 切替 (Day/
+              Week) に使い、即時反映されます。
             </li>
             <li>
-              <strong>Tabs</strong> — 関連 view 群の navigation、 panel 切替が伴う、 multi-section
-              content
+              <strong>Tabs</strong> — 関連 view 群の navigation で、panel 切替を伴う multi-section
+              content に使います。
             </li>
             <li>
-              <strong>Radio</strong> — form の中の 排他選択、 submit で反映、 文字 list 形式
+              <strong>Radio</strong> — form の中の排他選択で、submit で反映される文字 list
+              形式です。
             </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          wrapper に <code>role="radiogroup"</code> + <code>aria-label</code>、 各 option は native
-          radio input
+          wrapper に <code>role="radiogroup"</code> + <code>aria-label</code> を指定し、各 option は
+          native radio input にします。
         </>,
-        'radio input は visually-hidden、 visual は label の wrapper で描画',
-        'keyboard arrow navigation は native radio の挙動 (browser 自動)',
-        'option 数 ≤ 5 が理想、 6+ なら別 navigation pattern (select / tabs) 検討',
+        'radio input は visually-hidden とし、visual は label の wrapper で描画します。',
+        'keyboard arrow navigation は native radio の挙動です (browser 自動)。',
+        'option 数 ≤ 5 が理想で、6+ なら別 navigation pattern (select / tabs) を検討します。',
       ]}
       code={CODE}
     />

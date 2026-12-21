@@ -315,7 +315,7 @@ const FEATURED: readonly FeaturedEntry[] = [
         </span>
         <div class="docs-gallery-mini-card-title">Live design surface</div>
         <div class="docs-gallery-mini-card-body">
-          Designer と AI agent が同じ surface 上で token を編集。
+          Designer と AI agent が同じ surface 上で token を編集します。
         </div>
       </article>
     ),
@@ -537,11 +537,11 @@ export default function ComponentsIndex() {
         <p class="docs-page-eyebrow">Components</p>
         <h1>All components</h1>
         <p class="docs-page-lead">
-          creo-ui は <strong>{COMPONENTS.length} 個</strong>の component を提供。 全て CSS class +
-          <code> data-* attribute</code> で variant / size / state を表現する{' '}
-          <strong>framework-agnostic</strong> 設計 — React / Vue / Solid / 生 HTML どれでも同じ
-          class を import すれば動く。 このサイト自身も consumer (creo-ui を import して docs render
-          に使用) なので、 下の preview は <strong>実物の live render</strong> である。
+          creo-ui は <strong>{COMPONENTS.length} 個</strong>の component を提供します。全て CSS
+          class +<code> data-* attribute</code> で variant / size / state を表現する{' '}
+          <strong>framework-agnostic</strong> 設計で、React / Vue / Solid / 生 HTML どれでも同じ
+          class を import すれば動きます。このサイト自身も consumer (creo-ui を import して docs
+          render に使用) なので、下の preview は <strong>実物の live render</strong> です。
         </p>
       </header>
 
@@ -549,8 +549,8 @@ export default function ComponentsIndex() {
         <div class="docs-gallery-head">
           <h2 class="docs-section-title">Featured</h2>
           <p class="docs-page-helper">
-            代表 {FEATURED.length} component の live specimen。 card をクリックすると props table +
-            token reference + a11y note を持つ完全版 page へ。
+            代表 {FEATURED.length} component の live specimen です。card をクリックすると props
+            table + token reference + a11y note を持つ完全版 page へ移動します。
           </p>
         </div>
         <div class="docs-gallery-grid">
@@ -579,7 +579,7 @@ export default function ComponentsIndex() {
         <h2 class="docs-section-title">All {COMPONENTS.length} components</h2>
         <p class="docs-page-helper">
           全 component が live preview + props table + token reference + a11y note を持つ完全版 page
-          を持つ。
+          を持ちます。
         </p>
         <div class="docs-components-grid">
           <For each={COMPONENTS.filter((c) => c.detail)}>
@@ -602,21 +602,23 @@ export default function ComponentsIndex() {
         <ul class="docs-bullet-list">
           <li>
             <strong>CSS class + data attribute</strong> —{' '}
-            <code>.creo-btn[data-variant="primary"]</code> 形式。 React / Vue / Solid props (
-            <code>variant="primary"</code>) → DOM 上は同じ <code>data-variant</code>
+            <code>.creo-btn[data-variant="primary"]</code> 形式です。React / Vue / Solid props (
+            <code>variant="primary"</code>) でも DOM 上は同じ <code>data-variant</code> になります。
           </li>
           <li>
-            <strong>Token SSOT 経由のみ</strong> — component CSS で hardcode 禁止、 必ず{' '}
-            <code>var(--color-*)</code> / <code>var(--spacing-*)</code> 等。
-            <A href="/foundations/principles">原則 6</A> 参照
+            <strong>Token SSOT 経由のみ</strong> — component CSS での hardcode
+            は禁止されており、必ず <code>var(--color-*)</code> / <code>var(--spacing-*)</code>{' '}
+            等を使います。
+            <A href="/foundations/principles">原則 6</A> を参照してください。
           </li>
           <li>
             <strong>5 tier size-feel convention</strong> — Component の size variant は s / m / l の
-            3 段階 (xs-xl の中央 3 段抜粋)。 <A href="/foundations/principles">原則 1</A> 参照
+            3 段階 (xs-xl の中央 3 段抜粋) です。<A href="/foundations/principles">原則 1</A>{' '}
+            を参照してください。
           </li>
           <li>
-            <strong>Apple HIG</strong> — <code>layout.target.tap</code> (44pt) を min-height、{' '}
-            <code>layout.target.focus</code> (32pt) を s variant で
+            <strong>Apple HIG</strong> — <code>layout.target.tap</code> (44pt) を min-height に、{' '}
+            <code>layout.target.focus</code> (32pt) を s variant で使用します。
           </li>
         </ul>
       </section>

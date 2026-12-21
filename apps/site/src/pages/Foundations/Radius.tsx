@@ -15,7 +15,7 @@ const OPERATIONAL: readonly AxisRow[] = [
     token: 'none',
     shape: 'sharp / orthogonal — 直角 (radius=0)',
     surface: 'grid lines / table cells / technical surface — 機能優先',
-    softness: '0 (硬質、 機械的)',
+    softness: '0 (硬質、機械的)',
     example: 'reset / inline image / data table / 技術的 illustration',
   },
   {
@@ -34,21 +34,21 @@ const OPERATIONAL: readonly AxisRow[] = [
   },
   {
     token: 'm (default)',
-    shape: 'rounded — はっきり丸い、 friendly な container',
+    shape: 'rounded — はっきり丸い、friendly な container',
     surface: 'container surface — content を包む',
     softness: '3 (friendly)',
     example: 'card / popover / tooltip / menu / dropdown panel',
   },
   {
     token: 'l',
-    shape: 'soft rounding — はっきり柔らかい、 上位 surface',
+    shape: 'soft rounding — はっきり柔らかい、上位 surface',
     surface: 'elevated surface — overlay / sheet 系',
     softness: '4 (welcoming)',
     example: 'modal / drawer / sheet / dialog frame',
   },
   {
     token: 'xl',
-    shape: 'very soft — 包み込む丸み、 immersive',
+    shape: 'very soft — 包み込む丸み、immersive',
     surface: 'hero surface — page 内最大の包容性',
     softness: '5 (immersive)',
     example: 'hero card / splash banner / onboarding card / feature tile',
@@ -72,7 +72,7 @@ const RUBRIC: readonly RubricItem[] = [
     category: '5 tier discipline',
     criteria: [
       'xs / s / m / l / xl の 5 tier convention strict (sm/md/lg 命名禁止)',
-      '中央 m が default、 端で発散 (size-feel 認知負荷の下限)',
+      '中央 m が default、端で発散 (size-feel 認知負荷の下限)',
       '新 step 追加時: visual softness の進行性 (硬質 → 柔らか) に連続的に integrate',
       '5 tier 外の hue を作らない — special semantic (none/full) のみ例外',
     ],
@@ -83,7 +83,7 @@ const RUBRIC: readonly RubricItem[] = [
       '親子の radius は 「子 radius = 親 radius - 親 padding」 で揃える',
       '機械的計算は @chronista-club/creo-ui-editor-host の concentric() helper を使用',
       'theme 切替で親 radius が変わっても子が追従する設計',
-      '原則 04 (Concentric corners) の dogfood — 違和感 「中の要素が角に当たって押される」 防止',
+      '原則 04 (Concentric corners) の dogfood — 違和感「中の要素が角に当たって押される」を防止',
     ],
   },
   {
@@ -103,7 +103,7 @@ const RUBRIC: readonly RubricItem[] = [
     criteria: [
       'none: explicit reset — table cell / 技術的 illustration / strict grid',
       'full: shape-defining — radius が形状の主役 (avatar / pill)',
-      '5 tier 内では表現できない 「機能優先 (none)」 と 「形状優先 (full)」 の 2 極',
+      '5 tier 内では表現できない「機能優先 (none)」と「形状優先 (full)」の 2 極',
       '中間 step の代用ではない — 用途が明確に分離している場合のみ採用',
     ],
   },
@@ -163,9 +163,10 @@ export default function Radius() {
         <p class="docs-page-lead">
           7 step (xs / s / m / l / xl の <strong>5 tier convention</strong> + <code>none</code> /{' '}
           <code>full</code> の 2 special) を <strong>4 axis</strong> (形状語彙 × 適用 surface ×
-          柔らかさ × 用例) で operational に articulate。 親子は <strong>concentric corner</strong>{' '}
-          (子 = 親 - 親 padding) で揃える慣習 — Apple HIG 由来。 詳細は{' '}
-          <A href="/foundations/principles">Principles</A> 原則 4。
+          柔らかさ × 用例) で operational に articulate しています。親子は{' '}
+          <strong>concentric corner</strong> (子 = 親 - 親 padding) で揃える慣習で、Apple HIG
+          に由来します。詳細は <A href="/foundations/principles">Principles</A> 原則 4
+          を参照してください。
         </p>
       </header>
 
@@ -174,9 +175,9 @@ export default function Radius() {
         <p class="docs-page-helper">
           各 step を <strong>形状語彙 (Shape vocabulary)</strong> ×{' '}
           <strong>適用 surface (Surface intent)</strong> ×{' '}
-          <strong>柔らかさ (Softness scale)</strong> × <strong>用例 (Example)</strong> で
-          articulate。 「これは chip だから s 使おう」 ではなく 「inline element に gentle rounding
-          を当てたい → s」 のように judge path が rubric ベース になる。
+          <strong>柔らかさ (Softness scale)</strong> × <strong>用例 (Example)</strong> で articulate
+          しています。「これは chip だから s を使おう」ではなく「inline element に gentle rounding
+          を当てたい → s」のように、judge path が rubric ベースになります。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -211,8 +212,8 @@ export default function Radius() {
       <section>
         <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
         <p class="docs-page-helper">
-          radius 選定 / 新 step 追加 / concentric 設計の判断 rubric。 PR review
-          でこの基準と照合する。
+          radius 選定 / 新 step 追加 / concentric 設計の判断 rubric です。PR review
+          でこの基準と照合します。
         </p>
         <dl class="docs-rubric">
           <For each={RUBRIC}>

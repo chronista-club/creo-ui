@@ -67,8 +67,8 @@ export default function Stepper() {
   return (
     <ComponentDoc
       title="Stepper"
-      lead="多 step process の進行状況 indicator。 wizard form / multi-stage upload / onboarding flow の 進捗 visualization。 horizontal (浅い flow) と vertical (深い process) の 2 orientation、 各 step は 4 state (completed / current / pending / error) を持ち、 marker + connector の色で進行を示す。"
-      playgroundHint="playground stepper の orientation / current step を即時編集できる。"
+      lead="多 step process の進行状況 indicator です。wizard form / multi-stage upload / onboarding flow の進捗を可視化します。horizontal (浅い flow) と vertical (深い process) の 2 orientation があり、各 step は 4 state (completed / current / pending / error) を持ち、marker + connector の色で進行を示します。"
+      playgroundHint="playground stepper の orientation / current step を即時編集できます。"
       preview={
         <>
           <StepperLivePreview />
@@ -148,16 +148,17 @@ export default function Stepper() {
       tokens={TOKENS}
       accessibility={[
         <>
-          wrapper は <code>&lt;ol&gt;</code>、 順序付き list で 進行性を semantic に表す
+          wrapper は <code>&lt;ol&gt;</code> にし、順序付き list で進行性を semantic に表します。
         </>,
         <>
-          current step に <code>aria-current="step"</code>、 screen reader が現位置を読む
+          current step に <code>aria-current="step"</code> を付与し、screen reader
+          が現位置を読み上げられるようにします。
         </>,
         <>
-          marker は <code>aria-hidden</code>、 状態は label + description で伝達
+          marker は <code>aria-hidden</code> にし、状態は label + description で伝達します。
         </>,
-        'error state は色 only でなく ✕ icon + 文字説明併用',
-        'step 数 ≤ 5 が理想、 7+ なら deeper hierarchy or progress bar 検討',
+        'error state は色 only でなく ✕ icon + 文字説明を併用します。',
+        'step 数 ≤ 5 が理想です。7+ なら deeper hierarchy または progress bar を検討します。',
       ]}
       code={CODE}
     />

@@ -53,13 +53,13 @@ export default function Tooltip() {
       title="Tooltip"
       lead={
         <>
-          hover / focus 時に補足情報を表示する CSS-only popover。 JS 不要、{' '}
+          hover / focus 時に補足情報を表示する CSS-only popover です。JS 不要で、{' '}
           <code>.creo-tooltip</code> wrapper の <code>:hover</code> / <code>:focus-within</code> で{' '}
-          <code>.creo-tooltip-content</code> が可視化。 4 placement (top / bottom / left / right) を{' '}
-          <code>data-placement</code> で指定可能。
+          <code>.creo-tooltip-content</code> が可視化されます。4 placement (top / bottom / left /
+          right) を <code>data-placement</code> で指定できます。
         </>
       }
-      playgroundHint="playground tooltip の placement (4 方向) / content を即時編集できる。"
+      playgroundHint="playground tooltip の placement (4 方向) / content を即時編集できます。"
       preview={
         <>
           <TooltipLivePreview />
@@ -103,32 +103,33 @@ export default function Tooltip() {
       tokens={TOKENS}
       accessibility={[
         <>
-          content は <code>role="tooltip"</code> を持たせる (screen reader 認識)
+          content には <code>role="tooltip"</code> を持たせます (screen reader 認識)。
         </>,
         <>
-          trigger は focusable element に (button / a / input)、 <code>:focus-within</code> で
-          keyboard でも展開
+          trigger は focusable element にし (button / a / input)、<code>:focus-within</code> で
+          keyboard でも展開できるようにします。
         </>,
         <>
-          tooltip 内の情報は <strong>必須でない補足</strong> に限定 (隠れて見えない人もいる)
+          tooltip 内の情報は <strong>必須でない補足</strong> に限定してください (隠れて見えない人も
+          います)。
         </>,
-        '長文は max-width 280px で line wrap、 それを超えるなら別 component (popover) を検討',
+        '長文は max-width 280px で line wrap します。それを超えるなら別 component (popover) を検討してください。',
         <>
-          <code>prefers-reduced-motion</code> 時は transition 無効 (CSS で fallback)
+          <code>prefers-reduced-motion</code> 時は transition が無効になります (CSS で fallback)。
         </>,
       ]}
       afterAccessibility={
         <DocSection title="Tooltip vs Popover">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Tooltip</strong> — hover/focus で出る補足、 <strong>非 interactive</strong>、
-              短い text 1 行
+              <strong>Tooltip</strong> — hover/focus で出る補足で、<strong>非 interactive</strong>{' '}
+              な短い text 1 行です。
             </li>
             <li>
-              <strong>Popover</strong> — click で出る、 <strong>interactive</strong> (内部 button /
-              link)、 多行 / form / actions
+              <strong>Popover</strong> — click で出る <strong>interactive</strong> (内部 button /
+              link) な UI で、多行 / form / actions に使います。
             </li>
-            <li>「click したい中身」 があるなら popover、 「読むだけ」 なら tooltip</li>
+            <li>「click したい中身」があるなら popover、「読むだけ」なら tooltip を使います。</li>
           </ul>
         </DocSection>
       }

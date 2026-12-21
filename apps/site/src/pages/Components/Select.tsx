@@ -76,11 +76,11 @@ export default function Select() {
       lead={
         <>
           native <code>&lt;select&gt;</code> の styled wrapper — 単一選択の dropdown を{' '}
-          <code>.creo-input</code> と同じ form field の声で。 dropdown の中身 (option list) は
-          browser native なので keyboard / a11y / mobile picker は OS に任せる。{' '}
+          <code>.creo-input</code> と同じ form field の声で表現します。dropdown の中身 (option list)
+          は browser native なので、keyboard / a11y / mobile picker は OS に任せます。{' '}
           <code>&lt;select&gt;</code> は replaced element で pseudo-element を持てないため、
-          checkbox / radio と同じ wrapper + input の 2 要素構成 (arrow は wrapper の ::after)。 この
-          site の header theme switcher が初 consumer。
+          checkbox / radio と同じ wrapper + input の 2 要素構成です (arrow は wrapper の
+          ::after)。この site の header theme switcher が初 consumer です。
         </>
       }
       preview={
@@ -169,34 +169,34 @@ export default function Select() {
           title="Select vs Combobox vs Menu"
           lead={
             <>
-              <strong>Select</strong> = 固定リストからの単一選択 (目安 ~15 件、
-              選択が状態として残る)。{' '}
+              <strong>Select</strong> = 固定リストからの単一選択です (目安 ~15 件、
+              選択が状態として残ります)。{' '}
               <strong>
                 <A href="/components/combobox">Combobox</A>
               </strong>{' '}
-              = type-ahead で絞り込む検索付き選択 (数十件以上)。{' '}
+              = type-ahead で絞り込む検索付き選択です (数十件以上)。{' '}
               <strong>
                 <A href="/components/menu">Menu</A>
               </strong>{' '}
-              = action list — 選択の永続化ではなく実行 (削除等の destructive を含む)。
+              = action list で、選択の永続化ではなく実行です (削除等の destructive を含みます)。
             </>
           }
         />
       }
       accessibility={[
         <>
-          native <code>&lt;select&gt;</code> を使う — listbox の再発明をしない。 ↑↓ / typeahead /
-          Enter は browser が提供
+          native <code>&lt;select&gt;</code> を使います — listbox の再発明はしません。↑↓ / typeahead
+          / Enter は browser が提供します。
         </>,
         <>
-          label は <code>&lt;label&gt;</code> で包むか <code>aria-label</code> を必ず付ける
+          label は <code>&lt;label&gt;</code> で包むか <code>aria-label</code> を必ず付けます。
         </>,
         <>
-          error は select 側に <code>aria-invalid="true"</code> (見た目も連動)
+          error は select 側に <code>aria-invalid="true"</code> を付けます (見た目も連動します)。
         </>,
         <>
-          focus ring は keyboard-only (<code>_focus.css</code> policy)。 mouse focus は border
-          色変化のみ
+          focus ring は keyboard-only (<code>_focus.css</code> policy) で、mouse focus は border
+          色変化のみです。
         </>,
       ]}
       code={CODE}

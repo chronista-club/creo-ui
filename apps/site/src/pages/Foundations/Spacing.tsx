@@ -13,14 +13,14 @@ type AxisRow = {
 const OPERATIONAL: readonly AxisRow[] = [
   {
     category: 'spacing.*',
-    distance: '4-32 px (5 tier、 5 tier xs/s/m/l/xl)',
+    distance: '4-32 px (5 tier、xs/s/m/l/xl)',
     role: '要素「間」 — sibling rhythm',
     psychGap: '密 (密着 / 隣接 / 関連) — 同じかたまりの中の breath',
     surface: 'card 内側 padding / form field 縦間隔 / list item 間 / icon-label inline',
   },
   {
     category: 'margin.*',
-    distance: '8-64 px (5 tier、 端で発散 — l=40 / xl=64)',
+    distance: '8-64 px (5 tier、端で発散 — l=40 / xl=64)',
     role: 'block「外」 — block break',
     psychGap: '疎 (区切り / 呼吸 / 分離) — 異なるかたまりの境界',
     surface: 'section divider / hero と footer の major break / page-level breathing',
@@ -30,13 +30,13 @@ const OPERATIONAL: readonly AxisRow[] = [
     distance: 'tight (4) / sibling (18) / section (40) / page (64) — semantic alias',
     role: 'consumer 視点の意図 — base token を意味で参照',
     psychGap: 'tight (詰まる) → sibling (流れる) → section (区切る) → page (隔てる)',
-    surface: 'flexbox / grid gap、 base 変えれば全 alias 同期 (原則 3 dogfood)',
+    surface: 'flexbox / grid gap、base 変えれば全 alias 同期 (原則 3 dogfood)',
   },
   {
     category: 'layout.target.*',
-    distance: '24-44 px (a11y 確保、 5 tier 外 special)',
+    distance: '24-44 px (a11y 確保、5 tier 外 special)',
     role: 'input control の最小 hit 領域 — accessibility 要件',
-    psychGap: 'tap (touch、 大) → focus (pointer、 中) → hit (dense、 小)',
+    psychGap: 'tap (touch、大) → focus (pointer、中) → hit (dense、小)',
     surface: 'button height / link inline tap area / icon button / form control',
   },
 ] as const
@@ -51,7 +51,7 @@ const RUBRIC: readonly RubricItem[] = [
     category: '5 tier discipline (原則 1)',
     criteria: [
       'xs / s / m / l / xl の 5 tier convention strict (sm/md/lg 命名禁止)',
-      '中央 m が default、 端で発散 (Miller 7±2 法則 — 認知負荷の下限)',
+      '中央 m が default、端で発散 (Miller 7±2 法則 — 認知負荷の下限)',
       '新 step 追加禁止 (5 tier 外の hue を作らない)',
       'Component の size variant は s/m/l の 3 段階 = 5 tier から中央 3 段抜粋',
     ],
@@ -59,11 +59,11 @@ const RUBRIC: readonly RubricItem[] = [
   {
     category: 'Spacing vs Margin (原則 2)',
     criteria: [
-      'spacing.* = 要素「間」 (sibling、 密)',
-      'margin.* = block「外」 (section、 疎)',
-      '中央 m=18px で結節 (両 scale が一致する hub)、 端 (l/xl) で発散',
-      'spacing.l=24 / margin.l=40 (1.67 倍)、 spacing.xl=32 / margin.xl=64 (2 倍)',
-      'form field 縦間隔は spacing.s、 hero と footer の間は margin.xl',
+      'spacing.* = 要素「間」 (sibling、密)',
+      'margin.* = block「外」 (section、疎)',
+      '中央 m=18px で結節 (両 scale が一致する hub)、端 (l/xl) で発散',
+      'spacing.l=24 / margin.l=40 (1.67 倍)、spacing.xl=32 / margin.xl=64 (2 倍)',
+      'form field 縦間隔は spacing.s、hero と footer の間は margin.xl',
     ],
   },
   {
@@ -72,15 +72,15 @@ const RUBRIC: readonly RubricItem[] = [
       'consumer は layout.gap.* alias を使う (意図表現 = sibling / section / page)',
       'maintainer は base token (spacing / margin) を tune',
       'base を変えれば全 alias の値が DTCG token reference 機構で自動追従',
-      '単層 (alias 無し) だと意図表現が弱い、 単層 (atomic 無し) だと再利用性破綻',
+      '単層 (alias 無し) だと意図表現が弱い、単層 (atomic 無し) だと再利用性破綻',
     ],
   },
   {
     category: 'Accessibility target',
     criteria: [
-      'tap target ≥ 44px (Apple HIG accessibility requirement、 touch device)',
+      'tap target ≥ 44px (Apple HIG accessibility requirement、touch device)',
       'focus target ≥ 32px (pointer-friendly desktop)',
-      'hit target ≥ 24px (dense UI、 hover affordance を伴う場合のみ)',
+      'hit target ≥ 24px (dense UI、hover affordance を伴う場合のみ)',
       '5 tier 外の special semantic (a11y 用途固定) として articulate',
     ],
   },
@@ -159,9 +159,9 @@ export default function Spacing() {
         <p class="docs-page-lead">
           5 tier convention に基づく <strong>4 token category</strong> (spacing / margin /
           layout.gap / layout.target) を <strong>4 axis</strong> (距離 × 役割 × 心理的距離 × 適用
-          surface) で articulate。 spacing.* = 要素「間」 (sibling)、 margin.* = block「外」
-          (section)。 同 m=18px で結節、 l/xl で発散。 詳細は{' '}
-          <A href="/foundations/principles">Principles</A> 原則 1-3。
+          surface) で articulate しています。spacing.* = 要素「間」 (sibling)、margin.* =
+          block「外」 (section) を表し、同 m=18px で結節して l/xl で発散します。詳細は{' '}
+          <A href="/foundations/principles">Principles</A> 原則 1-3 を参照してください。
         </p>
       </header>
 
@@ -170,8 +170,8 @@ export default function Spacing() {
         <p class="docs-page-helper">
           各 token category を <strong>距離 (Distance scale)</strong> × <strong>役割 (Role)</strong>{' '}
           × <strong>心理的距離 (Psychological gap)</strong> × <strong>適用 surface</strong> で
-          articulate。 「間隔を取る」 という単純な操作ではなく 「sibling か section か」
-          「密か疎か」 を意識した judge path に shift する。
+          articulate しています。「間隔を取る」という単純な操作ではなく、「sibling か section か」
+          「密か疎か」を意識した judge path へ shift します。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -206,7 +206,8 @@ export default function Spacing() {
       <section>
         <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
         <p class="docs-page-helper">
-          token 増設 / consumer の token 選定 / a11y 要件の判断 rubric。 PR review で照合する。
+          token 増設 / consumer の token 選定 / a11y 要件の判断 rubric です。PR review
+          で照合します。
         </p>
         <dl class="docs-rubric">
           <For each={RUBRIC}>
@@ -229,8 +230,8 @@ export default function Spacing() {
       <section>
         <h2 class="docs-section-title">spacing.* — sibling 間</h2>
         <p class="docs-page-helper">
-          要素同士の <strong>密な</strong> gap。 form field 縦間隔、 list item 間、 icon と label の
-          inline、 card 内側の padding 等。
+          要素同士の <strong>密な</strong> gap です。form field の縦間隔、list item 間、icon と
+          label の inline、card 内側の padding 等に使います。
         </p>
         <DimensionScale tokens={SPACING} type="spacing" />
       </section>
@@ -238,8 +239,8 @@ export default function Spacing() {
       <section>
         <h2 class="docs-section-title">margin.* — block 外</h2>
         <p class="docs-page-helper">
-          block 同士の <strong>呼吸する</strong> rhythm。 section 間、 hero / footer の major
-          break。 spacing より大きくなる方向 (l/xl) で発散して呼吸量を増やす。
+          block 同士の <strong>呼吸する</strong> rhythm です。section 間や hero / footer の major
+          break に使います。spacing より大きくなる方向 (l/xl) で発散して呼吸量を増やします。
         </p>
         <DimensionScale tokens={MARGIN} type="spacing" />
       </section>
@@ -247,8 +248,9 @@ export default function Spacing() {
       <section>
         <h2 class="docs-section-title">layout.gap.* — semantic alias</h2>
         <p class="docs-page-helper">
-          意図を表現する semantic alias。 base token (spacing / margin) を参照しているので、 base
-          を変えれば全 alias が同期。 consumer は alias を使う、 maintainer は base を tune する。
+          意図を表現する semantic alias です。base token (spacing / margin) を参照しているため、
+          base を変えれば全 alias が同期します。consumer は alias を使い、maintainer は base を tune
+          します。
         </p>
         <DimensionScale tokens={GAPS} type="spacing" />
       </section>
@@ -256,7 +258,8 @@ export default function Spacing() {
       <section>
         <h2 class="docs-section-title">layout.target.* — accessibility</h2>
         <p class="docs-page-helper">
-          input control の最小サイズ (button, link, etc.)。 device / context に応じて 3 段階。
+          input control の最小サイズ (button, link, etc.) です。device / context に応じて 3
+          段階で使い分けます。
         </p>
         <DimensionScale tokens={TARGETS} type="spacing" />
       </section>

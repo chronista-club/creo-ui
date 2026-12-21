@@ -13,25 +13,26 @@ const OPERATIONAL: readonly AxisRow[] = [
     useCase: 'Card 内 button',
     formula: 'parent radius.m (15px) - parent padding spacing.m (18px) → calc',
     visible:
-      '親 padding が大きい (18 > 15) ため child radius が負数、 結果は 0 (sharp)。 親 radius を radius.l (22px) に格上げするか、 padding を spacing.s (8px) に下げる',
+      '親 padding が大きい (18 > 15) ため child radius が負数になり、結果は 0 (sharp) になります。親 radius を radius.l (22px) に格上げするか、padding を spacing.s (8px) に下げます。',
     implementation: '`concentric("var(--radius-l)", "var(--spacing-s)")` → calc(22 - 8) = 14px',
   },
   {
     useCase: 'Modal / Dialog 内 panel',
     formula: 'parent radius.l (22px) - parent padding spacing.l (24px) → calc',
-    visible: '同様 negative、 親 radius を radius.xl (28px) に格上げで child = 4px',
+    visible:
+      '同様に負数になるため、親 radius を radius.xl (28px) に格上げして child = 4px とします。',
     implementation: '`concentric("var(--radius-xl)", "var(--spacing-l)")` → 28 - 24 = 4px',
   },
   {
     useCase: 'Hero card 内 nested card',
     formula: 'parent radius.xl (28px) - parent padding spacing.l (24px) → calc',
-    visible: 'child radius = 4px、 hero の柔らかい外形に内側の panel が同心円で並ぶ',
+    visible: 'child radius = 4px となり、hero の柔らかい外形に内側の panel が同心円で並びます。',
     implementation: '`concentric("var(--radius-xl)", "var(--spacing-l)")` (xl に格上げで余裕)',
   },
   {
     useCase: 'Avatar 内 status dot',
-    formula: 'avatar = radius.full (pill)、 dot は formula 不要 (= radius.full で同心円)',
-    visible: '両方 pill / circle なので formula 計算不要、 子 dot も radius.full 採用',
+    formula: 'avatar = radius.full (pill)、dot は formula 不要 (= radius.full で同心円)',
+    visible: '両方 pill / circle のため formula 計算は不要で、子 dot も radius.full を採用します。',
     implementation: 'special semantic radius.full の dogfood、 formula 適用外',
   },
 ] as const
@@ -55,7 +56,7 @@ const RUBRIC: readonly RubricItem[] = [
     category: 'Formula (子 radius = 親 radius - 親 padding)',
     criteria: [
       '親 radius > 親 padding の関係を保つ (negative child radius は anti-pattern)',
-      '親 radius が小さい (m=15px) 場合、 padding を spacing.s (8px) 以下に設計',
+      '親 radius が小さい (m=15px) 場合、padding を spacing.s (8px) 以下に設計',
       'multi-level nesting (grandparent → parent → child) は各 level で再帰計算',
       'special radius (none / full) では formula 適用外',
     ],
@@ -72,8 +73,8 @@ const RUBRIC: readonly RubricItem[] = [
   {
     category: 'Anti-pattern',
     criteria: [
-      'Inverse concentric (子 radius > 親 radius) — 子が親に「食い込む」 視覚的違和感',
-      'Random radius nesting (formula 無視) — 同心円が崩れて 「角に押される」 不快感',
+      'Inverse concentric (子 radius > 親 radius) — 子が親に「食い込む」視覚的違和感',
+      'Random radius nesting (formula 無視) — 同心円が崩れて「角に押される」不快感',
       'Padding が radius を上回る (negative child) — clamp(0, ...) 等で safety 必須',
       'Multi-level で formula 切れる (途中で hardcode 値) — design system articulate 違反',
     ],
@@ -116,7 +117,7 @@ const FORMULA_TABLE: readonly FormulaRow[] = [
     parentRadius: 'radius.full (pill)',
     parentPadding: 'spacing.xs (4px)',
     childRadius: 'radius.full (pill 維持)',
-    note: 'pill 内 inline element — special semantic、 formula 適用外',
+    note: 'pill 内 inline element — special semantic、formula 適用外',
   },
 ] as const
 
@@ -127,12 +128,12 @@ export default function ConcentricCorner() {
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Concentric corner</h1>
         <p class="docs-page-lead">
-          Apple HIG (iOS 16+ / visionOS 26) で formal articulate された{' '}
-          <strong>「親子同心円 radius」</strong> 慣習。 子 radius = 親 radius - 親 padding の
-          formula で機械的に揃える。 creo-ui では <A href="/foundations/principles">Principles</A>{' '}
-          原則 04 (Concentric corners) として SSOT 化、{' '}
+          Apple HIG (iOS 16+ / visionOS 26) で formal に articulate された{' '}
+          <strong>「親子同心円 radius」</strong> の慣習です。子 radius = 親 radius - 親 padding の
+          formula で機械的に揃えます。creo-ui では <A href="/foundations/principles">Principles</A>{' '}
+          原則 04 (Concentric corners) として SSOT 化しており、{' '}
           <code>@chronista-club/creo-ui-editor-host</code> の <code>concentric()</code> /{' '}
-          <code>concentricTokens()</code> helper が CSS calc を articulate する。
+          <code>concentricTokens()</code> helper が CSS calc を articulate します。
         </p>
       </header>
 
@@ -141,8 +142,8 @@ export default function ConcentricCorner() {
         <p class="docs-page-helper">
           各 use-case を <strong>Use-case (nesting パターン)</strong> ×{' '}
           <strong>Formula (計算式)</strong> × <strong>Visible (見え方)</strong> ×{' '}
-          <strong>Implementation (実装方法)</strong> で articulate。 「padding を radius
-          より小さく設計する」 という設計時の constraint を意識した judge path に shift。
+          <strong>Implementation (実装方法)</strong> で articulate します。「padding を radius
+          より小さく設計する」という設計時の constraint を意識した judge path へ shift します。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -177,8 +178,9 @@ export default function ConcentricCorner() {
       <section>
         <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
         <p class="docs-page-helper">
-          Apple HIG / visionOS 26 spec 準拠 / formula 適用 / helper 使用 / anti-pattern 回避 の 4
-          軸で rubric を articulate。 PR review で nested radius を持つ component はこの基準と照合。
+          Apple HIG / visionOS 26 spec 準拠 / formula 適用 / helper 使用 / anti-pattern 回避の 4
+          軸で rubric を articulate しています。PR review で nested radius を持つ component
+          はこの基準と照合します。
         </p>
         <dl class="docs-rubric">
           <For each={RUBRIC}>
@@ -201,7 +203,8 @@ export default function ConcentricCorner() {
       <section>
         <h2 class="docs-section-title">Formula table — 主要 nesting パターン</h2>
         <p class="docs-page-helper">
-          radius × padding の主要組み合わせと結果 child radius。 設計時の reference table。
+          radius × padding の主要組み合わせと結果の child radius です。設計時の reference table
+          として参照してください。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -238,9 +241,9 @@ export default function ConcentricCorner() {
       <section>
         <h2 class="docs-section-title">Live demo — concentric vs anti-pattern</h2>
         <p class="docs-page-helper">
-          左: concentric (子 radius が親に追従) / 右: anti-pattern (子 radius が独立、 不調和)。
-          Header の theme switcher で 4 family を切替えても concentric は維持される (token alias が
-          calc に bind)。
+          左は concentric (子 radius が親に追従)、右は anti-pattern (子 radius が独立し不調和)
+          の例です。Header の theme switcher で 4 family を切り替えても concentric は維持されます
+          (token alias が calc に bind されています)。
         </p>
         <div
           class="docs-component-preview"

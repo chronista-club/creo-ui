@@ -65,13 +65,13 @@ export default function Timeline() {
       title="Timeline"
       lead={
         <>
-          時系列の activity feed / history view。 vertical layout で marker + connector + content の
-          3 要素を持つ item を順に並べる。 native <code>&lt;ol&gt;</code> + 順序付き list で a11y、
-          marker は CSS で描画 (markup の <code>::before</code> pseudo)。 5 variant marker (default
-          + 4 semantic) で event 種別を色で hint。
+          時系列の activity feed / history view です。vertical layout で marker + connector +
+          content の 3 要素を持つ item を順に並べます。native <code>&lt;ol&gt;</code> + 順序付き
+          list で a11y を確保し、marker は CSS で描画します (markup の <code>::before</code>{' '}
+          pseudo)。5 variant marker (default + 4 semantic) で event 種別を色で hint します。
         </>
       }
-      playgroundHint="playground timeline の size / item variant / item title を即時編集できる。"
+      playgroundHint="playground timeline の size / item variant / item title を即時編集できます。"
       preview={
         <>
           <TimelineLivePreview />
@@ -142,18 +142,19 @@ export default function Timeline() {
       tokens={TOKENS}
       accessibility={[
         <>
-          wrapper は <code>&lt;ol&gt;</code> (順序付き list = 時系列意義あり)、 各 item は{' '}
-          <code>&lt;li&gt;</code>
+          wrapper は <code>&lt;ol&gt;</code> (順序付き list = 時系列意義あり)、各 item は{' '}
+          <code>&lt;li&gt;</code> にします。
         </>,
         <>
-          marker は装飾なので <code>aria-hidden="true"</code>、 状態は title / description で text
-          伝達
+          marker は装飾なので <code>aria-hidden="true"</code> とし、状態は title / description で
+          text 伝達します。
         </>,
-        'color だけで variant を伝えない (success/error 等の意味は文字でも明記)',
+        'color だけで variant を伝えないでください (success/error 等の意味は文字でも明記します)。',
         <>
-          timestamp は <code>&lt;time datetime="..."&gt;</code> で structured (machine- readable)
+          timestamp は <code>&lt;time datetime="..."&gt;</code> で structured (machine-readable)
+          にします。
         </>,
-        'item 数 50+ なら virtualize 検討、 全 render は重い',
+        'item 数 50+ なら virtualize を検討してください。全 render は重くなります。',
       ]}
       code={CODE}
     />

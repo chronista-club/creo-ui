@@ -48,10 +48,10 @@ export default function Layers() {
         <p class="docs-page-eyebrow">Concepts</p>
         <h1>Layers — Editor / Content の非侵襲設計</h1>
         <p class="docs-page-lead">
-          Editor Mode protocol の根幹は <strong>2 layer 分離</strong>。 Content Layer (app の本体)
-          と Editor Layer (overlay) は完全に独立し、 Editor は Content の座標 / 可視性 /
-          操作を一切奪わない。 そして Editor Layer 内は <strong>4 region semantic layout</strong>{' '}
-          で意味を持つ。
+          Editor Mode protocol の根幹は <strong>2 layer 分離</strong> です。Content Layer (app
+          の本体) と Editor Layer (overlay) は完全に独立しており、Editor は Content の座標 / 可視性
+          / 操作を一切奪いません。そして Editor Layer 内は <strong>4 region semantic layout</strong>{' '}
+          で意味を持ちます。
         </p>
       </header>
 
@@ -76,34 +76,33 @@ export default function Layers() {
         </div>
         <p class="docs-page-helper">
           Editor が Content の <code>className</code> や inline <code>style</code>{' '}
-          を直接書き換えたり、 DOM tree を再配置することは禁止。 編集は{' '}
-          <strong>必ず CSS variable / state binding 経由</strong>
-          (D-9 reactive 反映)。
+          を直接書き換えたり、DOM tree を再配置することは禁止しています。編集は{' '}
+          <strong>必ず CSS variable / state binding 経由</strong> で行います (D-9 reactive 反映)。
         </p>
       </section>
 
       <section>
         <h2 class="docs-section-title">D-6 非侵襲性</h2>
-        <p>Editor Layer が満たすべき 5 不変条件:</p>
+        <p>Editor Layer が満たすべき 5 不変条件です:</p>
         <ul class="docs-bullet-list">
           <li>
-            <strong>Reflow ゼロ</strong> — Editor ON / OFF で Content の layout が 1px も動かない
+            <strong>Reflow ゼロ</strong> — Editor ON / OFF で Content の layout が 1px も動きません
           </li>
           <li>
             <strong>z-index 隔離</strong> — Editor Layer の <code>position: fixed</code> overlay は
-            Content の stacking context に侵入しない
+            Content の stacking context に侵入しません
           </li>
           <li>
             <strong>Pointer-events 透過</strong> — Editor の non-interactive 部分 (decorations 等)
-            は Content の click を遮らない
+            は Content の click を遮りません
           </li>
           <li>
-            <strong>focus 干渉なし</strong> — Editor が user の text input focus を奪わない
+            <strong>focus 干渉なし</strong> — Editor が user の text input focus を奪いません
           </li>
           <li>
-            <strong>OFF で完全消失</strong> — Mode OFF 時、 Editor Layer は{' '}
-            <code>display: none</code>
-            (visibility: hidden ではない、 完全 unmount)
+            <strong>OFF で完全消失</strong> — Mode OFF 時、Editor Layer は{' '}
+            <code>display: none</code> 相当で完全 unmount されます (visibility: hidden
+            ではありません)
           </li>
         </ul>
       </section>
@@ -156,17 +155,19 @@ export default function Layers() {
           <article class="docs-axis-card">
             <h3>水平軸 — 時系列</h3>
             <p>
-              <strong>左 = 過去</strong>、 <strong>右 = 未来</strong>。 LEFT に「参照する元ソース /
-              ref / 既存 データ」 を、 RIGHT に「これから生成する tool / transform / 出力」 を置く。
-              視線の流れ: ref を見て (左) → content を編集 (中央) → tool で transform (右)。
+              <strong>左 = 過去</strong>、<strong>右 = 未来</strong> です。LEFT に「参照する元ソース
+              / ref / 既存データ」を、RIGHT に「これから生成する tool / transform /
+              出力」を置きます。視線の流れは「ref を見て (左) → content を編集 (中央) → tool で
+              transform (右)」となります。
             </p>
           </article>
           <article class="docs-axis-card">
             <h3>垂直軸 — 階層</h3>
             <p>
-              <strong>上 = グローバル</strong>、 <strong>下 = ローカル</strong>。 TOP に「全体設定 /
-              mode toggle / app 全体に効く tools」、 BOTTOM に「local utility / 選択中要素に効く
-              action / multi-select batch」。 影響範囲が大きい順に上から下へ。
+              <strong>上 = グローバル</strong>、<strong>下 = ローカル</strong> です。TOP
+              に「全体設定 / mode toggle / app 全体に効く tools」、BOTTOM に「local utility /
+              選択中要素に効く action / multi-select
+              batch」を置きます。影響範囲が大きい順に上から下へ配置します。
             </p>
           </article>
         </div>
@@ -211,9 +212,9 @@ export default function Layers() {
           </table>
         </div>
         <p class="docs-page-helper">
-          axis 色は <strong>theme 切替に追従</strong> — 例えば LEFT (past) は{' '}
-          <code>--color-semantic-info</code>
-          を参照しているので、 Sora theme なら sky blue、 Old School なら olive 系に変わる。
+          axis 色は <strong>theme 切替に追従</strong> します — 例えば LEFT (past) は{' '}
+          <code>--color-semantic-info</code> を参照しているため、Sora theme なら sky blue、Old
+          School なら olive 系に変わります。
         </p>
       </section>
 
@@ -230,9 +231,9 @@ export default function Layers() {
           </li>
         </ul>
         <p class="docs-page-helper">
-          Editor Layer の z-index が Content を超えるのは <strong>overlay として絶対前面</strong>{' '}
-          である必要が あるから。 Content の高 z-index modal も Editor Mode ON 中は Editor の
-          overlay の下に隠れる (Editor 操作中は Editor 自身が最優先)。
+          Editor Layer の z-index が Content を超えるのは、<strong>overlay として絶対前面</strong>{' '}
+          である必要があるためです。Content の高 z-index modal も Editor Mode ON 中は Editor の
+          overlay の下に隠れます (Editor 操作中は Editor 自身が最優先になります)。
         </p>
       </section>
     </>

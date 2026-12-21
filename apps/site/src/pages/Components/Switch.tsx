@@ -50,8 +50,8 @@ export default function Switch() {
   return (
     <ComponentDoc
       title="Switch"
-      lead="即時反映の binary toggle。 設定の ON/OFF や feature flag の即時切替に使う (form submit 経由でなく現場で反映)。 native checkbox を visually-hidden で残し、 track / thumb は custom CSS で描画、 keyboard / a11y は native input が担保。"
-      playgroundHint="playground switch の checked / disabled / label を即時編集できる。"
+      lead="即時反映の binary toggle です。設定の ON/OFF や feature flag の即時切替に使います (form submit 経由でなくその場で反映されます)。native checkbox を visually-hidden で残し、track / thumb は custom CSS で描画し、keyboard / a11y は native input が担保します。"
+      playgroundHint="playground switch の checked / disabled / label を即時編集できます。"
       preview={
         <>
           <SwitchLivePreview />
@@ -112,27 +112,30 @@ export default function Switch() {
         <DocSection title="Switch vs Checkbox">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Switch</strong> — 即時反映、 設定 / feature flag、 ON/OFF 単独で意味あり
+              <strong>Switch</strong> — 即時反映で、設定 / feature flag など ON/OFF
+              単独で意味があります。
             </li>
             <li>
-              <strong>Checkbox</strong> — form submit で反映、 複数選択 list / 規約同意、 group の
-              一部
+              <strong>Checkbox</strong> — form submit で反映され、複数選択 list / 規約同意など group
+              の一部として使います。
             </li>
-            <li>"設定 page で実装" なら switch、 "form の中で多 select" なら checkbox</li>
+            <li>
+              "設定 page で実装" なら switch、"form の中で複数選択" なら checkbox を使います。
+            </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          <code>role="switch"</code> 必須 (screen reader が "ON / OFF" と読む)
+          <code>role="switch"</code> が必須です (screen reader が "ON / OFF" と読み上げます)。
         </>,
         <>
-          label 全体 click で toggle (<code>&lt;label&gt;</code> wrapper)
+          label 全体 click で toggle できるようにします (<code>&lt;label&gt;</code> wrapper)。
         </>,
-        'keyboard: Tab で focus、 Space / Enter で toggle (native checkbox 挙動)',
-        'track はあくまで visual、 真の state は隠れた input が保持 (keyboard で操作可能)',
+        'keyboard: Tab で focus、Space / Enter で toggle します (native checkbox 挙動)。',
+        'track はあくまで visual であり、真の state は隠れた input が保持します (keyboard で操作可能)。',
         <>
-          <code>:focus-visible</code> で 2px outline ring (track 周り)
+          <code>:focus-visible</code> で 2px outline ring (track 周り) を表示します。
         </>,
       ]}
       code={CODE}

@@ -13,7 +13,7 @@ const OPERATIONAL: readonly AxisRow[] = [
     density: 'comfortable',
     paddingScale: '1.25 (base × 1.25)',
     target: '1.1 (target × 1.1)',
-    useCase: 'reading mode / hero / onboarding / 短時間 burst で集中、 高 contrast 許容',
+    useCase: 'reading mode / hero / onboarding / 短時間 burst で集中、高 contrast 許容',
   },
   {
     density: 'default',
@@ -25,13 +25,13 @@ const OPERATIONAL: readonly AxisRow[] = [
     density: 'compact',
     paddingScale: '0.85 (base × 0.85)',
     target: '0.95 (target × 0.95)',
-    useCase: 'data table / dashboard / dev tool — 情報密度優先、 tap >= 44 維持',
+    useCase: 'data table / dashboard / dev tool — 情報密度優先、tap >= 44 維持',
   },
   {
     density: 'cozy',
     paddingScale: '0.7 (base × 0.7)',
     target: '0.85 (target × 0.85)',
-    useCase: 'terminal mode / log viewer / VP terminal — max info-density、 keyboard-first',
+    useCase: 'terminal mode / log viewer / VP terminal — max info-density、keyboard-first',
   },
 ] as const
 
@@ -63,7 +63,7 @@ const RUBRIC: readonly RubricItem[] = [
     category: 'Component 適用 articulate',
     criteria: [
       'spacing 系 (padding / gap / min-height) を `calc(base * scale)` で articulate',
-      'tap target >= 44px は cozy でも維持 (44 × 0.85 = 37.4 だが、 内部 hard min 44px 推奨)',
+      'tap target >= 44px は cozy でも維持 (44 × 0.85 = 37.4 だが、内部 hard min 44px 推奨)',
       'a11y minimum (focus 24px) を超えるよう scale 設計 (default の 32 × 0.85 = 27 で OK)',
       'font-size は density 影響なし (typography axis は density と独立)',
     ],
@@ -71,11 +71,11 @@ const RUBRIC: readonly RubricItem[] = [
   {
     category: 'Use-case mapping (4 mode × 3 density 例)',
     criteria: [
-      'app + default — 標準 chrome (sidebar / header / button、 記述メイン)',
-      'read + comfortable — long-form reading (memory view、 chat、 markdown render)',
-      'app + compact — dashboard / data table (情報密度優先、 tap 維持)',
-      'terminal + cozy — log viewer / VP terminal (max density、 keyboard-only)',
-      'editor + default — editor input (writer 思想、 default 程度の breathing)',
+      'app + default — 標準 chrome (sidebar / header / button、記述メイン)',
+      'read + comfortable — long-form reading (memory view、chat、markdown render)',
+      'app + compact — dashboard / data table (情報密度優先、tap 維持)',
+      'terminal + cozy — log viewer / VP terminal (max density、keyboard-only)',
+      'editor + default — editor input (writer 思想、default 程度の breathing)',
     ],
   },
 ] as const
@@ -89,12 +89,12 @@ export default function Density() {
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Density mode</h1>
         <p class="docs-page-lead">
-          <strong>4 mode (Typography axis) と直交する第 5 axis</strong>。{' '}
+          <strong>4 mode (Typography axis) と直交する第 5 axis</strong> です。{' '}
           <code>data-density="comfortable|default|compact|cozy"</code> を ancestor に articulate
-          すると、 内部 component の spacing scale (padding / gap / min-height) が一括 control。
-          dense interface 復権 trend (Stripe / Linear 2026) を 4 mode のまま吸収する。 詳細は{' '}
-          <A href="/foundations/typography">Typography</A> (4 mode 軸) と本 page (density 軸) の組合
-          せで articulate。
+          すると、内部 component の spacing scale (padding / gap / min-height) を一括で control
+          できます。dense interface 復権 trend (Stripe / Linear 2026) を 4 mode のまま吸収します。
+          詳細は <A href="/foundations/typography">Typography</A> (4 mode 軸) と本 page (density 軸)
+          の組み合わせで articulate しています。
         </p>
       </header>
 
@@ -103,8 +103,8 @@ export default function Density() {
         <p class="docs-page-helper">
           各 density を <strong>Density (名前)</strong> × <strong>Padding scale (× base)</strong> ×{' '}
           <strong>Target scale (a11y 維持)</strong> × <strong>Use-case (適用文脈)</strong> で
-          articulate。 Typography mode と独立、 直交 axis として 「同 mode + 異 density」 「異 mode
-          + 同 density」 が成立する設計。
+          articulate しています。Typography mode と独立した直交 axis として、「同 mode + 異
+          density」「異 mode + 同 density」が成立する設計です。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -138,7 +138,8 @@ export default function Density() {
         <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
         <p class="docs-page-helper">
           直交 articulate / cascade / component 適用 / use-case mapping の 4 軸で rubric を
-          articulate。 PR review で density 影響のある component はこの基準と照合。
+          articulate しています。PR review で density に影響のある component
+          はこの基準と照合します。
         </p>
         <dl class="docs-rubric">
           <For each={RUBRIC}>
@@ -161,8 +162,8 @@ export default function Density() {
       <section>
         <h2 class="docs-section-title">Live demo — 4 density × button / input / card</h2>
         <p class="docs-page-helper">
-          各 density で button / input / card がどう scale するか視認確認。 ancestor に
-          <code>data-density</code> を付けるだけで内部 component が一括追従。
+          各 density で button / input / card がどう scale するかを視認確認できます。ancestor に{' '}
+          <code>data-density</code> を付けるだけで内部 component が一括追従します。
         </p>
         <div
           style={{

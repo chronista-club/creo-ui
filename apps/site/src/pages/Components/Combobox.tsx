@@ -70,13 +70,14 @@ export default function Combobox() {
       title="Combobox"
       lead={
         <>
-          input + suggestion list の組合せ — type-ahead で候補を絞り込む UI。 native HTML{' '}
-          <code>&lt;input list="..."&gt;</code> + <code>&lt;datalist&gt;</code> で実装、 keyboard /
-          a11y / open-close は browser 自動、 JS-zero。 自前 dropdown より軽量、 OS UA stylesheet
-          を尊重するため Apple HIG / GNOME / Windows native 準拠。
+          input と suggestion list を組み合わせ、type-ahead で候補を絞り込む UI です。native HTML の{' '}
+          <code>&lt;input list="..."&gt;</code> + <code>&lt;datalist&gt;</code> で実装しており、
+          keyboard / a11y / 開閉制御は browser が自動で行う JS-zero 構成です。自前の dropdown
+          より軽量で、OS の UA stylesheet を尊重するため Apple HIG / GNOME / Windows の native
+          挙動に準拠します。
         </>
       }
-      playgroundHint="playground combobox の variant / size / disabled / label / placeholder を即時編集できる。"
+      playgroundHint="playground combobox の variant / size / disabled / label / placeholder を即時編集できます。"
       preview={
         <>
           <ComboboxLivePreview />
@@ -105,7 +106,8 @@ export default function Combobox() {
               <option value="Italy" />
             </datalist>
             <p class="creo-helper-text">
-              type で suggestion 表示、 free text 入力も可 (国名以外も入力可能)
+              入力すると suggestion が表示されます。free text
+              入力も可能です（国名以外も入力できます）。
             </p>
           </div>
 
@@ -140,30 +142,32 @@ export default function Combobox() {
         <DocSection title="Combobox vs Select vs Menu">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Combobox</strong> — input + suggestion、 free text 入力可、 type-ahead 検索
+              <strong>Combobox</strong> — input + suggestion の構成で、free text 入力と type-ahead
+              検索が可能です。
             </li>
             <li>
-              <strong>Select</strong> — 固定 option から 1 つ、 free text 不可 (将来 native
-              &lt;select&gt; wrap で対応予定)
+              <strong>Select</strong> — 固定の option から 1 つ選択します。free text
+              入力はできません（将来 native &lt;select&gt; wrap で対応予定です）。
             </li>
             <li>
-              <strong>Menu</strong> — action 群 (click で実行)、 input でない
+              <strong>Menu</strong> — action 群を並べて click で実行する UI であり、input
+              ではありません。
             </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          native <code>&lt;input list&gt;</code> + <code>&lt;datalist&gt;</code> → keyboard / arrow
-          / Enter は all-browser 自動
+          native の <code>&lt;input list&gt;</code> + <code>&lt;datalist&gt;</code> により、
+          keyboard / 矢印キー / Enter 操作は全 browser で自動対応します。
         </>,
         <>
-          <code>&lt;label for&gt;</code> + <code>id</code> で input と関連付け (form-field と 同
-          a11y rule)
+          <code>&lt;label for&gt;</code> と <code>id</code> で input を関連付けます（form-field
+          と同じ a11y ルールです）。
         </>,
-        'UA stylesheet で OS native dropdown が出る (Mac = Native pop、 Win = list 等)',
-        'option 数 ≤ 100 が実用、 大規模は server-side filter + custom UI 検討',
-        'datalist は visual customization 不可 (browser 制御)、 styling 必要なら別 component (将来)',
+        'UA stylesheet により OS native の dropdown が表示されます（Mac = Native pop、Win = list 等）。',
+        'option 数は 100 件以下が実用的です。大規模な候補には server-side filter + custom UI を検討してください。',
+        'datalist は browser 制御のため視覚的なカスタマイズができません。styling が必要な場合は別 component を検討してください。',
       ]}
       code={CODE}
     />

@@ -19,7 +19,8 @@ const PROPS = [
     attr: 'role',
     values: '"alert" / "status"',
     def: '—',
-    meaning: 'screen reader 通知。 error/warning は alert (即時)、 info/success は status',
+    meaning:
+      'screen reader への通知ロールです。error/warning は alert（即時）、info/success は status を指定します。',
   },
 ] as const
 
@@ -56,8 +57,8 @@ export default function Alert() {
   return (
     <ComponentDoc
       title="Alert"
-      lead="inline persistent status — 永続的に画面に残る通知 (toast と違い時間で消えない)。 form validation summary / page header / banner-like 用途に。 4 variant (info / success / warning / error)、 各々 15% tint bg + 30% border の透過レイヤー、 dark/light theme 自動追従。"
-      playgroundHint='playground alert の variant / strong / body を即時編集できる。role は variant に応じて自動 (warning/error → "alert"、 info/success → "status")。'
+      lead="画面に永続的に残る inline のステータス通知です（toast と違い時間経過では消えません）。form validation summary や page header、banner 的な用途に適しています。4 種類の variant（info / success / warning / error）を用意しており、それぞれ 15% tint bg + 30% border の透過レイヤーで dark/light theme に自動追従します。"
+      playgroundHint='playground alert の variant / strong / body を即時編集できます。role は variant に応じて自動設定されます（warning/error → "alert"、info/success → "status"）。'
       preview={
         <>
           <AlertLivePreview />
@@ -95,7 +96,7 @@ export default function Alert() {
                 ✕
               </span>
               <div class="creo-alert-content">
-                <strong>Error:</strong> ネットワークに接続できませんでした。 再試行してください。
+                <strong>Error:</strong> ネットワークに接続できませんでした。再試行してください。
               </div>
             </div>
           </div>
@@ -107,31 +108,35 @@ export default function Alert() {
         <DocSection title="Alert vs Toast">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Alert</strong> — page 内に permanent / persistent、 user が dismiss するまで
-              残る。 form summary / page banner
+              <strong>Alert</strong> — page 内に常駐し（permanent / persistent）、user が dismiss
+              するまで残ります。form summary や page banner に使います。
             </li>
             <li>
-              <strong>Toast</strong> — 時間で消える transient notification (3-5 秒)、 successful
-              action の feedback。 page 上に portal で出現
+              <strong>Toast</strong> — 一定時間で消える一時通知（3〜5 秒）で、successful action の
+              feedback に使います。page 上に portal として出現します。
             </li>
-            <li>「画面に残ってないと困る」 なら alert、 「行動の補足だけ」 なら toast</li>
+            <li>
+              「画面に残っていないと困る」なら Alert、「行動の補足だけ」なら Toast を選びます。
+            </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          <code>role="alert"</code> — 緊急 (warning / error) 即時通知、 screen reader 即読
+          <code>role="alert"</code> — 緊急（warning / error）の即時通知で、screen reader
+          が即座に読み上げます。
         </>,
         <>
-          <code>role="status"</code> — 緩やか (info / success) 通知、 polite read
+          <code>role="status"</code> — 緩やかな（info / success）通知で、polite に読み上げます。
         </>,
         <>
-          icon は <code>aria-hidden="true"</code> + <strong>必ず文字も併記</strong> (色 only NG)
+          icon には <code>aria-hidden="true"</code> を付け、色だけに頼らず
+          <strong>必ず文字も併記</strong>します。
         </>,
         <>
-          dismiss button があるなら <code>aria-label="閉じる"</code>
+          dismiss button を置く場合は <code>aria-label="閉じる"</code> を付与します。
         </>,
-        'error variant は form invalid summary としても使える (focus を最初の error field に)',
+        'error variant は form invalid summary としても使えます（最初の error field に focus を移します）。',
       ]}
       code={CODE}
     />

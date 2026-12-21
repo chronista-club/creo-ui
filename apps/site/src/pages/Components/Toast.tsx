@@ -79,8 +79,8 @@ export default function Toast() {
   return (
     <ComponentDoc
       title="Toast"
-      lead='時間で消える transient notification (3-5 秒)、 successful action の feedback / non- blocking error 等。 portal で画面端に出現、 6 placement 選択可。 Alert (永続) と異なり "見逃しても良い" 軽い情報、 重要決定は Dialog を使う。'
-      playgroundHint="playground toast の variant / icon / close button / title / message を即時編集できる。"
+      lead='時間で消える transient notification (3-5 秒) で、successful action の feedback や non-blocking error 等に使います。portal で画面端に出現し、6 placement から選択できます。Alert (永続) と異なり "見逃しても良い" 軽い情報向けであり、重要決定には Dialog を使います。'
+      playgroundHint="playground toast の variant / icon / close button / title / message を即時編集できます。"
       preview={
         <>
           <ToastLivePreview />
@@ -142,30 +142,33 @@ export default function Toast() {
         <DocSection title="Toast vs Alert vs Dialog">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Toast</strong> — 時間で消える、 軽い feedback、 user 対応不要 (見逃しても OK)
+              <strong>Toast</strong> — 時間で消える軽い feedback で、user 対応は不要です (見逃しても
+              OK)。
             </li>
             <li>
-              <strong>Alert</strong> — 永続、 page 内 banner、 user dismiss するまで残る
+              <strong>Alert</strong> — 永続する page 内 banner で、user が dismiss
+              するまで残ります。
             </li>
             <li>
-              <strong>Dialog</strong> — modal、 user 注意 hijack、 重要決定 (削除確認等)
+              <strong>Dialog</strong> — modal で user 注意を hijack します。重要決定 (削除確認等)
+              に使います。
             </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          severity に応じた role: <code>status</code> (info/success、 polite) / <code>alert</code>{' '}
-          (warning/error、 即時)
+          severity に応じた role を設定します: <code>status</code> (info/success、polite) /{' '}
+          <code>alert</code> (warning/error、即時)。
         </>,
         <>
-          icon は <code>aria-hidden</code>、 text と必ず併記 (色 only NG)
+          icon は <code>aria-hidden</code> とし、text と必ず併記します (色 only NG)。
         </>,
         <>
-          close button は <code>aria-label="閉じる"</code> 必須 (icon-only)
+          close button には <code>aria-label="閉じる"</code> が必須です (icon-only)。
         </>,
-        'auto-dismiss 時間は user dismiss を妨げない (hover で pause、 focus 中は extend)',
-        '多 stack 時 (3+) は old toast 上に新規 stack、 古いものを fade-out',
+        'auto-dismiss 時間は user dismiss を妨げないようにします (hover で pause、focus 中は extend)。',
+        '多 stack 時 (3+) は old toast 上に新規 stack し、古いものを fade-out します。',
       ]}
       code={CODE}
     />

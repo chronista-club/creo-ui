@@ -65,12 +65,13 @@ export default function FormField() {
       title="Form field"
       lead={
         <>
-          label + input + helper-text の composite。 input 単体でなく、 label/必須 indicator/ 補助
-          text/error message を一括管理する form の最小単位。 a11y は <code>&lt;label for&gt;</code>{' '}
-          + <code>id</code> + <code>aria-describedby</code> + <code>aria-invalid</code> で確立。
+          label + input + helper-text を組み合わせた composite です。input 単体ではなく、label・必須
+          indicator・補助 text・error message を一括管理する form の最小単位であり、a11y は{' '}
+          <code>&lt;label for&gt;</code> + <code>id</code> + <code>aria-describedby</code> +{' '}
+          <code>aria-invalid</code> で確立します。
         </>
       }
-      playgroundHint="playground form field の required / error state / label / helper text を即時編集できる。"
+      playgroundHint="playground form field の required / error state / label / helper text を即時編集できます。"
       preview={
         <>
           <FormFieldLivePreview />
@@ -114,18 +115,19 @@ export default function FormField() {
       tokens={TOKENS}
       accessibility={[
         <>
-          <code>&lt;label for="..."&gt;</code> + input <code>id</code> で関連付け (visible label)
+          <code>&lt;label for="..."&gt;</code> と input の <code>id</code> で可視 label
+          を関連付けます。
         </>,
         <>
-          error state は <code>aria-invalid="true"</code> + <code>aria-describedby="error-id"</code>{' '}
-          で error message を関連付け
+          error state では <code>aria-invalid="true"</code> と{' '}
+          <code>aria-describedby="error-id"</code> を使って error message を関連付けます。
         </>,
         <>
-          必須 indicator は visual のみでなく <code>required</code> 属性 + screen reader への text
-          説明
+          必須 indicator は視覚表現だけでなく、<code>required</code> 属性や screen reader 向けの
+          text 説明を併用します。
         </>,
-        'placeholder は label 代わりに使わない (focus 時に消える)',
-        'error は色だけでなく icon + text で重ね伝達 (色覚多様性配慮)',
+        'placeholder は focus 時に消えてしまうため、label の代わりには使わないでください。',
+        '色覚多様性への配慮として、error は色だけでなく icon と text を重ねて伝えます。',
       ]}
       code={CODE}
     />

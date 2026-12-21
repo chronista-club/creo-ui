@@ -61,12 +61,13 @@ export default function Checkbox() {
       title="Checkbox"
       lead={
         <>
-          複数選択可 binary state の form input。 native <code>&lt;input type="checkbox"&gt;</code>{' '}
-          を <code>accent-color</code> で brand 色に染める 最小実装、 keyboard / a11y は browser
-          標準。 indeterminate は JS で element に直接 set。
+          複数選択可能な binary state の form input です。native の{' '}
+          <code>&lt;input type="checkbox"&gt;</code> を <code>accent-color</code> で brand
+          カラーに染める最小実装で、keyboard / a11y は browser 標準に任せます。indeterminate は JS
+          から element に直接設定します。
         </>
       }
-      playgroundHint="playground checkbox の checked / disabled / label を即時編集できる。"
+      playgroundHint="playground checkbox の checked / disabled / label を即時編集できます。"
       preview={
         <>
           <CheckboxLivePreview />
@@ -94,16 +95,18 @@ export default function Checkbox() {
       tokens={TOKENS}
       accessibility={[
         <>
-          wrap で <code>&lt;label&gt;</code> ＋ child input、 click 範囲が label 全体に拡大
+          <code>&lt;label&gt;</code> で input を囲み、click 範囲を label 全体に広げます。
         </>,
-        'keyboard: Tab で focus、 Space で toggle (native)',
+        'keyboard: Tab で focus し、Space で toggle します（native 挙動）。',
         <>
-          <code>:focus-visible</code> で 2px outline (pointer click では出さない)
+          <code>:focus-visible</code> で 2px の outline を表示します（pointer click
+          では表示しません）。
         </>,
         <>
-          disabled は <code>disabled</code> 属性 (aria-disabled より真の disabled)
+          disabled には <code>disabled</code> 属性を使用します（aria-disabled より真の disabled
+          を優先します）。
         </>,
-        'indeterminate は visual cue のみ、 keyboard 操作で normal toggle に戻る (native)',
+        'indeterminate は視覚的な合図のみで、keyboard 操作を行うと通常の toggle に戻ります（native 挙動）。',
       ]}
       code={CODE}
     />

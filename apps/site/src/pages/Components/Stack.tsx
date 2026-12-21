@@ -83,13 +83,13 @@ export default function Stack() {
       title="Stack"
       lead={
         <>
-          子要素を一方向に並べる最小 layout primitive。 default vertical (column)、{' '}
-          <code>data-direction="horizontal"</code> で row。 gap / align / justify は 5-step token
-          (xs/s/m/l/xl)。 page level の section 並べ や form の field 列など form / dashboard /
-          editor 全般に汎用。
+          子要素を一方向に並べる最小 layout primitive です。default は vertical (column) で、{' '}
+          <code>data-direction="horizontal"</code> で row になります。gap / align / justify は
+          5-step token (xs/s/m/l/xl) です。page level の section 並べや form の field 列など、form /
+          dashboard / editor 全般に汎用的に使えます。
         </>
       }
-      playgroundHint="playground stack の direction / gap / align / justify / wrap を即時編集できる。"
+      playgroundHint="playground stack の direction / gap / align / justify / wrap を即時編集できます。"
       preview={
         <>
           <StackLivePreview />
@@ -157,12 +157,14 @@ export default function Stack() {
         <DocSection title="Stack vs Grid">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Stack</strong> — 1 axis に並べる、 簡潔、 flex base。 list / toolbar / form
+              <strong>Stack</strong> — 1 axis に並べる簡潔な flex base です。list / toolbar / form
+              に使います。
             </li>
             <li>
-              <strong>Grid</strong> — 2D layout、 column 数指定、 dashboard / image gallery
+              <strong>Grid</strong> — 2D layout で column 数を指定します。dashboard / image gallery
+              に使います。
             </li>
-            <li>「縦か横に並べたい」 なら Stack、 「行と列を持つ」 なら Grid</li>
+            <li>「縦か横に並べたい」なら Stack、「行と列を持つ」なら Grid を選びます。</li>
           </ul>
         </DocSection>
       }

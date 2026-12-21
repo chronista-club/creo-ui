@@ -2,8 +2,8 @@
 
 `creo-ui-inspector` は、Web（`@chronista-club/creo-ui-editor-host`）および GPUI（`creo-ui-gpui`）アプリの視覚パラメータを **画面を邪魔せずライブ調整し、追い込んだ差分を AI Agent へ構造化 Review 送信する** ためのネイティブ Inspector 基盤です。
 
-- **埋め込み共通ペイン（`InspectorPane`）**: Vantage Point の R-Peek 等へタイトルバー無し・0 Idle CPU で直接マウントする主流形態。
-- **単体ウィンドウ（`InspectorView` / `creo-inspector`）**: `InspectorPane` を薄いタイトルバー付きウィンドウで包んだスタンドアロン起動形態。
+- **埋め込み共通ペイン（`InspectorPane`）**: Vantage Point の R-Peek 等へタイトルバー無し・0 Idle CPU で直接マウントする主流形態です。
+- **単体ウィンドウ（`InspectorView` / `creo-inspector`）**: `InspectorPane` を薄いタイトルバー付きウィンドウで包んだスタンドアロン起動形態です。
 
 設計正本は [`docs/design/05-creo-inspector.md`](../design/05-creo-inspector.md) および [`docs/design/04-gpui-native-layer.md`](../design/04-gpui-native-layer.md) を参照してください。
 
@@ -12,25 +12,25 @@
 ## 1. 全体構造（3 層分離）
 
 1. **Layer 1 — App View（パラメータ仕様と Pick 青枠の SSOT）**
-   - **GPUI アプリ**: ルート要素に `CreoInspectableExt::controls(node_id, label, &[ControlDef], window, cx)` を 1 行差し込み、`CreoControlReaderExt::control(&SPEC)` で型安全に現在値を読む。任意で `CreoEditorHost::set_deck(kdl, luau, cx)` によりアプリ同梱 Deck を配信できる。
-   - **Web アプリ（Solid 2）**: `@chronista-club/creo-ui-editor-host` の `installLink(host, { deck })` で `ws://127.0.0.1:32000/link` へ接続（DEV モードの `apps/site` 等は `/_creo/link` 経由で自動接続）。コンポーネントノブは `--_<comp>__<knob>` 規約で自動収集される。
+   - **GPUI アプリ**: ルート要素に `CreoInspectableExt::controls(node_id, label, &[ControlDef], window, cx)` を 1 行差し込み、`CreoControlReaderExt::control(&SPEC)` で型安全に現在値を読みます。任意で `CreoEditorHost::set_deck(kdl, luau, cx)` によりアプリ同梱 Deck を配信できます。
+   - **Web アプリ（Solid 2）**: `@chronista-club/creo-ui-editor-host` の `installLink(host, { deck })` で `ws://127.0.0.1:32000/link` へ接続します（DEV モードの `apps/site` 等は `/_creo/link` 経由で自動接続されます）。コンポーネントノブは `--_<comp>__<knob>` 規約で自動収集されます。
 2. **Layer 2 — KDL × Luau Deck 層（8 スロット編成と 1→多マクロ配線）**
    - **3 段階解決優先順（無停止ホットリロード）**:
-     1. ローカル上書き: `~/.config/creo/decks/<app>.kdl`（＋任意 `<app>.luau`）— 保存即反映、構文エラー時は直前の正常 Deck を維持してエラー表示。
-     2. App 同梱 Deck: `SurfaceOutbound::Deck` / `InspectorPane::set_bundled_deck(...)`（各 256 KiB 上限）。
-     3. 自動構成（`AutoDerived`）: 未定義アプリも `.controls()` からそのまま動作。Rack 内 `[⚙]` → **`KDL を書き出す`** で 1 クリック雛形生成（Eject）できる。
-   - **8 スロット境界パディング**: KDL の各 `page` は 8 スロット（`BANK_SIZE = 8`）境界に自動整列され、Page 1 の空き席に Page 2 が混ざらない。
-   - **サンドボックス Luau**: `apply(control_id, val, app)` で 1 つの仮想マクロノブから複数の実 App フィールドを駆動可能。Review 差分は常に実 App フィールドの変更差分から算出される。
+     1. ローカル上書き: `~/.config/creo/decks/<app>.kdl`（＋任意 `<app>.luau`）— 保存すると即座に反映され、構文エラー時は直前の正常 Deck を維持してエラーを表示します。
+     2. App 同梱 Deck: `SurfaceOutbound::Deck` / `InspectorPane::set_bundled_deck(...)`（各 256 KiB 上限）を使用します。
+     3. 自動構成（`AutoDerived`）: 未定義アプリも `.controls()` からそのまま動作します。Rack 内 `[⚙]` → **`KDL を書き出す`** で 1 クリック雛形生成（Eject）ができます。
+   - **8 スロット境界パディング**: KDL の各 `page` は 8 スロット（`BANK_SIZE = 8`）境界に自動整列され、Page 1 の空き席に Page 2 が混ざりません。
+   - **サンドボックス Luau**: `apply(control_id, val, app)` で 1 つの仮想マクロノブから複数の実 App フィールドを駆動可能です。Review 差分は常に実 App フィールドの変更差分から算出されます。
 3. **Layer 3 — `InspectorPane` & 物理機材（LNX 経由）**
-   - **最上部 ROOT 固定**: `CreoRack`（`InspectRack`: `ROTO-CONTROL` ⇄ `AKAI LPD8`）が `InspectorPane` の `up_stack` 最上部に固定され、タブ切替やスクロールでも流れない。
+   - **最上部 ROOT 固定**: `CreoRack`（`InspectRack`: `ROTO-CONTROL` ⇄ `AKAI LPD8`）が `InspectorPane` の `up_stack` 最上部に固定され、タブ切替やスクロールでも流れません。
    - **1U Faceplate 統合コントロール**:
-     - **`[● Live / ○ Idle]`（One-Tap Live Sync）**: ON で `EditorMode::On`＋未起動の `GearBridge` を全経路自動起動（`hardware_toggle_handler(true)`）＋`ROTO` 優先・次点 `LPD8` を自動 Lease・Rack 自動展開。他アプリ占有時は 1 クリック **`[引き継ぐ]`** 導線を表示。OFF で Lease を即時解放して `1U` 折畳みへ戻る。
-     - **`[⚙]`（モノクロ Phosphor 設定トグル）**: Rack 筐体内にインライン設定パネルを展開（VP Hub / LNX ステータス、1 ライナー LNX `CreoSelect::dropdown`、Deck 構成表示 & **`[KDL を書き出す]`**）。独立 `Inspector テーマ` 切替は廃止され、常にホスト Window の `CreoTheme` へ追従する。
-     - **`< B1/4 >` & `^`（1U 折畳み）**: バンク移動および 1U 折畳み。0-surface 待機時も `1U` Rack + `[⚙]` が常駐する。
+     - **`[● Live / ○ Idle]`（One-Tap Live Sync）**: ON で `EditorMode::On`＋未起動の `GearBridge` を全経路自動起動（`hardware_toggle_handler(true)`）し、`ROTO` 優先・次点 `LPD8` の自動 Lease と Rack 自動展開を行います。他アプリ占有時は 1 クリックの **`[引き継ぐ]`** 導線を表示します。OFF で Lease を即時解放して `1U` 折畳みへ戻ります。
+     - **`[⚙]`（モノクロ Phosphor 設定トグル）**: Rack 筐体内にインライン設定パネルを展開します（VP Hub / LNX ステータス、1 ライナー LNX `CreoSelect::dropdown`、Deck 構成表示 & **`[KDL を書き出す]`**）。独立 `Inspector テーマ` 切替は廃止され、常にホスト Window の `CreoTheme` へ追従します。
+     - **`< B1/4 >` & `^`（1U 折畳み）**: バンク移動および 1U 折畳みを行います。0-surface 待機時も `1U` Rack + `[⚙]` が常駐します。
    - **Rack 直下 1 行タブバー（厳密 1 タブ = 1 バンク）**:
-     - 複数ページ KDL Deck 時は **Deck の各 `page` だけ** がテキストタブとして並び（例: 4 ページ = 4 タブ）、右端に `[🎨 Theme]`（`CreoIconName::Palette`）・`[◎ Pick]`・`[🔍 Search]` を配置。
-     - 下部タブクリック ⇄ 画面 Rack `< B1/4 >` ⇄ 物理 ROTO 4 バンク / 32 席ノブ操作が **双方向 1:1:1 同期**（検索・変更済みフィルタ中は全ページ横断を維持）。
-     - Deck 無し／1 ページのみの場合は従来の `Global | Theme | <components>` タブ構成を維持。
+     - 複数ページ KDL Deck 時は **Deck の各 `page` だけ** がテキストタブとして並び（例: 4 ページ = 4 タブ）、右端に `[🎨 Theme]`（`CreoIconName::Palette`）・`[◎ Pick]`・`[🔍 Search]` を配置します。
+     - 下部タブクリック ⇄ 画面 Rack `< B1/4 >` ⇄ 物理 ROTO 4 バンク / 32 席ノブ操作が **双方向 1:1:1 同期** します（検索・変更済みフィルタ中は全ページ横断を維持します）。
+     - Deck 無し／1 ページのみの場合は従来の `Global | Theme | <components>` タブ構成を維持します。
 
 ---
 
@@ -81,8 +81,8 @@ cd packages/inspector
 cargo run --release
 ```
 
-- **`vp-daemon` 未起動時**: `creo-inspector` 自身が `ws://127.0.0.1:32000/link` を待ち受ける。
-- **`vp-daemon` 起動中**: `ws://127.0.0.1:32000/link` の VP `LinkHub` に Controller Peer として自動相乗りし、`wire` 送信が有効になる（ポート変更: `--port 32010` / `CREO_LINK_PORT=32010`）。
+- **`vp-daemon` 未起動時**: `creo-inspector` 自身が `ws://127.0.0.1:32000/link` を待ち受けます。
+- **`vp-daemon` 起動中**: `ws://127.0.0.1:32000/link` の VP `LinkHub` に Controller Peer として自動相乗りし、`wire` 送信が有効になります（ポート変更: `--port 32010` / `CREO_LINK_PORT=32010`）。
 
 ---
 
@@ -94,7 +94,7 @@ cargo run --release
 | **AKAI LPD8 mk2** | Inspect 次点（ROTO 不在時は自動選択）・`NonMotorized` | Q-Link 8 ノブ（ソフトテイクオーバー Pickup + padding 内角丸 `ValueBar`）・感圧 RGB パッド（Velocity / Aftertouch `0xA0`/`0xD0` + 56-byte RGB SysEx 連続輝度変調） |
 | **KORG nanoKONTROL2** | Lane 専用（手動選択可）・`NonMotorized` | 8 ノブ（Pickup 方式）・トランスポートボタンによる Editor Mode / Pick / Bank / Reset / Send 制御 |
 
-- **Luau ドライバ無停止ホットリロード**: `~/.config/creo/midi/{roto,lpd8,nanokontrol2}.luau` に配置・保存すると再起動なしで即時反映される（構文エラー時は直前の正常 VM を維持）。
+- **Luau ドライバ無停止ホットリロード**: `~/.config/creo/midi/{roto,lpd8,nanokontrol2}.luau` に配置・保存すると再起動なしで即時反映されます（構文エラー時は直前の正常 VM を維持します）。
 
 ---
 
@@ -103,7 +103,7 @@ cargo run --release
 パラメータを変更するか 1 行メモを入力すると、最下部に **Send Dock** が立ち上がります：
 
 - **送信先ピッカー（`set_review_targets` 注入時）**:
-  - トリガーに **`(<Repo名>) <short_label>`**（例: `(Vantage Point) agy@smT`）を表示。
-  - クリックで 2 層スクロールリスト（`max-h: 260px`）を展開：上部に稼働中セッション（Repo 見出し配下に `● <short_label> <detail>`、`focused` に `現在` 印）、下部に折りたたみ `待機中 (N)`。
-  - **誤爆防止（送信後自動復帰）**: 既定はホストの `focused == true` セッションへ自動追従。別セッションを手動選択して送信した場合、送信完了後に手動上書きを自動クリアして現在フォーカス中のセッションへ復帰する。
-- **`wire 送信` / `MD コピー`**: 変更された実フィールドの変数名・初期値・現在値＋1 行メモを構造化 Markdown として対象 Agent へ送信（同時にクリップボードへも控えをコピー）。
+  - トリガーに **`(<Repo名>) <short_label>`**（例: `(Vantage Point) agy@smT`）を表示します。
+  - クリックで 2 層スクロールリスト（`max-h: 260px`）を展開し、上部に稼働中セッション（Repo 見出し配下に `● <short_label> <detail>`、`focused` に `現在` 印）、下部に折りたたみ `待機中 (N)` を表示します。
+  - **誤爆防止（送信後自動復帰）**: 既定ではホストの `focused == true` セッションへ自動追従します。別セッションを手動選択して送信した場合は、送信完了後に手動上書きを自動クリアして現在フォーカス中のセッションへ復帰します。
+- **`wire 送信` / `MD コピー`**: 変更された実フィールドの変数名・初期値・現在値＋1 行メモを構造化 Markdown として対象 Agent へ送信します（同時にクリップボードへも控えをコピーします）。
