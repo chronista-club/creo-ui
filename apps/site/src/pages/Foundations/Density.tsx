@@ -42,12 +42,12 @@ type RubricItem = {
 
 const RUBRIC: readonly RubricItem[] = [
   {
-    category: '4 mode と直交 (orthogonal)',
+    category: 'Typography と直交 (orthogonal)',
     criteria: [
-      'Typography mode (app/read/editor/terminal) は font stack 軸',
-      'Density mode (comfortable/default/compact/cozy) は spacing scale 軸',
-      '同 mode で density を 切替可能 (例: app + comfortable / app + compact)',
-      '同 density で mode を切替可能 (例: terminal + cozy / read + cozy)',
+      'Typography は単一 root font stack (--typography-family-sans) と size / role 軸で一本化',
+      'Density (comfortable / default / compact / cozy) は spacing scale 軸',
+      'font family や font-size を変えずに、同じ画面の余白密度だけを切替可能',
+      'theme 切替や component variant とも独立して組合せ可能',
     ],
   },
   {
@@ -69,13 +69,12 @@ const RUBRIC: readonly RubricItem[] = [
     ],
   },
   {
-    category: 'Use-case mapping (4 mode × 3 density 例)',
+    category: 'Use-case mapping (density 別の適用例)',
     criteria: [
-      'app + default — 標準 chrome (sidebar / header / button、記述メイン)',
-      'read + comfortable — long-form reading (memory view、chat、markdown render)',
-      'app + compact — dashboard / data table (情報密度優先、tap 維持)',
-      'terminal + cozy — log viewer / VP terminal (max density、keyboard-only)',
-      'editor + default — editor input (writer 思想、default 程度の breathing)',
+      'comfortable — long-form reading (memory view、chat、markdown render、onboarding)',
+      'default — 標準 chrome (sidebar / header / button、一般的な app surface)',
+      'compact — dashboard / data table (情報密度優先、tap >= 44px 維持)',
+      'cozy — log viewer / VP terminal (max density、keyboard-first 操作)',
     ],
   },
 ] as const
@@ -89,12 +88,13 @@ export default function Density() {
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Density mode</h1>
         <p class="docs-page-lead">
-          <strong>4 mode (Typography axis) と直交する第 5 axis</strong> です。{' '}
+          <strong>Typography と直交する spacing scale 軸</strong>です。{' '}
           <code>data-density="comfortable|default|compact|cozy"</code> を ancestor に articulate
           すると、内部 component の spacing scale (padding / gap / min-height) を一括で control
-          できます。dense interface 復権 trend (Stripe / Linear 2026) を 4 mode のまま吸収します。
-          詳細は <A href="/foundations/typography">Typography</A> (4 mode 軸) と本 page (density 軸)
-          の組み合わせで articulate しています。
+          できます。font family は単一 root font stack (<code>--typography-family-sans</code>)
+          に一本化されており、dense interface 復権 trend (Stripe / Linear 2026)
+          を余白密度の軸だけで吸収します。詳細は <A href="/foundations/typography">Typography</A>{' '}
+          も参照してください。
         </p>
       </header>
 
@@ -103,8 +103,8 @@ export default function Density() {
         <p class="docs-page-helper">
           各 density を <strong>Density (名前)</strong> × <strong>Padding scale (× base)</strong> ×{' '}
           <strong>Target scale (a11y 維持)</strong> × <strong>Use-case (適用文脈)</strong> で
-          articulate しています。Typography mode と独立した直交 axis として、「同 mode + 異
-          density」「異 mode + 同 density」が成立する設計です。
+          articulate しています。単一 root font stack や各 component variant と独立した直交 axis
+          として、同じ UI 構造のまま spacing の疎密だけを切り替えられる設計です。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">

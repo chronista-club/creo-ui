@@ -153,12 +153,12 @@ export default function MultiPlatform() {
         <pre class="docs-code">
           <code>{`// Sources/CreoUI/Generated/Tokens.swift
 public extension Color {
-    static let colorBrandPrimary = Color(red: 0.13, green: 0.74, blue: 0.50)
+    static let colorBrandPrimary = Color(red: 0.3804, green: 0.7725, blue: 0.5804)
 }
 
 public enum CreoUITokens {
     public static let spacingM: CGFloat = 18.0
-    public static let radiusM: CGFloat = 15.0
+    public static let radiusM: CGFloat = 8.0
 }`}</code>
         </pre>
 
@@ -169,14 +169,14 @@ public enum CreoUITokens {
         </p>
         <pre class="docs-code">
           <code>{`// src/generated/tokens.rs (include! 経由で lib.rs から取り込み)
-pub struct Rgb { pub r: u8, pub g: u8, pub b: u8 }
+pub struct Rgb { pub r: u8, pub g: u8, pub b: u8, pub a: u8 }
 
-pub const COLOR_BRAND_PRIMARY: Rgb = Rgb { r: 33, g: 189, b: 128 };
+pub const COLOR_BRAND_PRIMARY: Rgb = Rgb::new(97, 197, 148);
 pub const SPACING_M: f32 = 18.0;
-pub const RADIUS_M: f32 = 15.0;
+pub const RADIUS_M: f32 = 8.0;
 
 // ratatui interop (feature = "ratatui")
-use creo-ui::ratatui::{color, palette};
+use creo_ui::ratatui::{color, palette};
 let style = ratatui::style::Style::default()
     .fg(palette::brand_primary());`}</code>
         </pre>

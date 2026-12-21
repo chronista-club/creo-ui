@@ -33,4 +33,4 @@
 ## 4. ブランチ・リリース・設計境界
 - **二段ブランチ**: `nightly` = 開発 trunk（`<stage>/<slug>` から PR `--base nightly` → squash merge）、`main` = リリース専用。Issue 管理は `creo-memories`（文書・PR・commit は日本語）。
 - **手動 `*-v*` tag 厳禁**: 出荷は `nightly` で bump + `CHANGELOG.md` 更新後、`nightly → main` を merge commit で昇格させ `.github/workflows/release-tag.yml`（npm OIDC Trusted Publishing）に自動 tag・publish させる（`docs/design/release-flow.md`）。
-- **Editor Mode**: instance 名で呼ばず Content 非侵襲の universal overlay とする（`docs/design/editor-mode.md`）。`editor-host` は SolidJS 専用、`window.creoEditor` は DEV 既定のみ公開。Platform 約束は `docs/design/support-tiers.md` が正本。
+- **Editor Mode**: instance 名で呼ばず Content 非侵襲の universal overlay とする（`docs/design/editor-mode.md`）。`editor-host` は SolidJS 専用、`window.creoEditor` は `isLocalhostDev()`（`localhost` / `127.0.0.1` / `[::1]`）既定のみ公開。Platform 約束は `docs/design/support-tiers.md` が正本。

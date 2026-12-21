@@ -286,8 +286,8 @@ section + section {
 .padding(.top, CreoUITokens.marginL)    // Section 間
 
 /* Rust (token const) */
-creo-ui::SPACING_M   // → 18.0 (f32 px、 ratatui consumer は cell 換算で適用)
-creo-ui::MARGIN_L    // → 40.0`}</code>
+creo_ui::tokens::SPACING_M   // → 18.0 (f32 px、 ratatui consumer は cell 換算で適用)
+creo_ui::tokens::MARGIN_L    // → 40.0`}</code>
         </pre>
       </section>
     </>

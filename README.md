@@ -12,12 +12,13 @@ Support Tier（約束の強さの段階）の定義と運用は [docs/design/sup
 
 | Platform | Tier | Package | 配布先 | 出力 |
 |---|---|---|---|---|
-| Web (SolidJS 2.0 + CSS) | 1 | `@chronista-club/creo-ui` 他 4 公開 pkg | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui) | CSS custom properties (`tokens.css` / `components.css` / `utilities.css` / `token-shim.css`) + SolidJS `shells` / `controls` |
+| Web (SolidJS 2.0 + CSS) | 1 | `@chronista-club/creo-ui` 他 5 公開 pkg | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui) | CSS custom properties (`tokens.css` / `components.css` / `utilities.css` / `token-shim.css`) + SolidJS `shells` / `controls` |
 | Web (Editor Mode) | 1 | `@chronista-club/creo-ui-editor-host` | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui-editor-host) | Editor Mode SolidJS runtime (`EditorHostProvider` / `EditorLayer` / `bind` / Editor Link) |
 | Web (Layout / Icons / Frame) | 1 | `creo-ui-{layout,icons-web,frame}` (`@chronista-club/*`) | npmjs.com | 2D Pane layout engine・Iconify Solid adapter・3D Frame / FLIP / spring / timeline |
+| Web (Rhythm) | 1 | `@chronista-club/creo-ui-rhythm` | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui-rhythm) | 共通拍動（BPM）・Presence 入退場・`PresenceStage` |
 | Apple (iOS 17+ / macOS 14+ / watchOS 10+ / tvOS 17+) | 1 | `CreoUI` | SPM (GitHub repo 直接参照) | SwiftUI `Color` / `CreoUITokens` / `CreoTheme` (8 theme) / `.creoText()` / 基本 component |
 | Rust (Tokens / TUI / egui) | 1 | `creo-ui` | [crates.io](https://crates.io/crates/creo-ui) / GitHub | `pub const` 定義 + `CreoTheme` (8 theme) + `ratatui` / `egui` opt-in features |
-| Rust (Native Desktop GPUI) | 1 | `creo-ui-gpui` | GitHub (`packages/gpui`) | GPUI 0.3 (Metal / DirectX 11, Apache-2.0) 8 テーマ + 8 ネイティブプリミティブ |
+| Rust (Native Desktop GPUI) | 1 | `creo-ui-gpui` | GitHub (`packages/gpui`) | GPUI 0.3 (Metal / DirectX 11, Apache-2.0) 8 テーマ + 15 ネイティブプリミティブ |
 | Svelte | 2 | `@chronista-club/creo-ui-svelte` (予定) | 未リリース — 現状は CSS 層 (`tokens.css` / `components.css`) をそのまま利用 | 薄い wrapper (予定) |
 
 ## Consumer 向け: 使い方

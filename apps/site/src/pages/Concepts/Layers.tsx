@@ -1,43 +1,57 @@
 const REGION_TOKENS = [
   {
-    name: 'editor-mode.region.top-height',
-    value: '44px',
-    desc: 'TOP fixed height (compact, Content を大きく隠さない)',
+    name: 'editor-mode.region.border',
+    value: 'var(--color-surface-border)',
+    desc: 'Editor panel / control の輪郭色 (active theme に追従)',
   },
-  { name: 'editor-mode.region.bottom-height', value: '44px', desc: 'BOTTOM fixed height' },
-  {
-    name: 'editor-mode.region.left-width',
-    value: '240px',
-    desc: 'LEFT default width (collapsible)',
-  },
-  {
-    name: 'editor-mode.region.right-width',
-    value: '280px',
-    desc: 'RIGHT default width (collapsible)',
-  },
-  { name: 'editor-mode.region.padding', value: '12px', desc: '各 region の内側 padding' },
 ] as const
 
 const AXIS_TOKENS = [
   {
     name: 'editor-mode.axis.global',
     value: 'var(--color-brand-secondary)',
-    desc: 'TOP — 視線の起点 / 全体設定',
-  },
-  {
-    name: 'editor-mode.axis.past',
-    value: 'var(--color-semantic-info)',
-    desc: 'LEFT — 時系列過去 / 参照 / 元ソース',
+    desc: 'Global control accent (active theme の brand secondary に追従)',
   },
   {
     name: 'editor-mode.axis.future',
     value: 'var(--color-brand-primary)',
-    desc: 'RIGHT — 時系列未来 / ツール / 生成',
+    desc: 'Tool / interactive control accent (active theme の brand primary)',
+  },
+] as const
+
+const PANEL_TOKENS = [
+  {
+    name: 'editor-mode.panel.field-label',
+    value: 'var(--color-text-secondary)',
+    desc: 'Field label の text 色 (active theme の text secondary)',
   },
   {
-    name: 'editor-mode.axis.utility',
-    value: 'var(--color-text-tertiary)',
-    desc: 'BOTTOM — local utility / 粒度小',
+    name: 'editor-mode.panel.field-value',
+    value: 'var(--color-text-primary)',
+    desc: 'Field value の text 色 (active theme の text primary)',
+  },
+  {
+    name: 'editor-mode.panel.field-gap',
+    value: '8px',
+    desc: 'Field 同士の縦間隔',
+  },
+] as const
+
+const SELECTION_TOKENS = [
+  {
+    name: 'editor-mode.selection.outline-hover',
+    value: 'var(--color-brand-primary-subtle)',
+    desc: 'Editor mode 中の hover outline',
+  },
+  {
+    name: 'editor-mode.selection.outline-active',
+    value: 'var(--color-brand-primary)',
+    desc: '選択中の要素 outline (active theme の brand primary)',
+  },
+  {
+    name: 'editor-mode.selection.outline-width',
+    value: '2px',
+    desc: 'Selection outline の太さ',
   },
 ] as const
 
@@ -60,9 +74,11 @@ export default function Layers() {
         <div class="cu-col cu-gap-s docs-layers-stack">
           <div class="docs-layer-card docs-layer-editor">
             <div class="docs-layer-tag">overlay</div>
-            <div class="docs-layer-name">Editor Layer</div>
+            <div class="docs-layer-name">Editor Layer (Headless outline overlay)</div>
             <div class="docs-layer-meta">
-              <code>position: fixed</code> · z-index 上位 · Mode ON 時のみ可視
+              <code>position: fixed</code> · <code>z-index: 9998</code> ·{' '}
+              <code>pointer-events: none</code> · 選択・ホバー・sibling の 2px
+              枠のみ描画（操作パネルは外部 <code>creo-inspector</code> 等に分離）
             </div>
           </div>
           <div class="docs-layer-card docs-layer-content">
@@ -100,9 +116,10 @@ export default function Layers() {
             <strong>focus 干渉なし</strong> — Editor が user の text input focus を奪いません
           </li>
           <li>
-            <strong>OFF で完全消失</strong> — Mode OFF 時、Editor Layer は{' '}
-            <code>display: none</code> 相当で完全 unmount されます (visibility: hidden
-            ではありません)
+            <strong>OFF で outline を完全 unmount</strong> — Mode OFF 時、
+            <code>&lt;EditorLayer /&gt;</code> は{' '}
+            <code>&lt;Show when=&#123;mode() === 'on'&#125;&gt;</code> で outline 要素を unmount
+            し、container も <code>visibility: hidden</code> になるため画面上に一切残りません
           </li>
         </ul>
       </section>
@@ -174,8 +191,13 @@ export default function Layers() {
       </section>
 
       <section>
-        <h2 class="docs-section-title">Region tokens</h2>
-        <p class="docs-page-helper">寸法 (region.json):</p>
+        <h2 class="docs-section-title">Editor Mode tokens (tokens/editor-mode/*.json)</h2>
+        <p class="docs-page-helper">
+          現行の <code>&lt;EditorLayer /&gt;</code> は Headless な outline overlay として{' '}
+          <code>selection.*</code> を参照し、panel / region / axis 系 token は外部調整 UI
+          やテーマ追従の契約として定義されています。
+        </p>
+        <p class="docs-page-helper">領域輪郭 (region.json):</p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
             <tbody class="creo-table-body">
@@ -193,7 +215,7 @@ export default function Layers() {
             </tbody>
           </table>
         </div>
-        <p class="docs-page-helper">軸色 (axis.json) — 各 region の accent 色:</p>
+        <p class="docs-page-helper">軸色 (axis.json) — 制御軸の accent 色:</p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
             <tbody class="creo-table-body">
@@ -211,10 +233,49 @@ export default function Layers() {
             </tbody>
           </table>
         </div>
+        <p class="docs-page-helper">Panel 表示 (panel.json):</p>
+        <div class="docs-table-scroll">
+          <table class="creo-table" data-size="s">
+            <tbody class="creo-table-body">
+              {PANEL_TOKENS.map((t) => (
+                <tr class="creo-table-row">
+                  <td class="creo-table-cell">
+                    <code>{t.name}</code>
+                  </td>
+                  <td class="creo-table-cell">
+                    <code>{t.value}</code>
+                  </td>
+                  <td class="creo-table-cell">{t.desc}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p class="docs-page-helper">
-          axis 色は <strong>theme 切替に追従</strong> します — 例えば LEFT (past) は{' '}
-          <code>--color-semantic-info</code> を参照しているため、Sora theme なら sky blue、Old
-          School なら olive 系に変わります。
+          選択枠 (selection.json — Headless &lt;EditorLayer /&gt; が参照):
+        </p>
+        <div class="docs-table-scroll">
+          <table class="creo-table" data-size="s">
+            <tbody class="creo-table-body">
+              {SELECTION_TOKENS.map((t) => (
+                <tr class="creo-table-row">
+                  <td class="creo-table-cell">
+                    <code>{t.name}</code>
+                  </td>
+                  <td class="creo-table-cell">
+                    <code>{t.value}</code>
+                  </td>
+                  <td class="creo-table-cell">{t.desc}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="docs-page-helper">
+          axis 色は <strong>theme 切替に追従</strong> します — <code>axis.global</code> は{' '}
+          <code>--color-brand-secondary</code>、<code>axis.future</code> は{' '}
+          <code>--color-brand-primary</code> を参照しているため、active theme
+          に応じて自動で切り替わります。
         </p>
       </section>
 

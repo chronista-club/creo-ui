@@ -31,10 +31,14 @@ export default function EditorLab() {
         <h2 class="docs-section-title">操作方法</h2>
         <ul class="docs-bullet-list">
           <li>
-            <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) で Editor Mode を toggle します
+            <kbd>Ctrl+Shift+E</kbd> で Editor Mode を toggle します
           </li>
-          <li>右下に出る floating button からも切替できます</li>
-          <li>RIGHT panel の field を操作すると、下の preview に live 反映されます</li>
+          <li>
+            <code>&lt;EditorLayer /&gt;</code> は Headless の 2px 選択・ホバー枠オーバーレイとして
+            動作し、field の操作は <code>Editor Link</code> 経由で接続した外部の{' '}
+            <code>creo-inspector</code> 等から行います（操作すると下の preview に live
+            反映されます）
+          </li>
           <li>
             DevTools Console: <code>creoEditor.help()</code> で REPL コマンド一覧を確認できます
           </li>
@@ -59,41 +63,37 @@ export default function EditorLab() {
         <h2 class="docs-section-title">この component の構成</h2>
         <pre class="docs-code">
           <code>{`import {
+  EditorHostProvider,
+  EditorLayer,
   bind,
   number,
   cssVarNumberTarget,
   signalTarget,
   select,
-  boolean,
-  string,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
 
 function Demo() {
   // CSS variable に bind (live で全 consumer に反映)
   bind({
-    id: 'demo.cardRadius',
-    control: number({ variant: 'slider' }),
-    target: cssVarNumberTarget('--demo-card-radius', { min: 0, max: 32, unit: 'px' }),
-    initial: 12,
-    semantic: 'tool',
+    target: cssVarNumberTarget('demo.cardRadius', '--demo-card-radius', 12, 'px'),
+    control: number({ min: 0, max: 32, step: 1, unit: 'px', variant: 'slider' }),
+    placement: { semantic: 'tool', group: 'card', label: 'Card radius', order: 1 },
   })
 
   // Solid signal に bind (component 内のみ)
   const [elevation, setElevation] = createSignal('raised')
   bind({
-    id: 'demo.elevation',
-    control: select({ options: ['flat', 'raised', 'floating'] as const }),
     target: signalTarget('demo.elevation', elevation, setElevation),
-    initial: 'raised',
-    semantic: 'tool',
+    control: select(['flat', 'raised', 'floating'] as const),
+    placement: { semantic: 'tool', group: 'card', label: 'Elevation', order: 2 },
   })
 
   return <article data-elevation={elevation()}>...</article>
 }
 
-// Provider で囲んで Layer を render
-<EditorHostProvider config={{ exposeConsole: true }}>
+// Provider で囲んで Headless な EditorLayer を render
+<EditorHostProvider config={{ exposeConsole: true, link: true }}>
   <Demo />
   <EditorLayer />
 </EditorHostProvider>`}</code>
@@ -102,7 +102,7 @@ function Demo() {
 
       <section>
         <h2 class="docs-section-title">
-          Live design surface 機能 (@chronista-club/creo-ui-editor-host 0.4+)
+          Live design surface 機能 (@chronista-club/creo-ui-editor-host v0.15.0)
         </h2>
         <ul class="docs-bullet-list">
           <li>

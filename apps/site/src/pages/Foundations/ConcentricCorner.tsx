@@ -11,23 +11,26 @@ type AxisRow = {
 const OPERATIONAL: readonly AxisRow[] = [
   {
     useCase: 'Card 内 button',
-    formula: 'parent radius.m (15px) - parent padding spacing.m (18px) → calc',
+    formula: 'parent radius.m (8px) - parent padding spacing.m (18px) → calc',
     visible:
-      '親 padding が大きい (18 > 15) ため child radius が負数になり、結果は 0 (sharp) になります。親 radius を radius.l (22px) に格上げするか、padding を spacing.s (8px) に下げます。',
-    implementation: '`concentric("var(--radius-l)", "var(--spacing-s)")` → calc(22 - 8) = 14px',
+      '親 padding が大きい (18 > 8) ため child radius が負数 (-10px) になり、結果は 0 (sharp) になります。親 radius を radius.l (17.5px) に格上げして padding を spacing.s (8px) に抑えると 9.5px の丸みを確保できます。',
+    implementation: '`concentric("var(--radius-l)", "var(--spacing-s)")` → calc(17.5 - 8) = 9.5px',
   },
   {
     useCase: 'Modal / Dialog 内 panel',
-    formula: 'parent radius.l (22px) - parent padding spacing.l (24px) → calc',
+    formula: 'parent radius.l (17.5px) - parent padding spacing.l (24px) → calc',
     visible:
-      '同様に負数になるため、親 radius を radius.xl (28px) に格上げして child = 4px とします。',
-    implementation: '`concentric("var(--radius-xl)", "var(--spacing-l)")` → 28 - 24 = 4px',
+      'radius.l - spacing.l = -6.5px、さらに最大値の radius.xl (21.5px) でも 21.5 - 24 = -2.5px と負数になります。丸みを残すには padding を spacing.m (18px) 以下に下げて child = 3.5px (radius.xs) とします。',
+    implementation:
+      '`concentric("var(--radius-xl)", "var(--spacing-m)")` → calc(21.5 - 18) = 3.5px',
   },
   {
     useCase: 'Hero card 内 nested card',
-    formula: 'parent radius.xl (28px) - parent padding spacing.l (24px) → calc',
-    visible: 'child radius = 4px となり、hero の柔らかい外形に内側の panel が同心円で並びます。',
-    implementation: '`concentric("var(--radius-xl)", "var(--spacing-l)")` (xl に格上げで余裕)',
+    formula: 'parent radius.xl (21.5px) - parent padding spacing.s (8px) → calc',
+    visible:
+      'child radius = 13.5px となり、hero の柔らかい外形に内側の panel が同心円で並びます（spacing.l = 24px の場合は 21.5 - 24 = -2.5px となるため注意が必要です）。',
+    implementation:
+      '`concentric("var(--radius-xl)", "var(--spacing-s)")` → calc(21.5 - 8) = 13.5px',
   },
   {
     useCase: 'Avatar 内 status dot',
@@ -56,7 +59,7 @@ const RUBRIC: readonly RubricItem[] = [
     category: 'Formula (子 radius = 親 radius - 親 padding)',
     criteria: [
       '親 radius > 親 padding の関係を保つ (negative child radius は anti-pattern)',
-      '親 radius が小さい (m=15px) 場合、padding を spacing.s (8px) 以下に設計',
+      '親 radius が小さい (m=8px) 場合、padding を spacing.xs (4px) 以下にするか、親 radius を l (17.5px) に上げて設計',
       'multi-level nesting (grandparent → parent → child) は各 level で再帰計算',
       'special radius (none / full) では formula 適用外',
     ],
@@ -90,28 +93,28 @@ type FormulaRow = {
 
 const FORMULA_TABLE: readonly FormulaRow[] = [
   {
-    parentRadius: 'radius.s (8px)',
+    parentRadius: 'radius.m (8px)',
     parentPadding: 'spacing.xs (4px)',
-    childRadius: 'calc(8 - 4) = 4px (radius.xs)',
-    note: 'small button 内 inline icon — gentle nesting',
+    childRadius: 'calc(8 - 4) = 4px (radius.s)',
+    note: 'card 内 button / inline element — gentle nesting',
   },
   {
-    parentRadius: 'radius.m (15px)',
+    parentRadius: 'radius.l (17.5px)',
     parentPadding: 'spacing.s (8px)',
-    childRadius: 'calc(15 - 8) = 7px (≈ radius.s)',
-    note: 'card 内 button (small padding) — 7px は token に無いが calc で articulate',
+    childRadius: 'calc(17.5 - 8) = 9.5px',
+    note: 'modal / card 内 panel — 9.5px は token に無いが calc で調和',
   },
   {
-    parentRadius: 'radius.l (22px)',
+    parentRadius: 'radius.xl (21.5px)',
     parentPadding: 'spacing.m (18px)',
-    childRadius: 'calc(22 - 18) = 4px (radius.xs)',
-    note: 'modal 内 inline button — slim child radius',
+    childRadius: 'calc(21.5 - 18) = 3.5px (radius.xs)',
+    note: 'hero card 内 nested card — 最小の丸み (3.5px) を確保',
   },
   {
-    parentRadius: 'radius.xl (28px)',
+    parentRadius: 'radius.xl (21.5px)',
     parentPadding: 'spacing.l (24px)',
-    childRadius: 'calc(28 - 24) = 4px (radius.xs)',
-    note: 'hero card 内 nested card — tight nesting で margin に余裕',
+    childRadius: 'calc(21.5 - 24) = -2.5px (負数 → 0px 扱い)',
+    note: '不整合例: spacing.l (24px) が radius.xl (21.5px) を上回るため直角化 (padding を m 以下に調整)',
   },
   {
     parentRadius: 'radius.full (pill)',
@@ -257,13 +260,13 @@ export default function ConcentricCorner() {
           <article
             class="creo-card"
             style={{
-              padding: 'var(--spacing-l)',
+              padding: 'var(--spacing-s)',
               'border-radius': 'var(--radius-xl)',
             }}
           >
             <div
               style={{
-                'border-radius': 'calc(var(--radius-xl) - var(--spacing-l))',
+                'border-radius': 'calc(var(--radius-xl) - var(--spacing-s))',
                 background: 'var(--color-brand-primary-subtle)',
                 padding: 'var(--spacing-m)',
                 color: 'var(--color-text-primary)',
@@ -273,7 +276,7 @@ export default function ConcentricCorner() {
             >
               <strong>✓ Concentric</strong>
               <br />
-              parent radius xl - padding l = child 4px
+              parent radius xl (21.5px) - padding s (8px) = child 13.5px
             </div>
           </article>
 
@@ -281,7 +284,7 @@ export default function ConcentricCorner() {
           <article
             class="creo-card"
             style={{
-              padding: 'var(--spacing-l)',
+              padding: 'var(--spacing-s)',
               'border-radius': 'var(--radius-xl)',
             }}
           >
@@ -298,7 +301,7 @@ export default function ConcentricCorner() {
             >
               <strong>✗ Anti-pattern</strong>
               <br />
-              parent radius xl, child radius l (random、 食い込む)
+              parent radius xl (21.5px), child radius l (17.5px、random で食い込む)
             </div>
           </article>
         </div>
@@ -309,34 +312,34 @@ export default function ConcentricCorner() {
         <pre class="docs-code">
           <code>{`/* CSS — calc() で articulate */
 .parent {
-  border-radius: var(--radius-xl);
-  padding: var(--spacing-l);
+  border-radius: var(--radius-xl); /* 21.5px */
+  padding: var(--spacing-m);       /* 18px (spacing-l=24px だと 21.5-24=-2.5px で負数) */
 }
 .parent .child {
-  border-radius: calc(var(--radius-xl) - var(--spacing-l));
+  border-radius: max(0px, calc(var(--radius-xl) - var(--spacing-m))); /* 3.5px */
 }
 
 /* TS helper (@chronista-club/creo-ui-editor-host) */
 import { concentric, concentricTokens } from '@chronista-club/creo-ui-editor-host'
 
 // String 引数版
-concentric('var(--radius-xl)', 'var(--spacing-l)')
-// → 'calc(var(--radius-xl) - var(--spacing-l))'
+concentric('var(--radius-xl)', 'var(--spacing-m)')
+// → 'calc(var(--radius-xl) - var(--spacing-m))' (= 3.5px)
 
 // Token key shortcut 版
-concentricTokens('xl', 'l')
-// → 'calc(var(--radius-xl) - var(--spacing-l))'
+concentricTokens('xl', 'm')
+// → 'calc(var(--radius-xl) - var(--spacing-m))'
 
 // Custom prefix
-concentricTokens('xl', 'l', { radiusPrefix: '--my-radius-', paddingPrefix: '--my-pad-' })
+concentricTokens('xl', 'm', { radiusPrefix: '--my-radius-', paddingPrefix: '--my-pad-' })
 
 /* Apple SwiftUI — default で concentric */
 .cornerRadius(CreoUITokens.radiusXl)  // 子が同 modifier で nested の場合 default 計算
 
 /* Rust (手計算) */
-let parent_radius = creo-ui::RADIUS_XL;
-let parent_padding = creo-ui::SPACING_L;
-let child_radius = parent_radius - parent_padding;  // 4.0`}</code>
+let parent_radius = creo_ui::tokens::RADIUS_XL;   // 21.5
+let parent_padding = creo_ui::tokens::SPACING_M; // 18.0 (SPACING_L=24.0 だと -2.5)
+let child_radius = (parent_radius - parent_padding).max(0.0);  // 3.5`}</code>
         </pre>
       </section>
     </>

@@ -141,9 +141,9 @@ setGaze(undefined)                // Frame.gaze に戻す`}</code>
         </pre>
         <GazeLivePreview />
         <p class="docs-page-helper">
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か鉛筆 toggle で Editor Mode を ON
-          にすると、inspector パネルの slider で消失点 X / 水平線 Y / perspective を精密調整できます
-          (stage ドラッグと同じ gaze を双方向 sync します)。{' '}
+          <kbd>Ctrl+Shift+E</kbd> か鉛筆 toggle で Editor Mode を ON にすると、接続した外部{' '}
+          <code>creo-inspector</code> 等の slider で消失点 X / 水平線 Y / perspective
+          を精密調整できます (stage ドラッグと同じ gaze を双方向 sync します)。{' '}
           <code>perspective-origin: {'{gaze.x}% {gaze.y}%'}</code> — horizon (<code>gaze.y</code>)
           を境に上が sky (奥)、下が ground です。<code>prefers-reduced-motion</code> では grid
           の追従 transition を切ります (F-4 も原則 8 の契約下にあります)。

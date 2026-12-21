@@ -124,7 +124,7 @@ function CardPanel() {
   <EditorLayer />
 </EditorHostProvider>
 
-// Ctrl+Shift+E で Editor Mode toggle、 RIGHT panel で field 操作
+// Ctrl+Shift+E で Editor Mode toggle（<EditorLayer /> は Headless 枠表示、field 操作は外部 creo-inspector 等で実行）
 
 // 注意: bind は field 登録時に initial を document root へ適用する。
 // 対象は app 固有の var (--app-*) にすること。design token (--spacing-m 等) を
@@ -152,13 +152,13 @@ Text("Hi").foregroundColor(.colorBrandPrimary)
 
 # Rust (Cargo)
 [dependencies]
-creo-ui = "0.3"
+creo-ui = "0.12"
 # 必要に応じて feature flag
-# creo-ui = { version = "0.3", features = ["ratatui"] }
+# creo-ui = { version = "0.12", features = ["ratatui"] }
 
 // Rust
-use creo-ui::tokens;
-let primary = tokens::COLOR_BRAND_PRIMARY;  // Rgb { r, g, b }
+use creo_ui::tokens;
+let primary = tokens::COLOR_BRAND_PRIMARY;  // Rgb { r, g, b, a }
 let m = tokens::SPACING_M;                  // f32 px (5 tier 中央)`}</code>
         </pre>
         <p class="docs-page-helper">

@@ -36,7 +36,8 @@ const DECISIONS = [
   {
     id: 'D-7',
     topic: 'Mode toggle',
-    decision: '手動のみ (keyboard / floating button / programmatic API / MCP)、 自動 ON なし',
+    decision:
+      '手動のみ (keyboard / app toggle / programmatic API / Editor Link・MCP)、 自動 ON なし',
   },
   { id: 'D-8', topic: 'Mode OFF の挙動', decision: 'Editor Layer 完全不可視、 field 値は保持' },
   {
@@ -148,9 +149,12 @@ export default function EditorMode() {
         </p>
         <h3>How it shows up</h3>
         <p>
-          ON 経路は明示的な 4 つのみです: keyboard shortcut (<code>Ctrl+Shift+E</code>)、floating
-          button、programmatic <code>host.mode.enable()</code>、MCP <code>editor_mode_enter</code>
-          。dev / production の区別はなく、user の意思のみで切替えます。
+          ON 経路は明示的な操作のみです: keyboard shortcut (<code>Ctrl+Shift+E</code>)、app 側の
+          toggle UI（docs site では <code>&lt;EditorModeToggle /&gt;</code>）、programmatic{' '}
+          <code>host.enable()</code>（Console REPL の <code>window.creoEditor.mode.enable()</code>{' '}
+          とは異なり <code>EditorHost</code> 本体は直下の <code>host.enable()</code> を呼びます）、
+          外部 <code>creo-inspector</code> / MCP (<code>host.mcp.enable()</code>)。dev / production
+          の区別はなく、user の意思のみで切替えます。
         </p>
       </Decision>
 
@@ -209,10 +213,11 @@ export default function EditorMode() {
           実装 — @chronista-club/creo-ui-editor-host (Web reference)
         </h2>
         <p class="docs-page-helper">
-          SolidJS で書かれた Web reference runtime です。<code>EditorHostProvider</code> +{' '}
-          <code>EditorLayer</code> + <code>bind()</code> + Console REPL (
-          <code>window.creoEditor</code>) + Auto-discover + URL share + Cross-tab sync
-          を提供しています。<A href="/lab/editor">Playground</A> で実演しています。
+          SolidJS で書かれた Web reference runtime です。<code>EditorHostProvider</code> + Headless
+          な選択・ホバー枠を描く <code>EditorLayer</code> + <code>bind()</code> + Console REPL (
+          <code>window.creoEditor</code>) + Auto-discover + URL share + Cross-tab sync + 外部調整 UI
+          （<code>creo-inspector</code> 等）と繋ぐ <code>Editor Link</code> を提供しています。
+          <A href="/lab/editor">Playground</A> で実演しています。
         </p>
         <pre class="docs-code">
           <code>{`import { EditorHostProvider, EditorLayer, bind, number, cssVarNumberTarget } from '@chronista-club/creo-ui-editor-host'

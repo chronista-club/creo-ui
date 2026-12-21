@@ -32,9 +32,10 @@ export default function FrameLab() {
         <h2 class="docs-section-title">Gaze (視線 / horizon) Live Preview — F-4</h2>
         <p class="docs-page-helper">
           <code>Frame.gaze</code> + <code>useFrame().setGaze</code> の実 runtime です。stage
-          を掴んで注視点を動かす (ドラッグ) か、<kbd>Ctrl+Shift+G</kbd> / 鉛筆 toggle で Editor Mode
-          を ON にすると、パネルの slider (消失点 X / 水平線 Y / perspective) で精密調整できます
-          (双方向 sync)。→ <A href="/concepts/frame-system">F-4 視線の概念</A> も参照してください。
+          を掴んで注視点を動かす (ドラッグ) か、<kbd>Ctrl+Shift+E</kbd> / 鉛筆 toggle で Editor Mode
+          を ON にすると、接続した外部 <code>creo-inspector</code> 等の slider (消失点 X / 水平線 Y
+          / perspective) で精密調整できます (双方向 sync)。→{' '}
+          <A href="/concepts/frame-system">F-4 視線の概念</A> も参照してください。
         </p>
         <GazeLivePreview />
       </section>

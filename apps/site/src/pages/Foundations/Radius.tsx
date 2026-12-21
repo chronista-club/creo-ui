@@ -248,13 +248,13 @@ export default function Radius() {
 /* concentric helper (@chronista-club/creo-ui-editor-host) */
 import { concentric } from '@chronista-club/creo-ui-editor-host'
 const childRadius = concentric(parentRadius, parentPadding)
-// e.g. parent radius=15, parent padding=8 → child radius=7
+// e.g. parent radius=8, parent padding=4 → child radius=4
 
 /* Swift */
 .cornerRadius(CreoUITokens.radiusM)
 
 /* Rust (token const) */
-creo-ui::RADIUS_M  // → 15.0 (f32 px)`}</code>
+creo_ui::tokens::RADIUS_M  // → 8.0 (f32 px)`}</code>
         </pre>
       </section>
     </>

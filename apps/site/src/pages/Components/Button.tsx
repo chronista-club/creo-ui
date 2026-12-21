@@ -101,10 +101,10 @@ export default function Button() {
       }
       previewHelper={
         <>
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode を ON
-          にすると、floating inspector panel から playground button の variant / size / label /
-          state を即時編集できます。「画面から選ぶ」を押してから playground button を click
-          すると、その instance に field が絞られます（selection）。詳細は{' '}
+          <kbd>Ctrl+Shift+E</kbd> か下の toggle で Editor Mode を ON にすると、外部{' '}
+          <code>creo-inspector</code>（<code>Editor Link</code> 経由）から playground button の
+          variant / size / label / state を即時編集できます。「画面から選ぶ」を押してから playground
+          button を click すると、その instance に field が絞られます（selection）。詳細は{' '}
           <A href="/concepts/editor-mode">Editor Mode protocol</A> も参照してください。
           <br />
           padding / corner radius は編集対象にしていません。button.css は上書き用の tweak var（

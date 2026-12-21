@@ -17,7 +17,7 @@ const OPERATIONAL: readonly AxisRow[] = [
       'inline mark / dense list / button leading icon / dev tool aesthetic — text-flow に並ぶ',
   },
   {
-    system: '<Icon> (@chronista-club/creo-ui-icons-web、 Iconify-based)',
+    system: '<CreoIcon> (@chronista-club/creo-ui-icons-web、 Iconify-based)',
     source:
       'Iconify 9 set (mingcute/iconoir/ph/svg-spinners/codicon/simple-icons/flagpack/noto/bi)',
     fidelity: 'multi-color、SVG-based、stroke 制御可、dynamic',
@@ -121,7 +121,8 @@ export default function Iconography() {
           (System / Source / Fidelity / Use-case) で articulate しています。size scale は{' '}
           <A href="/foundations/typography">typography.icon</A> の 5 tier を bind します。inline /
           dense は <code>.creo-ui-icon</code> CSS class、hero / multi-color は{' '}
-          <code>@chronista-club/creo-ui-icons-web</code> の <code>&lt;Icon&gt;</code> を選択します。
+          <code>@chronista-club/creo-ui-icons-web</code> の <code>&lt;CreoIcon&gt;</code>{' '}
+          を選択します。
         </p>
       </header>
 
@@ -283,8 +284,8 @@ export default function Iconography() {
 </button>
 
 <!-- Iconify SVG (@chronista-club/creo-ui-icons-web、 separate package) -->
-import { Icon } from '@chronista-club/creo-ui-icons-web'
-<Icon set="mingcute" name="star-fill" size="m" variant="warning" />
+import { CreoIcon } from '@chronista-club/creo-ui-icons-web'
+<CreoIcon name="mingcute:star-fill" size={40} color="var(--color-semantic-warning)" />
 
 /* CSS — color customize */
 .my-icon {
