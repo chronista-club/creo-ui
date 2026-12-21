@@ -1,7 +1,7 @@
 # Creo Character (`@chronista-club/creo-character`)
 
-Status: Draft — 2026-12-21
-Memory: Action `mem_1CiEy6aLxXKK1Jf7whGQH1` / 3-repo contract `mem_1CiExojnWA9R9RJ65vCAfL` / Spec `mem_1CfcsxDHYBxDWyiWbseZ3j` / Design `mem_1CfcthaSiHjWhjr8JCBZ5f`
+Status: Active — 2026-12-22
+Memory: Action `mem_1CiEy6aLxXKK1Jf7whGQH1` / Release `mem_1CiF5dNtgTe5bVs2Hc8LKr` / 3-repo contract `mem_1CiExojnWA9R9RJ65vCAfL` / Spec `mem_1CfcsxDHYBxDWyiWbseZ3j` / Design `mem_1CfcthaSiHjWhjr8JCBZ5f`
 Related: [`docs/design/rhythm.md`](./rhythm.md), [`docs/guide/00-agent-entry.md`](../guide/00-agent-entry.md)
 
 ## 1. Overview (Why & Scope)

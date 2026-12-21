@@ -461,6 +461,30 @@ export function CreoCharacterEditor(props: CreoCharacterEditorProps): JSX.Elemen
               />
               <span>口の色</span>
             </label>
+            <Show when={Boolean(persona().style.accent || currentType().defaultPalette.accent)}>
+              <label class="cu-char-color-item">
+                <input
+                  type="color"
+                  class="cu-char-color-input"
+                  value={
+                    persona().style.accent ??
+                    currentType().defaultPalette.accent ??
+                    persona().style.cheek.color
+                  }
+                  disabled={isDisabled()}
+                  onInput={(e) =>
+                    commitPersona({
+                      ...persona(),
+                      style: {
+                        ...persona().style,
+                        accent: e.currentTarget.value,
+                      },
+                    })
+                  }
+                />
+                <span>アクセント</span>
+              </label>
+            </Show>
           </div>
 
           <div class="cu-char-presets">

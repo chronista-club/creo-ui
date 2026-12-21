@@ -5,6 +5,22 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## CreoPersona v1 & creo-character 新設・Swift タブ/レール拡充・ROTO バンク同期 (2026-12-22) — character v0.1.0
+
+> **character `0.1.0`（新規: `@chronista-club/creo-character`）** を release。`web` (`0.35.0`) / `editor-host` (`0.15.0`) / `layout` (`0.4.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `icons-web` (`0.2.0`) / `rust` (`0.12.0`) は機能変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/inspector` (`creo-inspector`)・`.vp.kdl` もあわせて `main` へ昇格。
+
+- **character (`@chronista-club/creo-character` 0.1.0 新設)**:
+  - 3 repo 協調（`modeling-factory` × `creo-ui/packages/character` × `chronista-hub`）に基づき、`CharacterType` カタログ v1（`creo-cloud` / `creo-cat` / `creo-mochi` / `creo-star` 4 種内蔵 & 外部 JSON 注入、`shader: fluffy/smooth/matte/glossy`、`parts[].height/rotation`、`defaultPalette.accent`、`presets[].faceLayout`）と `CreoPersona` v1（16 KiB・値域・`motion` ホワイトリスト検証、旧 `CUStyle` 互換、URL state 往復）から Web 上のどこでも同じキャラクターを再現するパッケージを新設 (#265, #266)。
+  - `.` / `./core`（Three/DOM/Solid ゼロ依存の純粋計算コア：段 3 存在軸 `arriving/present/leaving/away` & 登場の拍、段 4 感情 3 軸 `kimochi/tension/natsuki` 平常点回帰力学＋注意軸 `idle/notice/greet/shy`＋`setMood()`＋直交合成、段 6 `prefers-reduced-motion` / `lowPower` 減衰＋純粋 SVG モデル）、`./three`（Three.js 汎用 3D アクター＆背面タブ保護ビューポート）、`./solid`（SolidJS 2.0 `<CreoCharacterStage>` / `<CreoCharacterSvg>` / `<CreoCharacterEditor>`）、および `./styles.css`（`script-src 'self'; style-src 'self'` CSP 完全互換・inline `style` 属性ゼロ）を分離提供 (#265, #266)。
+- **Swift (`packages/swift` — `CreoUI`)**:
+  - ピン留めタブ × N ＋ 追従プレビュー × 1 の `CUPinnableTabBar` / `CUPinnableTabState` を追加 (#262)。
+  - `CURail` にホバー 0 秒で出るピルラベルを追加 (#264)。
+- **Inspector (`packages/inspector` — `creo-inspector`)**:
+  - `lnx` `SelectGearPage` 連携により UI タブ / `< B1/4 >` 切替から物理 ROTO Page 1〜4 を自動切替 (#261)。
+- **ガイド・ブランド基盤**:
+  - Consumer Agent 向け 1 枚地図 (`docs/guide/00-agent-entry.md`) と入口カバレッジ検査を追加 (#260)。
+  - VP マニフェスト (`.vp.kdl`) と Motion ID アイコン (`assets/brand/icon.luau`) を追加 (#263)。
+
 ## 共有アイコン SSOT・creo-ui-rhythm・CreoRack ROOT 統合・Review 2層ピッカー (2026-12-18) — web v0.35.0 / editor-host v0.15.0 / icons-web v0.2.0 / rust v0.12.0 / rhythm v0.1.0
 
 > **web `0.35.0`** / **editor-host `0.15.0`** / **icons-web `0.2.0`** / **rust `0.12.0`** / **rhythm `0.1.0`（新規）** を release。`layout` (`0.4.0`) / `frame` (`0.5.0`) は機能変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`) もあわせて `main` へ昇格。

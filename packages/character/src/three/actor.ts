@@ -89,11 +89,12 @@ interface BuiltPartEntry {
   mesh: THREE.Mesh
   material: THREE.ShaderMaterial
   geometry: THREE.BufferGeometry
+  baseRotZ: number
 }
 
 function buildGeometryForPart(spec: CharacterPartSpec): THREE.BufferGeometry {
   if (spec.kind === 'capsule') {
-    return new THREE.CapsuleGeometry(spec.radius, spec.length ?? spec.radius, 12, 20)
+    return new THREE.CapsuleGeometry(spec.radius, spec.height ?? spec.length ?? spec.radius, 12, 20)
   }
   const segs = spec.radius >= 0.4 ? 24 : 14
   return new THREE.SphereGeometry(spec.radius, segs, segs)
@@ -148,14 +149,18 @@ export function createCharacterActor(
   const rebuildParts = () => {
     disposeParts()
     for (const spec of characterType.parts) {
-      const color = resolvePartRoleColor(spec.role, persona)
+      const color = resolvePartRoleColor(spec.role, persona, characterType)
       const material = createFluffyMaterial(color, spec.opacity, characterType.shader)
       const geometry = buildGeometryForPart(spec)
       const mesh = new THREE.Mesh(geometry, material)
       mesh.position.set(spec.position[0], spec.position[1], spec.position[2])
       mesh.scale.set(spec.scale[0], spec.scale[1], spec.scale[2])
+      const rx = THREE.MathUtils.degToRad(spec.rotation?.[0] ?? 0)
+      const ry = THREE.MathUtils.degToRad(spec.rotation?.[1] ?? 0)
+      const rz = THREE.MathUtils.degToRad(spec.rotation?.[2] ?? 0)
+      mesh.rotation.set(rx, ry, rz)
       group.add(mesh)
-      partEntries.push({ spec, mesh, material, geometry })
+      partEntries.push({ spec, mesh, material, geometry, baseRotZ: rz })
     }
     // Keep faceRig attached on top
     if (!group.children.includes(faceRig.group)) {
@@ -165,7 +170,7 @@ export function createCharacterActor(
 
   const refreshPartColors = () => {
     for (const entry of partEntries) {
-      const color = resolvePartRoleColor(entry.spec.role, persona)
+      const color = resolvePartRoleColor(entry.spec.role, persona, characterType)
       entry.material.uniforms.uColor?.value.set(color)
     }
   }
@@ -237,14 +242,19 @@ export function createCharacterActor(
       if (u.uOpacity) u.uOpacity.value = entry.spec.opacity * frame.bodyOpacity
       if (u.uTransmittance) u.uTransmittance.value = frame.transmittance
       if (u.uNoiseAmp) {
-        u.uNoiseAmp.value = characterType.shader === 'fluffy' ? frame.noiseAmp : 0
+        u.uNoiseAmp.value =
+          characterType.shader === 'fluffy'
+            ? frame.noiseAmp
+            : characterType.shader === 'smooth'
+              ? 0
+              : frame.noiseAmp * 0.25
       }
 
       if (entry.spec.role === 'tail') {
         if (tailIndex === 0) {
-          entry.mesh.rotation.z = frame.tailRotationZ
+          entry.mesh.rotation.z = entry.baseRotZ + frame.tailRotationZ
         } else {
-          entry.mesh.rotation.z = frame.tailTipRotationZ
+          entry.mesh.rotation.z = entry.baseRotZ + frame.tailTipRotationZ
           entry.mesh.position.x = entry.spec.position[0] + frame.tailTipOffsetX
         }
         tailIndex++
