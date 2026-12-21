@@ -10,6 +10,8 @@
 | `packages/layout` | `@chronista-club/creo-ui-layout` | `layout-v*`（2D Pane layout + Solid `PaneStage`） |
 | `packages/icons-web` | `@chronista-club/creo-ui-icons-web` | `icons-web-v*`（Iconify Solid adapter） |
 | `packages/frame` | `@chronista-club/creo-ui-frame` | `frame-v*`（3D Frame / FLIP / spring / timeline） |
+| `packages/rhythm` | `@chronista-club/creo-ui-rhythm` | `rhythm-v*`（共通拍動・Presence・`PresenceStage`） |
+| `packages/character` | `@chronista-club/creo-character` | `character-v*`（`CreoPersona` v1・Three.js/SVG・Solid エディタ） |
 | `packages/vision` | `creo-ui-vision` | 未公開（MediaPipe + One-Euro Filter） |
 | `packages/swift` | `CreoUI` (SPM) | root `Package.swift`（8 theme + SwiftUI 基本部品） |
 | `packages/rust` | `creo-ui` (crates.io) | `rust-v*`（`tokens` + 8 `CreoTheme` + `ratatui` / `egui`） |
