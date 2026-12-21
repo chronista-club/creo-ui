@@ -97,4 +97,15 @@ describe('Three.js CharacterActor (./three)', () => {
     expect(kun.group.scale.x).toBeCloseTo(defaultPersona.style.scale, 4)
     kun.dispose()
   })
+
+  test('modeling-factory の 4 タイプ (fluffy / matte / glossy, capsule height & Euler deg rotation) をすべて 3D 構築できる', () => {
+    const actor = createCharacterActor(defaultPersona, { arrivalVariant: 'reenter' })
+    for (const typeId of ['creo-cat', 'creo-mochi', 'creo-star', 'creo-cloud']) {
+      actor.setPersona({ ...defaultPersona, typeId })
+      const frame = actor.step(0.5)
+      expect(Number.isFinite(frame.bodyOpacity)).toBe(true)
+      expect(actor.getState().characterType.typeId).toBe(typeId)
+    }
+    actor.dispose()
+  })
 })

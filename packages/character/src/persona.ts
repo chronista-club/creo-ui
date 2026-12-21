@@ -32,6 +32,7 @@ export interface CUStyle {
     color: string
     opacity: number
   }
+  accent?: string
   scale: number
 }
 
@@ -361,7 +362,10 @@ export function styleFromCharacterType(type: CharacterType, presetId?: string): 
     ...type.defaultPalette,
     ...(preset?.palette ?? {}),
   }
-  const fl = type.faceLayout
+  const fl = {
+    ...type.faceLayout,
+    ...(preset?.faceLayout ?? {}),
+  }
   return {
     name: preset?.name ?? type.name,
     cloud: {
@@ -385,6 +389,7 @@ export function styleFromCharacterType(type: CharacterType, presetId?: string): 
       color: pal.cheek,
       opacity: fl.cheekOpacity,
     },
+    ...(pal.accent ? { accent: pal.accent } : {}),
     scale: type.scale,
   }
 }
@@ -500,6 +505,11 @@ function normalizeStyle(raw: Partial<CUStyle> | undefined, fallback: CUStyle): C
         ? clamp01(raw.cheek.opacity)
         : fallback.cheek.opacity,
     },
+    ...(isValidHexColor(raw.accent)
+      ? { accent: raw.accent }
+      : fallback.accent
+        ? { accent: fallback.accent }
+        : {}),
     scale:
       isFiniteNumber(raw.scale) && raw.scale > 0 && raw.scale <= 50 ? raw.scale : fallback.scale,
   }
@@ -620,6 +630,9 @@ export function validatePersona(
       if (!isFiniteNumber(s.cheek.opacity) || s.cheek.opacity < 0 || s.cheek.opacity > 1) {
         errors.push('style.cheek.opacity must be in [0, 1]')
       }
+    }
+    if (s.accent !== undefined && !isValidHexColor(s.accent)) {
+      errors.push('style.accent must be #RRGGBB when provided')
     }
   }
 

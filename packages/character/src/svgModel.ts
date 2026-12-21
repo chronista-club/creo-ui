@@ -11,6 +11,7 @@ export interface SvgPartShape {
   ry: number
   fill: string
   opacity: number
+  rotateDeg?: number
   z: number
 }
 
@@ -68,7 +69,11 @@ export function lightenHex(hex: string, amount = 0.14): string {
   return `#${[lift(r), lift(g), lift(b)].map((v) => v.toString(16).padStart(2, '0')).join('')}`
 }
 
-export function resolvePartRoleColor(role: CharacterPartRole, persona: CreoPersona): string {
+export function resolvePartRoleColor(
+  role: CharacterPartRole,
+  persona: CreoPersona,
+  characterType?: CharacterType,
+): string {
   switch (role) {
     case 'body':
       return persona.style.cloud.body
@@ -80,7 +85,9 @@ export function resolvePartRoleColor(role: CharacterPartRole, persona: CreoPerso
     case 'back-light':
       return lightenHex(persona.style.cloud.back, 0.2)
     case 'accent':
-      return persona.style.cheek.color
+      return (
+        persona.style.accent ?? characterType?.defaultPalette.accent ?? persona.style.cheek.color
+      )
   }
 }
 
@@ -180,17 +187,21 @@ export function buildCharacterSvgModel(
 
   const parts: SvgPartShape[] = characterType.parts
     .map((part) => {
-      const capExtraY = part.kind === 'capsule' && part.length ? part.length * 0.5 : 0
+      const capLen = part.height ?? part.length
+      const capExtraY = part.kind === 'capsule' && capLen ? capLen * 0.5 : 0
       const rx = Number((part.radius * part.scale[0] * sizeMul * SVG_UNIT).toFixed(2))
       const ry = Number(((part.radius + capExtraY) * part.scale[1] * sizeMul * SVG_UNIT).toFixed(2))
+      const rz = part.rotation?.[2] ?? 0
+      const rotateDeg = Math.abs(rz) > 0.01 ? Number((-rz).toFixed(2)) : undefined
       return {
         id: part.id,
         cx: toSvgX(part.position[0] * spread),
         cy: toSvgY(part.position[1] * spread),
         rx: Math.max(1, rx),
         ry: Math.max(1, ry),
-        fill: resolvePartRoleColor(part.role, persona),
+        fill: resolvePartRoleColor(part.role, persona, characterType),
         opacity: Number(part.opacity.toFixed(3)),
+        ...(rotateDeg !== undefined ? { rotateDeg } : {}),
         z: part.position[2],
       }
     })
@@ -255,10 +266,11 @@ function escapeXml(raw: string): string {
 
 export function renderCharacterSvgString(model: CharacterSvgModel): string {
   const partsXml = model.parts
-    .map(
-      (p) =>
-        `<ellipse cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${escapeXml(p.fill)}" opacity="${p.opacity}" />`,
-    )
+    .map((p) => {
+      const rotAttr =
+        p.rotateDeg !== undefined ? ` transform="rotate(${p.rotateDeg} ${p.cx} ${p.cy})"` : ''
+      return `<ellipse cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${escapeXml(p.fill)}" opacity="${p.opacity}"${rotAttr} />`
+    })
     .join('')
 
   const cheeksXml = model.cheeks

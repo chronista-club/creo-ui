@@ -27,11 +27,40 @@ import {
 } from './index'
 
 describe('CharacterType & Catalog v1 contract', () => {
-  test('内蔵カタログに creo-cloud が含まれ v1 スキーマ検証を通過する', () => {
-    expect(BUILTIN_CHARACTER_CATALOG.length).toBeGreaterThanOrEqual(1)
+  test('内蔵カタログに modeling-factory v1 互換の 4 タイプ (creo-cloud / creo-cat / creo-mochi / creo-star) が含まれ全 preset が検証を通過する', () => {
+    expect(BUILTIN_CHARACTER_CATALOG.map((t) => t.typeId)).toEqual([
+      'creo-cloud',
+      'creo-cat',
+      'creo-mochi',
+      'creo-star',
+    ])
     expect(CREO_CLOUD_TYPE.typeId).toBe('creo-cloud')
-    const res = validateCharacterType(CREO_CLOUD_TYPE)
-    expect(res.ok).toBe(true)
+    for (const charType of BUILTIN_CHARACTER_CATALOG) {
+      const res = validateCharacterType(charType)
+      expect(res.ok).toBe(true)
+      for (const preset of charType.presets ?? []) {
+        const applied = applyCharacterTypeToPersona(defaultPersona, charType, preset.id)
+        expect(validatePersona(applied, BUILTIN_CHARACTER_CATALOG).ok).toBe(true)
+      }
+    }
+
+    // presets[].faceLayout と palette.accent の反映確認 (creo-cat kuro / creo-mochi matcha / creo-star)
+    const cat = BUILTIN_CHARACTER_CATALOG.find((t) => t.typeId === 'creo-cat')!
+    const kuro = applyCharacterTypeToPersona(defaultPersona, cat, 'kuro')
+    expect(kuro.style.eye.size).toBe(0.18)
+    expect(kuro.style.accent).toBe('#f48fb1')
+
+    const mochi = BUILTIN_CHARACTER_CATALOG.find((t) => t.typeId === 'creo-mochi')!
+    const matcha = applyCharacterTypeToPersona(defaultPersona, mochi, 'matcha')
+    expect(matcha.style.mouth.style).toBe('smile')
+    expect(matcha.style.accent).toBe('#fff59d')
+
+    const star = BUILTIN_CHARACTER_CATALOG.find((t) => t.typeId === 'creo-star')!
+    const starPersona = applyCharacterTypeToPersona(defaultPersona, star, 'default')
+    const starSvg = renderCharacterSvgString(buildCharacterSvgModel(starPersona, star))
+    expect(starSvg).toContain('rotate(')
+    expect(starSvg).toContain('#fffde7')
+    expect(starSvg).not.toContain('style=')
   })
 
   test('外部カタログ JSON (modeling-factory 出力配列) を検証・マージでき任意パーツ種別を扱える', () => {

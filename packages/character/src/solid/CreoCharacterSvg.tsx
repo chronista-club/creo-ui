@@ -44,6 +44,11 @@ export function CreoCharacterSvg(props: CreoCharacterSvgProps): JSX.Element {
             ry={part.ry}
             fill={part.fill}
             opacity={part.opacity}
+            transform={
+              part.rotateDeg !== undefined
+                ? `rotate(${part.rotateDeg} ${part.cx} ${part.cy})`
+                : undefined
+            }
           />
         )}
       </For>
