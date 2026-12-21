@@ -1,0 +1,65 @@
+# npm Trusted Publishing (OIDC); configure this workflow as a trusted publisher in npm.
+name: Publish @chronista-club/creo-character to npm
+
+on:
+  push:
+    tags: ["character-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (must match package.json, or leave blank to use current)"
+        required: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC (npm Trusted Publishing)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: creo-ui
+    steps:
+      - name: Checkout creo-ui
+        uses: actions/checkout@v4
+        with:
+          path: creo-ui
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies (root workspace)
+        run: bun install --frozen-lockfile
+
+      - name: Test character
+        working-directory: creo-ui/packages/character
+        run: bun run test
+
+      - name: Typecheck character
+        working-directory: creo-ui/packages/character
+        run: bun run typecheck:build
+
+      - name: Build character (vite lib + styles.css)
+        working-directory: creo-ui/packages/character
+        run: bun run build
+
+      - name: Verify dist artifacts
+        run: |
+          test -s packages/character/dist/index.js
+          test -s packages/character/dist/index.d.ts
+          test -s packages/character/dist/three-entry.js
+          test -s packages/character/dist/three-entry.d.ts
+          test -s packages/character/dist/solid-entry.js
+          test -s packages/character/dist/solid-entry.d.ts
+          test -s packages/character/dist/styles.css
+
+      - name: Publish to npm
+        working-directory: creo-ui/packages/character
+        run: npm publish --access public

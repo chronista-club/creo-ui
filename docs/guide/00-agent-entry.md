@@ -21,7 +21,7 @@
 
 ---
 
-## 2. 目的別パッケージ早見表（全 11 パッケージ）
+## 2. 目的別パッケージ早見表（全 12 パッケージ）
 
 ### Web（SolidJS 2.0 + CSS）
 | やりたいこと | パッケージ | 入口 README |
@@ -32,6 +32,7 @@
 | 共通 Phosphor 70 アイコン（Web / Swift / GPUI 同一意味名） | `@chronista-club/creo-ui-icons-web` (`packages/icons-web`) | [`packages/icons-web/README.md`](../../packages/icons-web/README.md) |
 | 3D Frame / FLIP / spring / timeline モーション | `@chronista-club/creo-ui-frame` (`packages/frame`) | [`packages/frame/README.md`](../../packages/frame/README.md) |
 | 共通拍動（BPM）・Presence 入退場・`PresenceStage` | `@chronista-club/creo-ui-rhythm` (`packages/rhythm`) | [`packages/rhythm/README.md`](../../packages/rhythm/README.md) |
+| `CreoPersona` v1 キャラクター再現（直交感情/存在/注意軸・Three.js/SVG・Solid 編集 UI） | `@chronista-club/creo-character` (`packages/character`) | [`packages/character/README.md`](../../packages/character/README.md) |
 | オンデバイス Vision 入力（MediaPipe + One-Euro Filter） | `creo-ui-vision` (`packages/vision`, 未公開) | [`packages/vision/README.md`](../../packages/vision/README.md) |
 
 ### Apple（SwiftUI — iOS 17+ / macOS 14+）

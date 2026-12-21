@@ -1,0 +1,91 @@
+{
+  "name": "@chronista-club/creo-character",
+  "version": "0.1.0",
+  "description": "CreoPersona v1 character runtime, orthogonal emotion/presence/attention engine, Three.js renderer, SVG fallback, and SolidJS 2 editor UI",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./three": {
+      "types": "./dist/three-entry.d.ts",
+      "import": "./dist/three-entry.js"
+    },
+    "./solid": {
+      "types": "./dist/solid-entry.d.ts",
+      "import": "./dist/solid-entry.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chronista-club/creo-ui.git",
+    "directory": "packages/character"
+  },
+  "bugs": {
+    "url": "https://github.com/chronista-club/creo-ui/issues"
+  },
+  "homepage": "https://github.com/chronista-club/creo-ui#readme",
+  "keywords": [
+    "creo-ui",
+    "creo-character",
+    "creo-persona",
+    "three",
+    "solid-js"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build && cp src/styles.css dist/styles.css",
+    "test": "bun test src/",
+    "typecheck:build": "tsc -p tsconfig.build.json --noEmit",
+    "prepublishOnly": "bun run build"
+  },
+  "dependencies": {
+    "@types/three": "^0.187.0",
+    "three": "^0.187.0"
+  },
+  "peerDependencies": {
+    "@chronista-club/creo-ui": ">=0.32.0",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@chronista-club/creo-ui": {
+      "optional": true
+    },
+    "@solidjs/web": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^20.12.0",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@solidjs/web": "^2.0.4",
+    "@typescript/typescript6": "^6.0.2",
+    "happy-dom": "^20.12.0",
+    "solid-js": "^2.0.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.2",
+    "vite-plugin-dts": "^5.0.3"
+  },
+  "license": "Apache-2.0"
+}

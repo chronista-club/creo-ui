@@ -93,6 +93,10 @@ jobs:
             "$(jqv packages/rhythm/package.json)" \
             publish-rhythm.yml npm "@chronista-club/creo-ui-rhythm"
 
+          release_one character \
+            "$(jqv packages/character/package.json)" \
+            publish-character.yml npm "@chronista-club/creo-character"
+
           release_one icons-web \
             "$(jqv packages/icons-web/package.json)" \
             publish-icons-web.yml npm "@chronista-club/creo-ui-icons-web"
