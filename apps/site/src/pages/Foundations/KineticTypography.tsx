@@ -24,7 +24,7 @@ const OPERATIONAL: readonly AxisRow[] = [
   {
     utility: '.creo-kinetic-reveal',
     trigger: 'page load (animation forwards)',
-    effect: 'opacity 0 + translateY 8px → 1 + 0 (modal-enter mapping)、 data-delay で staggered',
+    effect: 'opacity 0 + translateY 8px → 1 + 0 (modal-enter mapping)、data-delay で staggered',
     useCase: 'Page hero on landing / onboarding / staggered reveal — choreographed entry',
   },
 ] as const
@@ -38,19 +38,19 @@ const RUBRIC: readonly RubricItem[] = [
   {
     category: 'Display 限定 (avoid path)',
     criteria: [
-      'read mode 侵食禁止 — long-form reading では typography stability が最優先',
-      'editor mode 侵食禁止 — writer 体験は static で集中、 kinetic は subjective fatigue',
-      'app mode は controlled に — 限定 hover effect (button hover の transform 等) のみ',
-      'terminal mode 完全禁止 — fixed-width grid / monospace の identity',
+      '本文・長文リーディング領域での使用禁止 — long-form reading では typography stability が最優先',
+      'テキスト編集・執筆領域での使用禁止 — 入力体験は static で集中させ、kinetic による疲労を防止',
+      '通常アプリ UI は抑制的に — 限定 hover effect (button hover の transform 等) のみ',
+      'ログ・コード・ターミナル領域では完全禁止 — 等幅数字やグリッドの判読性・安定性を優先',
     ],
   },
   {
     category: 'Variable font 対応',
     criteria: [
       'font-variation-settings は variable font (Inter Variable / Roboto Flex / Recursive) 採用時のみ機能',
-      'fallback non-variable font では variation 無視、 ただし transition は他 property (letter-spacing 等) で機能',
+      'fallback non-variable font では variation 無視、ただし transition は他 property (letter-spacing 等) で機能',
       'wght / slnt / wdth axis を tokenize する場合は別 token group で articulate (将来)',
-      'display family に Variable font 採用は別 PR で議論 (typography.family.display 拡張)',
+      '現在は単一 root font stack (--typography-family-sans) に一本化されているため、consumer 側の font override で variable font を使う場合に自動適用',
     ],
   },
   {
@@ -67,7 +67,7 @@ const RUBRIC: readonly RubricItem[] = [
     criteria: [
       'kinetic transition は motion mapping (--motion-mapping-frame-morph-duration / -easing) を参照',
       'reveal animation は --motion-mapping-modal-enter-* を参照',
-      'hardcode duration 禁止、 全部 mapping token bind',
+      'hardcode duration 禁止、全部 mapping token bind',
       'token tune で全 kinetic effect が同期 (原則 03 dogfood)',
     ],
   },
@@ -80,17 +80,19 @@ export default function KineticTypography() {
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Kinetic typography</h1>
         <p class="docs-page-lead">
-          2026 dynamic typography trend を <strong>display 限定</strong> で articulate。 hero /
-          landing / onboarding で「文字が呼吸する」 visual anchor、 ただし{' '}
-          <A href="/foundations/typography">read / editor mode</A> は侵食禁止 (long-form reading の
-          stability 優先)。 motion mapping coordinated、 reduced-motion で安全に degrade。
+          2026 dynamic typography trend を <strong>display 限定</strong> で articulate
+          しています。単一 root font stack (<code>--typography-family-sans</code>) の上で、hero /
+          landing / onboarding で「文字が呼吸する」visual anchor として機能しますが、
+          <A href="/foundations/typography">本文・執筆・ログ等の読み書き領域</A>
+          への侵食は禁止しています (long-form reading の stability 優先)。motion mapping
+          と連携し、reduced-motion では安全に degrade します。
         </p>
       </header>
 
       <section>
         <h2 class="docs-section-title">Live preview — 3 utility class</h2>
         <p class="docs-page-helper">
-          各 utility class の visual demo。 Tab / hover / page reload で trigger を試す。
+          各 utility class の visual demo です。Tab / hover / page reload で trigger を試せます。
         </p>
 
         <div class="docs-preview-row-label">creo-kinetic-hero (hover で variation)</div>
@@ -144,8 +146,9 @@ export default function KineticTypography() {
         <h2 class="docs-section-title">Kinetic operational definition — 4 axis</h2>
         <p class="docs-page-helper">
           各 utility を <strong>Utility class</strong> × <strong>Trigger (発動条件)</strong> ×{' '}
-          <strong>Effect (効果)</strong> × <strong>Use-case</strong> で articulate。 「いつ、 どう
-          動くか」 を意図的に articulate、 random kinetic effect 適用は NG。
+          <strong>Effect (効果)</strong> × <strong>Use-case</strong> で articulate しています。
+          「いつ、どう動くか」を意図的に articulate するため、random な kinetic effect 適用は NG
+          です。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -179,7 +182,8 @@ export default function KineticTypography() {
         <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
         <p class="docs-page-helper">
           Display 限定 articulate / Variable font 対応 / Reduced-motion 適合 / Motion mapping
-          coordination の 4 軸で rubric を articulate。 PR review で kinetic effect 追加時に照合。
+          coordination の 4 軸で rubric を articulate しています。PR review で kinetic effect
+          追加時に照合します。
         </p>
         <dl class="docs-rubric">
           <For each={RUBRIC}>
@@ -213,9 +217,9 @@ export default function KineticTypography() {
 <h2 class="creo-kinetic-reveal" data-delay="1">Second line</h2>
 <p class="creo-kinetic-reveal" data-delay="2">Third line</p>
 
-<!-- ❌ Anti-pattern: read mode 侵食 -->
+<!-- ❌ Anti-pattern: 本文・長文リーディング領域への適用 -->
 <article class="memory-content">
-  <p class="creo-kinetic-hero">  <!-- read mode で kinetic は禁止 -->
+  <p class="creo-kinetic-hero">  <!-- 本文領域で kinetic は禁止 -->
     Long-form reading text...
   </p>
 </article>

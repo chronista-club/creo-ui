@@ -7,16 +7,20 @@ creo-ui Design System tokens for Rust consumers.
 
 ## インストール
 
-まだ crates.io に publish していない。Phase 2 で公開予定。現時点では path dependency または git dependency で参照する:
+[crates.io (`creo-ui`)](https://crates.io/crates/creo-ui) に公開済み（現行 `0.12.0`）。ローカル開発時は path dependency または git dependency でも参照できる:
 
 ```toml
-# Cargo.toml (path 参照の例)
+# Cargo.toml (crates.io)
 [dependencies]
-creo-ui = { path = "../creo-ui/packages/rust" }
+creo-ui = "0.12.0"
 
 # Cargo.toml (git 参照の例)
 [dependencies]
 creo-ui = { git = "https://github.com/chronista-club/creo-ui.git" }
+
+# Cargo.toml (path 参照の例)
+[dependencies]
+creo-ui = { path = "../creo-ui/packages/rust" }
 ```
 
 ## 使い方

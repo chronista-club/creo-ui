@@ -73,15 +73,17 @@ export default function Dialog() {
       title="Dialog"
       lead={
         <>
-          User の注意を一時的に hijack して重要な決定 (削除確認 / 重要な入力 / destructive action)
-          を 取る overlay UI。 native <code>&lt;dialog&gt;</code> を採用し、{' '}
-          <code>showModal()</code> で focus trap + backdrop + Esc close を browser に任せる。
+          User の注意を一時的に引き受け、重要な決定（削除確認 / 重要な入力 / destructive action）
+          を求める overlay UI です。native の <code>&lt;dialog&gt;</code> を採用しており、
+          <code>showModal()</code> によって focus trap・backdrop・Esc close を browser
+          に任せられます。
         </>
       }
       playgroundHint={
         <>
-          playground dialog の size / variant / title / body を即時編集できる（playground は inline{' '}
-          <code>&lt;dialog open&gt;</code> 表示、真の modal は下の Open ボタンで試せる）。
+          playground dialog の size / variant / title / body を即時編集できます（playground は
+          inline <code>&lt;dialog open&gt;</code> 表示で、真の modal は下の Open
+          ボタンから試せます）。
         </>
       }
       preview={
@@ -101,8 +103,8 @@ export default function Dialog() {
             </button>
           </PreviewGroup>
           <p class="docs-page-helper">
-            modal は body 中央に出現、 backdrop / Esc / focus trap は browser native。 開いたら
-            Cancel か primary action で close。
+            modal は body 中央に出現し、backdrop / Esc / focus trap は browser native
+            で動作します。開いたらキャンセルまたは primary action で閉じることができます。
           </p>
         </>
       }
@@ -110,32 +112,33 @@ export default function Dialog() {
       tokens={TOKENS}
       accessibility={[
         <>
-          native <code>&lt;dialog&gt;</code> + <code>showModal()</code> で focus trap / Esc close /{' '}
-          <code>role="dialog"</code> + <code>aria-modal="true"</code> が{' '}
-          <strong>browser 自動</strong>
+          native の <code>&lt;dialog&gt;</code> + <code>showModal()</code> により、focus trap / Esc
+          close / <code>role="dialog"</code> + <code>aria-modal="true"</code> が{' '}
+          <strong>browser で自動付与</strong>されます。
         </>,
         <>
-          title に <code>aria-labelledby</code>、 body 説明に <code>aria-describedby</code>{' '}
-          を関連付け
+          title には <code>aria-labelledby</code>、body の説明には <code>aria-describedby</code>{' '}
+          を関連付けます。
         </>,
         <>
-          close button は <code>aria-label="閉じる"</code> 必須 (icon button の場合)
+          icon button を close button として使う場合は、<code>aria-label="閉じる"</code>{' '}
+          の指定が必須です。
         </>,
         <>
-          destructive action は <code>autofocus</code> を <strong>cancel</strong> に置く
-          (誤タップ防止)
+          destructive action では誤タップ防止のため、<code>autofocus</code> を{' '}
+          <strong>cancel</strong> ボタンに置きます。
         </>,
       ]}
       doList={[
-        '注意を引きたい時だけ使う (頻繁に出すと blocker)',
-        'destructive はタイトルで主旨明確、 メッセージで結果明示',
-        'body 内容は短く (3-4 行以内)',
-        'Esc で cancel になる挙動を前提に',
+        'ユーザーの注意を引きたい時だけ使います（頻繁に出すと操作の妨げになります）。',
+        'destructive な確認ではタイトルで主旨を明確にし、メッセージで結果を明示します。',
+        'body の内容は短く（3〜4 行以内）まとめます。',
+        'Esc キーでキャンセルになる挙動を前提に設計します。',
       ]}
       dontList={[
-        'dialog の中に別 dialog を入れない (stack 混乱)',
-        'close ボタン無しで modal を出さない (逃げ道必須)',
-        'dialog 内で重要な永続データを書かない (cancel で消える前提)',
+        'dialog の中に別の dialog を重ねないでください（stack が混乱します）。',
+        'close ボタンなしで modal を表示しないでください（必ず逃げ道が必要です）。',
+        'dialog 内で重要な永続データを保持しないでください（キャンセルで消える前提で扱います）。',
       ]}
     >
       <dialog
@@ -161,7 +164,7 @@ export default function Dialog() {
           </button>
         </header>
         <div class="creo-dialog-body" id="dialog-default-body">
-          <p>この項目を削除します。 この操作は取り消せません。</p>
+          <p>この項目を削除します。この操作は取り消せません。</p>
         </div>
         <footer class="creo-dialog-footer">
           <button
@@ -189,7 +192,7 @@ export default function Dialog() {
           <h2 class="creo-dialog-title">全データを削除しますか?</h2>
         </header>
         <div class="creo-dialog-body">
-          <p>全 memories / atlas / settings が完全に消去されます。 復旧不可。</p>
+          <p>全 memories / atlas / settings が完全に消去されます。復旧はできません。</p>
         </div>
         <footer class="creo-dialog-footer">
           <button
@@ -225,7 +228,7 @@ function DialogLivePreview() {
   const [size, setSize] = createSignal<DialogSize>('m')
   const [variant, setVariant] = createSignal<DialogVariant>('default')
   const [title, setTitle] = createSignal('削除の確認')
-  const [body, setBody] = createSignal('この項目を削除します。 この操作は取り消せません。')
+  const [body, setBody] = createSignal('この項目を削除します。この操作は取り消せません。')
 
   const binders = [
     bind({

@@ -68,12 +68,13 @@ export default function Breadcrumbs() {
       title="Breadcrumbs"
       lead={
         <>
-          階層 navigation の trail。 user の現在位置を context で示す + 上位 page への即時 jump
-          を提供。 native HTML <code>&lt;nav&gt;</code> + <code>&lt;ol&gt;</code> + 順序付き list で
-          a11y 自動、 separator は <code>::after</code> pseudo で挿入 (markup 不要)。
+          階層 navigation のパンくずリストです。user の現在位置を context として示し、上位 page
+          への即時ジャンプを提供します。native HTML の <code>&lt;nav&gt;</code> +{' '}
+          <code>&lt;ol&gt;</code> による順序付きリストで a11y を自動的に確保し、separator は{' '}
+          <code>::after</code> pseudo 要素で挿入するため余分な markup は不要です。
         </>
       }
-      playgroundHint="playground breadcrumbs の size / separator を即時編集できる。"
+      playgroundHint="playground breadcrumbs の size / separator を即時編集できます。"
       preview={
         <>
           <BreadcrumbsLivePreview />
@@ -165,18 +166,19 @@ export default function Breadcrumbs() {
       tokens={TOKENS}
       accessibility={[
         <>
-          wrapper は <code>&lt;nav aria-label="breadcrumb"&gt;</code>、 list は{' '}
-          <code>&lt;ol&gt;</code> (順序付き = 階層意義あり)
+          wrapper には <code>&lt;nav aria-label="breadcrumb"&gt;</code>、list には階層の順序を表す{' '}
+          <code>&lt;ol&gt;</code> を使います。
         </>,
         <>
-          現在 page は <code>aria-current="page"</code>、 link でなく <code>span</code>/text で
-          render
+          現在 page には <code>aria-current="page"</code> を付け、link ではなく <code>span</code> や
+          text で描画します。
         </>,
         <>
-          separator は <code>::after</code> CSS、 markup 不要 (screen reader 読み飛ばし)
+          separator は CSS の <code>::after</code> で描画するため markup 不要で、screen reader
+          にも読み飛ばされます。
         </>,
-        '長い path は中略可能だが、 user の方向感を失わせない bound を保つ',
-        '3-5 hop が理想、 7+ hop ある page は IA 再考の signal',
+        '長い path は中略できますが、user が現在地を見失わない範囲に留めます。',
+        '3〜5 hop が理想です。7 hop 以上ある page は情報設計（IA）を見直すサインになります。',
       ]}
       code={CODE}
     />

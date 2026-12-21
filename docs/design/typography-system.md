@@ -1,24 +1,49 @@
 # Typography system — creo-ui の font family 規約 + consumer override path
 
-**Status**: Boundary + override declaration (2026-05-25) — typography token は creo-ui の sensible defaults、override は CSS variable cascade を first-class supported path とする。
+**Status**: Updated (2026-07 font 一本化反映 — 現行 `tokens/typography/family.json` は `typography.family.sans` の 1 本のみ。旧 14 family token は廃止済み)
 **Owners**: creo-ui (token defaults + override path 明文化)、consumer apps (任意 local font の override 実装)
-**Scope**: `tokens/typography/family.json` の 14 family token と Web emit 経路の articulate、および **consumer が任意の local font を自由に乗せる override path** の規律。`@font-face` を creo-ui 側に置かないこと・font museum 化しないことを宣言。
+**Scope**: 現行の単一 root font stack (`tokens/typography/family.json` の `typography.family.sans` → `--typography-family-sans`) の扱いと **consumer が任意の local font を自由に乗せる override path** の規律、および旧 14 family token 設計の履歴記録。`@font-face` を creo-ui 側に置かないこと・font museum 化しないことを宣言。
 **Related**: [frame-system.md](./frame-system.md), [theme-system.md](./theme-system.md), [principal-layout.md](./principal-layout.md), [identity.md](./identity.md), [editor-mode.md](./editor-mode.md), [stack-adr.md](./stack-adr.md)
+
+> **改定注記（2026-07 font 一本化）**:
+> 2026-07 の font 一本化により、`tokens/typography/family.json` は **`typography.family.sans`（CSS 変数 `--typography-family-sans`、Swift `CreoUITokens.typographyFamilySans`、Rust `tokens::TYPOGRAPHY_FAMILY_SANS`）の 1 本のみ** になりました（値: `'Gen Interface JP', 'UDEV Gothic 35NF', sans-serif`）。
+> 本書の §2 以下に記載されていた旧 14 family token（`app` / `read` / `editor` / `editor-mono` / `editor-quattro` / `terminal` / `mono` / `mono-legible` / `mono-retro` / `mono-corporate` / `mono-display` / `display` / `icon` 等）および `--typography-family-app` 等の CSS 変数は **すべて廃止済み** です。
+> 現行で consumer が font を上書きする場合は、`--typography-family-sans` に対して prepend override を行ってください:
+> ```css
+> :root {
+>   --typography-family-sans: 'Mizolet', var(--typography-family-sans);
+> }
+> ```
+> 以下、§2 以降の旧 14 family token に関する記述は **廃止済み / 履歴** として位置付けて残置しています。
 
 ---
 
 ## 1. Overview (Why)
 
-creo-ui の typography token は **mode-based + variant-aware** に組まれている (v0.12 multi-platform fonts → v0.13 mono variant → v0.14 mode-based 確立 → v0.18 5 tier 統一 → v0.20 安定)。14 family token が `tokens/typography/family.json` に置かれ、Style Dictionary が `--typography-family-{name}` という CSS custom property として `:root` に emit する。
+**現行**の `tokens/typography/family.json` には `typography.family.sans` 1 本のみが定義されており、Style Dictionary が `--typography-family-sans` という CSS custom property として `:root` に emit します（Gen Interface JP + UDEV Gothic 35NF の単一スタックで UI text・等幅数字・Nerd icon glyph をまとめて供給）。
 
-ところが **「consumer が好みの local font を乗せる supported path」が明文化されていない**。CSS cascade で override 可能なのは事実だが、どの doc にも書かれておらず、consumer が「token を fork するしかない」と誤解する余地がある。本 doc はその override path を **first-class supported path** として articulate する。
+（**履歴 / 廃止済み**: 2026-05 初版時点では mode-based + variant-aware な 14 family token が置かれていましたが、2026-07 の font 一本化 directive により `sans` 1 本へ統合されました。）
+
+本 doc が掲げる **「consumer が好みの local font を乗せる supported path」** の規律自体は現在も有効です。CSS cascade で override 可能なのは事実ですが、consumer が「token を fork するしかない」と誤解しないよう override path を **first-class supported path** として articulate しています。
 
 > **暗黙のメッセージ**: 「Mizolet を creo-ui の principal にしたい」 のような local font 採用は **creo-ui 側に追加しない**。consumer 側 (creo-web / fleetstage hq・backstage / apps/site 等) で **1 行 CSS override** すれば達成する。creo-ui は「sensible defaults + 明確な override API」を提供する design system であって、全 user の font 好みを内蔵する font museum ではない。
 > これは PL-1 (`creo-ui-frame` 別 primitive) / EH-1 (Web reference runtime に限定) / [identity.md](./identity.md) (auth は consumer 領分) と同じ **「consumer の自由を奪わない / SSOT を declarative に articulate する」規律** の延長。
 
-## 2. 14 family token の構造
+## 2. 現行 token と【廃止済み / 履歴】旧 14 family token の構造
 
-`tokens/typography/family.json` が SSOT。役割で 3 群に分かれる:
+### 現行（2026-07 一本化以降）
+
+`tokens/typography/family.json` の正本は以下の 1 本のみです:
+
+| token | CSS 変数 | 値 |
+|---|---|---|
+| `typography.family.sans` | `--typography-family-sans` | `'Gen Interface JP', 'UDEV Gothic 35NF', sans-serif` |
+
+### 【廃止済み / 履歴】旧 14 family token の構造（〜2026-07）
+
+> **注意**: 以下の 14 token は **2026-07 の font 一本化で廃止済み** です。現在は生成・emit されません（歴史的経緯として残置）。
+
+役割で 3 群に分かれる:
 
 ### 2.1. mode-based 4 family (= UI 体験の core)
 
@@ -57,16 +82,16 @@ creo-ui の typography token は **mode-based + variant-aware** に組まれて�
 
 ### TY-1 — Override = CSS custom property の cascade、first-class supported path
 
-全 14 family は `--typography-family-{name}` という CSS custom property として `:root` に emit される。consumer は **CSS cascade で override 可能** = creo-ui が認める first-class supported override path。token を fork する必要は無い。
+family token は `--typography-family-sans` という CSS custom property として `:root` に emit されます（旧 14 family 時代は `--typography-family-{name}`）。consumer は **CSS cascade で override 可能** = creo-ui が認める first-class supported override path。token を fork する必要は無い。
 
 ```css
-/* consumer 側 (例: creo-web の src/index.css) */
+/* 現行: consumer 側 (例: creo-web の src/index.css) */
 :root {
-  --typography-family-app: 'Mizolet', var(--typography-family-app);
+  --typography-family-sans: 'Mizolet', var(--typography-family-sans);
 }
 ```
 
-これだけで `app` family を参照する全 UI primitive (Principal Layout / CUPageShell / CURail icon 等) が Mizolet を使う。
+これだけで `sans` family を参照する全 UI primitive (Principal Layout / CUPageShell 等) が Mizolet を使う。（※旧 `--typography-family-app` 指定は廃止済み）
 
 ### TY-2 — `@font-face` / web-hosted font asset は creo-ui 側に置かない
 
@@ -83,16 +108,16 @@ custom font を chain 先頭に置き、creo-ui defaults を fallback として�
 ```css
 /* ✅ 推奨 (prepend pattern) — Mizolet 不在環境では既存 chain に degrade */
 :root {
-  --typography-family-app: 'Mizolet', var(--typography-family-app);
+  --typography-family-sans: 'Mizolet', var(--typography-family-sans);
 }
 
 /* ❌ 非推奨 (replace pattern) — Mizolet 不在環境で system default に落ち、Nerd Font icon が見えなくなる */
 :root {
-  --typography-family-app: 'Mizolet';
+  --typography-family-sans: 'Mizolet';
 }
 ```
 
-prepend なら font 不在環境 (= 別 OS / install 忘れ) で既存 fallback (Nerd Font / PlemolJP / system) に grace degrade する。replace すると Nerd Font icon が消えたり CJK 等幅が崩れる。
+prepend なら font 不在環境 (= 別 OS / install 忘れ) で既存 fallback (UDEV Gothic 35NF / Nerd Font / system) に grace degrade する。replace すると Nerd Font icon が消えたり CJK 等幅が崩れる。
 
 ### TY-4 — Override scope を 4 段階で articulate
 
@@ -103,7 +128,7 @@ scope の柔軟性は **CSS cascade そのものの性質** であり、consumer
 | **global** | `:root { ... }` | app 全体で 1 font に統一 (mito の Mizolet 採用は通常これ) |
 | **theme-scoped** | `[data-theme="mint-dark"] { ... }` | 特定 theme でだけ font 切替 |
 | **app/section-scoped** | `.my-workspace { ... }` | 特定 subtree のみ |
-| **inline** | `style={{ '--typography-family-app': '...' }}` | 動的 / 例外 |
+| **inline** | `style={{ '--typography-family-sans': '...' }}` | 動的 / 例外 |
 
 scope 間で 1 ヶ所だけ override すれば、他 scope は creo-ui defaults を継続。
 
@@ -128,7 +153,7 @@ consumer が web-hosted custom font (e.g., woff2) を使う場合、**creo-ui re
 }
 
 :root {
-  --typography-family-app: 'Mizolet', var(--typography-family-app);
+  --typography-family-sans: 'Mizolet', var(--typography-family-sans);
 }
 ```
 
@@ -136,41 +161,34 @@ trade-off: `font-display: swap` で FOUT (Flash of Unstyled Text) は出るが F
 
 ## 4. Override の具体例
 
-### 4.1. Mizolet を principal font に (mito の典型 use case)
+### 4.1. Mizolet をベース font に (mito の典型 use case)
 
 ```css
 /* creo-web の src/index.css に 1 行追加 */
 :root {
-  --typography-family-app: 'Mizolet', var(--typography-family-app);
+  --typography-family-sans: 'Mizolet', var(--typography-family-sans);
 }
 ```
 
-Mizolet が install 済の Mac では Mizolet で描画、未 install / 別 OS では既存 chain (JetBrainsMono Nerd Font Mono → PlemolJP → monospace) に degrade。
+Mizolet が install 済の Mac では Mizolet で描画、未 install / 別 OS では既存 chain (Gen Interface JP → UDEV Gothic 35NF → sans-serif) に degrade。
 
-### 4.2. read mode と editor mode を同 font に揃える
+### 4.2. 【廃止済み / 履歴】旧 14 family token 時代の例
+
+> **注意**: 以下の `--typography-family-read` / `editor` / `app` / `mono-retro` は **2026-07 に廃止済み** です。現在は特定テーマや subtree ごとに `--typography-family-sans` を上書きしてください。
 
 ```css
+/* (履歴) read mode と editor mode を同 font に揃える */
 :root {
   --typography-family-read: 'Iosevka', var(--typography-family-read);
   --typography-family-editor: 'Iosevka', var(--typography-family-editor);
 }
-```
 
-mode-based articulate は維持しつつ、書く / 読む両方を同一 font に揃える user 好み実装。
-
-### 4.3. 特定 theme でだけ retro font に切替
-
-```css
+/* (履歴) 特定 theme でだけ retro font に切替 */
 [data-theme="oldschool-dark"] {
   --typography-family-app: var(--typography-family-mono-retro);
 }
-```
 
-theme と typography は独立 token category だが、cascade selector で組み合わせれば theme-aware typography を consumer 側で実装可能。
-
-### 4.4. subtree のみ override (例: 特定 workspace)
-
-```css
+/* (履歴) subtree のみ override (例: 特定 workspace) */
 .atelier-workspace {
   --typography-family-app: 'JetBrainsMono Nerd Font Mono', var(--typography-family-app);
   --typography-family-editor: 'iA Writer Quattro S', var(--typography-family-editor);
@@ -188,7 +206,7 @@ theme と typography は独立 token category だが、cascade selector で組�
 
 ## 6. 関連
 
-- token SSOT: [`tokens/typography/family.json`](../../tokens/typography/family.json) (14 family token の正本)
+- token SSOT: [`tokens/typography/family.json`](../../tokens/typography/family.json) (`typography.family.sans` 1 本の正本。旧 14 family token は 2026-07 に廃止)
 - emit 経路: [`transforms/config.web.ts`](../../transforms/config.web.ts) (Style Dictionary `css/creo-ui-themed` format)
 - 生成物: `packages/core/dist/tokens.css` (`--typography-family-*` の宣言、gitignore、npm publish 成果物)
 - dogfood viewer: [`apps/site/src/pages/Foundations/Typography.tsx`](../../apps/site/src/pages/Foundations/Typography.tsx) (typography 全 family の visible 確認)

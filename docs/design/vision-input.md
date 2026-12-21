@@ -1,7 +1,7 @@
 # Vision Input — creo-ui Webcam motion capture
 
-**Status**: Vision (architecture proposed、 実装未着手)
-**Owners**: creo-ui (新 package `creo-ui-vision` の schema + Solid signal API)
+**Status**: Shipped (`packages/vision/` `creo-ui-vision` v0.1.0 実装済み)
+**Owners**: creo-ui (`creo-ui-vision` の schema + Solid signal API + MediaPipe / Mock source)
 **Scope**: Webcam motion capture を Editor Mode protocol 経由で Frame system に統合する protocol
 **Related**: [frame-system.md](./frame-system.md), [editor-mode.md](./editor-mode.md), [stack-adr.md](./stack-adr.md), [vision-cross-platform.md](./vision-cross-platform.md)
 
@@ -85,13 +85,13 @@ MediaPipe の生 landmark は **camera image plane** 座標 — selfie だと「
 import { useHandPinch, useHeadPose, useFaceMesh } from 'creo-ui-vision'
 import { useEditorHost } from '@chronista-club/creo-ui-editor-host'
 
-const pinch = useHandPinch()           // Accessor<{ active: boolean, x, y, z }>
-const head = useHeadPose()             // Accessor<{ pitch, yaw, roll }>
-const face = useFaceMesh()             // Accessor<{ present, focused }>
+const pinch = useHandPinch()           // Accessor<HandPinch | null>
+const head = useHeadPose()             // Accessor<HeadPose | null>
+const face = useFaceMesh()             // Accessor<FaceMesh | null>
 
 const host = useEditorHost()
 createEffect(() => {
-  if (pinch().active) {
+  if (pinch()?.active) {
     host.setValue('frame.action', 'select')  // Editor Mode field 経由
   }
 })
@@ -110,25 +110,48 @@ Apple Vision Pro と同じ思想:
 
 つまり gesture は primary input ではなく、 **fluent な layer** として keyboard / mouse の上に乗る。
 
-## 7. 想定 API surface
+## 7. 公開 API surface (`creo-ui-vision` v0.1.0)
 
-```ts
-// Provider
-<VisionProvider config={{ camera: 'front', sampleRate: 30 }}>
+```tsx
+import {
+  VisionProvider,
+  useVision,
+  useVisionState,
+  useHandPinch,
+  useHandPointing,
+  useHeadPose,
+  useFaceMesh,
+  useFacePresence,
+  useGesture,
+} from 'creo-ui-vision'
+import { createMediaPipeSource } from 'creo-ui-vision/mediapipe'
+// テスト・開発用合成ソース: import { createMockSource } from 'creo-ui-vision/mock'
+
+// Source 構築 (MediaPipe は camera: 'user' | 'environment')
+const source = await createMediaPipeSource({ camera: 'user', models: ['hand', 'face'] })
+
+// Provider (autoStart は default false = 明示 opt-in)
+<VisionProvider source={source} autoStart={false}>
   <App />
 </VisionProvider>
 
 // Hooks (Solid signals)
-const pinch = useHandPinch()           // 手のひら pinch state
-const point = useHandPointing()         // 人差し指方向
-const head = useHeadPose()             // 頭部姿勢 (pitch / yaw / roll)
-const face = useFaceMesh()             // 顔ランドマーク
-const gesture = useGesture()           // 高レベル gesture (wave / nod / etc.)
-const presence = useFacePresence()     // user 在否
+const vision = useVision()             // { state, handPinch, handPointing, headPose, faceMesh, onGesture, start, stop }
+const state = useVisionState()         // Accessor<VisionState>
+const pinch = useHandPinch()           // Accessor<HandPinch | null>
+const point = useHandPointing()        // Accessor<HandPointing | null>
+const head = useHeadPose()             // Accessor<HeadPose | null>
+const face = useFaceMesh()             // Accessor<FaceMesh | null>
+const presence = useFacePresence()     // Accessor<boolean>
 
-// Calibration UI helper
-<CalibrationGuide />  // hand visibility / lighting check
+// 離散 gesture event 購読 (onCleanup で自動解除、返り値は void)
+useGesture((event) => {
+  // event: { type: 'wave' | 'nod' | 'shake' | 'pinch-tap' | 'palm-open', timestamp, confidence }
+})
 ```
+
+> **注記（初期構想との差分 / 未実装要素）**:
+> 初期設計案にあった `<CalibrationGuide />` コンポーネントは `creo-ui-vision` v0.1.0 には含まれていません（未実装）。カメラ権限・稼働状態の確認には `useVisionState()` や `getCameraPermission()` を利用します。また `VisionConfig` の `camera` 指定は `'user' | 'environment'`（`'front'` ではなく Web/MediaPipe 標準の `facingMode` 語彙）です。
 
 ## 8. やってはいけない
 

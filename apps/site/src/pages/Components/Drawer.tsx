@@ -78,15 +78,16 @@ export default function Drawer() {
       title="Drawer"
       lead={
         <>
-          画面端から slide-in する panel — sidebar 拡張 / detail view / mobile menu / form editor
-          等。 native <code>&lt;dialog&gt;</code> + <code>showModal()</code> で focus trap /
-          backdrop / Esc を browser 自動、 Drawer 固有の placement 4 方向 + animation を CSS で。
+          画面端からスライドインするパネルです。sidebar の拡張、detail view、mobile menu、form
+          editor などに使います。native の <code>&lt;dialog&gt;</code> + <code>showModal()</code> で
+          focus trap・backdrop・Esc を browser に任せつつ、Drawer 固有の 4 方向 placement と
+          animation を CSS で実装しています。
         </>
       }
       playgroundHint={
         <>
-          playground drawer の placement / size / title / body を即時編集できる（inline{' '}
-          <code>&lt;dialog open&gt;</code> 表示 — 真の modal は下の Open ボタンで試せる）。
+          playground drawer の placement / size / title / body を即時編集できます（inline{' '}
+          <code>&lt;dialog open&gt;</code> 表示 — 真の modal は下の Open ボタンから試せます）。
         </>
       }
       preview={
@@ -108,30 +109,34 @@ export default function Drawer() {
         <DocSection title="Drawer vs Dialog vs Popover">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Drawer</strong> — slide-in side panel、 多 content / form / settings、 modal
+              <strong>Drawer</strong> — slide-in する side panel で、情報量の多い content / form /
+              settings を扱う modal です。
             </li>
             <li>
-              <strong>Dialog</strong> — center modal、 短い決定 (削除確認等)
+              <strong>Dialog</strong> — 画面中央の modal
+              で、削除確認など短い決定を求めるときに使います。
             </li>
             <li>
-              <strong>Popover</strong> — non-modal、 inline 補足 / preview
+              <strong>Popover</strong> — non-modal で、inline の補足や preview
+              を表示するときに使います。
             </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          native <code>&lt;dialog&gt;</code> + <code>showModal()</code> → focus trap / Esc /{' '}
-          <code>role="dialog"</code> + <code>aria-modal="true"</code> 自動
+          native の <code>&lt;dialog&gt;</code> + <code>showModal()</code> により、focus trap / Esc
+          / <code>role="dialog"</code> + <code>aria-modal="true"</code> が自動で機能します。
         </>,
         <>
-          title に <code>aria-labelledby</code>、 body 説明に <code>aria-describedby</code>
+          title には <code>aria-labelledby</code>、body の説明には <code>aria-describedby</code>{' '}
+          を指定します。
         </>,
         <>
-          close button は <code>aria-label="閉じる"</code> 必須 (icon-only)
+          icon-only の close button には <code>aria-label="閉じる"</code> の指定が必須です。
         </>,
-        'mobile 推奨 placement = bottom (thumb-friendly、 OS sheet 慣習)',
-        '長 form 内では Cancel + Save を footer に固定 (sticky)、 scroll で隠れさせない',
+        'mobile では親指で操作しやすい bottom placement が推奨です（OS の sheet 慣習に準拠）。',
+        '長い form を含む場合は Cancel + Save を footer に固定（sticky）し、scroll で隠れないようにします。',
       ]}
       code={CODE}
     >
@@ -159,8 +164,8 @@ export default function Drawer() {
           </button>
         </header>
         <div class="creo-drawer-body" id="drawer-right-body">
-          <p>Right drawer (default placement、 size md = 480px)。</p>
-          <p>backdrop / Esc / focus trap は browser native。</p>
+          <p>Right drawer（default placement、size md = 480px）です。</p>
+          <p>backdrop / Esc / focus trap は browser native で動作します。</p>
         </div>
         <footer class="creo-drawer-footer">
           <button
@@ -205,8 +210,10 @@ export default function Drawer() {
           </button>
         </header>
         <div class="creo-drawer-body">
-          <p>Bottom drawer (mobile-friendly placement、 size lg = 640px の vertical 分)。</p>
-          <p>thumb-friendly tap area + sheet 形式が iOS / Android 慣習。</p>
+          <p>Bottom drawer（mobile-friendly な placement、size lg = 640px の縦方向サイズ）です。</p>
+          <p>
+            親指で押しやすい tap area と sheet 形式は iOS / Android の標準的な慣習に沿っています。
+          </p>
         </div>
       </dialog>
     </ComponentDoc>
@@ -218,7 +225,7 @@ function DrawerLivePreview() {
   const [size, setSize] = createSignal<DrawerSize>('m')
   const [title, setTitle] = createSignal('Settings')
   const [body, setBody] = createSignal(
-    'placement / size を inspector panel から切替 — border 側と entrance animation が追従する。',
+    'placement / size を inspector panel から切り替えると、border の位置と entrance animation が追従します。',
   )
 
   const binders = [

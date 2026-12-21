@@ -79,8 +79,8 @@ export default function Container() {
   return (
     <ComponentDoc
       title="Container"
-      lead="page-level content の max-width 制限 + horizontal centering + side padding。 5 size (xs/s/m/l/xl) + full、 default m (768px = reading-friendly)、 命名は spacing convention に揃え 5 tier 統一。 nested 可能 (small content を m container 内で s container に絞る等)。"
-      playgroundHint="playground container の size / padding / content を即時編集できる。"
+      lead="page-level content に対して max-width 制限・水平センタリング・左右 padding を与えるコンポーネントです。5 size（xs/s/m/l/xl）と full を備え、default の m（768px）は読みやすい行長に設計しています。命名は spacing convention に合わせて 5 tier で統一しており、入れ子（m container 内でさらに s container に絞る等）も可能です。"
+      playgroundHint="playground container の size / padding / content を即時編集できます。"
       preview={
         <>
           <ContainerLivePreview />
@@ -101,12 +101,20 @@ export default function Container() {
         <DocSection title="使い分けと層構造">
           <ul class="docs-bullet-list">
             <li>
-              page level — outer Container (xl) で全幅制限、 内部で細い Container (m / s) を nest
+              page level — 外側の Container（xl）で全幅を制限し、内部に細い Container（m /
+              s）をネストします。
             </li>
-            <li>article (long-read) — m container (768px、 行長 60-80 char)</li>
-            <li>form (narrow) — s container (640px、 input が長すぎず短すぎず)</li>
-            <li>xs (modal body / single-line CTA) は narrow Dialog 内側で更に絞る用途</li>
-            <li>full — Container を弾いて全幅にしたい hero / image grid 等</li>
+            <li>article（long-read）— m container（768px、行長 60〜80 char）が適しています。</li>
+            <li>
+              form（narrow）— s container（640px）にすると input が長すぎず短すぎない幅になります。
+            </li>
+            <li>
+              xs（modal body / single-line CTA）は狭い Dialog
+              の内側などでさらに幅を絞る用途に使います。
+            </li>
+            <li>
+              full — Container の幅制限を外して全幅にしたい hero や image grid などに使います。
+            </li>
           </ul>
         </DocSection>
       }
@@ -118,7 +126,9 @@ export default function Container() {
 function ContainerLivePreview() {
   const [size, setSize] = createSignal<ContainerSize>('m')
   const [padding, setPadding] = createSignal<ContainerPadding>('m')
-  const [label, setLabel] = createSignal('content — max-width で制限、 左右 padding が gutter')
+  const [label, setLabel] = createSignal(
+    'content — max-width で幅を制限し、左右の padding が gutter になります。',
+  )
 
   const binders = [
     bind({

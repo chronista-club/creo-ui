@@ -208,9 +208,9 @@ export default function FrameNestLab() {
         <p class="docs-page-eyebrow">Lab · spike</p>
         <h1>Frame in Frame — t</h1>
         <p class="docs-page-lead">
-          画面の Frame の中に project の Frame を入れる。各 Frame は自分の
-          t（0→1）に対する動きだけを持ち、 親は子の t の始まりと終わりを 自分の t
-          のどこに置くかを決める — 調整は親の時間軸にまとまる。時計は 1 つ。 →{' '}
+          画面の Frame の中に project の Frame を入れます。各 Frame は自分の
+          t（0→1）に対する動きだけを持ち、親は子の t の始まりと終わりを自分の t
+          のどこに置くかを決めます — 調整は親の時間軸にまとまります。時計は 1 つです。→{' '}
           <A href="/lab/frame">Frame & Gaze</A>
         </p>
       </header>
@@ -336,9 +336,10 @@ export default function FrameNestLab() {
       <section>
         <h2 class="docs-section-title">時間軸（親が決めること）</h2>
         <p class="docs-page-helper">
-          帯 = 各 Frame の t の始まりと終わりを、親の t のどこに置くか。帯の中の色 = その Frame
-          自身の t（local
-          t）。帯の両端をドラッグで伸び縮み、真ん中で平行移動。帯の外をドラッグすると t が動く。
+          帯は各 Frame の t の始まりと終わりを、親の t のどこに置くかを示します。帯の中の色はその
+          Frame 自身の t（local
+          t）です。帯の両端をドラッグで伸び縮みさせ、真ん中で平行移動できます。
+          帯の外をドラッグすると t が動きます。
         </p>
         <TimelineInspector clips={clips()} t={t()} onSeek={scrub} onPlace={place} />
         <div class="docs-ft-knobs docs-ft-knobs-after">

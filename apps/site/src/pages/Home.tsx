@@ -3,31 +3,31 @@ import { A } from '../ui/RouterLink'
 const FEATURES = [
   {
     title: 'Token SSOT',
-    body: 'W3C DTCG JSON が唯一の真実。 Style Dictionary v5 が Web (CSS) / Apple (SwiftUI) / Rust (ratatui / egui / gpui) の 3 platform へ生成。',
+    body: 'W3C DTCG JSON が唯一の真実です。Style Dictionary v5 が Web (CSS) / Apple (SwiftUI) / Rust (ratatui / egui / gpui) など各プラットフォームへ生成します。',
     href: '/foundations/color',
     cta: 'Foundations →',
   },
   {
     title: '8 Themes (4 family × light/dark)',
-    body: 'Creo (mint) · 空 (Sora) · Contrast / Paradox · Old School。 OKLCH 値で記述、 modern browser がそのまま解釈。',
+    body: 'Creo (mint) · 空 (Sora) · Contrast / Paradox · Old School を用意しています。OKLCH 値で記述しており、modern browser がそのまま解釈します。',
     href: '/foundations/theming',
     cta: 'Theming →',
   },
   {
     title: 'Editor Mode protocol',
-    body: '4 方向 semantic layout (TOP global / LEFT source / RIGHT tool / BOTTOM utility)。 Content 非侵襲、 AI agent access、 universal mode。',
+    body: '4 方向 semantic layout (TOP global / LEFT source / RIGHT tool / BOTTOM utility)。Content 非侵襲で稼働中の surface へ重ねられる universal mode です。',
     href: '/editor-mode',
     cta: 'Editor Mode →',
   },
   {
     title: 'Live Design Surface',
-    body: 'Console REPL · DOM auto-discover · URL share · Cross-tab sync · Export to CSS patch。 Designer + AI が rebuild 無しで token を編集。',
+    body: 'Console REPL · DOM auto-discover · URL share · Cross-tab sync · Export to CSS patch。リビルド無しで token をライブ編集できます。',
     href: '/lab/editor',
     cta: 'Playground →',
   },
   {
     title: 'Multi-platform parity',
-    body: '同じ token が Web の CSS variable、 SwiftUI の Color、 Rust の Rgb 構造体として自動生成。 命名規約は platform 慣習に追従。',
+    body: '同じ token が Web の CSS variable、SwiftUI の Color、Rust の Rgb 構造体として自動生成されます。命名規約は platform 慣習に追従します。',
     href: '/getting-started',
     cta: 'Getting started →',
   },
@@ -43,9 +43,9 @@ export default function Home() {
             Tokens, components, and a live design surface — for the Creo ecosystem.
           </h1>
           <p class="docs-hero-lead">
-            creo-ui は <strong>Web · Apple · Rust</strong> の 3 つのプラットフォームを 1 つの DTCG
-            token から生成するデザインシステムです。 Editor Mode protocol によって、デザイナーと AI
-            エージェントが同じ surface 上で token を編集できます。
+            creo-ui は、<strong>Web・ネイティブ・TUI をはじめとするあらゆるプラットフォーム</strong>
+            へ、単一のトークンとデザイン言語を届けるデザインシステムです。Editor Mode protocol
+            により、稼働中の surface 上でデザインをそのままライブ編集できます。
           </p>
           <div class="cu-row cu-gap-s docs-hero-cta">
             <A class="creo-btn" data-variant="primary" href="/getting-started">
@@ -141,8 +141,8 @@ bun add @chronista-club/creo-ui-editor-host    # Editor Mode runtime`}</code>
         </pre>
         <p class="docs-quick-install-note">
           Token CSS は <code>@chronista-club/creo-ui/tokens.css</code> +{' '}
-          <code>@chronista-club/creo-ui/components.css</code>。 詳しくは{' '}
-          <A href="/getting-started">Getting started</A>。
+          <code>@chronista-club/creo-ui/components.css</code> です。詳しくは{' '}
+          <A href="/getting-started">Getting started</A> を参照してください。
         </p>
       </section>
     </>

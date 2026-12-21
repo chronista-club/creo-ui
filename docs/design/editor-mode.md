@@ -1,8 +1,13 @@
 # Editor Mode — creo-ui Universal Editor Protocol
 
-**Status**: Phase 2a **Shipped** (`packages/editor-host/` で SolidJS runtime + 4 region layout を実装済、 19 unit tests pass、 docs site で dogfood 中)
-**Owners**: creo-ui (schema + Web reference runtime) + Consumer packages (Swift / Rust runtime は未着手)
-**Scope**: creo-ui を「視覚的定数の SSOT」から「視覚的定数 + Editor protocol の SSOT」に拡張する設計決定。 Web は `packages/editor-host/` で reference 実装、 Swift / Rust は consumer 側 (Phase 2 後段で別 package 化検討)
+**Status**: Active（`packages/editor-host/` `@chronista-club/creo-ui-editor-host` v0.15.0 で Web `<EditorLayer />` を 2px 枠のみの Headless オーバーレイへ純化済み。Rust `packages/gpui/src/editor_host.rs` `CreoEditorHost` および外部ネイティブ調整卓 `creo-inspector` `packages/inspector/` 実装済み）
+**Owners**: creo-ui（protocol schema + Web `editor-host` v0.15.0 + GPUI `CreoEditorHost` + `creo-inspector`、Swift `CreoUI` runtime は未着手）
+**Scope**: creo-ui を「視覚的定数の SSOT」から「視覚的定数 + Editor protocol の SSOT」に拡張する設計決定
+
+> **重要な改定注記（現行アーキテクチャへの移行済み箇所）**:
+> 本書（2026-04-21 起草）は初期の 4-region 全画面オーバーレイおよび Web 内パネル設計の経緯を含む設計記録です。**現行の正本契約**は [03-app-editor.md](./03-app-editor.md) と [editor-link.md](./editor-link.md) に移行しており、次の点が変更されています:
+> - **Web `<EditorLayer />` の Headless 化**: 旧 4-region パネルおよび Web 内フローティングパネル（旧 `app-panel.tsx` / `fields.tsx` / `class-overrides.ts` / `theme-editor.tsx` / `export-bar.tsx`）はすべて削除済みです。現在 `<EditorLayer />` は 2px 選択・ホバー・sibling 枠とラベルのみを描画し、ノブ調整・Discovery・差分レビュー UI は外部 GPUI アプリ `creo-inspector`（[Editor Link](editor-link.md) 経由）に一本化されています。
+> - **下記本文の読み方**: 歴史的経緯を保持するため旧設計セクションは残置し、現行仕様と異なる箇所には「**現行**」「**履歴 / 廃止済み**」を明記しています。
 
 ---
 
@@ -111,7 +116,12 @@ stateDiagram-v2
 
 ## 5. Protocol (TypeScript)
 
+**現行**の正本定義（`packages/editor-host/src/types.ts`）は以下のとおりです。Phase 1 草案からの主な変更点として、`registerFields()` → `register()`、`isEnabled()` / `getSelection()` → `mode()` / `selection()` / `hover()` シグナル、`SelectionInfo` の `fields` → `fieldIds` / `componentId?` / `element?` / `rect`、`mcp` への `mode` / `enable` / `disable` 追加、`EditorFieldType` への `'trigger'` 追加、外部 Inspector / ハードウェア投影向けの `controlShape` / `centerDetent` / `short` / `accent` / `scope` / `cssVar` / `apply` 追加があります。
+
 ```typescript
+import type { Accessor } from 'solid-js'
+import type { LinkOptions } from './link'
+
 /** 4 方向 semantic (D-2, D-3) */
 export type EditorSemantic =
   | 'global'    // TOP: 全体設定・mode toggle・視線の起点
@@ -129,70 +139,112 @@ export type EditorPersistence =
   | 'user-scoped'     // Creo ID 紐付き
   | 'per-project'     // project / workspace 紐付き
 
+export type EditorFieldType =
+  | 'number'
+  | 'color'
+  | 'string'
+  | 'boolean'
+  | 'select'
+  | 'readonly-text'
+  | 'trigger'
+
+/** Wire-level physical control shape contract (`Knob` / `Fader` / `Toggle` / `Trigger`). */
+export type ControlShape = 'knob' | 'fader' | 'toggle' | 'trigger'
+
+export interface EditorFieldConstraints {
+  min?: number
+  max?: number
+  step?: number
+  unit?: string
+  options?: readonly string[]
+}
+
 /** Field 定義 */
-export interface EditorField<T = unknown> {
+export interface EditorField<T = any> {
   /** unique id、例: "tokens.spacing.m", "memory.priority" */
   id: string
   /** UI 表示名 */
   label: string
   /** 値の型 */
-  type: 'number' | 'color' | 'string' | 'boolean' | 'select' | 'readonly-text'
+  type: EditorFieldType
   /** どの領域に配置するか (D-2) */
   semantic: EditorSemantic
-  /** 同 semantic 内での group (省略時は "default") */
+  /** 編集の影響範囲; 省略時は `'instance'` */
+  scope?: EditorScope
+  /** 同 semantic 内での group */
   group?: string
   /** 初期値 */
   initial: T
   /** 型別の制約 */
-  constraints?: {
-    min?: number
-    max?: number
-    step?: number
-    unit?: string
-    options?: readonly string[]
-  }
+  constraints?: EditorFieldConstraints
   /** 表示対象者 (D-10) */
   role?: EditorRole
   /** 永続化方法 (省略時 "ephemeral") */
   persistence?: EditorPersistence
   /** 同 region 内での並び順 hint (省略時は宣言順) */
   order?: number
+  cssVar?: string
+  /** 1..=12 printable-ASCII key（ROTO LCD / Inspector Ground 共有用） */
+  short?: string
+  /** `#RRGGBB` グループ・機材アクセント色ヒント */
+  accent?: string
+  /** 外部 Inspector / ハードウェア投影向けの物理コントロール形状ヒント */
+  controlShape?: ControlShape
+  /** バイポーラ中央デテントの有無 */
+  centerDetent?: boolean
+  /** 値変更時に呼ばれる宣言的副作用コールバック */
+  apply?: (value: T) => void
 }
 
-/** Mode 全体の runtime host (実装は consumer 側が提供) */
-export interface EditorHost {
-  /** Framework / app が field を登録 (D-5) */
-  registerFields(fields: EditorField[]): () => void  // 返り値は unregister
+/** Active or hovered element selection metadata. */
+export interface SelectionInfo {
+  targetId: string
+  fieldIds: string[]
+  /** 解決された creo-ui component ID（例: `'error-boundary'`） */
+  componentId?: string
+  element?: Element
+  rect: DOMRect
+}
 
-  /** Mode toggle (D-7) */
+export type EditorMode = 'on' | 'off'
+
+export type EditorScope = 'token' | 'component' | 'instance'
+
+/** AI agent / 外部ツール向けの最小 programmatic API (D-10) */
+export interface EditorHostMcpApi {
+  listFields(filter?: { semantic?: EditorSemantic; role?: EditorRole }): EditorField[]
+  getValue<T>(id: string): T | undefined
+  setValue<T>(id: string, value: T): void
+  mode(): EditorMode
+  enable(): void
+  disable(): void
+}
+
+/** Mode 全体の runtime host (packages/editor-host/src/types.ts) */
+export interface EditorHost {
+  readonly mode: Accessor<EditorMode>
   enable(): void
   disable(): void
   toggle(): void
-  isEnabled(): boolean
-
-  /** Selection (Mode ON 中のみ有効) */
-  getSelection(): SelectionInfo | null
-  select(target: Element | string): void
+  readonly namespace: string
+  /** Framework / app が field を登録 (D-5、返り値は unregister) */
+  register(fields: EditorField[]): () => void
+  getField(id: string): EditorField | undefined
+  readonly fields: Accessor<EditorField[]>
+  getValue<T>(id: string): T | undefined
+  setValue<T>(id: string, value: T, options?: { silent?: boolean }): void
+  readonly values: Accessor<Record<string, unknown>>
+  subscribe<T>(id: string, listener: (value: T) => void): () => void
+  onAnyChange(listener: (id: string, value: unknown) => void): () => void
+  readonly selection: Accessor<SelectionInfo | null>
+  readonly hover: Accessor<SelectionInfo | null>
+  select(info: SelectionInfo | null): void
   clearSelection(): void
-
-  /** Field value read/write (D-9) */
-  getValue<T>(fieldId: string): T
-  setValue<T>(fieldId: string, value: T): void
-  subscribe<T>(fieldId: string, cb: (value: T) => void): () => void
-
-  /** AI agent へ公開する MCP-ready API (D-10) */
-  mcp: {
-    listFields(filter?: { semantic?: EditorSemantic; role?: EditorRole }): EditorField[]
-    getValue: EditorHost['getValue']
-    setValue: EditorHost['setValue']
-  }
-}
-
-export interface SelectionInfo {
-  /** 選択中の要素識別子 (DOM selector or component id) */
-  targetId: string
-  /** この要素に bind されている field 一覧 */
-  fields: EditorField[]
+  setHover(info: SelectionInfo | null): void
+  onModeChange(listener: (mode: EditorMode) => void): () => void
+  onFieldsChange(listener: (fields: EditorField[]) => void): () => void
+  onSelectionChange(listener: (selection: SelectionInfo | null) => void): () => void
+  readonly mcp: EditorHostMcpApi
 }
 ```
 
@@ -201,6 +253,8 @@ export interface SelectionInfo {
 ## 6. Field source: あらかじめ / カスタム (D-5)
 
 ### あらかじめ (framework-provided)
+
+> **履歴 vs 現行**: 以下の表は Phase 1 設計時の標準フィールド構想です。**現行**の `EditorHostProvider`（`packages/editor-host/src/provider.tsx`）が標準登録するのは、`typography.scale`、`typography.size.{xs..xl}`、`color.brand.{hue,chroma}`、`color.surface.{hue,chroma}`、`layout.gap.sibling` および `color.surface.*` トークン群です。
 
 creo-ui が標準で宣言する fields。どの app でも自動で存在:
 
@@ -214,7 +268,7 @@ creo-ui が標準で宣言する fields。どの app でも自動で存在:
 | `utility.copy-state` | `utility` | BOTTOM | 現状を clipboard にコピー |
 | `utility.ai-chat` | `utility` | BOTTOM | Claude / AI assistant inline chat |
 
-これらは `creo-ui` (SolidJS 版) が自動で `registerFields()` する。
+これらは `creo-ui-editor-host`（`EditorHostProvider`）が自動で `host.register()` する。
 
 ### カスタム (app-specific)
 
@@ -222,13 +276,13 @@ creo-ui が標準で宣言する fields。どの app でも自動で存在:
 
 ```tsx
 // creo-memories 側で
-import { useEditor } from '@chronista-club/creo-ui'
+import { useEditorHost } from '@chronista-club/creo-ui-editor-host'
 
 function MemoryItemView() {
-  const { registerFields } = useEditor()
+  const host = useEditorHost()
 
   onMount(() => {
-    const unregister = registerFields([
+    const unregister = host.register([
       {
         id: 'memory.priority',
         label: 'Priority',
@@ -359,7 +413,9 @@ component ↔ class が 1:1 なので DOM 側も軽い:
 ではあるがノブ無し」の優先順で祖先方向へ辿る。最後の fallback があるので、
 ノブ未整備の component でも「何を選んだか」は panel に出る。
 
-### Panel の作り直し — Discovery から積む (2026-08-06〜)
+### 【履歴 / 廃止済み】Panel の作り直し — Discovery から積む (2026-08-06〜、2026-12-10 外部 Inspector へ移管)
+
+> **現行の扱い (2026-12-10)**: 本節および以下の「他の property…」「panel の情報構造」で説明されている Web 画面内パネル UI（`app-panel.tsx` / `fields.tsx` / `class-overrides.ts` / `theme-editor.tsx` / `export-bar.tsx`）は、外部ネイティブ窓 `creo-inspector` への一本化裁定（[03-app-editor.md](./03-app-editor.md)）に伴い**すべて削除済み**です。現行の `<EditorLayer />`（`packages/editor-host/src/layer.tsx`）は 2px 選択・ホバー・sibling 枠のみを描画する Headless 実装であり、部品ツリー探索・ノブ調整・差分レビューはすべて外部 `creo-inspector` が担います。以下は 2026-08 時点の設計経緯として残置します。
 
 規約ベースになったことで **panel に component 一覧を出せる**ようになった。
 これを受けて panel を白紙に戻し、段階的に組み直している。
@@ -420,9 +476,7 @@ rule block を取り出して component CSS への変更提案にする。
 - persistence は無し (梯子ノブと同じ調整セッション用)。provider が畳まれると
   注入 stylesheet ごと破棄される
 
-旧 panel の 3-scope field 一覧 / ThemeEditor / ExportBar は **外してある**
-(`theme-editor.tsx` / `export-bar.tsx` はファイルとして残置し export もしているが、
-`layer.tsx` からは描画しない)。
+旧 panel の 3-scope field 一覧 / `ThemeEditor` / `ExportBar` / `class-overrides.ts` / `app-panel.tsx` / `fields.tsx` は **すべて削除済み**です（2026-08 時点では `theme-editor.tsx` / `export-bar.tsx` を一時残置していましたが、2026-12-10 の整理と外部 Inspector 統一裁定で完全撤去されました）。
 
 #### panel の情報構造 (2026-08-14 確定)
 
@@ -509,7 +563,9 @@ knob 名側に variant を持たせる (`--_btn__sm-pad-x`) 拡張で足りる�
 
 **Editor Layer は Content Layer を物理的にも論理的にも干渉しない**。これは Editor Mode の最上位原則。
 
-### CSS 実装パターン
+### 【履歴 / 廃止済み】CSS 実装パターン（旧 4-region 時代）
+
+> **現行の扱い**: 以下の `.creo-editor-layer > .region-*` パターンは Phase 1〜2a の 4-region オーバーレイ時代のものです。現行の `<EditorLayer />`（`packages/editor-host/src/layer.tsx`）は 4-region UI を持たず、`data-editor-layer` 上に `data-editor-outline`（active / hover / sibling の 2px 枠）と `data-editor-outline-label` のみを描画する Headless 実装です。
 
 ```css
 /* Editor Layer: 常に mount、visibility で toggle */
@@ -525,7 +581,7 @@ knob 名側に variant を持たせる (`--_btn__sm-pad-x`) 拡張で足りる�
   visibility: visible;
 }
 
-/* 4 領域のみ操作を拾う */
+/* 4 領域のみ操作を拾う (履歴: 旧 4-region 時代) */
 .creo-editor-layer > .region-top,
 .creo-editor-layer > .region-bottom,
 .creo-editor-layer > .region-left,
@@ -538,7 +594,7 @@ knob 名側に variant を持たせる (`--_btn__sm-pad-x`) 拡張で足りる�
   pointer-events: none;
 }
 
-/* Region 背景は半透明 — tokens/editor-mode/region.json の bg-color + bg-opacity を合成 */
+/* Region 背景は半透明 (履歴: 旧 tokens/editor-mode/region.json の bg-color + bg-opacity 時代) */
 .creo-editor-layer > .region-top {
   height: var(--editor-mode-region-top-height);
   background: color-mix(
@@ -561,37 +617,27 @@ knob 名側に variant を持たせる (`--_btn__sm-pad-x`) 拡張で足りる�
 
 ---
 
-## 8. Editor Layer 用 token (tokens/editor-mode/*.json)
+## 8. Editor Layer 用 token (`tokens/editor-mode/*.json`)
 
-Phase 1 で既に生成済み:
+**現行**の `tokens/editor-mode/` は次の **4 ファイル・9 token** のみで構成されています（2026-12-10 のスリム化で、Web 内 4-region / 旧パネル専用の未使用 token 群は撤去済み）。
 
-| Token | 説明 | 値の出所 |
-|-------|------|----------|
-| `editor-mode.overlay.backdrop-opacity` | 最背面の opacity (default 0, 完全透過) | 直値 `0` |
-| `editor-mode.region.bg-color` | Region 背景 RGB | `{color.surface.bg-base}` alias |
-| `editor-mode.region.bg-opacity` | Region 背景の alpha | 直値 `0.92` |
-| `editor-mode.region.border` | Region 輪郭 | `{color.surface.border}` alias |
-| `editor-mode.region.padding` | Region 内 padding | `12px` |
-| `editor-mode.region.top-height` / `bottom-height` | 水平 bar の固定高さ | `44px` |
-| `editor-mode.region.left-width` / `right-width` | 垂直 panel の default 幅 | `240px` / `280px` |
-| `editor-mode.axis.global` | TOP accent (purple) | `{color.brand.secondary}` |
-| `editor-mode.axis.utility` | BOTTOM accent (neutral) | `{color.text.tertiary}` |
-| `editor-mode.axis.past` | LEFT accent (cool blue) | `{color.semantic.info}` |
-| `editor-mode.axis.future` | RIGHT accent (warm mint) | `{color.brand.primary}` |
-| `editor-mode.selection.outline-hover` / `-active` | Selection outline 色 (2 state) | brand alias |
-| `editor-mode.selection.outline-width` / `-offset` | outline 太さと offset | `2px` / `2px` |
-| `editor-mode.panel.field-label` / `field-value` / `separator` | Panel 内 text / 区切り | text alias |
-| `editor-mode.panel.field-gap` / `group-gap` | Field 縦間隔 / group 間 | `8px` / `16px` |
+| ファイル | Token | 型 | 説明 | 値の出所 |
+|---|---|---|---|---|
+| `axis.json` | `editor-mode.axis.global` | `color` | Global control accent (active theme に追従) | `var(--color-brand-secondary)` |
+| `axis.json` | `editor-mode.axis.future` | `color` | Tool / interactive control accent | `var(--color-brand-primary)` |
+| `panel.json` | `editor-mode.panel.field-label` | `color` | Field label の text 色 | `var(--color-text-secondary)` |
+| `panel.json` | `editor-mode.panel.field-value` | `color` | Field value の text 色 | `var(--color-text-primary)` |
+| `panel.json` | `editor-mode.panel.field-gap` | `dimension` | Field 同士の縦間隔 | `8px` |
+| `region.json` | `editor-mode.region.border` | `color` | Editor panel / control の輪郭色 | `var(--color-surface-border)` |
+| `selection.json` | `editor-mode.selection.outline-hover` | `color` | Editor mode 中の hover outline | `var(--color-brand-primary-subtle)` |
+| `selection.json` | `editor-mode.selection.outline-active` | `color` | 選択中の要素 outline | `var(--color-brand-primary)` |
+| `selection.json` | `editor-mode.selection.outline-width` | `dimension` | Selection outline の太さ | `2px` |
 
-### Opacity + color 分離方針
+### 【履歴 / 廃止済み】Phase 1 時の token と Opacity + color 分離方針（2026-12-10 撤去）
 
-半透明背景を DTCG の `color` type で `#rrggbbaa` 8 桁 hex で表現すると、custom format (Swift/Rust) の既存 `hexToRgb` が 6 桁前提で silent truncation するリスクがある。そのため:
+Phase 1 時点で定義していた `overlay.backdrop-opacity`、`region.{bg-color,bg-opacity,padding,top-height,bottom-height,left-width,right-width}`、`axis.{past,utility}`、`selection.outline-offset`、`panel.{separator,group-gap}` は、4-region Web オーバーレイおよび Web 内パネルの撤去に伴い廃止されました。
 
-- Color は RGB (6 桁 hex or alias) として宣言
-- Opacity は `number` として独立宣言
-- CSS 側で `color-mix(in oklch, var(--...) calc(... * 100%), transparent)` で合成
-
-これにより全 platform で意味論が壊れず、Swift/Rust は半透明表現を platform native で決める余地を残せる。
+> （参考: 廃止済み Opacity + color 分離方針）半透明背景を DTCG の `color` type で `#rrggbbaa` 8 桁 hex で表現すると、custom format (Swift/Rust) の既存 `hexToRgb` が 6 桁前提で silent truncation するリスクがあるため、当時は Color (6 桁 hex / alias) と Opacity (`number`) を独立宣言し CSS の `color-mix()` で合成する方針を採っていました。
 
 ---
 
@@ -605,10 +651,10 @@ Phase 1 で既に生成済み:
 creo-memories/packages/creoui/src/components/DevEditor.tsx は現状 single instance で独自 `globalValues()` signal を持つ。Editor Mode protocol への移行は以下の段階で:
 
 ### Step 1: adapter 実装 (後方互換)
-`creo-ui` 側に `EditorHost` 実装を追加、DevEditor の既存 API (`devInit` / `devValue`) を `EditorHost.registerFields` / `getValue` に forward する shim を置く。既存 consumer (creo-web / creo-portal) は変更不要。
+`creo-ui` 側に `EditorHost` 実装を追加、DevEditor の既存 API (`devInit` / `devValue`) を `EditorHost.register` / `getValue` に forward する shim を置く。既存 consumer (creo-web / creo-portal) は変更不要。
 
 ### Step 2: 段階的移行
-DevEditor を呼び出している箇所で、順次 `useEditor()` + `registerFields()` に書き換え。4 方向 layout に自動配置される。
+DevEditor を呼び出している箇所で、順次 `useEditorHost()` + `host.register()` に書き換え。Editor Mode protocol に自動乗載される。
 
 ### Step 3: 廃止
 全箇所移行後、DevEditor 本体を `creo-ui` から削除、Editor Layer の標準 host のみに。
@@ -665,12 +711,12 @@ Claude: (tokens リポジトリに PR を作成)
 | Phase | 内容 | Status |
 |-------|------|--------|
 | **Phase 1** | 設計 memo (本 doc) + `tokens/editor-mode/*.json` + TS 型 d.ts (optional) | ✅ 完了 |
-| **Phase 2a** | `@chronista-club/creo-ui-editor-host` (SolidJS) で `EditorHost` runtime 実装 + 4 region layout | ✅ **Shipped** (`packages/editor-host/` v0.8.1、 167 tests pass、 docs site 全ページで dogfood) |
+| **Phase 2a** | `@chronista-club/creo-ui-editor-host` (SolidJS) で `EditorHost` runtime 実装 | ✅ **Shipped** (`packages/editor-host/` v0.15.0、Web `<EditorLayer />` は 2px 枠のみの Headless 化済み) |
 | **Phase 2b** | MCP server 実装 (editor_mode_* tools)、Claude Code 連携 | 縮小 — `claude-in-chrome` + `window.creoEditor` console REPL で代替可能 (EH-5)、 専用 server 実装は不要 |
 | **Phase 2c** | DevEditor adapter → 段階的移行 | 未着手 (creo-memories lead 判断、 EH-4) |
-| **Phase 3a** | Theme 切替 (light / dark / high-contrast) を Editor Mode で prototyping | 方針変更 — 旧 `ThemeEditor` / `ExportBar` は撤去済 ([03-app-editor.md](./03-app-editor.md))。theme の調整は **Global の色ノブ + Surface group** で行う |
+| **Phase 3a** | Theme 切替 (light / dark / high-contrast) を Editor Mode で prototyping | 方針変更 — Web 内 `ThemeEditor` / `ExportBar` / `app-panel.tsx` / `fields.tsx` / `class-overrides.ts` はすべて撤去済 ([03-app-editor.md](./03-app-editor.md))。テーマ・パラメータ調整は外部 `creo-inspector` 側で行う |
 | **Phase 3b** | `CreoUI` (Swift) 側に `EditorHost` 実装 | 未着手 (consumer 側 or 将来別 package で) |
-| **Phase 4** | `creo-ui` (Rust / ratatui) 側に最小 Editor Mode (TUI 向け) | 未着手 (要否検討) |
+| **Phase 4** | `creo-ui` (Rust / GPUI) 側に `EditorHost` + 外部 Inspector | ✅ **Shipped** (`packages/gpui/src/editor_host.rs` `CreoEditorHost` + `packages/inspector/` `creo-inspector` 実装済み) |
 
 ---
 
@@ -796,5 +842,8 @@ creo-memories lead 判断 = EH-4)。
 発端は「Editor と机の MIDI 機材を連携したい」で、creo-ui が MIDI を知らずに済む形として
 **editor-host ⇄ VP daemon (常駐 WS、URL 固定)** に落ち着いた。host には Solid owner 無しで
 追える `onModeChange` / `onFieldsChange` / `onSelectionChange` を足し、site は dev のときだけ
-`config.link` で顔を出す。相手側 (VP hub) と midistage の adapter は各 repo の lane で進行中、
-実機は確認待ち。
+`config.link` で顔を出す。
+
+## Status update — 外部 Inspector 統一・Web Headless 化
+
+2026-12-10: `mem_1ChsNosTLfPnoePjUn4KnC` に基づき、Web 内パネルコード（`theme-editor.tsx` / `export-bar.tsx` / `class-overrides.ts` / `app-panel.tsx` / `fields.tsx`）および未使用 `editor-mode` トークンを撤去し、Web `<EditorLayer />` を 2px 選択枠のみの Headless 実装に純化（`editor-host` 現 v0.15.0）。調整 UI は単体 GPUI ネイティブアプリ `creo-inspector`（`packages/inspector/`）へ統一し、GPUI Surface 実装 `CreoEditorHost`（`packages/gpui/src/editor_host.rs`）とあわせて [Editor Link](editor-link.md) で接続済み。

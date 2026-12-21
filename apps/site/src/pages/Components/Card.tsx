@@ -61,8 +61,8 @@ export default function Card() {
   return (
     <ComponentDoc
       title="Card"
-      lead='関連したコンテンツを視覚的に束ねる container。 Creo aesthetic "柔らかく気持ちいい" を最も体現する element — radius / shadow / padding で息遣いを表現する。'
-      playgroundHint="playground card の variant / padding / interactive / title / body を即時編集できる。"
+      lead="関連するコンテンツを視覚的に束ねる container です。Creo aesthetic の「柔らかく気持ちいい」を最も体現する要素であり、radius / shadow / padding で心地よい余白を表現します。"
+      playgroundHint="playground card の variant / padding / interactive / title / body を即時編集できます。"
       preview={
         <>
           <CardLivePreview />
@@ -72,7 +72,7 @@ export default function Card() {
                 Default
               </h4>
               <p style="margin: 0; font-size: var(--typography-size-s); color: var(--color-text-secondary);">
-                surface bg + 1px border。 group content 用。
+                surface bg + 1px border の構成です。group content に使います。
               </p>
             </article>
             <article class="creo-card" data-variant="elevated">
@@ -80,7 +80,7 @@ export default function Card() {
                 Elevated
               </h4>
               <p style="margin: 0; font-size: var(--typography-size-s); color: var(--color-text-secondary);">
-                + shadow.m で前面に浮く感。
+                + shadow.m で前面に浮かび上がる表現です。
               </p>
             </article>
             <article class="creo-card" data-variant="outlined">
@@ -88,7 +88,7 @@ export default function Card() {
                 Outlined
               </h4>
               <p style="margin: 0; font-size: var(--typography-size-s); color: var(--color-text-secondary);">
-                transparent bg + 1.5px border。 軽量 grouping。
+                transparent bg + 1.5px border の軽量な grouping です。
               </p>
             </article>
           </PreviewGroup>
@@ -114,16 +114,17 @@ export default function Card() {
       props={PROPS}
       tokens={TOKENS}
       doList={[
-        'default を primary な group content に',
-        'elevated を float / popover 様の前面 content に',
-        'outlined を軽量 grouping (filter chip group 等) に',
-        'padding を content 密度で選ぶ (dense → s、 hero → l)',
+        'default は主要な group content に使います。',
+        'elevated は float / popover のような前面 content に使います。',
+        'outlined は軽量な grouping（filter chip group 等）に使います。',
+        'padding は content 密度に応じて選びます（dense → s、hero → l）。',
       ]}
       dontList={[
-        'elevated を同面で複数並べない (奥行きが崩れる)',
-        'card の中に card を深く入れ子にしない (concentric radius 破綻)',
+        'elevated を同じ面で複数並べないでください（奥行きが崩れます）。',
+        'card の中に card を深く入れ子にしないでください（concentric radius が破綻します）。',
         <>
-          card 自体を <code>role="button"</code> にしない (内部 nested interactive を)
+          card 自体を <code>role="button"</code> にしないでください（内部に interactive
+          要素を配置します）。
         </>,
       ]}
       code={CODE}
@@ -137,7 +138,7 @@ function CardLivePreview() {
   const [interactive, setInteractive] = createSignal(false)
   const [title, setTitle] = createSignal('Card title')
   const [body, setBody] = createSignal(
-    '説明文を ここに。 token-driven で radius / shadow / padding が一貫。',
+    '説明文をここに入力します。token-driven により radius / shadow / padding が一貫して保たれます。',
   )
 
   const binders = [

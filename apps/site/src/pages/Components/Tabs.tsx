@@ -77,14 +77,14 @@ export default function Tabs() {
       title="Tabs"
       lead={
         <>
-          関連する複数 view を切り替える horizontal navigation。 WAI-ARIA tablist pattern に従い、{' '}
-          <code>role="tablist"</code> + <code>role="tab"</code> + <code>aria-selected</code> +{' '}
-          <code>aria-controls</code> + <code>role="tabpanel"</code> + <code>aria-labelledby</code>{' '}
-          で screen reader 対応。 keyboard arrow navigation は別途 JS で実装 (本 CSS は visual
-          のみ)。
+          関連する複数 view を切り替える horizontal navigation です。WAI-ARIA tablist pattern
+          に従い、 <code>role="tablist"</code> + <code>role="tab"</code> +{' '}
+          <code>aria-selected</code> + <code>aria-controls</code> + <code>role="tabpanel"</code> +{' '}
+          <code>aria-labelledby</code> で screen reader に対応します。keyboard arrow navigation
+          は別途 JS で実装が必要です (本 CSS は visual のみ)。
         </>
       }
-      playgroundHint="playground tabs の variant / size / selected tab を即時編集できる。"
+      playgroundHint="playground tabs の variant / size / selected tab を即時編集できます。"
       preview={
         <>
           <TabsLivePreview />
@@ -214,16 +214,16 @@ export default function Tabs() {
       tokens={TOKENS}
       accessibility={[
         <>
-          list は <code>role="tablist"</code>、 各 tab は <code>role="tab"</code> +{' '}
-          <code>aria-selected="true"</code>/<code>"false"</code>
+          list は <code>role="tablist"</code>、各 tab は <code>role="tab"</code> +{' '}
+          <code>aria-selected="true"</code>/<code>"false"</code> にします。
         </>,
         <>
-          tab の <code>aria-controls</code> と panel の <code>id</code> を関連付け、 panel に{' '}
-          <code>role="tabpanel"</code> + <code>aria-labelledby</code>
+          tab の <code>aria-controls</code> と panel の <code>id</code> を関連付け、panel に{' '}
+          <code>role="tabpanel"</code> + <code>aria-labelledby</code> を付けます。
         </>,
-        'keyboard arrow navigation (Left/Right or Up/Down) は別途 JS で実装が必要',
-        'tab 数 ≤ 7 程度に抑える (それ以上は別 navigation pattern 検討)',
-        'panel の中身は tab 切替で完全置換、 部分更新は別 pattern',
+        'keyboard arrow navigation (Left/Right or Up/Down) は別途 JS での実装が必要です。',
+        'tab 数 ≤ 7 程度に抑えます (それ以上は別 navigation pattern を検討してください)。',
+        'panel の中身は tab 切替で完全置換します。部分更新には別 pattern を使います。',
       ]}
       code={CODE}
     />

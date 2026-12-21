@@ -35,8 +35,8 @@ export default function MultiPlatform() {
         <h1>Multi-platform pipeline</h1>
         <p class="docs-page-lead">
           DTCG JSON (SSOT) → <strong>Style Dictionary v4</strong> → Web (CSS + JS) / Apple (SwiftUI)
-          / Rust (struct + interop) の 3 platform へ生成。 命名規約は platform 慣習に追従しつつ、
-          意味は統一。
+          / Rust (struct + interop) の 3 platform へ生成します。命名規約は platform
+          慣習に追従しつつ、意味は統一しています。
         </p>
       </header>
 
@@ -82,8 +82,8 @@ export default function MultiPlatform() {
       <section>
         <h2 class="docs-section-title">命名規約</h2>
         <p class="docs-page-helper">
-          同一 token が platform ごとに慣習に従った識別子で expose される。 同じ意味 / 同じ値、
-          違う書式。
+          同一 token が platform ごとに慣習に従った識別子で expose
+          されます。同じ意味・同じ値のまま、書式だけが変わります。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -130,7 +130,8 @@ export default function MultiPlatform() {
 
         <h3 class="docs-platform-title">Web — creo-ui</h3>
         <p class="docs-page-helper">
-          CSS custom property。 OKLCH 値は literal で emit、 modern browser がそのまま解釈。
+          CSS custom property です。OKLCH 値は literal で emit し、modern browser
+          がそのまま解釈します。
         </p>
         <pre class="docs-code">
           <code>{`/* dist/tokens.css */
@@ -145,36 +146,37 @@ export default function MultiPlatform() {
 
         <h3 class="docs-platform-title">Apple — CreoUI (Swift)</h3>
         <p class="docs-page-helper">
-          SwiftUI <code>Color</code> + <code>CGFloat</code>。 iOS 17+ / macOS 14+ / watchOS 10+ /
-          tvOS 17+ 対応。 OKLCH は build 時に hex に変換 (Mint Dark のみ、 他 theme は将来対応)。
+          SwiftUI <code>Color</code> + <code>CGFloat</code> です。iOS 17+ / macOS 14+ / watchOS 10+
+          / tvOS 17+ に対応しています。OKLCH は build 時に hex に変換します (Mint Dark のみ対応、他
+          theme は将来対応予定です)。
         </p>
         <pre class="docs-code">
           <code>{`// Sources/CreoUI/Generated/Tokens.swift
 public extension Color {
-    static let colorBrandPrimary = Color(red: 0.13, green: 0.74, blue: 0.50)
+    static let colorBrandPrimary = Color(red: 0.3804, green: 0.7725, blue: 0.5804)
 }
 
 public enum CreoUITokens {
     public static let spacingM: CGFloat = 18.0
-    public static let radiusM: CGFloat = 15.0
+    public static let radiusM: CGFloat = 8.0
 }`}</code>
         </pre>
 
         <h3 class="docs-platform-title">Rust — creo-ui</h3>
         <p class="docs-page-helper">
-          struct + const。 ratatui / egui interop は opt-in feature flag、 ネイティブ GUI 層は
-          creo-ui-gpui。 zero-dep base crate。
+          struct + const です。ratatui / egui interop は opt-in feature flag で提供し、ネイティブ
+          GUI 層は creo-ui-gpui が担います。zero-dep base crate です。
         </p>
         <pre class="docs-code">
           <code>{`// src/generated/tokens.rs (include! 経由で lib.rs から取り込み)
-pub struct Rgb { pub r: u8, pub g: u8, pub b: u8 }
+pub struct Rgb { pub r: u8, pub g: u8, pub b: u8, pub a: u8 }
 
-pub const COLOR_BRAND_PRIMARY: Rgb = Rgb { r: 33, g: 189, b: 128 };
+pub const COLOR_BRAND_PRIMARY: Rgb = Rgb::new(97, 197, 148);
 pub const SPACING_M: f32 = 18.0;
-pub const RADIUS_M: f32 = 15.0;
+pub const RADIUS_M: f32 = 8.0;
 
 // ratatui interop (feature = "ratatui")
-use creo-ui::ratatui::{color, palette};
+use creo_ui::ratatui::{color, palette};
 let style = ratatui::style::Style::default()
     .fg(palette::brand_primary());`}</code>
         </pre>
@@ -183,29 +185,29 @@ let style = ratatui::style::Style::default()
       <section>
         <h2 class="docs-section-title">Custom format を hand-roll した理由</h2>
         <p class="docs-page-helper">
-          Style Dictionary v4 の標準 transform は使わず、 <code>transforms/config.swift.ts</code> /{' '}
-          <code>config.rust.ts</code> で hand-roll している。 理由:
+          Style Dictionary v4 の標準 transform は使わず、<code>transforms/config.swift.ts</code> /{' '}
+          <code>config.rust.ts</code> で hand-roll しています。理由は以下の通りです:
         </p>
         <ul class="docs-bullet-list">
           <li>
             <strong>Apple 標準 transform は UIKit 指向</strong> — SwiftUI の <code>Color</code>{' '}
-            ではなく <code>UIColor</code> を出力。 cross-platform (macOS / iOS) に使えない
+            ではなく <code>UIColor</code> を出力するため、cross-platform (macOS / iOS) に使えません
           </li>
           <li>
             <strong>Rust 標準 transform は存在しない</strong> — Style Dictionary v4 に Rust output
-            は無い。 自分で書くしか
+            は無いため、自分で書く必要がありました
           </li>
           <li>
-            <strong>命名規約の細かい制御</strong> — Apple は camelCase、 Rust は SCREAMING_SNAKE、
-            sanitize (先頭数字回避) も独自
+            <strong>命名規約の細かい制御</strong> — Apple は camelCase、Rust は SCREAMING_SNAKE
+            を採用し、sanitize (先頭数字回避) も独自に制御しています
           </li>
           <li>
             <strong>
               Rust の <code>include!</code> 互換
             </strong>{' '}
             — generated file は <code>lib.rs</code> の <code>pub mod tokens</code> 内に{' '}
-            <code>include!</code> される。 inner attribute / inner doc を出すと parse error
-            になるので、 manually 抑制
+            <code>include!</code> されます。inner attribute / inner doc を出すと parse error
+            になるため、manually 抑制しています
           </li>
         </ul>
       </section>
@@ -219,11 +221,11 @@ bun run build:swift   # Swift のみ
 bun run build:rust    # Rust のみ`}</code>
         </pre>
         <p class="docs-page-helper">
-          Web の <code>dist/</code> は gitignore (npm publish workflow で生成)、 Swift / Rust の
-          generated ファイルは <strong>commit 対象</strong>。 これは consumer (cargo build / swift
-          build) が docs generate を実行できない前提で、 git に乗せておく方が build が安定するため。
-          <code>tokens/**</code> を変更した PR は Swift / Rust generated の diff も一緒に commit
-          する。
+          Web の <code>dist/</code> は gitignore 対象 (npm publish workflow で生成) ですが、Swift /
+          Rust の generated ファイルは <strong>commit 対象</strong> です。これは consumer (cargo
+          build / swift build) が docs generate を実行できない前提で、git に乗せておく方が build
+          が安定するためです。<code>tokens/**</code> を変更した PR は Swift / Rust generated の diff
+          も一緒に commit します。
         </p>
       </section>
 
@@ -232,11 +234,11 @@ bun run build:rust    # Rust のみ`}</code>
         <ul class="docs-bullet-list">
           <li>
             <A href="/foundations/principles">Principles</A> 原則 5 (Multi-platform parity) で哲学を
-            articulate
+            articulate しています
           </li>
           <li>
             <A href="/foundations/color">Color</A> /{' '}
-            <A href="/foundations/typography">Typography</A> 等で実 token を見る
+            <A href="/foundations/typography">Typography</A> 等で実 token を確認できます
           </li>
         </ul>
       </section>

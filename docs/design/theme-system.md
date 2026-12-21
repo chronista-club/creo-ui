@@ -1,7 +1,7 @@
 # Theme System — creo-ui Multi-Palette Matrix
 
 **Status**: Shipped in `creo-ui@0.1.0` (2026-04-22)
-**Scope**: `tokens/color/themes/**/*.json`、`transforms/config.{web,swift,rust}.ts`、`transforms/color-utils.ts`
+**Scope**: `protocol/themes/*.kdl`（テーマの SSOT。`tokens/color/themes/*.json` は `bun run build` による生成物）、`transforms/config.{web,swift,rust}.ts`、`transforms/color-utils.ts`
 **Related**: [editor-mode.md](./editor-mode.md)、creo-memories `mem_1CaHQrgWuQWSUSbZfV5uXm`
 
 ---
@@ -135,8 +135,8 @@ flowchart TB
 
 /* 4) prefers-color-scheme: light で default 逆転 */
 @media (prefers-color-scheme: light) {
-  :root:not(.light):not([data-theme="light"]):not([data-theme="mint-dark"]) {
-    /* = mint-light (明示の dark 指定が無ければ light に逆転) */
+  :root:not([data-theme]):not(.dark):not([data-theme="mint-dark"]) {
+    /* = mint-light (明示の [data-theme] や .dark 指定が無ければ light に逆転) */
   }
 }
 ```
