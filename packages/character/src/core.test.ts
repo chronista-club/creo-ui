@@ -98,9 +98,43 @@ describe('CharacterType & Catalog v1 contract', () => {
     expect(updated.style.mouth.style).toBe('cat')
   })
 
-  test('不正な typeId や未知の part.kind はバリデーションで拒否する', () => {
-    const bad = { ...CREO_CLOUD_TYPE, typeId: 'UPPER_BAD!' }
-    expect(validateCharacterType(bad).ok).toBe(false)
+  test('不正な typeId や未知の part.kind、不正な presets / cloud / capsule length / scale<=0 を拒否する', () => {
+    expect(validateCharacterType({ ...CREO_CLOUD_TYPE, typeId: 'UPPER_BAD!' }).ok).toBe(false)
+    expect(
+      validateCharacterType({ ...CREO_CLOUD_TYPE, description: 123 as unknown as string }).ok,
+    ).toBe(false)
+    expect(
+      validateCharacterType({ ...CREO_CLOUD_TYPE, presets: 'not-an-array' as unknown }).ok,
+    ).toBe(false)
+    expect(
+      validateCharacterType({
+        ...CREO_CLOUD_TYPE,
+        presets: [{ id: 'bad', name: 'Bad', palette: { body: 'not-hex' } }],
+      }).ok,
+    ).toBe(false)
+    expect(
+      validateCharacterType({
+        ...CREO_CLOUD_TYPE,
+        cloud: { ...CREO_CLOUD_TYPE.cloud, spread: Number.NaN },
+      }).ok,
+    ).toBe(false)
+    expect(
+      validateCharacterType({
+        ...CREO_CLOUD_TYPE,
+        parts: [
+          {
+            id: 'bad-cap',
+            kind: 'capsule',
+            role: 'body',
+            radius: 0.5,
+            length: -1,
+            position: [0, 0, 0],
+            scale: [1, 0, 1],
+            opacity: 0.9,
+          },
+        ],
+      }).ok,
+    ).toBe(false)
   })
 })
 
@@ -128,7 +162,7 @@ describe('CreoPersona v1 validation, legacy compatibility & URL state', () => {
     expect(norm2.style.cloud.body).toBe(defaultPersona.style.cloud.body)
   })
 
-  test('temperament 範囲外・負の seed・16KiB 超過を拒否する', () => {
+  test('temperament 範囲外・負の seed・16KiB 超過・不正な motion や style 数値を拒否する', () => {
     expect(
       validatePersona({
         ...defaultPersona,
@@ -137,9 +171,21 @@ describe('CreoPersona v1 validation, legacy compatibility & URL state', () => {
     ).toBe(false)
     expect(validatePersona({ ...defaultPersona, seed: -1 }).ok).toBe(false)
     expect(validatePersona({ ...defaultPersona, name: 'あ'.repeat(8000) }).ok).toBe(false)
+    expect(
+      validatePersona({
+        ...defaultPersona,
+        style: { ...defaultPersona.style, scale: -5 },
+      }).ok,
+    ).toBe(false)
+    expect(
+      validatePersona({
+        ...defaultPersona,
+        motion: { breath: { daySpeed: 'evil' as unknown as number } },
+      }).ok,
+    ).toBe(false)
   })
 
-  test('URL state パラメータへ往復エンコードでき、破損文字列は null を返す', () => {
+  test('URL state パラメータへ往復エンコードでき、破損文字列や不正スキーマ JSON は null を返す', () => {
     const custom = {
       ...defaultPersona,
       name: 'クレオ雲',
@@ -155,6 +201,12 @@ describe('CreoPersona v1 validation, legacy compatibility & URL state', () => {
     expect(decoded?.name).toBe('クレオ雲')
     expect(decoded?.temperament.natsuki).toBeCloseTo(0.9, 5)
     expect(decodePersonaParam('%%%invalid%%%')).toBeNull()
+    // 空オブジェクト "{}" (= e30) や不正 motion 入り JSON は defaultPersona に化けず null を返す
+    expect(decodePersonaParam('e30')).toBeNull()
+    const badMotionB64 = Buffer.from(
+      JSON.stringify({ ...defaultPersona, motion: { breath: { daySpeed: 'evil' } } }),
+    ).toString('base64url')
+    expect(decodePersonaParam(badMotionB64)).toBeNull()
   })
 })
 
@@ -282,6 +334,15 @@ describe('段 4: 感情 3 軸力学 + 注意軸 + 直交合成', () => {
       })
     }
     expect(shyAtt.mode).toBe('idle')
+
+    // pointer.x / y に NaN が渡されても状態が NaN に汚染されない
+    const nanSafe = stepAttention(shyAtt, 0.1, friendly, {
+      inside: true,
+      x: Number.NaN,
+      y: Number.NaN,
+    })
+    expect(Number.isFinite(nanSafe.gazeX)).toBe(true)
+    expect(Number.isFinite(nanSafe.gazeY)).toBe(true)
   })
 
   test('直交合成 composeCharacterFrame は reducedMotion 時に揺れ・ノイズ振幅を抑える (段 6)', () => {

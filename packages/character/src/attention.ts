@@ -48,8 +48,8 @@ export function stepAttention(
   pointer: PointerSample,
 ): AttentionState {
   const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0
-  const px = Math.max(-1, Math.min(1, pointer.x))
-  const py = Math.max(-1, Math.min(1, pointer.y))
+  const px = Number.isFinite(pointer.x) ? Math.max(-1, Math.min(1, pointer.x)) : 0
+  const py = Number.isFinite(pointer.y) ? Math.max(-1, Math.min(1, pointer.y)) : 0
   const dist = Math.hypot(px, py)
 
   let nextMode: AttentionMode = state.mode

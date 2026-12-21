@@ -1,5 +1,5 @@
 import { type JSX, render } from '@solidjs/web'
-import { flush } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { afterEach, expect, test } from 'vitest'
 import {
   type CharacterType,
@@ -178,6 +178,15 @@ test('CreoCharacterEditor の JSON 読込 (正常反映・不正 JSON エラー�
   const errStatus = c.querySelector('[role="status"]') as HTMLElement
   expect(errStatus.dataset.tone).toBe('error')
 
+  // 不正スキーマ JSON (構文は正しい JSON だが値域違反) -> normalize で握り潰さず検証エラー表示
+  textarea.value = JSON.stringify({ schemaVersion: 2, seed: -1, temperament: { kimochi: 99 } })
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  flush()
+  applyBtn.click()
+  flush()
+  expect((c.querySelector('[role="status"]') as HTMLElement).dataset.tone).toBe('error')
+  expect(changes.length).toBe(0)
+
   // 正常 JSON -> 反映 & URL クエリ更新
   const nextPersona: CreoPersona = {
     ...defaultPersona,
@@ -197,4 +206,33 @@ test('CreoCharacterEditor の JSON 読込 (正常反映・不正 JSON エラー�
   expect(c.querySelectorAll('[style]').length).toBe(0)
 
   window.history.replaceState(null, '', prevHref)
+})
+
+test('非制御モードの CreoCharacterEditor は親が catalog や saving を更新しても未保存の編集内容を失わない', () => {
+  const [catalogList, setCatalogList] = createSignal<readonly CharacterType[]>([CREO_CLOUD_TYPE])
+  const [saving, setSaving] = createSignal(false)
+
+  const c = mount(() => (
+    <CreoCharacterEditor
+      initialValue={defaultPersona}
+      catalog={catalogList()}
+      saving={saving()}
+      preferSvgPreview
+    />
+  ))
+
+  const nameInput = c.querySelector('input[type="text"]') as HTMLInputElement
+  nameInput.value = '編集中クレオ'
+  nameInput.dispatchEvent(new Event('input', { bubbles: true }))
+  flush()
+  expect(nameInput.value).toBe('編集中クレオ')
+
+  // 親側で非同期カタログ到着や saving フラグ変化が起きても未保存の名前がリセットされないこと
+  setCatalogList([CREO_CLOUD_TYPE, ALT_TYPE])
+  setSaving(true)
+  setSaving(false)
+  flush()
+
+  expect(nameInput.value).toBe('編集中クレオ')
+  expect(c.querySelector('.cu-char-preview-name')?.textContent).toBe('編集中クレオ')
 })

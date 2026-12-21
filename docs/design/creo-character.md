@@ -41,7 +41,7 @@ Related: [`docs/design/rhythm.md`](./rhythm.md), [`docs/guide/00-agent-entry.md`
 - **注意軸（段 4, `attention.ts`）**:
   - 状態: `idle | notice | greet | shy`。
   - ポインタ距離・滞在・クリック・タブ復帰から遷移し、視線オフセット・顔の振り向き角・反応表情重みを出力する。放置されれば自然に `idle`（自分の時間）へ戻る。
-- **環境適応 & フォールバック（段 6, `environment.ts` / `svgModel.ts`）**:
+- **環境適応 & フォールバック（段 6, `composer.ts` / `svgModel.ts`）**:
   - `prefers-reduced-motion: reduce` や `lowPower` 指定時は呼吸・揺れ・ノイズ振幅と頻度を乗算で抑え、静かに佇む姿にする。
   - WebGL 非対応またはコンテキスト初期化失敗時は、空白にせず `buildCharacterSvgModel()` から同じ `CharacterType`・パレット・表情パラメータを反映した `<CreoCharacterSvg />` を描画する。
 

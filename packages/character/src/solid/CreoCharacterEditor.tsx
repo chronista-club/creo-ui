@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web'
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import {
   BUILTIN_CHARACTER_CATALOG,
   type CharacterType,
@@ -74,11 +74,12 @@ export function CreoCharacterEditor(props: CreoCharacterEditorProps): JSX.Elemen
     props.catalog && props.catalog.length > 0 ? props.catalog : BUILTIN_CHARACTER_CATALOG,
   )
 
-  const [internalPersona, setInternalPersona] = createSignal<CreoPersona>(() => {
+  const initialPersonaValue = untrack(() => {
     const fromUrl = readInitialUrlPersona(props.syncUrlParam, catalog())
     if (fromUrl) return fromUrl
     return normalizePersona(props.value ?? props.initialValue ?? defaultPersona, catalog())
   })
+  const [internalPersona, setInternalPersona] = createSignal<CreoPersona>(initialPersonaValue)
   const [previewMood, setPreviewMood] = createSignal<MoodInput | null>(null)
   const [jsonInput, setJsonInput] = createSignal('')
   const [showJsonImport, setShowJsonImport] = createSignal(false)
@@ -187,8 +188,7 @@ export function CreoCharacterEditor(props: CreoCharacterEditorProps): JSX.Elemen
       setFeedback({ tone: 'error', text: 'JSON の構文が正しくありません' })
       return
     }
-    const normalized = normalizePersona(parsed, catalog())
-    const checked = validatePersona(normalized)
+    const checked = validatePersona(parsed, catalog())
     if (!checked.ok) {
       setFeedback({ tone: 'error', text: `検証エラー: ${checked.errors.join(', ')}` })
       return
@@ -201,7 +201,7 @@ export function CreoCharacterEditor(props: CreoCharacterEditorProps): JSX.Elemen
   const handleSave = async () => {
     if (!props.onSave || isDisabled()) return
     const current = persona()
-    const checked = validatePersona(current)
+    const checked = validatePersona(current, catalog())
     if (!checked.ok) {
       setFeedback({ tone: 'error', text: `保存できません: ${checked.errors.join(', ')}` })
       return

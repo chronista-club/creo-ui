@@ -90,7 +90,7 @@ export function CreoCharacterStage(props: CreoCharacterStageProps): JSX.Element 
   })
 
   let viewportHandle: Extract<ReturnType<typeof mountCharacterViewport>, { ok: true }> | null = null
-  let hostEl: HTMLDivElement | undefined
+  let hadPropMood = false
 
   const cleanupViewport = () => {
     if (viewportHandle) {
@@ -121,9 +121,8 @@ export function CreoCharacterStage(props: CreoCharacterStageProps): JSX.Element 
   )
 
   const tryMountWebgl = (el: HTMLDivElement) => {
-    hostEl = el
     cleanupViewport()
-    if (untrack(() => Boolean(props.preferSvg))) return
+    if (untrack(useSvgFallback)) return
 
     const storage =
       typeof window !== 'undefined'
@@ -171,12 +170,10 @@ export function CreoCharacterStage(props: CreoCharacterStageProps): JSX.Element 
   }
 
   createEffect(
-    () => [Boolean(props.preferSvg), webglFailed()] as const,
-    ([prefer, failed]) => {
-      if (prefer || failed) {
+    () => useSvgFallback(),
+    (fallback) => {
+      if (fallback) {
         cleanupViewport()
-      } else if (hostEl && !viewportHandle) {
-        tryMountWebgl(hostEl)
       }
     },
   )
@@ -192,8 +189,13 @@ export function CreoCharacterStage(props: CreoCharacterStageProps): JSX.Element 
     () => props.mood,
     (mood) => {
       if (mood !== undefined) {
+        hadPropMood = true
         setFallbackMood(mood)
         viewportHandle?.setMood(mood)
+      } else if (hadPropMood) {
+        hadPropMood = false
+        setFallbackMood(null)
+        viewportHandle?.setMood(null)
       }
     },
   )

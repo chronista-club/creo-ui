@@ -157,6 +157,32 @@ export const baseMotion: CreoMotion = {
   night: { after: 0.85, before: 0.2 },
 }
 
+type NumRule = (v: number) => boolean
+
+const nonNeg: NumRule = (v) => v >= 0 && v <= 1000
+const pos: NumRule = (v) => v > 0 && v <= 10000
+const unit: NumRule = (v) => v >= 0 && v <= 1
+const posUnit: NumRule = (v) => v > 0 && v <= 1
+
+const MOTION_FIELD_RULES: { [G in keyof CreoMotion]: { [K in keyof CreoMotion[G]]: NumRule } } = {
+  breath: { daySpeed: nonNeg, nightSpeed: nonNeg, amp: nonNeg },
+  sway: { daySpeed: nonNeg, nightSpeed: nonNeg, ampZ: nonNeg, ampX: nonNeg },
+  tail: { speed: nonNeg, amp: nonNeg, tipAmp: nonNeg, tipShift: nonNeg },
+  blink: { intervalMin: pos, intervalMax: pos, durationMs: pos },
+  gaze: { ampX: nonNeg, speedX: nonNeg, ampY: nonNeg, speedY: nonNeg },
+  cheek: { brightness: nonNeg, amp: nonNeg, speed: nonNeg },
+  noise: { day: nonNeg, night: nonNeg },
+  intro: {
+    riseDuration: pos,
+    faceRevealDuration: pos,
+    fadeFraction: posUnit,
+    opacity: unit,
+    transmittance: unit,
+    transmittanceBoost: unit,
+  },
+  night: { after: unit, before: unit },
+}
+
 export function deriveMotion(t: CreoTemperament, base: CreoMotion = baseMotion): CreoMotion {
   const tempo = 0.5 + t.tension
   const amp = 0.5 + t.tension
@@ -263,8 +289,70 @@ function isRecord(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x)
 }
 
+function isFiniteNumber(x: unknown): x is number {
+  return typeof x === 'number' && Number.isFinite(x)
+}
+
+export function isLegacyStyleInput(x: unknown): x is CUStyle {
+  return isRecord(x) && 'cloud' in x && 'eye' in x && 'mouth' in x && !('style' in x)
+}
+
 export function isPersona(x: unknown): x is CreoPersona {
   return isRecord(x) && 'style' in x && 'temperament' in x && 'seed' in x
+}
+
+function normalizeMotionOverride(raw: unknown): CreoMotionOverride | undefined {
+  if (!isRecord(raw)) return undefined
+  const out: Record<string, Record<string, number>> = {}
+  for (const groupKey of Object.keys(MOTION_FIELD_RULES) as (keyof CreoMotion)[]) {
+    if (!Object.hasOwn(raw, groupKey)) continue
+    const rawGroup = raw[groupKey]
+    if (!isRecord(rawGroup)) continue
+    const rules = MOTION_FIELD_RULES[groupKey] as Record<string, NumRule>
+    const cleanGroup: Record<string, number> = {}
+    for (const fieldKey of Object.keys(rules)) {
+      if (!Object.hasOwn(rawGroup, fieldKey)) continue
+      const val = rawGroup[fieldKey]
+      const check = rules[fieldKey]
+      if (isFiniteNumber(val) && check?.(val)) {
+        cleanGroup[fieldKey] = val
+      }
+    }
+    if (Object.keys(cleanGroup).length > 0) {
+      out[groupKey] = cleanGroup
+    }
+  }
+  return Object.keys(out).length > 0 ? (out as CreoMotionOverride) : undefined
+}
+
+function validateMotionOverride(raw: unknown, errors: string[]): void {
+  if (!isRecord(raw)) {
+    errors.push('motion must be an object when provided')
+    return
+  }
+  for (const groupKey of Object.keys(raw)) {
+    if (!Object.hasOwn(MOTION_FIELD_RULES, groupKey)) {
+      errors.push(`motion.${groupKey} is unknown`)
+      continue
+    }
+    const rawGroup = raw[groupKey]
+    if (!isRecord(rawGroup)) {
+      errors.push(`motion.${groupKey} must be an object`)
+      continue
+    }
+    const rules = MOTION_FIELD_RULES[groupKey as keyof CreoMotion] as Record<string, NumRule>
+    for (const fieldKey of Object.keys(rawGroup)) {
+      if (!Object.hasOwn(rules, fieldKey)) {
+        errors.push(`motion.${groupKey}.${fieldKey} is unknown`)
+        continue
+      }
+      const val = rawGroup[fieldKey]
+      const check = rules[fieldKey]
+      if (!isFiniteNumber(val) || !check?.(val)) {
+        errors.push(`motion.${groupKey}.${fieldKey} is out of valid range`)
+      }
+    }
+  }
 }
 
 export function styleFromCharacterType(type: CharacterType, presetId?: string): CUStyle {
@@ -330,10 +418,8 @@ export function normalizePersona(
   if (!isRecord(input)) {
     return structuredClone(defaultPersona)
   }
-  // Legacy CUStyle direct input
-  if ('cloud' in input && 'eye' in input && 'mouth' in input && !('style' in input)) {
-    const rawStyle = input as unknown as Partial<CUStyle>
-    const style = normalizeStyle(rawStyle, defaultCreoStyle)
+  if (isLegacyStyleInput(input)) {
+    const style = normalizeStyle(input as Partial<CUStyle>, defaultCreoStyle)
     return personaFromStyle(style, 1, CREO_CLOUD_TYPE.typeId)
   }
 
@@ -358,7 +444,7 @@ export function normalizePersona(
       ? input.name.trim().slice(0, 64)
       : style.name || charType.name
 
-  const motion = isRecord(input.motion) ? (input.motion as CreoMotionOverride) : undefined
+  const motion = normalizeMotionOverride(input.motion)
 
   return {
     schemaVersion: 1,
@@ -389,86 +475,104 @@ function normalizeStyle(raw: Partial<CUStyle> | undefined, fallback: CUStyle): C
       iris: isValidHexColor(raw.eye?.iris) ? raw.eye.iris : fallback.eye.iris,
       pupil: isValidHexColor(raw.eye?.pupil) ? raw.eye.pupil : fallback.eye.pupil,
       size:
-        typeof raw.eye?.size === 'number' && Number.isFinite(raw.eye.size) && raw.eye.size > 0
+        isFiniteNumber(raw.eye?.size) && raw.eye.size > 0 && raw.eye.size <= 5
           ? raw.eye.size
           : fallback.eye.size,
       pupilSize:
-        typeof raw.eye?.pupilSize === 'number' &&
-        Number.isFinite(raw.eye.pupilSize) &&
-        raw.eye.pupilSize > 0
+        isFiniteNumber(raw.eye?.pupilSize) && raw.eye.pupilSize > 0 && raw.eye.pupilSize <= 5
           ? raw.eye.pupilSize
           : fallback.eye.pupilSize,
-      highlightOpacity:
-        typeof raw.eye?.highlightOpacity === 'number'
-          ? clamp01(raw.eye.highlightOpacity)
-          : fallback.eye.highlightOpacity,
+      highlightOpacity: isFiniteNumber(raw.eye?.highlightOpacity)
+        ? clamp01(raw.eye.highlightOpacity)
+        : fallback.eye.highlightOpacity,
     },
     mouth: {
       style: mouthStyle,
       color: isValidHexColor(raw.mouth?.color) ? raw.mouth.color : fallback.mouth.color,
       size:
-        typeof raw.mouth?.size === 'number' && Number.isFinite(raw.mouth.size) && raw.mouth.size > 0
+        isFiniteNumber(raw.mouth?.size) && raw.mouth.size > 0 && raw.mouth.size <= 5
           ? raw.mouth.size
           : fallback.mouth.size,
     },
     cheek: {
       color: isValidHexColor(raw.cheek?.color) ? raw.cheek.color : fallback.cheek.color,
-      opacity:
-        typeof raw.cheek?.opacity === 'number'
-          ? clamp01(raw.cheek.opacity)
-          : fallback.cheek.opacity,
+      opacity: isFiniteNumber(raw.cheek?.opacity)
+        ? clamp01(raw.cheek.opacity)
+        : fallback.cheek.opacity,
     },
     scale:
-      typeof raw.scale === 'number' && Number.isFinite(raw.scale) && raw.scale > 0
-        ? raw.scale
-        : fallback.scale,
+      isFiniteNumber(raw.scale) && raw.scale > 0 && raw.scale <= 50 ? raw.scale : fallback.scale,
   }
 }
 
-export function validatePersona(input: unknown): ValidationResult<CreoPersona> {
+export function validatePersona(
+  input: unknown,
+  catalog: readonly CharacterType[] = BUILTIN_CHARACTER_CATALOG,
+): ValidationResult<CreoPersona> {
   const errors: string[] = []
   if (!isRecord(input)) {
     return { ok: false, errors: ['CreoPersona must be an object'] }
   }
-  const serialized = JSON.stringify(input)
+  let serialized: string
+  try {
+    serialized = JSON.stringify(input)
+  } catch {
+    return { ok: false, errors: ['CreoPersona could not be serialized to JSON'] }
+  }
   const byteLen = new TextEncoder().encode(serialized).byteLength
   if (byteLen > MAX_PERSONA_BYTES) {
     errors.push(`CreoPersona exceeds 16 KiB limit (${byteLen} bytes)`)
   }
-  if (input.schemaVersion !== undefined && input.schemaVersion !== 1) {
+
+  // Upgrade legacy direct CUStyle object for validation while keeping strict checks on its fields
+  const candidate: Record<string, unknown> = isLegacyStyleInput(input)
+    ? {
+        schemaVersion: 1,
+        typeId: CREO_CLOUD_TYPE.typeId,
+        name: typeof input.name === 'string' && input.name.trim() ? input.name : 'Creo',
+        style: input,
+        temperament: neutralTemperament,
+        seed: 1,
+      }
+    : input
+
+  if (candidate.schemaVersion !== undefined && candidate.schemaVersion !== 1) {
     errors.push('schemaVersion must be 1')
   }
   if (
-    input.typeId !== undefined &&
-    (typeof input.typeId !== 'string' || !CHARACTER_TYPE_ID_PATTERN.test(input.typeId))
+    candidate.typeId !== undefined &&
+    (typeof candidate.typeId !== 'string' || !CHARACTER_TYPE_ID_PATTERN.test(candidate.typeId))
   ) {
     errors.push('typeId must match ^[a-z0-9][a-z0-9-]{0,31}$')
   }
-  if (typeof input.name !== 'string' || input.name.trim().length === 0) {
+  if (typeof candidate.name !== 'string' || candidate.name.trim().length === 0) {
     errors.push('name must be a non-empty string')
   }
-  if (!isRecord(input.temperament)) {
+  if (!isRecord(candidate.temperament)) {
     errors.push('temperament must be an object')
   } else {
     for (const axis of ['kimochi', 'tension', 'natsuki'] as const) {
-      const val = input.temperament[axis]
-      if (typeof val !== 'number' || !Number.isFinite(val) || val < 0 || val > 1) {
+      const val = candidate.temperament[axis]
+      if (!isFiniteNumber(val) || val < 0 || val > 1) {
         errors.push(`temperament.${axis} must be a finite number in [0, 1]`)
       }
     }
   }
   if (
-    typeof input.seed !== 'number' ||
-    !Number.isInteger(input.seed) ||
-    input.seed < 0 ||
-    input.seed > MAX_PERSONA_SEED
+    typeof candidate.seed !== 'number' ||
+    !Number.isInteger(candidate.seed) ||
+    candidate.seed < 0 ||
+    candidate.seed > MAX_PERSONA_SEED
   ) {
     errors.push(`seed must be an integer in 0..=${MAX_PERSONA_SEED}`)
   }
-  if (!isRecord(input.style)) {
+  if (!isRecord(candidate.style)) {
     errors.push('style must be an object')
   } else {
-    const s = input.style
+    const s = candidate.style
+    if (!isFiniteNumber(s.scale) || s.scale <= 0 || s.scale > 50) {
+      errors.push('style.scale must be a finite number in (0, 50]')
+    }
     if (!isRecord(s.cloud)) {
       errors.push('style.cloud must be an object')
     } else {
@@ -481,6 +585,19 @@ export function validatePersona(input: unknown): ValidationResult<CreoPersona> {
     } else {
       if (!isValidHexColor(s.eye.iris)) errors.push('style.eye.iris must be #RRGGBB')
       if (!isValidHexColor(s.eye.pupil)) errors.push('style.eye.pupil must be #RRGGBB')
+      if (!isFiniteNumber(s.eye.size) || s.eye.size <= 0 || s.eye.size > 5) {
+        errors.push('style.eye.size must be a finite number in (0, 5]')
+      }
+      if (!isFiniteNumber(s.eye.pupilSize) || s.eye.pupilSize <= 0 || s.eye.pupilSize > 5) {
+        errors.push('style.eye.pupilSize must be a finite number in (0, 5]')
+      }
+      if (
+        !isFiniteNumber(s.eye.highlightOpacity) ||
+        s.eye.highlightOpacity < 0 ||
+        s.eye.highlightOpacity > 1
+      ) {
+        errors.push('style.eye.highlightOpacity must be in [0, 1]')
+      }
     }
     if (!isRecord(s.mouth)) {
       errors.push('style.mouth must be an object')
@@ -492,21 +609,33 @@ export function validatePersona(input: unknown): ValidationResult<CreoPersona> {
       ) {
         errors.push('style.mouth.style must be smile | cat | line | dot')
       }
+      if (!isFiniteNumber(s.mouth.size) || s.mouth.size <= 0 || s.mouth.size > 5) {
+        errors.push('style.mouth.size must be a finite number in (0, 5]')
+      }
     }
-    if (!isRecord(s.cheek) || !isValidHexColor(s.cheek.color)) {
-      errors.push('style.cheek.color must be #RRGGBB')
+    if (!isRecord(s.cheek)) {
+      errors.push('style.cheek must be an object')
+    } else {
+      if (!isValidHexColor(s.cheek.color)) errors.push('style.cheek.color must be #RRGGBB')
+      if (!isFiniteNumber(s.cheek.opacity) || s.cheek.opacity < 0 || s.cheek.opacity > 1) {
+        errors.push('style.cheek.opacity must be in [0, 1]')
+      }
     }
+  }
+
+  if (candidate.motion !== undefined) {
+    validateMotionOverride(candidate.motion, errors)
   }
 
   if (errors.length > 0) {
     return { ok: false, errors }
   }
-  return { ok: true, value: normalizePersona(input) }
+  return { ok: true, value: normalizePersona(candidate, catalog) }
 }
 
 export function resolveMotion(persona: CreoPersona): CreoMotion {
   const derived = deriveMotion(persona.temperament)
-  const override = persona.motion
+  const override = normalizeMotionOverride(persona.motion)
   if (!override) return derived
   const merge = <K extends keyof CreoMotion>(key: K): CreoMotion[K] => ({
     ...derived[key],
@@ -590,9 +719,8 @@ export function decodePersonaParam(
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     const parsed: unknown = JSON.parse(text)
-    if (!isRecord(parsed)) return null
-    const norm = normalizePersona(parsed, catalog)
-    return validatePersona(norm).ok ? norm : null
+    const checked = validatePersona(parsed, catalog)
+    return checked.ok ? checked.value : null
   } catch {
     return null
   }

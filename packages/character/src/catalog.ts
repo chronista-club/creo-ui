@@ -90,6 +90,7 @@ export type ValidationResult<T> =
 
 export const CHARACTER_TYPE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/
 
+const PALETTE_KEYS = ['body', 'face', 'back', 'cheek', 'eyeIris', 'eyePupil', 'mouth'] as const
 const VALID_PART_KINDS = new Set<string>(['puff', 'sphere', 'ellipsoid', 'capsule'])
 const VALID_PART_ROLES = new Set<string>(['back', 'back-light', 'body', 'face', 'tail', 'accent'])
 const VALID_MOUTH_STYLES = new Set<string>(['smile', 'cat', 'line', 'dot'])
@@ -314,6 +315,10 @@ function isVec3Tuple(x: unknown): x is Vec3Tuple {
   return Array.isArray(x) && x.length === 3 && x.every(isFiniteNumber)
 }
 
+function isPositiveVec3Tuple(x: unknown): x is Vec3Tuple {
+  return isVec3Tuple(x) && x.every((v) => v > 0)
+}
+
 function isVec3Object(x: unknown): x is Vec3Object {
   return isRecord(x) && isFiniteNumber(x.x) && isFiniteNumber(x.y) && isFiniteNumber(x.z)
 }
@@ -336,6 +341,9 @@ export function validateCharacterType(input: unknown): ValidationResult<Characte
   if (typeof input.name !== 'string' || input.name.trim().length === 0) {
     errors.push('name must be a non-empty string')
   }
+  if (typeof input.description !== 'string') {
+    errors.push('description must be a string')
+  }
   if (typeof input.shader !== 'string' || !VALID_SHADERS.has(input.shader)) {
     errors.push('shader must be "fluffy" or "smooth"')
   }
@@ -343,17 +351,59 @@ export function validateCharacterType(input: unknown): ValidationResult<Characte
     errors.push('scale must be a positive finite number <= 50')
   }
 
+  let cleanPalette: CharacterPalette | undefined
   const pal = input.defaultPalette
   if (!isRecord(pal)) {
     errors.push('defaultPalette must be an object')
   } else {
-    for (const key of ['body', 'face', 'back', 'cheek', 'eyeIris', 'eyePupil', 'mouth'] as const) {
+    for (const key of PALETTE_KEYS) {
       if (!isValidHexColor(pal[key])) {
         errors.push(`defaultPalette.${key} must be a #RRGGBB hex color`)
       }
     }
+    if (errors.length === 0) {
+      cleanPalette = {
+        body: pal.body as string,
+        face: pal.face as string,
+        back: pal.back as string,
+        cheek: pal.cheek as string,
+        eyeIris: pal.eyeIris as string,
+        eyePupil: pal.eyePupil as string,
+        mouth: pal.mouth as string,
+      }
+    }
   }
 
+  let cleanCloud: CloudParams | undefined
+  if (input.cloud !== undefined) {
+    const cl = input.cloud
+    if (!isRecord(cl)) {
+      errors.push('cloud must be an object when provided')
+    } else {
+      if (!isFiniteNumber(cl.size) || cl.size <= 0) errors.push('cloud.size must be > 0')
+      if (!isFiniteNumber(cl.spread) || cl.spread <= 0) errors.push('cloud.spread must be > 0')
+      if (!isFiniteNumber(cl.opacity) || cl.opacity < 0 || cl.opacity > 1) {
+        errors.push('cloud.opacity must be in [0, 1]')
+      }
+      if (!isFiniteNumber(cl.softness) || cl.softness < 0 || cl.softness > 1) {
+        errors.push('cloud.softness must be in [0, 1]')
+      }
+      if (!isFiniteNumber(cl.motion) || cl.motion < 0) errors.push('cloud.motion must be >= 0')
+      if (!isFiniteNumber(cl.speed) || cl.speed < 0) errors.push('cloud.speed must be >= 0')
+      if (errors.length === 0) {
+        cleanCloud = {
+          size: cl.size as number,
+          spread: cl.spread as number,
+          opacity: cl.opacity as number,
+          softness: cl.softness as number,
+          motion: cl.motion as number,
+          speed: cl.speed as number,
+        }
+      }
+    }
+  }
+
+  const cleanParts: CharacterPartSpec[] = []
   if (!Array.isArray(input.parts) || input.parts.length === 0) {
     errors.push('parts must be a non-empty array')
   } else {
@@ -377,15 +427,33 @@ export function validateCharacterType(input: unknown): ValidationResult<Characte
       if (!isVec3Tuple(part.position)) {
         errors.push(`parts[${idx}].position must be [x, y, z]`)
       }
-      if (!isVec3Tuple(part.scale)) {
-        errors.push(`parts[${idx}].scale must be [sx, sy, sz]`)
+      if (!isPositiveVec3Tuple(part.scale)) {
+        errors.push(`parts[${idx}].scale must be positive [sx, sy, sz]`)
       }
       if (!isFiniteNumber(part.opacity) || part.opacity < 0 || part.opacity > 1) {
         errors.push(`parts[${idx}].opacity must be in [0, 1]`)
       }
+      if (part.length !== undefined && (!isFiniteNumber(part.length) || part.length <= 0)) {
+        errors.push(`parts[${idx}].length must be > 0 when provided`)
+      }
+      if (errors.length === 0) {
+        const pos = part.position as Vec3Tuple
+        const scl = part.scale as Vec3Tuple
+        cleanParts.push({
+          id: part.id as string,
+          kind: part.kind as CharacterPartKind,
+          role: part.role as CharacterPartRole,
+          radius: part.radius as number,
+          position: [pos[0], pos[1], pos[2]],
+          scale: [scl[0], scl[1], scl[2]],
+          opacity: part.opacity as number,
+          ...(part.length !== undefined ? { length: part.length as number } : {}),
+        })
+      }
     })
   }
 
+  let cleanFaceLayout: CharacterFaceLayout | undefined
   const fl = input.faceLayout
   if (!isRecord(fl)) {
     errors.push('faceLayout must be an object')
@@ -408,12 +476,119 @@ export function validateCharacterType(input: unknown): ValidationResult<Characte
     if (!isFiniteNumber(fl.cheekOpacity) || fl.cheekOpacity < 0 || fl.cheekOpacity > 1) {
       errors.push('faceLayout.cheekOpacity must be in [0, 1]')
     }
+    for (const optVec of ['mouthPosition', 'cheekLeft', 'cheekRight'] as const) {
+      if (fl[optVec] !== undefined && !isVec3Object(fl[optVec])) {
+        errors.push(`faceLayout.${optVec} must be {x, y, z} when provided`)
+      }
+    }
+    if (errors.length === 0) {
+      const copyVec = (v: Vec3Object): Vec3Object => ({ x: v.x, y: v.y, z: v.z })
+      cleanFaceLayout = {
+        eyeLeft: copyVec(fl.eyeLeft as Vec3Object),
+        eyeRight: copyVec(fl.eyeRight as Vec3Object),
+        eyeSize: fl.eyeSize as number,
+        pupilSize: fl.pupilSize as number,
+        highlightOpacity: fl.highlightOpacity as number,
+        mouthStyle: fl.mouthStyle as MouthStyle,
+        mouthSize: fl.mouthSize as number,
+        cheekOpacity: fl.cheekOpacity as number,
+        ...(fl.mouthPosition ? { mouthPosition: copyVec(fl.mouthPosition as Vec3Object) } : {}),
+        ...(fl.cheekLeft ? { cheekLeft: copyVec(fl.cheekLeft as Vec3Object) } : {}),
+        ...(fl.cheekRight ? { cheekRight: copyVec(fl.cheekRight as Vec3Object) } : {}),
+      }
+    }
   }
 
-  if (errors.length > 0) {
+  let cleanPresets: CharacterPresetSpec[] | undefined
+  if (input.presets !== undefined) {
+    if (!Array.isArray(input.presets)) {
+      errors.push('presets must be an array when provided')
+    } else {
+      cleanPresets = []
+      input.presets.forEach((pr, idx) => {
+        if (!isRecord(pr)) {
+          errors.push(`presets[${idx}] must be an object`)
+          return
+        }
+        if (typeof pr.id !== 'string' || pr.id.trim().length === 0) {
+          errors.push(`presets[${idx}].id must be a non-empty string`)
+        }
+        if (typeof pr.name !== 'string' || pr.name.trim().length === 0) {
+          errors.push(`presets[${idx}].name must be a non-empty string`)
+        }
+        let presetPalette: Partial<CharacterPalette> | undefined
+        if (pr.palette !== undefined) {
+          if (!isRecord(pr.palette)) {
+            errors.push(`presets[${idx}].palette must be an object`)
+          } else {
+            presetPalette = {}
+            for (const k of Object.keys(pr.palette)) {
+              if (!(PALETTE_KEYS as readonly string[]).includes(k)) {
+                errors.push(`presets[${idx}].palette.${k} is unknown`)
+              } else if (!isValidHexColor(pr.palette[k])) {
+                errors.push(`presets[${idx}].palette.${k} must be #RRGGBB`)
+              } else {
+                presetPalette[k as keyof CharacterPalette] = pr.palette[k] as string
+              }
+            }
+          }
+        }
+        if (
+          pr.mouthStyle !== undefined &&
+          (typeof pr.mouthStyle !== 'string' || !VALID_MOUTH_STYLES.has(pr.mouthStyle))
+        ) {
+          errors.push(`presets[${idx}].mouthStyle is invalid`)
+        }
+        let presetTemp: CharacterPresetSpec['temperament']
+        if (pr.temperament !== undefined) {
+          if (!isRecord(pr.temperament)) {
+            errors.push(`presets[${idx}].temperament must be an object`)
+          } else {
+            presetTemp = {}
+            for (const axis of ['kimochi', 'tension', 'natsuki'] as const) {
+              const val = pr.temperament[axis]
+              if (val !== undefined) {
+                if (!isFiniteNumber(val) || val < 0 || val > 1) {
+                  errors.push(`presets[${idx}].temperament.${axis} must be in [0, 1]`)
+                } else {
+                  presetTemp[axis] = val
+                }
+              }
+            }
+          }
+        }
+        if (errors.length === 0) {
+          cleanPresets?.push({
+            id: (pr.id as string).trim(),
+            name: (pr.name as string).trim(),
+            ...(presetPalette ? { palette: presetPalette } : {}),
+            ...(pr.mouthStyle !== undefined ? { mouthStyle: pr.mouthStyle as MouthStyle } : {}),
+            ...(presetTemp ? { temperament: presetTemp } : {}),
+          })
+        }
+      })
+    }
+  }
+
+  if (errors.length > 0 || !cleanPalette || !cleanFaceLayout) {
     return { ok: false, errors }
   }
-  return { ok: true, value: input as unknown as CharacterType }
+  return {
+    ok: true,
+    value: {
+      schemaVersion: 1,
+      typeId: input.typeId as string,
+      name: (input.name as string).trim(),
+      description: input.description as string,
+      shader: input.shader as CharacterShaderKind,
+      scale: input.scale as number,
+      defaultPalette: cleanPalette,
+      ...(cleanCloud ? { cloud: cleanCloud } : {}),
+      parts: cleanParts,
+      faceLayout: cleanFaceLayout,
+      ...(cleanPresets ? { presets: cleanPresets } : {}),
+    },
+  }
 }
 
 export function parseCharacterCatalogJson(raw: string): ValidationResult<CharacterType[]> {
