@@ -153,8 +153,8 @@ Text("Hi").foregroundColor(.colorBrandPrimary)
 # Rust (Cargo)
 [dependencies]
 creo-ui = "0.12"
-# 必要に応じて feature flag
-# creo-ui = { version = "0.12", features = ["ratatui"] }
+# 必要に応じて KDL テーマパーサー feature
+# creo-ui = { version = "0.12", features = ["kdl"] }
 
 // Rust
 use creo_ui::tokens;

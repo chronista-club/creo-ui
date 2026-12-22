@@ -78,66 +78,28 @@ let pad_px  = scale.px(tokens::SPACING_M);         // 18 論理 px → 36 物理
 意図的です — 「黙って 1.0」は掛け忘れ (= Retina で半分サイズ) をそのまま既定化
 してしまうため、factor は常に明示します。
 
-### ratatui / image 等との連携
+### 他ライブラリとの色連携
 
 `Rgb` 構造体に `as_array()` (`[u8; 3]`、alpha は落ちる) / `as_rgba_array()` (`[u8; 4]`) が
-生えているので他ライブラリの色型に渡せる:
+生えているので他ライブラリの色型へそのまま渡せる:
 
 ```rust
 use creo_ui::tokens::COLOR_BRAND_PRIMARY;
 
-// ratatui
-let bg = ratatui::style::Color::Rgb(
-    COLOR_BRAND_PRIMARY.r,
-    COLOR_BRAND_PRIMARY.g,
-    COLOR_BRAND_PRIMARY.b,
-);
-
-// image crate
+// 例: image crate
 let pixel = image::Rgb(COLOR_BRAND_PRIMARY.as_array());
 ```
 
-### ratatui interop (`features = ["ratatui"]`)
+### KDL テーマパーサー (`features = ["kdl"]`)
 
-`creo_ui::ratatui` 下に `Color` 変換と palette helper、character cell padding が生えている:
+既定では zero-dep を保つため opt-in feature になっている。`creo-inspector` 等で
+Creo Theme Protocol v1 の `.kdl` をパースしたいときに有効化する:
 
-```rust
-use creo_ui::ratatui as creo_rat;
-use creo_ui::tokens;
-
-let title_style = ratatui::style::Style::default()
-    .fg(creo_rat::color(tokens::COLOR_BRAND_PRIMARY))
-    .bg(creo_rat::palette::bg_base())
-    .add_modifier(ratatui::style::Modifier::BOLD);
-
-// spacing token を character cell 数 (8px/cell 仮定) で扱う
-let left_pad = creo_rat::pad::md(); // 18px → 2 cells
+```toml
+creo-ui = { version = "0.12.0", features = ["kdl"] }
 ```
 
-### egui interop (`features = ["egui"]`)
-
-`creo_ui::egui` で mint-dark baseline の `Visuals` を egui Context にワンショット
-適用できる。`Rgb` → `Color32` 変換は alpha を保持する (0.8.0 で const fn 保証を撤回 —
-egui の unmultiplied → premultiplied 変換が const でないため):
-
-```rust
-use creo_ui::egui as creo_eg;
-use creo_ui::tokens;
-
-fn setup(ctx: &egui::Context) {
-    // Creo mint-dark theme を Visuals に一括反映 (surface / widgets / selection
-    // / hyperlink / error・warning tint まで)
-    creo_eg::apply_creo_theme(ctx);
-}
-
-// Visuals を直接取得して部分 override したい場合
-let mut v = creo_eg::creo_visuals();
-v.window_rounding = 8.0.into();
-
-// 単発の Color32 変換 (scrim 等は translucent のまま届く)
-let brand = creo_eg::to_color32(tokens::COLOR_BRAND_PRIMARY);
-let info: egui::Color32 = tokens::COLOR_SEMANTIC_INFO.into();
-```
+`ratatui` / `egui` アダプタ feature は未使用のため廃止済み（GUI 層は `creo-ui-gpui` を利用）。
 
 ## 提供するトークン
 

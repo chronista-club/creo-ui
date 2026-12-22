@@ -88,7 +88,7 @@ const PACKAGES = [
     name: 'creo-ui (crates.io)',
     version: 'v0.12.0',
     platform: 'Rust',
-    role: 'トークン定数・8 CreoTheme・ratatui / egui / kdl feature（既定 zero-dep）',
+    role: 'トークン定数・8 CreoTheme・opt-in kdl feature（既定 zero-dep）',
     href: '/packages/native',
   },
   {

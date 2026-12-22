@@ -21,7 +21,7 @@ const NATIVE_PACKAGES = [
     points: [
       '既定 zero-dep。定数モジュールは creo_ui::tokens::*',
       '全 8 テーマの CreoTheme / CreoThemeId / CreoThemeFamily を同梱',
-      'feature flag: ratatui / egui / kdl（opt-in）',
+      'feature flag: kdl（KDL テーマパーサー、opt-in）',
       'Rust ツールチェーン 1.100.1 統一',
     ],
   },
