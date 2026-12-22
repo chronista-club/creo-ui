@@ -1,11 +1,11 @@
-import { CUEdgeShell, CUPageShell, CURail } from '@chronista-club/creo-ui/shells'
+import { CUEdgeShell, CUPageShell } from '@chronista-club/creo-ui/shells'
 import { useLocation, useNavigate } from '@solidjs/router'
 import type { JSX } from '@solidjs/web'
-import { createEffect, createSignal, onSettled } from 'solid-js'
+import { createEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import Footer from './Footer'
 import Header from './Header'
-import { buildRailRegistry, NAV_SECTIONS, railPathnameFor, sectionForPath } from './nav'
-import RailPeekNav from './Sidebar'
+import { type RailSection, sectionForPath } from './nav'
+import RailPeek from './Sidebar'
 
 function isCompactViewport(): boolean {
   if (typeof window === 'undefined') return false
@@ -15,54 +15,45 @@ function isCompactViewport(): boolean {
 export default function Layout(props: { children?: JSX.Element }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const [peekOpen, setPeekOpen] = createSignal(true)
+  const [expanded, setExpanded] = createSignal(true)
+  const currentSection = createMemo(() => sectionForPath(location.pathname))
 
   onSettled(() => {
-    if (isCompactViewport()) setPeekOpen(false)
+    if (isCompactViewport()) setExpanded(false)
   })
 
-  // モバイル幅で別ページへ遷移したら peek を畳んで本文を見せる
   createEffect(
     () => location.pathname,
     () => {
-      if (isCompactViewport()) setPeekOpen(false)
+      if (isCompactViewport()) setExpanded(false)
     },
   )
 
-  const handleRailNavigate = (railRoute: string) => {
-    const target = NAV_SECTIONS.find((s) => s.railRoute === railRoute)
-    if (!target) return
-    const current = sectionForPath(location.pathname)
-    if (current.id === target.id) {
-      setPeekOpen((prev) => !prev)
+  const handleSelectSection = (target: RailSection) => {
+    if (currentSection().id === target.id) {
+      setExpanded((prev) => !prev)
       return
     }
-    setPeekOpen(true)
+    setExpanded(true)
     const dest = target.defaultHref === '/' ? '/creo-ui/' : `/creo-ui${target.defaultHref}`
     navigate(dest)
   }
 
-  const registry = buildRailRegistry((section) => () => (
-    <RailPeekNav
-      section={section}
-      onNavigate={() => {
-        if (isCompactViewport()) setPeekOpen(false)
-      }}
-    />
-  ))
-
   return (
     <CUEdgeShell
       class="docs-shell"
-      upEdge={<Header peekOpen={peekOpen()} onTogglePeek={() => setPeekOpen((v) => !v)} />}
+      upEdgeSpan="full"
+      downEdgeSpan="full"
+      upEdge={<Header />}
       leftEdge={
-        <CURail
-          registry={registry}
-          pathname={railPathnameFor(location.pathname)}
-          onNavigate={handleRailNavigate}
-          peekOpen={peekOpen()}
-          peekWidth={248}
-          keepPeeksMounted
+        <RailPeek
+          section={currentSection()}
+          expanded={expanded()}
+          onSelectSection={handleSelectSection}
+          onToggleExpanded={() => setExpanded((prev) => !prev)}
+          onNavigateLink={() => {
+            if (isCompactViewport()) setExpanded(false)
+          }}
         />
       }
     >

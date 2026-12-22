@@ -1,4 +1,4 @@
-export { CUEdgeShell } from './CUEdgeShell'
+export { CUEdgeShell, type EdgeSpan } from './CUEdgeShell'
 export { CUFacetGrid } from './CUFacetGrid'
 export { CUPageShell } from './CUPageShell'
 export { CURail, type RailRegion } from './CURail'

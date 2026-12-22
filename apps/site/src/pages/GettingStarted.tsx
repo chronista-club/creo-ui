@@ -7,7 +7,7 @@ export default function GettingStarted() {
         <p class="docs-page-eyebrow">Overview</p>
         <h1>Getting started</h1>
         <p class="docs-page-lead">
-          creo-ui は、<strong>Web・ネイティブ・TUI をはじめとするあらゆるプラットフォーム</strong>
+          creo-ui は、<strong>Creo エコシステムが利用する各プラットフォーム</strong>
           へ単一の DTCG token からデザイン言語を届けるデザインシステムです。このページでは Web (CSS
           + SolidJS) を例に install → first example まで案内します。
         </p>

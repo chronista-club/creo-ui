@@ -21,7 +21,11 @@ describe('shared icon catalog', () => {
     expect(new Set(catalog.icons.map((icon) => icon.name)).size).toBe(70)
     for (const icon of catalog.icons) {
       const svg = read(`icons/svg/${icon.name}.svg`).trim()
-      const body = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')
+      const body = svg
+        .replace(/^<svg[^>]*>/, '')
+        .replace(/<\/svg>$/, '')
+        .replaceAll('#000000', 'currentColor')
+        .replaceAll('<path ', '<path fill="currentColor" ')
       expect(sharedIconData[icon.name as keyof typeof sharedIconData].body).toBe(body)
       expect(rust).toContain(`const ${icon.constant}: &[u8] = br##"${svg}"##;`)
       expect(swift).toContain(`case ${icon.swift} = "${icon.name}"`)

@@ -47,7 +47,7 @@ export const NAV_SECTIONS: readonly RailSection[] = [
       {
         title: 'Quick jumps',
         items: [
-          { href: '/packages/shells', label: 'App Layout（画面の枠組み）' },
+          { href: '/packages/shells', label: 'App Layout（枠組み）' },
           { href: '/components', label: 'All components' },
           { href: '/packages/rhythm', label: 'Rhythm & Presence', tag: 'live' },
           { href: '/packages/character', label: 'Creo Character', tag: 'live' },
