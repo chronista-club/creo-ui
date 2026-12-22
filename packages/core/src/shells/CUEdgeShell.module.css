@@ -11,6 +11,27 @@
   min-height: 0;
 }
 
+.edgeShell[data-up-span="full"][data-down-span="center"] {
+  grid-template-areas:
+    "up   up     up"
+    "left center right"
+    ".    down   .";
+}
+
+.edgeShell[data-up-span="center"][data-down-span="full"] {
+  grid-template-areas:
+    ".    up     ."
+    "left center right"
+    "down down   down";
+}
+
+.edgeShell[data-up-span="full"][data-down-span="full"] {
+  grid-template-areas:
+    "up   up     up"
+    "left center right"
+    "down down   down";
+}
+
 .upEdge {
   grid-area: up;
 }

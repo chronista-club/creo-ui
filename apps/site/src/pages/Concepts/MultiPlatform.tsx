@@ -164,8 +164,8 @@ public enum CreoUITokens {
 
         <h3 class="docs-platform-title">Rust — creo-ui</h3>
         <p class="docs-page-helper">
-          struct + const です。ratatui / egui interop は opt-in feature flag で提供し、ネイティブ
-          GUI 層は creo-ui-gpui が担います。zero-dep base crate です。
+          struct + const です。既定 zero-dep の base crate で、opt-in の <code>kdl</code> feature
+          とネイティブ GUI 層 <code>creo-ui-gpui</code> を組み合わせて使います。
         </p>
         <pre class="docs-code">
           <code>{`// src/generated/tokens.rs (include! 経由で lib.rs から取り込み)
@@ -173,12 +173,7 @@ pub struct Rgb { pub r: u8, pub g: u8, pub b: u8, pub a: u8 }
 
 pub const COLOR_BRAND_PRIMARY: Rgb = Rgb::new(97, 197, 148);
 pub const SPACING_M: f32 = 18.0;
-pub const RADIUS_M: f32 = 8.0;
-
-// ratatui interop (feature = "ratatui")
-use creo_ui::ratatui::{color, palette};
-let style = ratatui::style::Style::default()
-    .fg(palette::brand_primary());`}</code>
+pub const RADIUS_M: f32 = 8.0;`}</code>
         </pre>
       </section>
 

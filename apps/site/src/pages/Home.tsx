@@ -30,8 +30,8 @@ bun add @chronista-club/creo-character        # CreoPersona v1 (SVG / Three / So
   rust: {
     label: 'Rust',
     code: `# Cargo.toml
-creo-ui = "0.12.0"
-# features = ["ratatui", "egui", "kdl"]`,
+creo-ui = "0.12.0"            # zero-dep tokens + 8 CreoTheme
+# opt-in: features = ["kdl"]  # KDL theme parser`,
   },
 }
 
@@ -83,10 +83,10 @@ export default function Home() {
         <div class="docs-hero-copy">
           <p class="docs-hero-eyebrow">Design System · 12 Packages</p>
           <h1 class="docs-hero-title">
-            Tokens, shells, motion, and components — for every platform.
+            Tokens, shells, motion, and components — for the Creo ecosystem.
           </h1>
           <p class="docs-hero-lead">
-            creo-ui は、<strong>Web・ネイティブ・TUI をはじめとするあらゆるプラットフォーム</strong>
+            creo-ui は、<strong>Creo エコシステムが利用する各プラットフォーム</strong>
             へ、単一のトークンとデザイン言語を届けるデザインシステムです。Editor Mode protocol
             により、稼働中の surface 上でデザインをそのままライブ編集できます。
           </p>

@@ -113,14 +113,6 @@ jobs:
         working-directory: packages/rust
         run: cargo test --verbose
 
-      - name: Test (ratatui feature)
-        working-directory: packages/rust
-        run: cargo test --features ratatui --verbose
-
-      - name: Test (egui feature)
-        working-directory: packages/rust
-        run: cargo test --features egui --verbose
-
       - name: Test (kdl protocol parity feature)
         working-directory: packages/rust
         run: cargo test --features kdl --verbose

@@ -2,8 +2,7 @@
 //!
 //! Dimension tokens (`SPACING_*` / `TYPOGRAPHY_*` / `RADIUS_*`) are **logical px**
 //! (matching CSS px and SwiftUI pt). Raw physical-pixel renderers (wgpu / glyphon)
-//! must multiply by [`Scale`] derived from the window scale factor; cell-based TUIs
-//! (ratatui) use color/ratio tokens directly.
+//! must multiply by [`Scale`] derived from the window scale factor.
 
 #![forbid(unsafe_code)]
 
@@ -52,12 +51,6 @@ impl Scale {
         logical * self.0
     }
 }
-
-#[cfg(feature = "ratatui")]
-pub mod ratatui;
-
-#[cfg(feature = "egui")]
-pub mod egui;
 
 #[cfg(test)]
 mod tests {

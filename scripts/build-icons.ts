@@ -67,6 +67,7 @@ for (const icon of catalog.icons) {
     .replace(/^<svg[^>]*>/, '')
     .replace(/<\/svg>$/, '')
     .replaceAll('#000000', 'currentColor')
+    .replaceAll('<path ', '<path fill="currentColor" ')
   webEntries.push(`  '${icon.name}': { width: 256, height: 256, body: ${JSON.stringify(body)} },`)
   rustConstants.push(
     `// Phosphor Icons (MIT): ${icon.source}\nconst ${icon.constant}: &[u8] = br##"${svg}"##;`,

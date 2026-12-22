@@ -17,7 +17,7 @@ Support Tier（約束の強さの段階）の定義と運用は [docs/design/sup
 | Web (Layout / Icons / Frame) | 1 | `creo-ui-{layout,icons-web,frame}` (`@chronista-club/*`) | npmjs.com | 2D Pane layout engine・Iconify Solid adapter・3D Frame / FLIP / spring / timeline |
 | Web (Rhythm) | 1 | `@chronista-club/creo-ui-rhythm` | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui-rhythm) | 共通拍動（BPM）・Presence 入退場・`PresenceStage` |
 | Apple (iOS 17+ / macOS 14+ / watchOS 10+ / tvOS 17+) | 1 | `CreoUI` | SPM (GitHub repo 直接参照) | SwiftUI `Color` / `CreoUITokens` / `CreoTheme` (8 theme) / `.creoText()` / 基本 component |
-| Rust (Tokens / TUI / egui) | 1 | `creo-ui` | [crates.io](https://crates.io/crates/creo-ui) / GitHub | `pub const` 定義 + `CreoTheme` (8 theme) + `ratatui` / `egui` opt-in features |
+| Rust (Tokens / Theme KDL) | 1 | `creo-ui` | [crates.io](https://crates.io/crates/creo-ui) / GitHub | `pub const` 定義 + `CreoTheme` (8 theme) + opt-in `kdl` feature（既定 zero-dep） |
 | Rust (Native Desktop GPUI) | 1 | `creo-ui-gpui` | GitHub (`packages/gpui`) | GPUI 0.3 (Metal / DirectX 11, Apache-2.0) 8 テーマ + 15 ネイティブプリミティブ |
 | Svelte | 2 | `@chronista-club/creo-ui-svelte` (予定) | 未リリース — 現状は CSS 層 (`tokens.css` / `components.css`) をそのまま利用 | 薄い wrapper (予定) |
 
@@ -122,7 +122,7 @@ bun run test:packages   # npm pack tarball の単独導入・型検査・Vite bu
 bun run check:drift     # apps/site の specifier / .creo-* / var(--*) / data-* 静的照合
 
 # Rust (Rust 1.100.1)
-(cd packages/rust && cargo test --features ratatui && cargo test --features egui)
+(cd packages/rust && cargo test && cargo test --features kdl)
 (cd packages/gpui && cargo deny check licenses && cargo test --lib)
 
 # Swift (GitHub Actions では回さないためローカル Mac で実行)
