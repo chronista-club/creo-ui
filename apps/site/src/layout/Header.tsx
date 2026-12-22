@@ -2,11 +2,11 @@ import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
 import {
   pulseCreoClick,
   setCreoPulseHover,
-  sharedPulse,
   subscribeFieldPulse,
 } from '@chronista-club/creo-ui-rhythm/solid'
 import { onCleanup } from 'solid-js'
 import pkg from '../../../../packages/core/package.json'
+import CreoBrandIcon from '../ui/CreoBrandIcon'
 import { A } from '../ui/RouterLink'
 import ThemeSwitcher from './ThemeSwitcher'
 
@@ -23,14 +23,7 @@ export default function Header() {
         onPointerLeave={() => setCreoPulseHover(false)}
         onClick={() => pulseCreoClick()}
       >
-        <span
-          class="docs-rhythm-dot"
-          aria-hidden="true"
-          style={{
-            opacity: String((0.45 + 0.55 * Math.min(1, sharedPulse().uiBeat)).toFixed(3)),
-            transform: `scale(${(0.85 + 0.28 * Math.min(1, sharedPulse().creoBeat)).toFixed(3)})`,
-          }}
-        />
+        <CreoBrandIcon size={22} />
         <span>Creo UI</span>
         <span class="creo-badge" data-size="s">
           v{pkg.version}
