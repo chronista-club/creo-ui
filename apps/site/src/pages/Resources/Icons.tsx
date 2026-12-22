@@ -24,7 +24,7 @@ const CATEGORIES: readonly CategorySpec[] = [
   {
     name: 'System',
     registry: SYSTEM as Record<string, IconName>,
-    source: 'mingcute / phosphor',
+    source: 'phosphor (SHARED) / mingcute',
     description: 'navigation / common UI control 用 — close / search / menu / settings 等',
   },
   {
@@ -36,13 +36,13 @@ const CATEGORIES: readonly CategorySpec[] = [
   {
     name: 'Editor',
     registry: EDITOR as Record<string, IconName>,
-    source: 'mingcute',
+    source: 'codicon',
     description: 'text edit / format / shortcut / keyboard 系',
   },
   {
     name: 'Brand',
     registry: BRAND as Record<string, IconName>,
-    source: 'logos / iconoir',
+    source: 'simple-icons',
     description: '外部 service / framework のロゴ — github / npm / discord / framework logos',
   },
   {
@@ -54,19 +54,19 @@ const CATEGORIES: readonly CategorySpec[] = [
   {
     name: 'Flag',
     registry: FLAG as Record<string, IconName>,
-    source: 'flag-icons / circle-flags',
+    source: 'flagpack',
     description: '国旗 (i18n / locale UI 用)',
   },
   {
     name: 'Emoji',
     registry: EMOJI as Record<string, IconName>,
-    source: 'noto / openmoji',
+    source: 'noto',
     description: '感情 / decorative ピクト',
   },
   {
     name: 'Filetype',
     registry: FILETYPE as Record<string, IconName>,
-    source: 'vscode-icons',
+    source: 'bi / codicon',
     description: '拡張子 → アイコン (file explorer / upload UI 用)',
   },
 ]

@@ -171,14 +171,14 @@ let m = tokens::SPACING_M;                  // f32 px (5 tier 中央)`}</code>
         <h2 class="docs-section-title">次に読むもの</h2>
         <ul class="docs-bullet-list">
           <li>
-            <A href="/foundations/principles">Principles</A> — token 設計を貫く 6 原則
+            <A href="/foundations/principles">Principles</A> — token 設計を貫く 8 原則
           </li>
           <li>
-            <A href="/concepts/frame-system">Frame system</A> — 3D Spatial UI の design DNA
-            (近日着手)
+            <A href="/concepts/frame-system">Frame system</A> — 3D Spatial UI の design DNA（
+            <code>@chronista-club/creo-ui-frame</code> 実装済み）
           </li>
           <li>
-            <A href="/components">Components</A> — 27 component (live preview + Token reference)
+            <A href="/components">Components</A> — 35 component (live preview + Token reference)
           </li>
           <li>
             <A href="/lab/editor">Playground</A> — Editor Mode の live demo

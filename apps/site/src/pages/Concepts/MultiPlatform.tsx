@@ -34,9 +34,9 @@ export default function MultiPlatform() {
         <p class="docs-page-eyebrow">Concepts</p>
         <h1>Multi-platform pipeline</h1>
         <p class="docs-page-lead">
-          DTCG JSON (SSOT) → <strong>Style Dictionary v4</strong> → Web (CSS + JS) / Apple (SwiftUI)
-          / Rust (struct + interop) の 3 platform へ生成します。命名規約は platform
-          慣習に追従しつつ、意味は統一しています。
+          <code>protocol/themes/*.kdl</code> + DTCG JSON (SSOT) →{' '}
+          <strong>Style Dictionary v5</strong> → Web (CSS) / Apple (SwiftUI) / Rust (struct +
+          interop + GPUI) へ生成します。命名規約は platform 慣習に追従しつつ、意味は統一しています。
         </p>
       </header>
 
@@ -53,7 +53,7 @@ export default function MultiPlatform() {
           </div>
           <div class="docs-pipeline-step docs-pipeline-engine">
             <div class="docs-pipeline-step-label">Engine</div>
-            <div class="docs-pipeline-step-name">Style Dictionary v4 + custom format</div>
+            <div class="docs-pipeline-step-name">Style Dictionary v5 + custom format</div>
             <div class="docs-pipeline-step-meta">transforms/config.{'{web,swift,rust}'}.ts</div>
           </div>
           <div class="docs-pipeline-arrow" aria-hidden="true">
@@ -147,8 +147,8 @@ export default function MultiPlatform() {
         <h3 class="docs-platform-title">Apple — CreoUI (Swift)</h3>
         <p class="docs-page-helper">
           SwiftUI <code>Color</code> + <code>CGFloat</code> です。iOS 17+ / macOS 14+ / watchOS 10+
-          / tvOS 17+ に対応しています。OKLCH は build 時に hex に変換します (Mint Dark のみ対応、他
-          theme は将来対応予定です)。
+          / tvOS 17+ に対応しています。<code>protocol/themes/*.kdl</code> から全 8 テーマ（
+          <code>CreoTheme</code> / <code>CreoThemeFamily</code>）を生成しています。
         </p>
         <pre class="docs-code">
           <code>{`// Sources/CreoUI/Generated/Tokens.swift
@@ -185,7 +185,7 @@ let style = ratatui::style::Style::default()
       <section>
         <h2 class="docs-section-title">Custom format を hand-roll した理由</h2>
         <p class="docs-page-helper">
-          Style Dictionary v4 の標準 transform は使わず、<code>transforms/config.swift.ts</code> /{' '}
+          Style Dictionary v5 の標準 transform は使わず、<code>transforms/config.swift.ts</code> /{' '}
           <code>config.rust.ts</code> で hand-roll しています。理由は以下の通りです:
         </p>
         <ul class="docs-bullet-list">
@@ -194,7 +194,7 @@ let style = ratatui::style::Style::default()
             ではなく <code>UIColor</code> を出力するため、cross-platform (macOS / iOS) に使えません
           </li>
           <li>
-            <strong>Rust 標準 transform は存在しない</strong> — Style Dictionary v4 に Rust output
+            <strong>Rust 標準 transform は存在しない</strong> — Style Dictionary v5 に Rust output
             は無いため、自分で書く必要がありました
           </li>
           <li>

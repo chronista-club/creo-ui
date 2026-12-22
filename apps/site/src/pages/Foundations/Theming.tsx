@@ -102,8 +102,9 @@ export default function Theming() {
           4 family × light/dark = <strong>8 theme</strong> を同梱しています。family は{' '}
           <strong>4 axis</strong> (Hue / Mood / Audience / Surface intent) で operational に
           articulate し、light/dark も 4 axis (Environment / Time / Attention / Luminance target)
-          で定義しています。切替は <code>data-theme</code> 属性で行い、値は OKLCH で、Swift / Rust
-          ビルド時に hex / Rgb に変換します (Mint Dark のみ)。
+          で定義しています。切替は <code>data-theme</code> 属性で行い、ソースは{' '}
+          <code>protocol/themes/*.kdl</code>（OKLCH 値）から Web CSS および Swift / Rust の全 8
+          テーマ（<code>CreoTheme</code>）へ変換して生成しています。
         </p>
       </header>
 

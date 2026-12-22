@@ -1,67 +1,110 @@
+import { defaultPersona } from '@chronista-club/creo-character'
+import { CreoCharacterSvg } from '@chronista-club/creo-character/solid'
+import { CUButton } from '@chronista-club/creo-ui/controls'
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { PresenceStage } from '@chronista-club/creo-ui-rhythm/solid'
+import { createSignal, For } from 'solid-js'
 import { A } from '../ui/RouterLink'
+
+type InstallTab = 'web' | 'motion' | 'swift' | 'rust'
+
+const INSTALL_SNIPPETS: Record<InstallTab, { label: string; code: string }> = {
+  web: {
+    label: 'Web',
+    code: `bun add @chronista-club/creo-ui solid-js
+bun add @chronista-club/creo-ui-editor-host   # Headless Editor Mode
+bun add @chronista-club/creo-ui-icons-web     # Iconify + 共有 70 アイコン`,
+  },
+  motion: {
+    label: 'Shell / Rhythm / Character',
+    code: `bun add @chronista-club/creo-ui-layout        # 2D Pane Engine + PaneStage
+bun add @chronista-club/creo-ui-frame         # 3D Frame / FLIP / Spring / Timeline
+bun add @chronista-club/creo-ui-rhythm        # 共通拍動 / PresenceStage
+bun add @chronista-club/creo-character        # CreoPersona v1 (SVG / Three / Solid)`,
+  },
+  swift: {
+    label: 'Apple (SPM)',
+    code: `// Package.swift
+.package(url: "https://github.com/chronista-club/creo-ui", branch: "main")`,
+  },
+  rust: {
+    label: 'Rust',
+    code: `# Cargo.toml
+creo-ui = "0.12.0"
+# features = ["ratatui", "egui", "kdl"]`,
+  },
+}
 
 const FEATURES = [
   {
-    title: 'Token SSOT',
-    body: 'W3C DTCG JSON が唯一の真実です。Style Dictionary v5 が Web (CSS) / Apple (SwiftUI) / Rust (ratatui / egui / gpui) など各プラットフォームへ生成します。',
-    href: '/foundations/color',
-    cta: 'Foundations →',
+    title: 'Ecosystem Map (12 pkg)',
+    body: 'Web コア・Shells・Rhythm・Character・Icons・Apple SwiftUI・Rust・GPUI・Inspector の全体像と選び方を 1 枚にまとめました。',
+    href: '/ecosystem',
+    cta: 'Ecosystem map →',
   },
   {
-    title: '8 Themes (4 family × light/dark)',
-    body: 'Creo (mint) · 空 (Sora) · Contrast / Paradox · Old School を用意しています。OKLCH 値で記述しており、modern browser がそのまま解釈します。',
+    title: 'App Layout（画面の枠組み）',
+    body: 'このサイト自体も CUEdgeShell・CURail・CUPageShell 上で動作しています。上下左右の枠と本文領域を揃えて組めます。',
+    href: '/packages/shells',
+    cta: 'App Layout →',
+  },
+  {
+    title: 'Theme Protocol (KDL) & 8 Themes',
+    body: 'protocol/themes/*.kdl（5 色パレット + roles）を単一ソースに、Web / Swift / Rust / GPUI へ 8 テーマを自動生成します。',
     href: '/foundations/theming',
     cta: 'Theming →',
   },
   {
-    title: 'Editor Mode protocol',
-    body: '4 方向 semantic layout (TOP global / LEFT source / RIGHT tool / BOTTOM utility)。Content 非侵襲で稼働中の surface へ重ねられる universal mode です。',
-    href: '/editor-mode',
+    title: 'Rhythm & Frame Motion',
+    body: '単一 RAF 時計の拍動（PresenceStage）と 3D Frame / FLIP / spring で、静かさと連続性を両立します。',
+    href: '/packages/rhythm',
+    cta: 'Rhythm & Presence →',
+  },
+  {
+    title: 'Editor Mode & Inspector',
+    body: 'Content 非侵襲の Headless オーバーレイと Editor Link により、稼働中の surface を外部 Inspector からライブ編集できます。',
+    href: '/concepts/editor-mode',
     cta: 'Editor Mode →',
   },
   {
-    title: 'Live Design Surface',
-    body: 'Console REPL · DOM auto-discover · URL share · Cross-tab sync · Export to CSS patch。リビルド無しで token をライブ編集できます。',
-    href: '/lab/editor',
-    cta: 'Playground →',
-  },
-  {
-    title: 'Multi-platform parity',
-    body: '同じ token が Web の CSS variable、SwiftUI の Color、Rust の Rgb 構造体として自動生成されます。命名規約は platform 慣習に追従します。',
-    href: '/getting-started',
-    cta: 'Getting started →',
+    title: 'Creo Character',
+    body: 'CreoPersona v1 から SVG / Three.js / Solid エディタまで共通人格のキャラクターを再現できます。',
+    href: '/packages/character',
+    cta: 'Character →',
   },
 ] as const
 
 export default function Home() {
+  const [installTab, setInstallTab] = createSignal<InstallTab>('web')
+
   return (
     <>
       <section class="docs-hero">
         <div class="docs-hero-copy">
-          <p class="docs-hero-eyebrow">Design System</p>
+          <p class="docs-hero-eyebrow">Design System · 12 Packages</p>
           <h1 class="docs-hero-title">
-            Tokens, components, and a live design surface — for the Creo ecosystem.
+            Tokens, shells, motion, and components — for every platform.
           </h1>
           <p class="docs-hero-lead">
             creo-ui は、<strong>Web・ネイティブ・TUI をはじめとするあらゆるプラットフォーム</strong>
             へ、単一のトークンとデザイン言語を届けるデザインシステムです。Editor Mode protocol
             により、稼働中の surface 上でデザインをそのままライブ編集できます。
           </p>
-          <div class="cu-row cu-gap-s docs-hero-cta">
-            <A class="creo-btn" data-variant="primary" href="/getting-started">
+          <div class="cu-row cu-wrap cu-gap-s docs-hero-cta">
+            <CUButton as={A} variant="primary" href="/ecosystem">
+              <CreoIcon name={SHARED.compass} size={16} />
+              Ecosystem map
+            </CUButton>
+            <CUButton as={A} variant="secondary" href="/getting-started">
               Get started
-            </A>
-            <A class="creo-btn" data-variant="ghost" href="/components">
-              Browse components
-            </A>
-            <A class="creo-btn" data-variant="ghost" href="/lab/editor">
-              Try the playground
-            </A>
+            </CUButton>
+            <CUButton as={A} variant="ghost" href="/components">
+              Components
+            </CUButton>
           </div>
         </div>
 
-        {/* Live surface — 実 component を並べた floating showcase。
-            gradient-hero token を canvas に、 specimen は素の .creo-* class (consumer)。 */}
+        {/* Live surface — 実 creo-ui 部品 + CreoCharacterSvg の生きたショーケース */}
         <div class="docs-hero-surface" aria-hidden="true">
           <div class="docs-hero-surface-glow" />
           <div class="cu-col cu-gap-s docs-hero-floats">
@@ -70,79 +113,104 @@ export default function Home() {
               data-variant="elevated"
             >
               <div class="cu-row cu-center cu-gap-s docs-hero-float-head">
-                <span class="creo-avatar" data-size="m">
-                  <span class="creo-avatar-initials">CL</span>
-                  <span class="creo-avatar-status" data-status="online" />
-                </span>
+                <div class="docs-hero-cameo">
+                  <CreoCharacterSvg persona={defaultPersona} ariaLabel="Creo preview" />
+                </div>
                 <div class="docs-hero-float-titles">
-                  <div class="docs-hero-float-title">Editor Mode</div>
-                  <div class="docs-hero-float-sub">right panel · tool</div>
+                  <div class="docs-hero-float-title">creo-ui ecosystem</div>
+                  <div class="docs-hero-float-sub">KDL · Shells · Rhythm · Character</div>
                 </div>
                 <span class="creo-badge" data-variant="brand">
                   live
                 </span>
               </div>
-              <label class="creo-switch">
-                <input type="checkbox" class="creo-switch-input" checked />
-                <span class="creo-switch-track">
-                  <span class="creo-switch-thumb" />
+              <div class="cu-row cu-wrap cu-gap-xs">
+                <span class="creo-badge" data-variant="success">
+                  8 themes
                 </span>
-                <span>Reactive binding</span>
-              </label>
-              <div class="creo-progress">
-                <div class="creo-progress-fill" style={{ width: '68%' }} />
+                <span class="creo-badge" data-variant="info">
+                  70 icons
+                </span>
+                <span class="creo-badge" data-variant="warning">
+                  12 packages
+                </span>
               </div>
             </article>
 
             <div class="docs-hero-float docs-hero-float--actions">
-              <button type="button" class="creo-btn" data-variant="primary" data-size="s">
-                Ship
-              </button>
-              <button type="button" class="creo-btn" data-variant="secondary" data-size="s">
-                Preview
-              </button>
-            </div>
-
-            <div class="docs-hero-float docs-hero-float--badges">
-              <span class="creo-badge" data-variant="success">
-                8 themes
+              <span class="creo-badge" data-variant="brand">
+                CUEdgeShell
               </span>
               <span class="creo-badge" data-variant="info">
-                OKLCH
-              </span>
-              <span class="creo-badge" data-variant="warning">
-                DTCG
+                PresenceStage
               </span>
             </div>
           </div>
         </div>
       </section>
 
+      <section>
+        <h2 class="docs-section-title">全体構造（単一ソース → 各環境）</h2>
+        <div class="docs-flow-band">
+          <div class="docs-flow-node" data-tier="ssot">
+            <strong>KDL / DTCG / SVG</strong>
+            <span class="docs-pkg-code">protocol/ · tokens/ · icons/</span>
+          </div>
+          <div class="docs-flow-node">
+            <strong>Web (SolidJS 2 + CSS)</strong>
+            <span class="docs-pkg-code">core · shells · layout · frame · rhythm · character</span>
+          </div>
+          <div class="docs-flow-node">
+            <strong>Apple &amp; Rust</strong>
+            <span class="docs-pkg-code">CreoUI (SPM) · creo-ui · gpui · inspector</span>
+          </div>
+        </div>
+      </section>
+
       <section class="docs-features">
-        <h2 class="docs-section-title">Why creo-ui</h2>
+        <h2 class="docs-section-title">Explore creo-ui</h2>
         <div class="docs-features-grid">
-          {FEATURES.map((f) => (
-            <article class="docs-feature-card">
-              <h3>{f.title}</h3>
-              <p>{f.body}</p>
-              <A class="docs-feature-cta" href={f.href}>
-                {f.cta}
-              </A>
-            </article>
-          ))}
+          <For each={FEATURES}>
+            {(f) => (
+              <article class="docs-feature-card">
+                <h3>{f.title}</h3>
+                <p>{f.body}</p>
+                <A class="docs-feature-cta" href={f.href}>
+                  {f.cta}
+                </A>
+              </article>
+            )}
+          </For>
         </div>
       </section>
 
       <section class="docs-quick-install">
         <h2 class="docs-section-title">Install</h2>
-        <pre class="docs-code">
-          <code>{`bun add @chronista-club/creo-ui solid-js
-bun add @chronista-club/creo-ui-editor-host    # Editor Mode runtime`}</code>
-        </pre>
-        <p class="docs-quick-install-note">
-          Token CSS は <code>@chronista-club/creo-ui/tokens.css</code> +{' '}
-          <code>@chronista-club/creo-ui/components.css</code> です。詳しくは{' '}
-          <A href="/getting-started">Getting started</A> を参照してください。
+        <div class="cu-row cu-wrap cu-gap-xs" style={{ 'margin-bottom': 'var(--spacing-s)' }}>
+          <For each={['web', 'motion', 'swift', 'rust'] as const}>
+            {(id) => (
+              <CUButton
+                variant={installTab() === id ? 'primary' : 'secondary'}
+                size="s"
+                pressed={installTab() === id}
+                onClick={() => setInstallTab(id)}
+              >
+                {INSTALL_SNIPPETS[id].label}
+              </CUButton>
+            )}
+          </For>
+        </div>
+        <PresenceStage
+          activeKey={installTab}
+          render={(key) => (
+            <pre class="docs-code" style={{ margin: 0 }}>
+              <code>{INSTALL_SNIPPETS[key].code}</code>
+            </pre>
+          )}
+        />
+        <p class="docs-quick-install-note" style={{ 'margin-top': 'var(--spacing-s)' }}>
+          詳しい導入手順は <A href="/getting-started">Getting started</A>、パッケージの選び方は{' '}
+          <A href="/ecosystem">Ecosystem map</A> を参照してください。
         </p>
       </section>
     </>
