@@ -1,3 +1,4 @@
+import '../generated/registries/brand'
 import type { IconName } from '../core/types'
 
 /** Monochrome brand icons (`simple-icons`). */

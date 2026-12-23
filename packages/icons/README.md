@@ -4,7 +4,7 @@ Iconify-based adapter with an embedded shared Phosphor catalog for SolidJS web a
 
 ## 共通アイコン（Web / Swift / GPUI）
 
-`SHARED.search` / `SHARED.microphone` / `SHARED.stop` など69個の意味名を公開します。
+`SHARED.search` / `SHARED.microphone` / `SHARED.stop` など 70 個の意味名を公開します。
 `creo:` prefix は `icons/catalog.json` + `icons/svg/` から生成した Phosphor 素材を同梱し、
 `CreoIcon` がローカル登録するためネットワーク不要です。Swift / GPUI と同じ絵柄です。
 
@@ -54,10 +54,11 @@ import { CreoIcon, SYSTEM } from '@chronista-club/creo-ui-icons'
 
 詳細: creo-ui memory `feedback_creo-ui_icon_dual_axis.md` (2026-04-29 確定)
 
-## 外部アイコンの取得
+## オフライン同梱と外部アイコンの取得
 
-`creo:` は同梱済みです。`ph:` など外部 prefix の直接指定は Iconify の取得経路を使うため、
-オフライン保証が必要な操作には `SHARED` を使ってください。
+- **`SHARED`（`creo:*` 70 個）** および **8 つの厳選 registry（`SYSTEM` / `STATUS` / `EDITOR` / `BRAND` / `MOTION` / `FLAG` / `EMOJI` / `FILETYPE`）に含まれる 173 個** は、ビルド時に `@iconify-json/*`（devDependencies のみ）から抽出してサブパス単位で同梱済みです。各 `./registry/*` を import した時点で `addCollection()` されるため、外部通信なしで即座に描画されます。
+- サブパス分割されているため、例えば `./registry/brand` だけを使えば `flag` / `emoji` をバンドルに抱え込みません。
+- 上記 registry 外の Iconify 名（例: `ph:book-open`）を直接文字列指定した場合のみ、Iconify の取得経路を使います。オフライン保証が必要な箇所は `SHARED` または各 registry 定数を使ってください。
 
 ## License
 

@@ -1,3 +1,4 @@
+import '../generated/registries/status'
 import type { IconName } from '../core/types'
 
 /** Semantic status icons (`mingcute` line/fill pairs and `svg-spinners` loading indicators). */
@@ -14,7 +15,7 @@ export const STATUS = {
   questionActive: 'mingcute:question-fill' as IconName,
   loading: 'svg-spinners:bars-rotate-fade' as IconName,
   loadingRing: 'svg-spinners:90-ring' as IconName,
-  loadingDots: 'svg-spinners:dots-bounce' as IconName,
+  loadingDots: 'svg-spinners:3-dots-bounce' as IconName,
   loadingPulse: 'svg-spinners:pulse-3' as IconName,
 } as const
 

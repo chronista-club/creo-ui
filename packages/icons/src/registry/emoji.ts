@@ -1,3 +1,4 @@
+import '../generated/registries/emoji'
 import type { IconName } from '../core/types'
 
 /** Cross-platform SVG emoji icons (`noto`). */

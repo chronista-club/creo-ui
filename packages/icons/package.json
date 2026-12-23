@@ -1,7 +1,7 @@
 {
   "name": "@chronista-club/creo-ui-icons",
   "version": "0.2.0",
-  "description": "creo-ui \u2014 Iconify-based icon adapter for SolidJS web apps. Universal semantic registry with curated 9-set Iconify lineup (mingcute/iconoir/ph/svg-spinners/codicon/simple-icons/flagpack/noto/bi).",
+  "description": "creo-ui — Iconify-based icon adapter for SolidJS web apps. Universal semantic registry with curated 9-set Iconify lineup (mingcute/iconoir/ph/svg-spinners/codicon/simple-icons/flagpack/noto/bi).",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -81,11 +81,18 @@
     "iconify-icon": "^3.0.0"
   },
   "devDependencies": {
+    "@iconify-json/bi": "^1.2.7",
+    "@iconify-json/codicon": "^1.2.80",
+    "@iconify-json/flagpack": "^1.2.10",
+    "@iconify-json/mingcute": "^1.2.10",
+    "@iconify-json/noto": "^1.2.10",
+    "@iconify-json/simple-icons": "^1.2.107",
+    "@iconify-json/svg-spinners": "^1.2.4",
     "@solidjs/vite-plugin": "^3.0.1",
     "@solidjs/web": "^2.0.4",
-    "solid-js": "^2.0.4",
-    "iconify-icon": "^3.0.2",
     "@typescript/typescript6": "^6.0.2",
+    "iconify-icon": "^3.0.2",
+    "solid-js": "^2.0.4",
     "typescript": "^7.0.2",
     "vite": "^8.2.2",
     "vite-plugin-dts": "^5.0.3"

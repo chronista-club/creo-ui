@@ -1,3 +1,4 @@
+import '../generated/registries/flag'
 import type { IconName } from '../core/types'
 
 /** ISO 3166-1 alpha-2 country flag icons (`flagpack`). */
