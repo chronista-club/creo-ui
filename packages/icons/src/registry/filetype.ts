@@ -1,8 +1,9 @@
+import '../generated/registries/filetype'
 import type { IconName } from '../core/types'
 
 /** File-type icons (`bi:filetype-*`, with `bi:file-earmark-*` / `codicon` fallbacks where Bootstrap Icons lacks an extension). */
 export const FILETYPE = {
-  ts: 'bi:filetype-ts' as IconName,
+  ts: 'bi:typescript' as IconName,
   tsx: 'bi:filetype-tsx' as IconName,
   js: 'bi:filetype-js' as IconName,
   jsx: 'bi:filetype-jsx' as IconName,

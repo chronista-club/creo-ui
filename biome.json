@@ -14,7 +14,8 @@
       "!**/packages/**/*/dist",
       "!**/.github",
       "!**/*.md",
-      "!packages/icons/src/generated/catalog.ts"
+      "!packages/icons/src/generated/catalog.ts",
+      "!packages/icons/src/generated/registries/*.ts"
     ]
   },
   "formatter": {

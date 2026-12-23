@@ -67,6 +67,32 @@ describe('shared icon catalog', () => {
     expect(result.exitCode).toBe(0)
   })
 
+  test('every registry icon resolves offline from bundled collections', () => {
+    const regs = ['system', 'status', 'editor', 'brand', 'motion', 'flag', 'emoji', 'filetype']
+    const result = Bun.spawnSync(
+      [
+        'bun',
+        '-e',
+        `
+      const { getIcon } = await import('iconify-icon')
+      const regs = ${JSON.stringify(regs)}
+      for (const reg of regs) {
+        const mod = await import('./src/registry/' + reg + '.ts')
+        const map = mod[reg.toUpperCase()]
+        for (const [key, name] of Object.entries(map)) {
+          if (!getIcon(String(name))) {
+            throw new Error(reg + '.' + key + ' (' + name + ') is not registered offline')
+          }
+        }
+      }
+    `,
+      ],
+      { cwd: resolve(root, 'packages/icons') },
+    )
+    expect(result.stderr.toString()).toBe('')
+    expect(result.exitCode).toBe(0)
+  })
+
   test('root and nested Swift packages expose identical sources and tests', () => {
     expect(read('Package.swift')).toBe(
       read('packages/swift/Package.swift')

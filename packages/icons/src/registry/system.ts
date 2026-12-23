@@ -1,4 +1,5 @@
 import '../core/registerSharedIcons'
+import '../generated/registries/system'
 import type { IconName } from '../core/types'
 import { SHARED } from '../generated/catalog'
 
@@ -19,7 +20,7 @@ export const SYSTEM = {
   more: SHARED.dotsHorizontal,
   menu: SHARED.list,
   add: SHARED.plus,
-  remove: 'mingcute:minus-line' as IconName,
+  remove: 'mingcute:minimize-line' as IconName,
   edit: SHARED.pencilSimple,
   copy: SHARED.copy,
   trash: SHARED.trash,
