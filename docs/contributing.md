@@ -67,7 +67,7 @@ token name 変更 (例: v0.17 で `sm/md/lg` → `s/m/l`) は **ecosystem 全層
 
 ### Layer D: Documentation (Living docs sync、 原則 07)
 
-- [ ] `packages/{core,swift,rust,gpui,inspector,editor-host,frame,layout,rhythm,icons-web,vision}/README.md` — consumer 入口
+- [ ] `packages/{core,swift,rust,gpui,inspector,editor-host,frame,layout,rhythm,icons,vision}/README.md` — consumer 入口
 - [ ] `apps/site/src/pages/Components/*.tsx` — component 仕様の単一正本（`bun run check:drift` で検証）
 - [ ] `docs/design/*.md` — ADR / design 文書
 - [ ] `docs/migration/*.md` — migration guide

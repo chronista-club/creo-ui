@@ -1,5 +1,5 @@
 import type { RailDef } from '@chronista-club/creo-ui/shells'
-import { CreoIcon, type IconName, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, type IconName, SHARED } from '@chronista-club/creo-ui-icons'
 import type { Component } from 'solid-js'
 
 export interface NavItem {

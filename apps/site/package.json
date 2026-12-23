@@ -17,7 +17,7 @@
     "@chronista-club/creo-ui-editor-host": "workspace:*",
     "@chronista-club/creo-ui-layout": "workspace:*",
     "@chronista-club/creo-ui-frame": "workspace:*",
-    "@chronista-club/creo-ui-icons-web": "workspace:*",
+    "@chronista-club/creo-ui-icons": "workspace:*",
     "@chronista-club/creo-ui-rhythm": "workspace:*",
     "creo-ui-vision": "workspace:*",
     "@chronista-club/creo-ui": "workspace:*",

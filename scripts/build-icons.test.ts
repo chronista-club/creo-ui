@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import catalog from '../icons/catalog.json'
-import { SHARED, sharedIconData } from '../packages/icons-web/src/generated/catalog'
-import { SYSTEM } from '../packages/icons-web/src/registry/system'
+import { SHARED, sharedIconData } from '../packages/icons/src/generated/catalog'
+import { SYSTEM } from '../packages/icons/src/registry/system'
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8')
@@ -61,7 +61,7 @@ describe('shared icon catalog', () => {
       }
     `,
       ],
-      { cwd: resolve(root, 'packages/icons-web') },
+      { cwd: resolve(root, 'packages/icons') },
     )
     expect(result.stderr.toString()).toBe('')
     expect(result.exitCode).toBe(0)

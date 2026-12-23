@@ -18,10 +18,8 @@
       "@chronista-club/creo-ui-layout": ["../../packages/layout/src/index.ts"],
       "@chronista-club/creo-ui-layout/solid": ["../../packages/layout/src/solid/index.ts"],
       "@chronista-club/creo-ui-frame": ["../../packages/frame/src/index.ts"],
-      "@chronista-club/creo-ui-icons-web": ["../../packages/icons-web/src/index.ts"],
-      "@chronista-club/creo-ui-icons-web/registry/*": [
-        "../../packages/icons-web/src/registry/*.ts"
-      ],
+      "@chronista-club/creo-ui-icons": ["../../packages/icons/src/index.ts"],
+      "@chronista-club/creo-ui-icons/registry/*": ["../../packages/icons/src/registry/*.ts"],
       "creo-ui-vision": ["../../packages/vision/src/index.ts"],
       "creo-ui-vision/mock": ["../../packages/vision/src/mock.ts"],
       "creo-ui-vision/mediapipe": ["../../packages/vision/src/mediapipe.ts"]

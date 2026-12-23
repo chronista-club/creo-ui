@@ -1,4 +1,4 @@
-# creo-ui-icons-web
+# creo-ui-icons
 
 Iconify-based adapter with an embedded shared Phosphor catalog for SolidJS web apps.
 
@@ -9,7 +9,7 @@ Iconify-based adapter with an embedded shared Phosphor catalog for SolidJS web a
 `CreoIcon` がローカル登録するためネットワーク不要です。Swift / GPUI と同じ絵柄です。
 
 ```tsx
-import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 <CreoIcon name={SHARED.microphone} size={24} />
 ```
 
@@ -35,7 +35,7 @@ import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
 ## Usage
 
 ```tsx
-import { CreoIcon, SYSTEM } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, SYSTEM } from '@chronista-club/creo-ui-icons'
 
 // 直接 Iconify 名で
 <CreoIcon name="ph:book-open" size={20} />
@@ -49,7 +49,7 @@ import { CreoIcon, SYSTEM } from '@chronista-club/creo-ui-icons-web'
 ## Architecture
 
 2-layer split:
-- **`creo-ui-icons-web`** (this package) — generic adapter + universal semantic registry (system / status / editor / brand / motion / flag / emoji / filetype)
+- **`creo-ui-icons`** (this package) — generic adapter + universal semantic registry (system / status / editor / brand / motion / flag / emoji / filetype)
 - **VP-domain registry** (consumer 側、 例: `vantage-point/.../icons/`) — Stand / Lane / Mailbox / TheWorld 等の VP 概念固有 alias
 
 詳細: creo-ui memory `feedback_creo-ui_icon_dual_axis.md` (2026-04-29 確定)

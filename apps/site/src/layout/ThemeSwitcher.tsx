@@ -1,4 +1,4 @@
-import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
 
 type FamilyId = 'mint' | 'sora' | 'contrast' | 'oldschool' | 'tale'

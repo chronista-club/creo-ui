@@ -1,10 +1,10 @@
-import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { For } from 'solid-js'
 import characterPkg from '../../../../packages/character/package.json'
 import corePkg from '../../../../packages/core/package.json'
 import editorHostPkg from '../../../../packages/editor-host/package.json'
 import framePkg from '../../../../packages/frame/package.json'
-import iconsWebPkg from '../../../../packages/icons-web/package.json'
+import iconsWebPkg from '../../../../packages/icons/package.json'
 import layoutPkg from '../../../../packages/layout/package.json'
 import rhythmPkg from '../../../../packages/rhythm/package.json'
 import visionPkg from '../../../../packages/vision/package.json'
@@ -60,7 +60,7 @@ const PACKAGES = [
     href: '/packages/character',
   },
   {
-    dir: 'packages/icons-web',
+    dir: 'packages/icons',
     name: iconsWebPkg.name,
     version: `v${iconsWebPkg.version}`,
     platform: 'Web',

@@ -14,7 +14,7 @@ Support Tier（約束の強さの段階）の定義と運用は [docs/design/sup
 |---|---|---|---|---|
 | Web (SolidJS 2.0 + CSS) | 1 | `@chronista-club/creo-ui` 他 5 公開 pkg | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui) | CSS custom properties (`tokens.css` / `components.css` / `utilities.css` / `token-shim.css`) + SolidJS `shells` / `controls` |
 | Web (Editor Mode) | 1 | `@chronista-club/creo-ui-editor-host` | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui-editor-host) | Editor Mode SolidJS runtime (`EditorHostProvider` / `EditorLayer` / `bind` / Editor Link) |
-| Web (Layout / Icons / Frame) | 1 | `creo-ui-{layout,icons-web,frame}` (`@chronista-club/*`) | npmjs.com | 2D Pane layout engine・Iconify Solid adapter・3D Frame / FLIP / spring / timeline |
+| Web (Layout / Icons / Frame) | 1 | `creo-ui-{layout,icons,frame}` (`@chronista-club/*`) | npmjs.com | 2D Pane layout engine・Iconify Solid adapter・3D Frame / FLIP / spring / timeline |
 | Web (Rhythm) | 1 | `@chronista-club/creo-ui-rhythm` | [npmjs.com](https://www.npmjs.com/package/@chronista-club/creo-ui-rhythm) | 共通拍動（BPM）・Presence 入退場・`PresenceStage` |
 | Apple (iOS 17+ / macOS 14+ / watchOS 10+ / tvOS 17+) | 1 | `CreoUI` | SPM (GitHub repo 直接参照) | SwiftUI `Color` / `CreoUITokens` / `CreoTheme` (8 theme) / `.creoText()` / 基本 component |
 | Rust (Tokens / Theme KDL) | 1 | `creo-ui` | [crates.io](https://crates.io/crates/creo-ui) / GitHub | `pub const` 定義 + `CreoTheme` (8 theme) + opt-in `kdl` feature（既定 zero-dep） |

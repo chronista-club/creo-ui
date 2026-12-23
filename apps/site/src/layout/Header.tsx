@@ -1,5 +1,5 @@
-import { CreoIcon } from '@chronista-club/creo-ui-icons-web'
-import { BRAND } from '@chronista-club/creo-ui-icons-web/registry/brand'
+import { CreoIcon } from '@chronista-club/creo-ui-icons'
+import { BRAND } from '@chronista-club/creo-ui-icons/registry/brand'
 import {
   pulseCreoClick,
   setCreoPulseHover,

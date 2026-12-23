@@ -1,4 +1,4 @@
-import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { For, Show } from 'solid-js'
 import { A } from '../ui/RouterLink'
 import { NAV_SECTIONS, type RailSection } from './nav'

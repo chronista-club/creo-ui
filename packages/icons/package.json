@@ -1,5 +1,5 @@
 {
-  "name": "@chronista-club/creo-ui-icons-web",
+  "name": "@chronista-club/creo-ui-icons",
   "version": "0.2.0",
   "description": "creo-ui \u2014 Iconify-based icon adapter for SolidJS web apps. Universal semantic registry with curated 9-set Iconify lineup (mingcute/iconoir/ph/svg-spinners/codicon/simple-icons/flagpack/noto/bi).",
   "type": "module",
@@ -54,7 +54,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/chronista-club/creo-ui.git",
-    "directory": "packages/icons-web"
+    "directory": "packages/icons"
   },
   "bugs": {
     "url": "https://github.com/chronista-club/creo-ui/issues"

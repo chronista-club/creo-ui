@@ -9,7 +9,7 @@ import {
   MOTION,
   STATUS,
   SYSTEM,
-} from '@chronista-club/creo-ui-icons-web'
+} from '@chronista-club/creo-ui-icons'
 import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
@@ -78,7 +78,7 @@ export default function Icons() {
         <p class="docs-page-eyebrow">Resources</p>
         <h1>Icons</h1>
         <p class="docs-page-lead">
-          Iconify-based icon adapter (<code>@chronista-club/creo-ui-icons-web</code>) です。8 つの
+          Iconify-based icon adapter (<code>@chronista-club/creo-ui-icons</code>) です。8 つの
           semantic category に整理された universal registry を提供します。{' '}
           <code>{'<CreoIcon name="..." size={24} />'}</code> で render し、色は{' '}
           <code>currentColor</code> 経由で <A href="/foundations/color">creo-ui token</A>{' '}
@@ -111,7 +111,7 @@ export default function Icons() {
       <section>
         <h2 class="docs-section-title">使い方</h2>
         <pre class="docs-code">
-          <code>{`import { CreoIcon, STATUS } from '@chronista-club/creo-ui-icons-web'
+          <code>{`import { CreoIcon, STATUS } from '@chronista-club/creo-ui-icons'
 
 // Registry の semantic key 経由 (推奨)
 <CreoIcon name={STATUS.success} size={24} />
