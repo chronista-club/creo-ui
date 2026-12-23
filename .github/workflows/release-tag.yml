@@ -97,9 +97,9 @@ jobs:
             "$(jqv packages/character/package.json)" \
             publish-character.yml npm "@chronista-club/creo-character"
 
-          release_one icons-web \
-            "$(jqv packages/icons-web/package.json)" \
-            publish-icons-web.yml npm "@chronista-club/creo-ui-icons-web"
+          release_one icons \
+            "$(jqv packages/icons/package.json)" \
+            publish-icons.yml npm "@chronista-club/creo-ui-icons"
 
           release_one rust \
             "$(sed -n 's/^version = "\(.*\)"/\1/p' packages/rust/Cargo.toml | head -1)" \

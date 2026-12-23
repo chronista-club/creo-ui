@@ -1,5 +1,5 @@
 import { CUButton } from '@chronista-club/creo-ui/controls'
-import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { PresenceStage } from '@chronista-club/creo-ui-rhythm/solid'
 import { createSignal, For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
@@ -71,7 +71,7 @@ const TAB_CONTENT: Record<
       },
       {
         title: 'Shared 70 Icons',
-        pkg: '@chronista-club/creo-ui-icons-web',
+        pkg: '@chronista-club/creo-ui-icons',
         desc: 'Web / Swift / GPUI 共通の 70 意味名アイコンと Iconify アダプタです。',
         href: '/icons',
       },
@@ -105,7 +105,7 @@ export default function PackagesIndex() {
         <p class="docs-page-eyebrow">Packages</p>
         <h1>Packages — 説明とライブ実験をひとまとめに</h1>
         <p class="docs-page-lead">
-          このサイト自体が <code>shells</code>・<code>controls</code>・<code>icons-web</code>・
+          このサイト自体が <code>shells</code>・<code>controls</code>・<code>icons</code>・
           <code>rhythm</code>・<code>character</code>・<code>editor-host</code>{' '}
           を実際に使って動いています。各パッケージのすぐ隣で「試す」デモを開けます。
         </p>

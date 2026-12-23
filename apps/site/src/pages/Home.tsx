@@ -1,7 +1,7 @@
 import { defaultPersona } from '@chronista-club/creo-character'
 import { CreoCharacterSvg } from '@chronista-club/creo-character/solid'
 import { CUButton } from '@chronista-club/creo-ui/controls'
-import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { PresenceStage } from '@chronista-club/creo-ui-rhythm/solid'
 import { createSignal, For } from 'solid-js'
 import { A } from '../ui/RouterLink'
@@ -13,7 +13,7 @@ const INSTALL_SNIPPETS: Record<InstallTab, { label: string; code: string }> = {
     label: 'Web',
     code: `bun add @chronista-club/creo-ui solid-js
 bun add @chronista-club/creo-ui-editor-host   # Headless Editor Mode
-bun add @chronista-club/creo-ui-icons-web     # Iconify + 共有 70 アイコン`,
+bun add @chronista-club/creo-ui-icons     # Iconify + 共有 70 アイコン`,
   },
   motion: {
     label: 'Shell / Rhythm / Character',

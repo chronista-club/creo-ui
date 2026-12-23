@@ -23,11 +23,13 @@
       "name": "creo-ui-site",
       "version": "0.0.0",
       "dependencies": {
+        "@chronista-club/creo-character": "workspace:*",
         "@chronista-club/creo-ui": "workspace:*",
         "@chronista-club/creo-ui-editor-host": "workspace:*",
         "@chronista-club/creo-ui-frame": "workspace:*",
-        "@chronista-club/creo-ui-icons-web": "workspace:*",
+        "@chronista-club/creo-ui-icons": "workspace:*",
         "@chronista-club/creo-ui-layout": "workspace:*",
+        "@chronista-club/creo-ui-rhythm": "workspace:*",
         "@mediapipe/tasks-vision": "^1.0.1",
         "@solidjs/router": "^2.0.1",
         "@solidjs/web": "^2.0.4",
@@ -125,8 +127,8 @@
         "solid-js": "^2.0.0",
       },
     },
-    "packages/icons-web": {
-      "name": "@chronista-club/creo-ui-icons-web",
+    "packages/icons": {
+      "name": "@chronista-club/creo-ui-icons",
       "version": "0.2.0",
       "devDependencies": {
         "@solidjs/vite-plugin": "^3.0.1",
@@ -243,7 +245,7 @@
 
     "@chronista-club/creo-ui-frame": ["@chronista-club/creo-ui-frame@workspace:packages/frame"],
 
-    "@chronista-club/creo-ui-icons-web": ["@chronista-club/creo-ui-icons-web@workspace:packages/icons-web"],
+    "@chronista-club/creo-ui-icons": ["@chronista-club/creo-ui-icons@workspace:packages/icons"],
 
     "@chronista-club/creo-ui-layout": ["@chronista-club/creo-ui-layout@workspace:packages/layout"],
 

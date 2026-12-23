@@ -5,7 +5,7 @@ import {
 } from '@chronista-club/creo-character'
 import { CreoCharacterSvg } from '@chronista-club/creo-character/solid'
 import { CUButton } from '@chronista-club/creo-ui/controls'
-import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { createMemo, createSignal, For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 

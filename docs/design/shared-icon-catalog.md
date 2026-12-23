@@ -2,7 +2,7 @@
 
 > **Status**: Draft
 > **Related**: `mem_1Ci35GQx5jB83hTj2kuiEq`（裁定）、`mem_1Ci35GZLbuBEr1x6Eqzx92`（実装）、[GPUI](04-gpui-native-layer.md)
-> **対象**: `icons/`、`scripts/build-icons.ts`、`packages/icons-web/`、`packages/swift/`、`packages/gpui/src/primitives/icon.rs`、`Package.swift`
+> **対象**: `icons/`、`scripts/build-icons.ts`、`packages/icons/`、`packages/swift/`、`packages/gpui/src/primitives/icon.rs`、`Package.swift`
 
 ## 意味名と素材の正本
 
@@ -49,7 +49,7 @@ path 導入を維持し、Git URL 導入は manifest を含む revision に固�
 - `mise run ci:swift`: 全 Swift tests と、穴のある subpath、検索の arc、マイクの Y 方向、
   非正方形の中央配置を検証。
 - GPUI の既存 resvg 全69素材ラスタライズ検査を維持。
-- Web typecheck / icons-web build で既存 `IconName` と export の互換を確認。
+- Web typecheck / icons build で既存 `IconName` と export の互換を確認。
 
 ## Status log
 

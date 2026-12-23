@@ -8,7 +8,7 @@
 | `packages/core` | `@chronista-club/creo-ui` | **`web-v*`**（dir 名は `core`、tag・`publish-web.yml`・`build:web` は `web`） |
 | `packages/editor-host` | `@chronista-club/creo-ui-editor-host` | `editor-host-v*`（Editor Mode SolidJS runtime） |
 | `packages/layout` | `@chronista-club/creo-ui-layout` | `layout-v*`（2D Pane layout + Solid `PaneStage`） |
-| `packages/icons-web` | `@chronista-club/creo-ui-icons-web` | `icons-web-v*`（Iconify Solid adapter） |
+| `packages/icons` | `@chronista-club/creo-ui-icons` | `icons-v*`（Iconify Solid adapter） |
 | `packages/frame` | `@chronista-club/creo-ui-frame` | `frame-v*`（3D Frame / FLIP / spring / timeline） |
 | `packages/rhythm` | `@chronista-club/creo-ui-rhythm` | `rhythm-v*`（共通拍動・Presence・`PresenceStage`） |
 | `packages/character` | `@chronista-club/creo-character` | `character-v*`（`CreoPersona` v1・Three.js/SVG・Solid エディタ） |

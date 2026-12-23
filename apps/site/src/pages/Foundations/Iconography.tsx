@@ -17,7 +17,7 @@ const OPERATIONAL: readonly AxisRow[] = [
       'inline mark / dense list / button leading icon / dev tool aesthetic — text-flow に並ぶ',
   },
   {
-    system: '<CreoIcon> (@chronista-club/creo-ui-icons-web、 Iconify-based)',
+    system: '<CreoIcon> (@chronista-club/creo-ui-icons、 Iconify-based)',
     source:
       'Iconify 9 set (mingcute/iconoir/ph/svg-spinners/codicon/simple-icons/flagpack/noto/bi)',
     fidelity: 'multi-color、SVG-based、stroke 制御可、dynamic',
@@ -85,7 +85,7 @@ const RUBRIC: readonly RubricItem[] = [
     category: 'System 選択 (creo-ui-icon vs Iconify)',
     criteria: [
       'inline / dense / mono color → .creo-ui-icon (Nerd Font、軽量、CSS-only)',
-      'hero / multi-color / brand specific → Iconify (@chronista-club/creo-ui-icons-web、SVG)',
+      'hero / multi-color / brand specific → Iconify (@chronista-club/creo-ui-icons、SVG)',
       '同 icon が 2 system にあるとき: 文脈で選ぶ (button leading は creo-ui-icon、hero は Iconify)',
       'mixed の場合は両 system 利用可、ただし 1 surface 内では 1 system に統一推奨',
     ],
@@ -121,8 +121,7 @@ export default function Iconography() {
           (System / Source / Fidelity / Use-case) で articulate しています。size scale は{' '}
           <A href="/foundations/typography">typography.icon</A> の 5 tier を bind します。inline /
           dense は <code>.creo-ui-icon</code> CSS class、hero / multi-color は{' '}
-          <code>@chronista-club/creo-ui-icons-web</code> の <code>&lt;CreoIcon&gt;</code>{' '}
-          を選択します。
+          <code>@chronista-club/creo-ui-icons</code> の <code>&lt;CreoIcon&gt;</code> を選択します。
         </p>
       </header>
 
@@ -283,8 +282,8 @@ export default function Iconography() {
   Favorite
 </button>
 
-<!-- Iconify SVG (@chronista-club/creo-ui-icons-web、 separate package) -->
-import { CreoIcon } from '@chronista-club/creo-ui-icons-web'
+<!-- Iconify SVG (@chronista-club/creo-ui-icons、 separate package) -->
+import { CreoIcon } from '@chronista-club/creo-ui-icons'
 <CreoIcon name="mingcute:star-fill" size={40} color="var(--color-semantic-warning)" />
 
 /* CSS — color customize */

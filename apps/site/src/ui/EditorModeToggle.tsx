@@ -1,6 +1,6 @@
 import { CUButton } from '@chronista-club/creo-ui/controls'
 import { useEditorHost, useEditorMode } from '@chronista-club/creo-ui-editor-host'
-import { CreoIcon } from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon } from '@chronista-club/creo-ui-icons'
 
 /** Editor Mode toggle button; must be rendered inside `<EditorHostProvider>`. */
 export default function EditorModeToggle() {

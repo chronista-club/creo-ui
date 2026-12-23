@@ -12,11 +12,11 @@
 # 要件: `permissions: id-token: write` と npm ≥ 11.5.1 (Node 24 同梱で満たす)。
 # provenance は OIDC + public repo で自動付与 (package.json の repository.url が
 # この repo と一致していること)。設計: docs/design/release-flow.md
-name: Publish @chronista-club/creo-ui-icons-web to npm
+name: Publish @chronista-club/creo-ui-icons to npm
 
 on:
   push:
-    tags: ["icons-web-v*"]
+    tags: ["icons-v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -51,21 +51,21 @@ jobs:
       - name: Install dependencies (root workspace)
         run: bun install --frozen-lockfile
 
-      - name: Typecheck (icons-web build config)
-        working-directory: creo-ui/packages/icons-web
+      - name: Typecheck (icons build config)
+        working-directory: creo-ui/packages/icons
         run: bun run typecheck:build
 
-      - name: Build icons-web (vite lib)
-        working-directory: creo-ui/packages/icons-web
+      - name: Build icons (vite lib)
+        working-directory: creo-ui/packages/icons
         # vite + vite-plugin-solid で JSX を事前 compile、vite-plugin-dts で .d.ts 生成。
-        # 出力は packages/icons-web/dist/ (gitignore) に入る。
+        # 出力は packages/icons/dist/ (gitignore) に入る。
         run: bun run build
 
       - name: Verify dist artifacts
         run: |
-          test -s packages/icons-web/dist/index.js
-          test -s packages/icons-web/dist/index.d.ts
+          test -s packages/icons/dist/index.js
+          test -s packages/icons/dist/index.d.ts
 
       - name: Publish to npm
-        working-directory: creo-ui/packages/icons-web
+        working-directory: creo-ui/packages/icons
         run: npm publish --access public

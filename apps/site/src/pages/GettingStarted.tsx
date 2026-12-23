@@ -23,7 +23,7 @@ bun add @chronista-club/creo-ui
 bun add @chronista-club/creo-ui-editor-host solid-js
 
 # (任意) Iconify-based icon adapter
-bun add @chronista-club/creo-ui-icons-web`}</code>
+bun add @chronista-club/creo-ui-icons`}</code>
         </pre>
         <p class="docs-page-helper">
           npm / yarn / pnpm でも同様です。すべての package は{' '}
