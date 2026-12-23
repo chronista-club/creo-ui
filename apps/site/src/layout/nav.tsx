@@ -251,6 +251,21 @@ export function sectionForPath(rawPathname: string): RailSection {
   return NAV_SECTIONS[0]
 }
 
+/** 現在の URL からヘッダ用の静かな現在地 `{ section, page }` を返す */
+export function breadcrumbForPath(rawPathname: string): {
+  section: RailSection
+  page?: string
+} {
+  const path = normalizeSitePath(rawPathname)
+  const section = sectionForPath(rawPathname)
+  if (path === '/') return { section }
+  for (const group of section.groups) {
+    const exact = group.items.find((item) => item.href === path)
+    if (exact) return { section, page: exact.label }
+  }
+  return { section }
+}
+
 /** `CURail` に渡す仮想 pathname を返す（`selectRailId` の最長一致を常に 1 セクションに確定させる） */
 export function railPathnameFor(rawPathname: string): string {
   return sectionForPath(rawPathname).railRoute

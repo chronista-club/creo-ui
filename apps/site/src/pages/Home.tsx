@@ -35,44 +35,178 @@ creo-ui = "0.12.0"            # zero-dep tokens + 8 CreoTheme
   },
 }
 
-const FEATURES = [
+type FeatureKind = 'theme' | 'shells' | 'rhythm' | 'character' | 'editor'
+
+interface FeatureHighlight {
+  kind: FeatureKind
+  title: string
+  body: string
+  href: string
+  cta: string
+}
+
+const FEATURES: readonly FeatureHighlight[] = [
   {
-    title: 'Ecosystem Map (12 pkg)',
-    body: 'Web コア・Shells・Rhythm・Character・Icons・Apple SwiftUI・Rust・GPUI・Inspector の全体像と選び方を 1 枚にまとめました。',
-    href: '/ecosystem',
-    cta: 'Ecosystem map →',
-  },
-  {
-    title: 'App Layout（画面の枠組み）',
-    body: 'このサイト自体も CUEdgeShell・CURail・CUPageShell 上で動作しています。上下左右の枠と本文領域を揃えて組めます。',
-    href: '/packages/shells',
-    cta: 'App Layout →',
-  },
-  {
-    title: 'Theme Protocol (KDL) & 8 Themes',
-    body: 'protocol/themes/*.kdl（5 色パレット + roles）を単一ソースに、Web / Swift / Rust / GPUI へ 8 テーマを自動生成します。',
+    kind: 'theme',
+    title: '5 色パレット（KDL）と 10 テーマ',
+    body: 'protocol/themes/*.kdl の 5 色パレットと roles を単一ソースに、Web / Swift / Rust / GPUI へ 10 テーマを自動生成します。',
     href: '/foundations/theming',
     cta: 'Theming →',
   },
   {
-    title: 'Rhythm & Frame Motion',
+    kind: 'shells',
+    title: '画面の枠組み（Shells）',
+    body: 'このサイト自体も CUEdgeShell・CURail・CUPageShell 上で動いています。上下左右の帯と本文領域を揃えて組めます。',
+    href: '/packages/shells',
+    cta: 'App Layout →',
+  },
+  {
+    kind: 'rhythm',
+    title: '共通の拍動とモーション（Rhythm & Frame）',
     body: '単一 RAF 時計の拍動（PresenceStage）と 3D Frame / FLIP / spring で、静かさと連続性を両立します。',
     href: '/packages/rhythm',
     cta: 'Rhythm & Presence →',
   },
   {
-    title: 'Editor Mode & Inspector',
+    kind: 'character',
+    title: 'キャラクター（Creo Character）',
+    body: 'CreoPersona v1 から SVG / Three.js / Solid エディタまで、共通人格のキャラクターを再現できます。',
+    href: '/packages/character',
+    cta: 'Character →',
+  },
+  {
+    kind: 'editor',
+    title: 'ライブ編集（Editor Mode & Inspector）',
     body: 'Content 非侵襲の Headless オーバーレイと Editor Link により、稼働中の surface を外部 Inspector からライブ編集できます。',
     href: '/concepts/editor-mode',
     cta: 'Editor Mode →',
   },
-  {
-    title: 'Creo Character',
-    body: 'CreoPersona v1 から SVG / Three.js / Solid エディタまで共通人格のキャラクターを再現できます。',
-    href: '/packages/character',
-    cta: 'Character →',
-  },
-] as const
+]
+
+const THEME_PREVIEW_ROWS: readonly (readonly string[])[] = [
+  [
+    'oklch(0.78 0.13 140)',
+    'oklch(0.75 0.12 160)',
+    'oklch(0.75 0.11 195)',
+    'oklch(0.72 0.11 250)',
+    'oklch(0.7 0.12 300)',
+  ],
+  [
+    'oklch(0.851 0.112 155.1)',
+    'oklch(0.918 0.104 172.7)',
+    'oklch(0.958 0.054 196.3)',
+    'oklch(0.943 0.086 149.8)',
+    'oklch(0.98 0.073 107.7)',
+  ],
+  [
+    'oklch(0.505 0.15 270.7)',
+    'oklch(0.27 0.149 270.6)',
+    'oklch(0.726 0.205 333.7)',
+    'oklch(0.648 0.271 346.5)',
+    'oklch(0.88 0.102 200.1)',
+  ],
+  [
+    'oklch(0.658 0.119 218.5)',
+    'oklch(0.732 0.14 111.3)',
+    'oklch(0.98 0.099 109.9)',
+    'oklch(0.393 0.106 141.7)',
+    'oklch(0.706 0.187 47.2)',
+  ],
+  [
+    'oklch(0.377 0.036 233.8)',
+    'oklch(0.635 0.076 183.1)',
+    'oklch(0.833 0.106 90.9)',
+    'oklch(0.775 0.109 62.8)',
+    'oklch(0.67 0.129 39.1)',
+  ],
+]
+
+function FeatureVisual(props: { kind: FeatureKind }) {
+  if (props.kind === 'theme') {
+    return (
+      <div class="docs-fv docs-fv--theme" aria-hidden="true">
+        <For each={THEME_PREVIEW_ROWS}>
+          {(row) => (
+            <div class="docs-fv-palette-row">
+              <For each={row}>{(c) => <span style={{ background: c }} />}</For>
+            </div>
+          )}
+        </For>
+      </div>
+    )
+  }
+
+  if (props.kind === 'shells') {
+    return (
+      <div class="docs-fv docs-fv--shells" aria-hidden="true">
+        <div class="docs-fv-shell-top">
+          <span class="docs-fv-shell-dot" />
+          <span class="docs-fv-shell-bar" />
+        </div>
+        <div class="docs-fv-shell-body">
+          <div class="docs-fv-shell-rail">
+            <span class="is-on" />
+            <span />
+            <span />
+          </div>
+          <div class="docs-fv-shell-main">
+            <span class="docs-fv-shell-line is-wide" />
+            <span class="docs-fv-shell-line" />
+            <div class="docs-fv-shell-cards">
+              <span />
+              <span />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (props.kind === 'rhythm') {
+    return (
+      <div class="docs-fv docs-fv--rhythm" aria-hidden="true">
+        <span class="docs-fv-ring docs-fv-ring--outer" />
+        <span class="docs-fv-ring docs-fv-ring--mid" />
+        <span class="docs-fv-ring docs-fv-ring--core" />
+        <svg class="docs-fv-wave" viewBox="0 0 120 36" fill="none">
+          <title>Motion spring wave</title>
+          <path
+            d="M4 26 C 24 26, 30 6, 48 10 C 62 13, 66 23, 80 18 C 92 14, 100 18, 116 18"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+      </div>
+    )
+  }
+
+  if (props.kind === 'character') {
+    return (
+      <div class="docs-fv docs-fv--character" aria-hidden="true">
+        <CreoCharacterSvg persona={defaultPersona} ariaLabel="Creo character preview" />
+      </div>
+    )
+  }
+
+  return (
+    <div class="docs-fv docs-fv--editor" aria-hidden="true">
+      <div class="docs-fv-editor-box">
+        <span class="docs-fv-editor-handle is-tl" />
+        <span class="docs-fv-editor-handle is-tr" />
+        <span class="docs-fv-editor-handle is-bl" />
+        <span class="docs-fv-editor-handle is-br" />
+        <span class="docs-fv-editor-line is-title" />
+        <span class="docs-fv-editor-line" />
+      </div>
+      <div class="docs-fv-editor-panel">
+        <span class="docs-fv-editor-slider is-a" />
+        <span class="docs-fv-editor-slider is-b" />
+        <span class="docs-fv-editor-slider is-c" />
+      </div>
+    </div>
+  )
+}
 
 export default function Home() {
   const [installTab, setInstallTab] = createSignal<InstallTab>('web')
@@ -87,8 +221,7 @@ export default function Home() {
           </h1>
           <p class="docs-hero-lead">
             creo-ui は、<strong>Creo エコシステムが利用する各プラットフォーム</strong>
-            へ、単一のトークンとデザイン言語を届けるデザインシステムです。Editor Mode protocol
-            により、稼働中の surface 上でデザインをそのままライブ編集できます。
+            へ、単一のトークンとデザイン言語を届けるデザインシステムです。
           </p>
           <div class="cu-row cu-wrap cu-gap-s docs-hero-cta">
             <CUButton as={A} variant="primary" href="/ecosystem">
@@ -126,7 +259,7 @@ export default function Home() {
               </div>
               <div class="cu-row cu-wrap cu-gap-xs">
                 <span class="creo-badge" data-variant="success">
-                  8 themes
+                  10 themes
                 </span>
                 <span class="creo-badge" data-variant="info">
                   70 icons
@@ -149,6 +282,25 @@ export default function Home() {
         </div>
       </section>
 
+      <section class="docs-highlights" aria-label="主な機能">
+        <ul class="docs-highlight-list">
+          <For each={FEATURES}>
+            {(f) => (
+              <li class="docs-highlight-item">
+                <FeatureVisual kind={f.kind} />
+                <div class="docs-highlight-copy">
+                  <h3>{f.title}</h3>
+                  <p>{f.body}</p>
+                  <A class="docs-feature-cta" href={f.href}>
+                    {f.cta}
+                  </A>
+                </div>
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+
       <section>
         <h2 class="docs-section-title">全体構造（単一ソース → 各環境）</h2>
         <div class="docs-flow-band">
@@ -164,23 +316,6 @@ export default function Home() {
             <strong>Apple &amp; Rust</strong>
             <span class="docs-pkg-code">CreoUI (SPM) · creo-ui · gpui · inspector</span>
           </div>
-        </div>
-      </section>
-
-      <section class="docs-features">
-        <h2 class="docs-section-title">Explore creo-ui</h2>
-        <div class="docs-features-grid">
-          <For each={FEATURES}>
-            {(f) => (
-              <article class="docs-feature-card">
-                <h3>{f.title}</h3>
-                <p>{f.body}</p>
-                <A class="docs-feature-cta" href={f.href}>
-                  {f.cta}
-                </A>
-              </article>
-            )}
-          </For>
         </div>
       </section>
 
