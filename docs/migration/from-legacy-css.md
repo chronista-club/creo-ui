@@ -90,18 +90,23 @@ PR 6: console/     (console REPL, editor-host chrome)
 
 ### Tailwind v4 consumer の追加 step
 
-`index.css` の `@theme` block を DTCG 名に直す:
+`@chronista-club/creo-ui/tokens.css` は plain `:root`（および `[data-theme="..."]`）の CSS custom property としてトークンを供給するため、**plain `:root` だけでは Tailwind v4 の utility クラス（`bg-brand-primary` 等）は生成されません**（Tailwind v4 では `@theme` 宣言のみが utility クラスを生み出します）。
+
+- Tailwind v4 環境では `token-shim.css` を import しないでください（`--radius-sm/md/lg`・`--shadow-sm/md/lg` 等での値衝突を回避するため）。
+- Tailwind の utility クラスとして参照したいトークンがある場合は、consumer 側の `@theme`（または `@theme inline`）で `tokens.css` の CSS 変数を明示的にマッピングするか、CSS 側で `var(--color-brand-primary)` 等を直接参照してください（`@theme` を空にしただけでは utility クラスは生えません）。
+- なお、`creo-ui` は Tailwind v4 用の `@theme` bridge を提供しない方針です。残る変数衝突（`--radius-xs` / `--radius-xl` / `--shadow-xl`）や設計判断の詳細は [tailwind-interop.md](../design/tailwind-interop.md) を参照してください。
 
 ```css
-/* BEFORE */
+/* BEFORE: 旧 hex ハードコード */
 @theme {
   --color-primary: #73e7aa;
   --color-bg: #0f1419;
 }
 
-/* AFTER — @chronista-club/creo-ui/tokens.css が供給するので空、または DTCG 参照のみ */
-@theme {
-  /* 必要な追加 token があればここで定義 */
+/* AFTER: utility クラスが必要な場合のみ tokens.css の CSS 変数を明示マッピング */
+@theme inline {
+  --color-brand-primary: var(--color-brand-primary);
+  --color-surface-bg-base: var(--color-surface-bg-base);
 }
 ```
 
@@ -142,4 +147,6 @@ A. できる。`@chronista-club/creo-ui-editor-host` は `creo-ui` の token に
 
 ## 関連
 
+- [docs/design/tailwind-interop.md](../design/tailwind-interop.md) — Tailwind v4 との関係・非 bridge 決定
+- [docs/design/utility-layer.md](../design/utility-layer.md) — creo-ui 独自の layout utility 層（`.cu-*`）
 - [apps/site/src/pages/Components/](../../apps/site/src/pages/Components/) — Component catalog & token reference

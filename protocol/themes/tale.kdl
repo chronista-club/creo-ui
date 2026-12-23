@@ -1,0 +1,17 @@
+// Creo Theme Protocol v1 — Single Source of Truth
+theme "tale" name="tale" {
+  flavor "Storybook slate teal × mustard × terracotta — 物語、温もり"
+
+  palette {
+    c1 "oklch(0.377 0.036 233.8)"
+    c2 "oklch(0.635 0.076 183.1)"
+    c3 "oklch(0.833 0.106 90.9)"
+    c4 "oklch(0.775 0.109 62.8)"
+    c5 "oklch(0.67 0.129 39.1)"
+  }
+
+  roles canvas=1 ink=3 primary=2 secondary=5 tertiary=4
+  tuning contrast=1 surface-depth=1
+  overrides mode="dark" {}
+  overrides mode="light" {}
+}

@@ -83,13 +83,13 @@ export default function Table() {
       title="Table"
       lead={
         <>
-          tabular data display。 native HTML <code>&lt;table&gt;</code> + semantic structure (thead
-          / tbody / tr / td) を CSS class で装飾、 a11y は browser native。 sortable column は{' '}
-          <code>aria-sort</code> + <code>scope="col"</code>、 sticky head は long-list で context
-          保持。
+          tabular data display です。native HTML <code>&lt;table&gt;</code> + semantic structure
+          (thead / tbody / tr / td) を CSS class で装飾しており、a11y は browser native
+          が担保します。sortable column は <code>aria-sort</code> + <code>scope="col"</code>
+          、sticky head は long-list で context を保持します。
         </>
       }
-      playgroundHint="playground table の variant / size / sticky-head を即時編集できる。"
+      playgroundHint="playground table の variant / size / sticky-head を即時編集できます。"
       preview={
         <>
           <TableLivePreview />
@@ -180,20 +180,20 @@ export default function Table() {
         <>
           semantic structure (<code>&lt;table&gt;</code> / <code>&lt;thead&gt;</code> /{' '}
           <code>&lt;tbody&gt;</code> / <code>&lt;tr&gt;</code> / <code>&lt;th&gt;</code> /{' '}
-          <code>&lt;td&gt;</code>) を必ず使用、 div で代替しない
+          <code>&lt;td&gt;</code>) を必ず使用し、div で代替しないでください。
         </>,
         <>
-          header cell に <code>scope="col"</code> (列見出し) or <code>scope="row"</code> (行見出し)
-          を付与
+          header cell に <code>scope="col"</code> (列見出し) または <code>scope="row"</code>{' '}
+          (行見出し) を付与します。
         </>,
         <>
-          sortable は <code>aria-sort="ascending"|"descending"|"none"</code>、 sort button click で
-          toggle
+          sortable は <code>aria-sort="ascending"|"descending"|"none"</code> を指定し、sort button
+          click で toggle します。
         </>,
         <>
-          caption が必要なら <code>&lt;caption&gt;</code> で table の意味を説明
+          caption が必要なら <code>&lt;caption&gt;</code> で table の意味を説明します。
         </>,
-        'row count 100+ になる時は pagination + sticky head を併用、 scroll 距離を制限',
+        'row count が 100+ になる時は pagination + sticky head を併用し、scroll 距離を制限します。',
       ]}
       code={CODE}
     />

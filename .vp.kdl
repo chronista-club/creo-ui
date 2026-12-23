@@ -1,6 +1,13 @@
 name "Creo UI"
 icon "assets/brand/icon.luau"
 
+// R-Peek Chains / `vp chain` の明示定義
+chain "scripts/chains/demo-up.luau"
+chain "scripts/chains/demo-ps.luau"
+chain "scripts/chains/demo-down.luau"
+chain "scripts/chains/demo-restart.luau"
+chain "scripts/chains/check.luau"
+
 creo {
     atlas "creo-ui"
 }

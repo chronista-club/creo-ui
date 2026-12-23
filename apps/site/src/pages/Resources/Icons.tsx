@@ -1,15 +1,11 @@
-import {
-  BRAND,
-  CreoIcon,
-  EDITOR,
-  EMOJI,
-  FILETYPE,
-  FLAG,
-  type IconName,
-  MOTION,
-  STATUS,
-  SYSTEM,
-} from '@chronista-club/creo-ui-icons-web'
+import { CreoIcon, type IconName, SYSTEM } from '@chronista-club/creo-ui-icons'
+import { BRAND } from '@chronista-club/creo-ui-icons/registry/brand'
+import { EDITOR } from '@chronista-club/creo-ui-icons/registry/editor'
+import { EMOJI } from '@chronista-club/creo-ui-icons/registry/emoji'
+import { FILETYPE } from '@chronista-club/creo-ui-icons/registry/filetype'
+import { FLAG } from '@chronista-club/creo-ui-icons/registry/flag'
+import { MOTION } from '@chronista-club/creo-ui-icons/registry/motion'
+import { STATUS } from '@chronista-club/creo-ui-icons/registry/status'
 import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
@@ -24,7 +20,7 @@ const CATEGORIES: readonly CategorySpec[] = [
   {
     name: 'System',
     registry: SYSTEM as Record<string, IconName>,
-    source: 'mingcute / phosphor',
+    source: 'phosphor (SHARED) / mingcute',
     description: 'navigation / common UI control 用 — close / search / menu / settings 等',
   },
   {
@@ -36,13 +32,13 @@ const CATEGORIES: readonly CategorySpec[] = [
   {
     name: 'Editor',
     registry: EDITOR as Record<string, IconName>,
-    source: 'mingcute',
+    source: 'codicon',
     description: 'text edit / format / shortcut / keyboard 系',
   },
   {
     name: 'Brand',
     registry: BRAND as Record<string, IconName>,
-    source: 'logos / iconoir',
+    source: 'simple-icons',
     description: '外部 service / framework のロゴ — github / npm / discord / framework logos',
   },
   {
@@ -54,19 +50,19 @@ const CATEGORIES: readonly CategorySpec[] = [
   {
     name: 'Flag',
     registry: FLAG as Record<string, IconName>,
-    source: 'flag-icons / circle-flags',
+    source: 'flagpack',
     description: '国旗 (i18n / locale UI 用)',
   },
   {
     name: 'Emoji',
     registry: EMOJI as Record<string, IconName>,
-    source: 'noto / openmoji',
+    source: 'noto',
     description: '感情 / decorative ピクト',
   },
   {
     name: 'Filetype',
     registry: FILETYPE as Record<string, IconName>,
-    source: 'vscode-icons',
+    source: 'bi / codicon',
     description: '拡張子 → アイコン (file explorer / upload UI 用)',
   },
 ]
@@ -78,10 +74,11 @@ export default function Icons() {
         <p class="docs-page-eyebrow">Resources</p>
         <h1>Icons</h1>
         <p class="docs-page-lead">
-          Iconify-based icon adapter (<code>@chronista-club/creo-ui-icons-web</code>)。 8 つの
-          semantic category に整理された universal registry。{' '}
-          <code>{'<CreoIcon name="..." size={24} />'}</code> で render、 色は{' '}
-          <code>currentColor</code> 経由で <A href="/foundations/color">creo-ui token</A> に追従。
+          Iconify-based icon adapter (<code>@chronista-club/creo-ui-icons</code>) です。8 つの
+          semantic category に整理された universal registry を提供します。{' '}
+          <code>{'<CreoIcon name="..." size={24} />'}</code> で render し、色は{' '}
+          <code>currentColor</code> 経由で <A href="/foundations/color">creo-ui token</A>{' '}
+          に追従します。
         </p>
       </header>
 
@@ -110,7 +107,8 @@ export default function Icons() {
       <section>
         <h2 class="docs-section-title">使い方</h2>
         <pre class="docs-code">
-          <code>{`import { CreoIcon, STATUS } from '@chronista-club/creo-ui-icons-web'
+          <code>{`import { CreoIcon } from '@chronista-club/creo-ui-icons'
+import { STATUS } from '@chronista-club/creo-ui-icons/registry/status'
 
 // Registry の semantic key 経由 (推奨)
 <CreoIcon name={STATUS.success} size={24} />
@@ -136,20 +134,23 @@ export default function Icons() {
         <h2 class="docs-section-title">設計</h2>
         <ul class="docs-bullet-list">
           <li>
-            <strong>Iconify Web Component</strong> (<code>iconify-icon</code>) を thin wrap、
-            customElements + currentColor で <code>1em</code> default サイズ
+            <strong>Iconify Web Component</strong> (<code>iconify-icon</code>) を thin wrap
+            しており、customElements + currentColor で <code>1em</code> を default
+            サイズとしています
           </li>
           <li>
-            Registry は <code>const</code> map で <strong>tree-shake 効く</strong> — 使った key だけ
-            bundle に乗る (registry import は metadata のみ、 svg は CDN)
+            Registry は <code>const</code> map で <strong>tree-shake が効きます</strong> — 使った
+            key だけが bundle に乗ります (registry import は metadata のみ、svg は CDN
+            から取得します)
           </li>
           <li>
-            8 category は <strong>semantic 分類</strong> (icon set 横断) — 「success」 が mingcute
-            から、 「github」 が logos から、 同じ意味で違う source を統合
+            8 category は <strong>semantic 分類</strong> (icon set 横断) です — 「success」は
+            mingcute から、「github」は logos からというように、同じ意味で違う source
+            を統合しています
           </li>
           <li>
-            将来 platform abstract: SwiftUI / Rust 側で同じ semantic key 経由で SF Symbols / 別 set
-            に backing 切替予定 (multi-platform parity)
+            将来的な platform abstract: SwiftUI / Rust 側でも同じ semantic key 経由で SF Symbols /
+            別 set に backing を切替える予定です (multi-platform parity)
           </li>
         </ul>
       </section>

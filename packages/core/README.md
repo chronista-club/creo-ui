@@ -65,26 +65,19 @@ document.documentElement.dataset.theme = 'mint-dark'  // optional、 default は
 
 | Token | Keys |
 |---|---|
-| `color.brand.*` | `primary / primary-hover / secondary / accent` |
-| `color.semantic.*` | `success / warning / error / info` |
-| `color.surface.*` | `bg / bg-subtle / fg / fg-subtle / scrim / scrim-modal` |
-| `color.text.*` | `primary / secondary / tertiary / brand / link` |
+| `color.brand.*` | `primary / primary-hover / primary-active / primary-subtle / secondary / secondary-hover / secondary-active / secondary-subtle / tertiary / tertiary-hover / tertiary-active / tertiary-subtle` |
+| `color.semantic.*` | `success / warning / error / info`（各 `-hover / -active / -subtle / -text` あり） |
+| `color.surface.*` | `bg-base / bg-subtle / bg-emphasis / surface / border / border-subtle / scrim / scrim-modal` |
+| `color.text.*` | `primary / secondary / tertiary / disabled / inverse` |
 | `color.themes.*` | 8 theme palettes (`mint-light` / `mint-dark` / `sora-*` / `contrast-*` / `oldschool-*`) |
 
 theme 切替は `[data-theme="<id>"]` attribute で。 詳細は [`docs/design/theme-system.md`](https://github.com/chronista-club/creo-ui/blob/main/docs/design/theme-system.md)。
 
-### Typography family (v0.14+ mode-based)
+### Typography family
 
 | Token | Default | 用途 |
 |---|---|---|
-| `family.app` | JetBrainsMono Nerd Font + PlemolJP | App UI chrome (sidebar / button / dialog) |
-| `family.read` | PlemolJP | 読み専用 (memory view / chat history / canvas) |
-| `family.editor` | iA Writer Duo | textarea / Markdown editor |
-| `family.editor-mono` | iA Writer Mono | 純粋 mono 派 |
-| `family.editor-quattro` | iA Writer Quattro | semi-proportional 派 |
-| `family.terminal` | family.app と同 stack (意味的に別) | xterm.js |
-
-加えて `family.{sans, mono, mono-{legible,retro,corporate,display}, display, icon}` の 8 traditional category が back compat で残置。
+| `typography.family.sans` (`--typography-family-sans`) | `'Gen Interface JP', 'UDEV Gothic 35NF', sans-serif` | 唯一の root font stack（UI テキスト + 等幅数字・Nerd icon glyph 供給。旧 `family.{app, read, editor*, terminal, mono*, display, icon}` は廃止） |
 
 ## Usage 例
 
@@ -104,9 +97,9 @@ theme 切替は `[data-theme="<id>"]` attribute で。 詳細は [`docs/design/t
 
   /* typography size も 5 tier */
   font-size: var(--typography-size-m);
-  font-family: var(--typography-family-app);
+  font-family: var(--typography-family-sans);
   color: var(--color-text-primary);
-  background: var(--color-surface-bg);
+  background: var(--color-surface-surface);
 }
 
 .my-hero {
@@ -153,7 +146,7 @@ theme 切替は `[data-theme="<id>"]` attribute で。 詳細は [`docs/design/t
 | Platform | Package |
 |---|---|
 | Apple (iOS 17+ / macOS 14+ / watchOS 10+ / tvOS 17+) | SPM: `https://github.com/chronista-club/creo-ui` (target `CreoUI`) |
-| Rust | crates.io: `creo-ui` (Phase 2 で publish 予定、 現状 git/path 参照) |
+| Rust | [crates.io: `creo-ui`](https://crates.io/crates/creo-ui)（`packages/rust` / `packages/gpui`） |
 
 ## Migration
 

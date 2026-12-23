@@ -7,7 +7,7 @@ export default function Stub() {
       <p class="docs-stub-eyebrow">Coming soon</p>
       <h1>{prettyTitle(loc.pathname)}</h1>
       <p class="docs-stub-body">
-        この page は次の stage で content が入ります。 Sidebar 左の他 link でナビゲートできます。
+        この page は次の stage で content が入ります。Sidebar 左の他 link でナビゲートできます。
       </p>
       <code class="docs-stub-path">{loc.pathname}</code>
     </section>

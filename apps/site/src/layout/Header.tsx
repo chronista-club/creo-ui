@@ -1,33 +1,72 @@
-import pkg from '../../../../packages/core/package.json'
+import { CreoIcon } from '@chronista-club/creo-ui-icons'
+import { BRAND } from '@chronista-club/creo-ui-icons/registry/brand'
+import {
+  pulseCreoClick,
+  setCreoPulseHover,
+  subscribeFieldPulse,
+} from '@chronista-club/creo-ui-rhythm/solid'
+import { useLocation } from '@solidjs/router'
+import { createMemo, onCleanup, Show } from 'solid-js'
+import CreoBrandIcon from '../ui/CreoBrandIcon'
 import { A } from '../ui/RouterLink'
+import { breadcrumbForPath } from './nav'
 import ThemeSwitcher from './ThemeSwitcher'
 
-/** Site header (height synced with `--docs-header-height`). */
+/**
+ * Site header (`CUEdgeShell` の `upEdge`)。
+ * 地: ブランドアンカー（左） / 図: 現在地パンくず・ThemeSwitcher / 裏: GitHub アイコン（右）。
+ * グローバルナビ 4 項目は `rail ⇄ peek` に一本化し、バージョン表記は置かない。
+ */
 export default function Header() {
+  onCleanup(subscribeFieldPulse())
+  const location = useLocation()
+  const crumb = createMemo(() => breadcrumbForPath(location.pathname))
+
   return (
-    <header class="creo-header docs-header" data-variant="app" data-sticky="true">
-      <A class="creo-header-logo" href="/">
-        Creo UI
-        <span class="creo-badge" data-size="s">
-          v{pkg.version}
-        </span>
+    <header class="creo-header docs-header" data-variant="app">
+      <A
+        class="creo-header-logo docs-header-logo"
+        href="/"
+        onPointerEnter={() => setCreoPulseHover(true)}
+        onPointerLeave={() => setCreoPulseHover(false)}
+        onClick={() => pulseCreoClick()}
+      >
+        <CreoBrandIcon size={20} />
+        <span>Creo UI</span>
       </A>
-      <nav class="creo-header-nav" aria-label="primary">
-        <A href="/getting-started">Get started</A>
-        <A href="/components">Components</A>
-        <A href="/lab/editor">Lab</A>
-      </nav>
+
+      <Show when={crumb().page}>
+        {(page) => (
+          <nav class="docs-header-crumb" aria-label="breadcrumb">
+            <span class="docs-header-crumb-sep" aria-hidden="true">
+              /
+            </span>
+            <A class="docs-header-crumb-section" href={crumb().section.defaultHref}>
+              {crumb().section.label}
+            </A>
+            <span class="docs-header-crumb-sep" aria-hidden="true">
+              /
+            </span>
+            <span class="docs-header-crumb-page" aria-current="page">
+              {page()}
+            </span>
+          </nav>
+        )}
+      </Show>
+
       <div class="creo-header-actions">
         <ThemeSwitcher />
         <a
-          class="creo-btn"
+          class="creo-btn docs-icon-btn"
           data-variant="ghost"
           data-size="s"
           href="https://github.com/chronista-club/creo-ui"
           target="_blank"
           rel="noopener noreferrer"
+          aria-label="GitHub repository"
+          title="GitHub"
         >
-          GitHub
+          <CreoIcon name={BRAND.github} size={17} />
         </a>
       </div>
     </header>

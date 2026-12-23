@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import catalog from '../icons/catalog.json'
-import { SHARED, sharedIconData } from '../packages/icons-web/src/generated/catalog'
-import { SYSTEM } from '../packages/icons-web/src/registry/system'
+import { SHARED, sharedIconData } from '../packages/icons/src/generated/catalog'
+import { SYSTEM } from '../packages/icons/src/registry/system'
 
 const root = resolve(import.meta.dirname, '..')
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8')
@@ -21,7 +21,11 @@ describe('shared icon catalog', () => {
     expect(new Set(catalog.icons.map((icon) => icon.name)).size).toBe(70)
     for (const icon of catalog.icons) {
       const svg = read(`icons/svg/${icon.name}.svg`).trim()
-      const body = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')
+      const body = svg
+        .replace(/^<svg[^>]*>/, '')
+        .replace(/<\/svg>$/, '')
+        .replaceAll('#000000', 'currentColor')
+        .replaceAll('<path ', '<path fill="currentColor" ')
       expect(sharedIconData[icon.name as keyof typeof sharedIconData].body).toBe(body)
       expect(rust).toContain(`const ${icon.constant}: &[u8] = br##"${svg}"##;`)
       expect(swift).toContain(`case ${icon.swift} = "${icon.name}"`)
@@ -57,7 +61,33 @@ describe('shared icon catalog', () => {
       }
     `,
       ],
-      { cwd: resolve(root, 'packages/icons-web') },
+      { cwd: resolve(root, 'packages/icons') },
+    )
+    expect(result.stderr.toString()).toBe('')
+    expect(result.exitCode).toBe(0)
+  })
+
+  test('every registry icon resolves offline from bundled collections', () => {
+    const regs = ['system', 'status', 'editor', 'brand', 'motion', 'flag', 'emoji', 'filetype']
+    const result = Bun.spawnSync(
+      [
+        'bun',
+        '-e',
+        `
+      const { getIcon } = await import('iconify-icon')
+      const regs = ${JSON.stringify(regs)}
+      for (const reg of regs) {
+        const mod = await import('./src/registry/' + reg + '.ts')
+        const map = mod[reg.toUpperCase()]
+        for (const [key, name] of Object.entries(map)) {
+          if (!getIcon(String(name))) {
+            throw new Error(reg + '.' + key + ' (' + name + ') is not registered offline')
+          }
+        }
+      }
+    `,
+      ],
+      { cwd: resolve(root, 'packages/icons') },
     )
     expect(result.stderr.toString()).toBe('')
     expect(result.exitCode).toBe(0)

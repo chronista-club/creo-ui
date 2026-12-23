@@ -28,20 +28,20 @@ import type {
 } from '@chronista-club/creo-ui-editor-host'
 ```
 
-### `exposeConsole` の default が DEV-gated に変更 (consumer-actionable)
+### `exposeConsole` の default が localhost 判定に変更 (consumer-actionable)
 
-> **Behavior change**: production build で `window.creoEditor` を **expose しない** が default に。 dev (Vite) では従来通り expose。
+> **Behavior change**: 本番ホスト等では `window.creoEditor` を **expose しない** が default に。`isLocalhostDev()`（`location.hostname` が `localhost` / `127.0.0.1` / `[::1]`）のときのみ既定で expose します。
 
 ```diff
-# v0.4.x — production でも expose されていた
+# v0.4.x — どこでも expose されていた
 - <EditorHostProvider />
-+ # v0.5.0 — default は import.meta.env.DEV に追従
-+ <EditorHostProvider />                                       // dev only
-+ <EditorHostProvider config={{ exposeConsole: true }} />      // production でも明示 expose
-+ <EditorHostProvider config={{ exposeConsole: false }} />     // dev でも expose しない (CI 等)
++ # 現行 — default は isLocalhostDev() に追従 (localhost / 127.0.0.1 / [::1])
++ <EditorHostProvider />                                       // localhost dev only
++ <EditorHostProvider config={{ exposeConsole: true }} />      // 本番ドメイン等でも明示 expose
++ <EditorHostProvider config={{ exposeConsole: false }} />     // localhost でも expose しない (CI 等)
 ```
 
-AGENTS.md の規定 (`Console REPL を production で無条件に expose しない`) への準拠です。 Vite consumer は `vite/client` を tsconfig に含めると `import.meta.env.DEV` の completion が効きます。
+AGENTS.md の規定 (`window.creoEditor` を本番で無条件に expose しない) への準拠です。
 
 ## インストール
 
@@ -120,10 +120,7 @@ function Main() {
 
 `Ctrl+Shift+E` で Editor Mode ON。
 
-> **Note (2026-08-06〜)**: panel は現在 **Discovery section 1 つだけ**に作り直し中です。
-> 「このページに居る creo-ui component を並べ、1 つ選ぶ」までが動きます。上の例のような
-> `bind()` した field を panel に描く section は次段で組み直します
-> (`bind()` 自体と host への register は従来どおり動作します)。
+> **Headless Overlay**: `<EditorLayer />` は画面内に調整パネルを描画せず、選択・ホバー・sibling の **2px アウトライン専用オーバーレイ** として動作します。`bind()` や F2c で登録した field の操作 UI は、Editor Link（`ws://127.0.0.1:32000/link`）経由で外部 `creo-inspector` / `LinkHub` が担当します（詳細は末尾「[Headless EditorLayer と外部 `creo-inspector` 連携](#headless-editorlayer-と外部-creo-inspector-連携)」参照）。
 
 ## Live design surface (F1-F5)
 
@@ -174,8 +171,8 @@ creoEditor.autoDiscover({ prefixes: ['--color-'] }) // 色だけ
 
 ### F2c. 選択駆動の component field — クリックしたものが編集できる
 
-**default で有効**です。Editor Mode 中に creo-ui component をクリックすると、
-その要素に効いている private tweak var (`--_btn__pad-x` 等) だけが panel に出ます。
+**default で有効**です。Editor Mode（または `pick` 選択モード）中に creo-ui component を選ぶと、
+その要素に効いている private tweak var (`--_btn__pad-x` 等) だけが host に register され、Editor Link 経由で外部 `creo-inspector` 等へ通知されます。
 `data-editor-fields` の事前仕込みは要りません。
 
 ```tsx
@@ -198,9 +195,7 @@ split するだけで終わります。CSSOM から読むのは fallback だけ�
 index の構築は初回アクセスまで遅延し、ノブの register は **選択したときだけ**です
 (hover や一覧の列挙では何も起きません)。
 
-panel の Discovery section には「今のページに居る component」が並びます。1 つ選ぶと
-代表要素を引き当ててノブを register し、対象に outline を出して視界へ寄せます。
-画面に無い component は既定で出しません — ノブを回しても変化が見えないためです。
+コンポーネントツリーは Editor Link 経由で外部 `creo-inspector` 側にも配信され、ツリーや画面から 1 つ選ぶと代表要素を引き当ててノブを register し、`<EditorLayer />` が対象に 2px outline を出して視界へ寄せます。
 
 設計の詳細は [docs/design/editor-mode.md](../../docs/design/editor-mode.md) の
 「選択駆動の component field 解決 (F2c)」を参照してください。
@@ -275,24 +270,24 @@ bind({ target: T, control: C, placement: P })
        └───data───┘└───UI───┘ └──配置──┘
 ```
 
-## 4 方向 semantic layout (D-2 / D-3)
+## Placement semantic メタデータ (D-2 / D-3)
 
 | Region | Semantic | 用途 |
 |--------|----------|------|
 | **TOP** | `global` | 全体設定 / 視線の起点 (theme select / shortcut hint) |
 | **LEFT** | `source` | 時系列過去 / 参照 |
 | **RIGHT** | `tool` | 時系列未来 / ツール (field slider / picker panel) |
-| **BOTTOM** | `utility` | ローカル utility (batch / AI chat — Phase 2 で充実) |
+| **BOTTOM** | `utility` | ローカル utility (batch / AI chat 等) |
 
-Placement `semantic` で field がどの region に出るか決まる。
+Placement `semantic` は field の分類メタデータとして保持され、Editor Link 等で接続する外部 UI 側でのグルーピングに利用できます。
 
 ## Content 非侵襲 (D-6)
 
-Editor Layer は Content layer の座標・可視性を奪わない:
+`<EditorLayer />` は Headless 2px アウトライン専用オーバーレイとして Content layer の座標・可視性を奪いません:
 
-- `pointer-events: none` baseline、4 region のみ `auto`
+- `pointer-events: none` 固定（Web 画面上の操作を遮らない）
 - Mode OFF で `visibility: hidden` (Content は 100% 通常動作)
-- 4 region は `color-mix(in oklch, ...)` で半透明 + `backdrop-filter: blur(...)`
+- 調整パネル自体は Web 画面に重ねず、外部 `creo-inspector`（Editor Link 経由）で操作
 - Mode ON/OFF で Content の DOM / layout / scroll 位置は不変
 
 ## Manual toggle のみ (D-7)

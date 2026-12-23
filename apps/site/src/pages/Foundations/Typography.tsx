@@ -183,14 +183,14 @@ export default function Typography() {
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Typography</h1>
         <p class="docs-page-lead">
-          <strong>3 層構成</strong>: <strong>単一 root font stack</strong> (Gen Interface JP + UDEV
-          Gothic 35NF、 family token は <code>--typography-family-sans</code> 1 本)、{' '}
-          <strong>5 tier dimension scale</strong> (size = 本文 / display = 見出し / icon、 各 xs–
-          xl)、 <strong>role-based semantic</strong> (title / body の意味的 alias)。 値は{' '}
-          <strong>論理 px</strong> を SSOT とし、 「同じ数字 = 同じ見た目の大きさ」 を platform
-          native の単位で守る — Web へは <strong>rem</strong> で emit (browser の font 設定に追従)、
-          SwiftUI へは <strong>pt</strong>、 Rust へは論理 px のまま (生描画は <code>Scale</code>{' '}
-          で物理 px 化)。 表中の px 表記は論理値。
+          <strong>3 層構成</strong>です: <strong>単一 root font stack</strong> (Gen Interface JP +
+          UDEV Gothic 35NF、family token は <code>--typography-family-sans</code> 1 本)、{' '}
+          <strong>5 tier dimension scale</strong> (size = 本文 / display = 見出し / icon、各 xs–
+          xl)、<strong>role-based semantic</strong> (title / body の意味的 alias)。値は{' '}
+          <strong>論理 px</strong> を SSOT とし、「同じ数字 = 同じ見た目の大きさ」を platform native
+          の単位で守ります — Web へは <strong>rem</strong> で emit (browser の font
+          設定に追従)、SwiftUI へは <strong>pt</strong>、Rust へは論理 px のまま出力します (生描画は{' '}
+          <code>Scale</code> で物理 px 化)。表中の px 表記は論理値です。
         </p>
       </header>
 
@@ -198,9 +198,10 @@ export default function Typography() {
         <h2 class="docs-section-title">Family — 唯一の root font stack</h2>
         <p class="docs-page-helper">
           <strong>Gen Interface JP</strong> (UI text) + <strong>UDEV Gothic 35NF</strong> (mono
-          由来の等幅数字・ Nerd Font icon glyph 供給) の 2 段 stack + generic fallback。 UDEV Gothic
-          35NF は Nerd Font glyph を内蔵するため、 icon glyph も同一 stack から供給される (専用 icon
-          family は不要)。 mode / variant による font swap は廃止し、 app 全体を 1 font で統一する。
+          由来の等幅数字・Nerd Font icon glyph 供給) の 2 段 stack + generic fallback です。UDEV
+          Gothic 35NF は Nerd Font glyph を内蔵するため、icon glyph も同一 stack から供給されます
+          (専用 icon family は不要です)。mode / variant による font swap は廃止し、app 全体を 1 font
+          で統一します。
         </p>
         <div class="cu-col cu-gap-m docs-typo-table">
           <article class="docs-typo-row">
@@ -222,18 +223,18 @@ export default function Typography() {
         </div>
         <p class="docs-page-helper">
           <code>--typography-family-sans</code> は <code>:root</code> に emit される唯一の family
-          custom property。 <code>code</code> / <code>pre</code> / <code>kbd</code> など UA が
-          monospace を強制する要素だけは、 明示的に <code>var(--typography-family-sans)</code>{' '}
-          を指定して UA 既定を打ち消す (UDEV Gothic 35NF が等幅を供給するため見た目は root stack
-          に統一される)。 その他の要素は <code>:root</code> から継承する。
+          custom property です。<code>code</code> / <code>pre</code> / <code>kbd</code> など UA が
+          monospace を強制する要素だけは、明示的に <code>var(--typography-family-sans)</code>{' '}
+          を指定して UA 既定を打ち消します (UDEV Gothic 35NF が等幅を供給するため見た目は root stack
+          に統一されます)。その他の要素は <code>:root</code> から継承します。
         </p>
       </section>
 
       <section>
         <h2 class="docs-section-title">Size scale — body text (5 tier)</h2>
         <p class="docs-page-helper">
-          通常本文の dimension。 中央 (<code>m</code> = 17px) が default、 5 tier convention (原則
-          01) に従う。 heading 系は <strong>display</strong> 別軸を使用 (下記)。
+          通常本文の dimension です。中央 (<code>m</code> = 17px) が default で、5 tier convention
+          (原則 01) に従います。heading 系には <strong>display</strong> 別軸を使用します (下記)。
         </p>
         <div class="docs-typo-sizes">
           <For each={SIZES}>
@@ -261,8 +262,9 @@ export default function Typography() {
       <section>
         <h2 class="docs-section-title">Display scale — heading / hero (5 tier)</h2>
         <p class="docs-page-helper">
-          heading / hero 用の大きい dimension。 size と独立した axis (size は body、 display は
-          heading)。 中央 (<code>m</code> = 44px、 Creo aesthetic = 柔らかく強い存在感) が default。
+          heading / hero 用の大きい dimension です。size と独立した axis です (size は body、
+          display は heading)。中央 (<code>m</code> = 44px、Creo aesthetic = 柔らかく強い存在感) が
+          default です。
         </p>
         <div class="docs-typo-sizes">
           <For each={DISPLAYS}>
@@ -288,9 +290,9 @@ export default function Typography() {
       <section>
         <h2 class="docs-section-title">Icon scale (5 tier)</h2>
         <p class="docs-page-helper">
-          Icon glyph の visual size。 typography size とは別 scale (icon は visual mass、 text は
-          readable height)。 glyph は root stack の UDEV Gothic 35NF (Nerd Font) が供給。
-          empty-state default は <code>l</code> = 64px。
+          Icon glyph の visual size です。typography size とは別 scale です (icon は visual mass、
+          text は readable height)。glyph は root stack の UDEV Gothic 35NF (Nerd Font)
+          が供給します。empty-state default は <code>l</code> = 64px です。
         </p>
         <div class="docs-typo-sizes">
           <For each={ICONS}>
@@ -332,8 +334,8 @@ export default function Typography() {
       <section>
         <h2 class="docs-section-title">Line-height</h2>
         <p class="docs-page-helper">
-          paragraph 内の行間。 heading は <code>tight</code> (1.2)、 body は <code>normal</code>{' '}
-          (1.5)、 long-form は <code>relaxed</code> (1.75)。
+          paragraph 内の行間です。heading は <code>tight</code> (1.2)、body は <code>normal</code>{' '}
+          (1.5)、long-form は <code>relaxed</code> (1.75) です。
         </p>
         <div class="docs-typo-weights">
           <For each={LINE_HEIGHTS}>
@@ -351,8 +353,8 @@ export default function Typography() {
       <section>
         <h2 class="docs-section-title">Semantic roles — title (5 段)</h2>
         <p class="docs-page-helper">
-          意味を持つ heading token。 size + weight + line-height を予め束ねたもの。 hero / page /
-          section / subsection / card の 5 段で document hierarchy を表現。
+          意味を持つ heading token です。size + weight + line-height を予め束ねています。hero / page
+          / section / subsection / card の 5 段で document hierarchy を表現します。
         </p>
         <div class="docs-typo-semantics">
           <For each={TITLES}>
@@ -374,8 +376,9 @@ export default function Typography() {
       <section>
         <h2 class="docs-section-title">Semantic roles — body (5 段)</h2>
         <p class="docs-page-helper">
-          意味を持つ body token。 lead / default / emphasis / helper / caption の 5 段。 form field
-          の helper text、 page intro の lead、 meta 情報の caption 等で使い分け。
+          意味を持つ body token です。lead / default / emphasis / helper / caption の 5
+          段で構成され、form field の helper text、page intro の lead、meta 情報の caption
+          等で使い分けます。
         </p>
         <div class="docs-typo-semantics">
           <For each={BODIES}>
@@ -395,9 +398,9 @@ export default function Typography() {
         <h2 class="docs-section-title">Override — consumer が任意の local font を乗せる</h2>
         <p class="docs-page-helper">
           唯一の family token <code>--typography-family-sans</code> は <code>:root</code> に emit
-          される。 consumer は <strong>CSS cascade で override 可能</strong> = creo-ui が認める{' '}
-          <em>first-class supported path</em>。 token を fork する必要は無く、 web-hosted font asset
-          を creo-ui に同梱する path も取らない。 詳細は{' '}
+          されます。consumer は <strong>CSS cascade で override 可能</strong> であり、creo-ui
+          が認める <em>first-class supported path</em> です。token を fork する必要は無く、
+          web-hosted font asset を creo-ui に同梱する path も取りません。詳細は{' '}
           <a
             href="https://github.com/chronista-club/creo-ui/blob/main/docs/design/typography-system.md"
             target="_blank"
@@ -405,12 +408,12 @@ export default function Typography() {
           >
             <code>docs/design/typography-system.md</code>
           </a>{' '}
-          (TY-1 〜 TY-5)。
+          (TY-1 〜 TY-5) を参照してください。
         </p>
         <p class="docs-page-helper">
-          <strong>prepend pattern を推奨</strong>: custom font を chain 先頭に、 creo-ui default
-          (Gen Interface JP + UDEV Gothic 35NF) を fallback として残す。 font 不在環境 (= 別 OS /
-          install 忘れ) で既存 fallback に grace degrade する。
+          <strong>prepend pattern を推奨します</strong>: custom font を chain 先頭に置き、creo-ui
+          default (Gen Interface JP + UDEV Gothic 35NF) を fallback として残します。font 不在環境 (=
+          別 OS / install 忘れ) では既存 fallback へと grace degrade します。
         </p>
 
         <p class="docs-page-helper">
@@ -424,8 +427,8 @@ export default function Typography() {
         </pre>
 
         <p class="docs-page-helper">
-          <strong>(b) Theme-scoped</strong> — 特定 theme でだけ font 切替 (theme と typography は
-          独立 token だが、 cascade selector で組み合わせれば theme-aware typography が可能)
+          <strong>(b) Theme-scoped</strong> — 特定 theme でだけ font 切替 (theme と typography
+          は独立 token ですが、cascade selector で組み合わせれば theme-aware typography が可能です)
         </p>
         <pre class="docs-code">
           <code>{`[data-theme="oldschool-dark"] {

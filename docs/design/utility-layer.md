@@ -152,7 +152,7 @@ CSS に切り出すと class を新設し続けることになる。ここだけ
 .cu-col      { display: flex; flex-direction: column; }
 .cu-center   { align-items: center; }
 .cu-between  { justify-content: space-between; }
-.creo-gap-{xs,s,m,l,xl}  { gap: var(--spacing-{xs,s,m,l,xl}); }
+.cu-gap-{xs,s,m,l,xl}  { gap: var(--spacing-{xs,s,m,l,xl}); }
 ```
 
 実測でこの 7 種が **flex 45 + align 48 + gap 33 = 126 箇所 / 235 (54%)** を埋める。
@@ -224,7 +224,7 @@ trial のため**独立 import**。使わない consumer には影響しない�
 | `.cu-col` | `display: flex; flex-direction: column` |
 | `.cu-center` | `align-items: center` (交差軸) |
 | `.cu-between` | `justify-content: space-between` (主軸) |
-| `.creo-gap-{xs,s,m,l,xl}` | `gap: var(--spacing-*)` |
+| `.cu-gap-{xs,s,m,l,xl}` | `gap: var(--spacing-*)` |
 
 ### utility が持たないものは CSS で書く
 

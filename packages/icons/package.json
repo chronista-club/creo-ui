@@ -1,0 +1,101 @@
+{
+  "name": "@chronista-club/creo-ui-icons",
+  "version": "0.2.0",
+  "description": "creo-ui — Iconify-based icon adapter for SolidJS web apps. Universal semantic registry with curated 9-set Iconify lineup (mingcute/iconoir/ph/svg-spinners/codicon/simple-icons/flagpack/noto/bi).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./registry/system": {
+      "types": "./dist/registry/system.d.ts",
+      "import": "./dist/registry/system.js"
+    },
+    "./registry/status": {
+      "types": "./dist/registry/status.d.ts",
+      "import": "./dist/registry/status.js"
+    },
+    "./registry/editor": {
+      "types": "./dist/registry/editor.d.ts",
+      "import": "./dist/registry/editor.js"
+    },
+    "./registry/brand": {
+      "types": "./dist/registry/brand.d.ts",
+      "import": "./dist/registry/brand.js"
+    },
+    "./registry/motion": {
+      "types": "./dist/registry/motion.d.ts",
+      "import": "./dist/registry/motion.js"
+    },
+    "./registry/flag": {
+      "types": "./dist/registry/flag.d.ts",
+      "import": "./dist/registry/flag.js"
+    },
+    "./registry/emoji": {
+      "types": "./dist/registry/emoji.d.ts",
+      "import": "./dist/registry/emoji.js"
+    },
+    "./registry/filetype": {
+      "types": "./dist/registry/filetype.d.ts",
+      "import": "./dist/registry/filetype.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "PHOSPHOR-LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chronista-club/creo-ui.git",
+    "directory": "packages/icons"
+  },
+  "bugs": {
+    "url": "https://github.com/chronista-club/creo-ui/issues"
+  },
+  "homepage": "https://github.com/chronista-club/creo-ui#readme",
+  "keywords": [
+    "design-system",
+    "icons",
+    "iconify",
+    "creo-ui",
+    "solid-js"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck:build": "tsc -p tsconfig.build.json --noEmit",
+    "prepublishOnly": "bun run build"
+  },
+  "peerDependencies": {
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0",
+    "iconify-icon": "^3.0.0"
+  },
+  "devDependencies": {
+    "@iconify-json/bi": "^1.2.7",
+    "@iconify-json/codicon": "^1.2.80",
+    "@iconify-json/flagpack": "^1.2.10",
+    "@iconify-json/mingcute": "^1.2.10",
+    "@iconify-json/noto": "^1.2.10",
+    "@iconify-json/simple-icons": "^1.2.107",
+    "@iconify-json/svg-spinners": "^1.2.4",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@solidjs/web": "^2.0.4",
+    "@typescript/typescript6": "^6.0.2",
+    "iconify-icon": "^3.0.2",
+    "solid-js": "^2.0.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.2",
+    "vite-plugin-dts": "^5.0.3"
+  },
+  "license": "Apache-2.0"
+}

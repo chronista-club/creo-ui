@@ -26,8 +26,9 @@ JSON の text message、1 message = 1 object、`t` で種別を表します。�
 | `values` | `values: Record<id, value>` | open 直後、`get` への返答 |
 | `set` | `id`、`value` | 面の側で値が変わった時（console / reset 等） |
 | `tree` | `nodes: LinkTreeNode[]` | open 直後（tree bridge 有効時）、`mode: 'on'` 遷移時、`select_node` 適用後 |
+| `deck` | `kdl: string`、`luau?: string` | open 直後（App 同梱 Deck 設定時）、Deck 更新時（`protocol.rs` 側では `MAX_DECK_PAYLOAD_BYTES` = 256 KiB 上限） |
 
-`LinkField` は `EditorField` の宣言部分（`id / label / type / semantic / scope / group / order / role / persistence / constraints / initial / cssVar / short / accent`）で、`apply` などの関数は乗りません。`short`（省略可・`1..=12` printable ASCII、例 `"A1 UNFOLD"`, `"P3 BRIGHT"`）と `accent`（省略可・`#RRGGBB` グループ色）は、外部 Inspector の「地（Ground）」レイヤー表示および物理機材（ROTO-CONTROL トラック LCD / 83色パレット）と 1:1 で共有される後方互換キーヒントです（`editor-host` 自身は MIDI を知らないまま宣言キーとして透過運搬します）。`selection` と `tree` からも DOM 要素参照や `DOMRect` は落とします。
+`LinkField` は `EditorField` の宣言部分（`id / label / type / semantic / scope / group / order / role / persistence / constraints / initial / cssVar / short / accent / controlShape / centerDetent`）で、`apply` などの関数は乗りません。`type` には `'number' | 'color' | 'string' | 'boolean' | 'select' | 'readonly-text' | 'trigger'` が指定できます。`short`（省略可・`1..=12` printable ASCII、例 `"A1 UNFOLD"`, `"P3 BRIGHT"`）と `accent`（省略可・`#RRGGBB` グループ色）、`controlShape`（省略可・`'knob' | 'fader' | 'toggle' | 'trigger'`）、`centerDetent`（省略可・`boolean`、バイポーラ中央デテント有無）は、外部 Inspector の「地（Ground）」レイヤー表示および物理機材（ROTO-CONTROL トラック LCD / 83色パレット / 物理形状投影）と 1:1 で共有される後方互換キーヒントです（`editor-host` 自身は MIDI を知らないまま宣言キーとして透過運搬します）。`selection` と `tree` からも DOM 要素参照や `DOMRect` は落とします。
 
 #### Hub → 面（`LinkInbound`）
 
@@ -35,10 +36,12 @@ JSON の text message、1 message = 1 object、`t` で種別を表します。�
 |---|---|---|
 | `set` | `id`、`value` | 知っている field なら `host.setValue`（echo 抑止）。知らない id は黙って捨てる |
 | `mode` | `mode` | `enable()` / `disable()`（echo 抑止） |
-| `get` | — | `mode → [picking] → fields → selection → values → [tree]` を送り返す（`hello` は含まない） |
+| `get` | — | `mode → [picking] → fields → selection → values → [tree] → [deck]` を送り返す（`hello` は含まない） |
 | `pick` | `active: boolean` | 「画面から選ぶ」を遠隔で ON / OFF する（`active: true` 時に `mode === 'off'` なら自動で `enable()` し、`mode` と `picking` を返す） |
-| `reset` | `id?: string` | 指定 `id`（省略時は変更済み全 field）を `initial` に戻し、変化した分を `set` で通知する |
+| `reset` | `id?: string` | 指定 `id`（省略時は変更済み全 field）を `initial` に戻し、変化した分を `set` で通知する（`readonly-text` / `trigger` は対象外） |
 | `select_node` | `id: string` | 部品ツリーの該当ノードを選択・スクロールして 2px 枠を出し、`selection`（および lazy 登録された `fields` と最新 `tree`）を返す |
+| `theme_vars` | `vars: Record<string, string>` | ライブ ThemeDesigner 用の `--color-*` custom property を `themeTarget`（既定 `document.documentElement.style`）へ適用し、今回含まれない前回の適用キーを解除する（Web `link.ts` / Inspector `protocol.rs`） |
+| `clear_theme` | — | `theme_vars` で適用した `--color-*` custom property の上書きをすべて解除する（Web `link.ts` / Inspector `protocol.rs`） |
 
 ### 2. Controller（`creo-inspector`）⇄ Hub（`ws://127.0.0.1:32000/link`）
 
@@ -52,6 +55,7 @@ JSON の text message、1 message = 1 object、`t` で種別を表します。�
   - `{ t: 'review', surface, app, targetLane?, note, selection?, changes }` — 追い込んだ変更差分＋1 行メモを VP `wire` 経由で対象 Lane の Agent へ配送依頼
 - **Hub → Controller（`LinkControllerOutbound`）**:
   - `{ t: 'hub_state', hub, activeSurface, surfaces: LinkSurfaceSnapshot[], lanes?, activeLane? }`
+    - `LinkSurfaceSnapshot`（Rust `protocol.rs` では `SurfaceSnapshot`）は `{ surface, app, mode, picking, fields, selection, values, tree, deck?, deckError? }` を保持します。`deck` は `{ kdl: string, luau?: string }`（`LinkDeckPayload`）、`deckError`（Rust `SurfaceSnapshot::deck_error`）はサイズ上限超過など `deck` 適用エラー時の診断メッセージです。
   - `{ t: 'surface_event', surface, event: LinkOutbound }`
   - `{ t: 'review_ack', ok, deliveredTo?, messageId?, error? }`
 

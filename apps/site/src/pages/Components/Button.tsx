@@ -93,25 +93,27 @@ export default function Button() {
       title="Button"
       lead={
         <>
-          User intent を起動する atomic action trigger。 typography と color token
-          が最も目立つ形で出る "digital handshake" 的 element。 native <code>&lt;button&gt;</code>{' '}
-          を CSS class で装飾、 pointer / keyboard / a11y は browser に任せる。
+          User の意図を起動する最小単位のアクション・トリガーです。typography と color token
+          が最も際立つ形で表れる "digital handshake" 的な要素であり、native の{' '}
+          <code>&lt;button&gt;</code> を CSS class で装飾して pointer / keyboard / a11y を browser
+          に任せます。
         </>
       }
       previewHelper={
         <>
-          <kbd>Ctrl+Shift+E</kbd> (or <kbd>⌘+Shift+E</kbd>) か下の toggle で Editor Mode ON →
-          floating inspector panel から playground button の variant / size / label / state
-          を即時編集できる。 「画面から選ぶ」を押してから playground button を click するとその
-          instance に field が絞られる (selection)。{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> も参照。 <br />
-          padding / corner radius は編集対象にしていない。 button.css は上書き用の tweak var (
-          <code>--_btn-pad-x</code> / <code>--_btn-pad-y</code> / <code>--_btn-radius</code>) を
-          持っていて、 利用する app 側ではそれを使って自分の文脈に寄せられる。 ただしこの site が
-          見せるのは <strong>素の creo-ui = standard の姿</strong> なので、 showcase 側からは
-          触らない。 radius は常に pill (<code>radius.full</code>) — これは寸法ではなく
-          「高さの半分にせよ」という指示で、 size / density / text 量が変わっても CSS が自動で
-          半円を保つ。
+          <kbd>Ctrl+Shift+E</kbd> か下の toggle で Editor Mode を ON にすると、外部{' '}
+          <code>creo-inspector</code>（<code>Editor Link</code> 経由）から playground button の
+          variant / size / label / state を即時編集できます。「画面から選ぶ」を押してから playground
+          button を click すると、その instance に field が絞られます（selection）。詳細は{' '}
+          <A href="/concepts/editor-mode">Editor Mode protocol</A> も参照してください。
+          <br />
+          padding / corner radius は編集対象にしていません。button.css は上書き用の tweak var（
+          <code>--_btn-pad-x</code> / <code>--_btn-pad-y</code> / <code>--_btn-radius</code>
+          ）を持っており、利用する app 側では自身の文脈に合わせて調整できます。ただしこの site
+          が見せるのは<strong>素の creo-ui = standard の姿</strong>のため、showcase
+          側からは触りません。radius は常に pill（<code>radius.full</code>
+          ）です。これは固定寸法ではなく「高さの半分にする」指定であり、size / density / text
+          量が変わっても CSS が自動で半円を保ちます。
         </>
       }
       preview={
@@ -185,13 +187,13 @@ export default function Button() {
             SolidJS API — <code>@chronista-club/creo-ui/controls</code>
           </h2>
           <p class="docs-page-lead">
-            素の <code>&lt;button class="creo-btn"&gt;</code> を type-safe に wrap した{' '}
-            <code>&lt;CUButton&gt;</code> primitive。 <code>variant</code> / <code>size</code> /{' '}
-            <code>pressed</code> / <code>loading</code> を <strong>signal で動的に</strong>変えても
-            class / data 属性が追従する (eager な class 計算を持たず、 描画毎に props から導出)。{' '}
-            描画先は <code>as</code> &gt; <code>href</code> &gt; <code>&lt;button&gt;</code>{' '}
-            の優先で解決 (<code>as={'{A}'}</code> で solid-router の client-side routing link button
-            に)。
+            素の <code>&lt;button class="creo-btn"&gt;</code> を type-safe にラップした{' '}
+            <code>&lt;CUButton&gt;</code> primitive です。<code>variant</code> / <code>size</code> /{' '}
+            <code>pressed</code> / <code>loading</code> を<strong>signal で動的に</strong>
+            変えても class や data 属性が追従します（eager な class 計算を持たず、描画ごとに props
+            から導出します）。描画先は <code>as</code> &gt; <code>href</code> &gt;{' '}
+            <code>&lt;button&gt;</code> の優先順で解決され、<code>as={'{A}'}</code> を渡すと
+            solid-router の client-side routing 用 link button になります。
           </p>
           <div class="docs-component-preview">
             <div class="docs-preview-row-label">Reactive variant (signal 追従の実証)</div>
@@ -204,36 +206,39 @@ export default function Button() {
       }
       accessibility={[
         <>
-          semantic: <code>&lt;button&gt;</code> element を使う (<code>&lt;a&gt;</code>{' '}
-          で見た目だけ真似しない)
+          semantic: <code>&lt;button&gt;</code> element を使います（<code>&lt;a&gt;</code>{' '}
+          で見た目だけ真似しません）。
         </>,
-        'keyboard: Tab でフォーカス、 Enter / Space で activate (native 挙動)',
+        'keyboard: Tab でフォーカスし、Enter / Space で activate します（native 挙動）。',
         <>
-          <code>:focus-visible</code> で focus ring を出す (pointer click では出さない)
-        </>,
-        <>
-          disabled: <code>disabled</code> 属性 (aria-disabled より真の disabled を優先)
+          <code>:focus-visible</code> で focus ring を表示します（pointer click では表示しません）。
         </>,
         <>
-          toggle: <code>aria-pressed="true" | "false"</code> を付与
+          disabled: <code>disabled</code> 属性を使用します（aria-disabled より真の disabled
+          を優先します）。
         </>,
-        'min tap size: md / lg は自動的に 44pt 以上 (Apple HIG)',
+        <>
+          toggle: <code>aria-pressed="true" | "false"</code> を付与します。
+        </>,
+        'min tap size: md / lg は自動的に 44pt 以上になります（Apple HIG 準拠）。',
       ]}
       doList={[
         <>
-          primary は page 内で <strong>最大 1 つ</strong> (明確な次アクション)
+          primary は page 内で<strong>最大 1 つ</strong>
+          に留めます（明確な次のアクションを示します）。
         </>,
-        'secondary は代替アクション (キャンセル、 戻る)',
-        'ghost は密度の高い UI (toolbar、 inline action)',
-        '44pt tap target を守る',
+        'secondary は代替アクション（キャンセル、戻る）に使います。',
+        'ghost は密度の高い UI（toolbar、inline action）に使います。',
+        '44pt の tap target を確保します。',
       ]}
       dontList={[
-        'primary を乱発しない (視覚的 hierarchy が崩れる)',
-        'ghost を primary 的に使わない (起動の強度が弱い)',
+        'primary を乱発しないでください（視覚的な hierarchy が崩れます）。',
+        'ghost を primary 的に使わないでください（アクションの強度が弱くなります）。',
         <>
-          button を link 代わりに使わない (別 resource へなら <code>&lt;a&gt;</code>)
+          button を link 代わりに使わないでください（別 resource への遷移には <code>&lt;a&gt;</code>{' '}
+          を使います）。
         </>,
-        'hardcode の px / 色を書かない',
+        'hardcode した px 値や色を書かないでください。',
       ]}
       code={CODE}
     />

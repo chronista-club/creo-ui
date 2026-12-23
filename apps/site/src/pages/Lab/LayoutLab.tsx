@@ -251,11 +251,11 @@ export default function LayoutLab() {
         <p class="docs-page-eyebrow">Lab</p>
         <h1>Layout Engine — attention 連続場 lab</h1>
         <p class="docs-page-lead">
-          <code>creo-ui-layout</code>（仮称）の secondary dogfood。場（attention 1
+          <code>creo-ui-layout</code>（仮称）の secondary dogfood です。場（attention 1
           本）がサイズ・可視・重なりの唯一の真実源で、構造（<code>{'ec | cv/pp ~ board'}</code>
-          ）は軸交代と所属だけを持つ。 動きは scrub の t が全て —{' '}
-          <strong>t を手で持つ（hand）か、spring が運ぶ（time）か、即着地（jump）か</strong>は
-          driver の選択（LE-P3）。 設計: <code>docs/design/layout-engine.md</code>
+          ）は軸交代と所属だけを持ちます。動きは scrub の t が全てであり、{' '}
+          <strong>t を手で持つ（hand）か、spring が運ぶ（time）か、即着地（jump）か</strong> は
+          driver の選択です（LE-P3）。設計: <code>docs/design/layout-engine.md</code>
           （LE-1〜LE-21）。
         </p>
       </header>
@@ -337,9 +337,10 @@ export default function LayoutLab() {
       <section>
         <h2 class="docs-section-title">場の操作 — slider = share 指定（VCA 同型）</h2>
         <p class="docs-page-helper">
-          slider は share（正規化後の取り分）を直接指定する。1 本上げると untouched
-          が余りを比例配分で duck する — モータライズノブが「連動して動く」のと同じ意味論。 solo
-          は逸脱（settle しない）なので「last settle へ戻る」= un-solo。
+          slider は share（正規化後の取り分）を直接指定します。1 本上げると untouched
+          が余りを比例配分で duck します —
+          モータライズノブが「連動して動く」のと同じ意味論です。solo は逸脱（settle
+          しない）なので「last settle へ戻る」で un-solo になります。
         </p>
         <div style={{ display: 'grid', gap: '6px' }}>
           <For each={panes()}>
@@ -450,7 +451,7 @@ export default function LayoutLab() {
         <h2 class="docs-section-title">構造記法 — サイズを書かないトポロジー</h2>
         <p class="docs-page-helper">
           <code>|</code> = 列の区切り（軸の交代） / <code>/</code> = 列内の縦並び / <code>~</code> =
-          floating。数字は書かない — サイズは場の領分（二重 SSOT の構造的排除）。
+          floating です。数字は書きません — サイズは場の領分です（二重 SSOT の構造的排除）。
         </p>
         <div style={{ display: 'flex', gap: '8px', 'flex-wrap': 'wrap' }}>
           <input
@@ -474,9 +475,10 @@ export default function LayoutLab() {
       <section>
         <h2 class="docs-section-title">Scene & scrub — 遷移を手で持つ</h2>
         <p class="docs-page-helper">
-          形を作って capture A / B → slider で <code>interpolate(A, B, t)</code>{' '}
-          の中間を見る。手放すと近い端点へ着地（LE-7 の一時状態規則）。ここは純 primitive
-          の検証台なので jump 着地 — spring で運ぶ方は下の propose の t フェーダーで。
+          形を作って capture A / B し、slider で <code>interpolate(A, B, t)</code>{' '}
+          の中間を確認できます。手放すと近い端点へ着地します（LE-7 の一時状態規則）。ここは純
+          primitive の検証台なので jump 着地ですが、spring で運ぶ方は下の propose の t
+          フェーダーで試せます。
         </p>
         <div style={{ display: 'flex', gap: '8px', 'align-items': 'center', 'flex-wrap': 'wrap' }}>
           <button type="button" onClick={() => capture('A')}>
@@ -508,11 +510,11 @@ export default function LayoutLab() {
       <section>
         <h2 class="docs-section-title">Propose & apply policy — DAW automation modes（LE-16）</h2>
         <p class="docs-page-helper">
-          AI 提案の引き金を誰が引くか。<strong>write</strong> = 提案は t
-          フェーダーで「半分だけ覗いて」から承認（承認行為そのものがスクラブ）。
-          <strong>read</strong> = time driver（spring）が t を 1 へ運び author=ai で settle。
-          <strong>touch</strong> = 駆動中でも触れた瞬間に奪取（slider 操作 = seize）。
-          reduced-motion 設定時は jump driver に落ちる。
+          AI 提案の引き金を誰が引くかを決めます。<strong>write</strong> = 提案を t
+          フェーダーで「半分だけ覗いて」から承認します（承認行為そのものがスクラブです）。
+          <strong>read</strong> = time driver（spring）が t を 1 へ運び、author=ai で settle
+          します。<strong>touch</strong> = 駆動中でも触れた瞬間に奪取します（slider 操作 =
+          seize）。reduced-motion 設定時は jump driver に落ちます。
         </p>
         <div style={{ display: 'flex', gap: '8px', 'align-items': 'center', 'flex-wrap': 'wrap' }}>
           <For each={['off', 'write', 'read', 'touch'] as ApplyPolicy[]}>
@@ -590,8 +592,8 @@ export default function LayoutLab() {
       <section>
         <h2 class="docs-section-title">Settle log — 履歴は無名 Scene の列</h2>
         <p class="docs-page-helper">
-          連続操作（slider drag 中）は log に入らず、settle（手放し / Scene apply）だけが刻まれる。
-          entry click でその形に戻る（total recall + log undo）。
+          連続操作（slider drag 中）は log に入らず、settle（手放し / Scene
+          apply）だけが刻まれます。entry click でその形に戻ります（total recall + log undo）。
         </p>
         <ol
           style={{ display: 'grid', gap: '4px', 'font-family': 'monospace', 'font-size': '13px' }}

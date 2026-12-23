@@ -79,13 +79,14 @@ export default function Progress() {
       title="Progress"
       lead={
         <>
-          作業の進捗を visual 表示する indicator。 determinate (% 既知 — bar fill) と indeterminate
-          (進捗未知 — animated stripe / spinner) の 2 mode。 WAI-ARIA <code>progressbar</code> role
-          + <code>aria-valuenow</code>/<code>aria-valuemin</code>/<code>aria-valuemax</code> で
-          screen reader 対応。 spinner は inline 用 small size。
+          作業の進捗を visual 表示する indicator です。determinate (% 既知 — bar fill) と
+          indeterminate (進捗未知 — animated stripe / spinner) の 2 mode があります。WAI-ARIA{' '}
+          <code>progressbar</code> role + <code>aria-valuenow</code>/<code>aria-valuemin</code>/
+          <code>aria-valuemax</code> で screen reader に対応します。spinner は inline 用 small size
+          です。
         </>
       }
-      playgroundHint="playground progress の variant / size / value (slider) / indeterminate を即時編集できる。"
+      playgroundHint="playground progress の variant / size / value (slider) / indeterminate を即時編集できます。"
       preview={
         <>
           <ProgressLivePreview />
@@ -172,18 +173,18 @@ export default function Progress() {
       tokens={TOKENS}
       accessibility={[
         <>
-          <code>role="progressbar"</code> 必須、 determinate なら <code>aria-valuenow</code> /{' '}
-          <code>aria-valuemin</code> / <code>aria-valuemax</code>
+          <code>role="progressbar"</code> は必須で、determinate なら <code>aria-valuenow</code> /{' '}
+          <code>aria-valuemin</code> / <code>aria-valuemax</code> を指定します。
         </>,
         <>
-          indeterminate なら <code>aria-label</code> で task 説明 (例:{' '}
-          <code>aria-label="Loading file"</code>)
+          indeterminate なら <code>aria-label</code> で task を説明します (例:{' '}
+          <code>aria-label="Loading file"</code>)。
         </>,
         <>
-          <code>prefers-reduced-motion: reduce</code> で indeterminate animation を停止
+          <code>prefers-reduced-motion: reduce</code> で indeterminate animation を停止します。
         </>,
-        '長期 task (5 秒+) は cancel ボタン併設 (user agency 確保)',
-        'spinner は inline で text と並べる、 単独で flow を blocking しない',
+        '長期 task (5 秒+) には cancel ボタンを併設します (user agency 確保)。',
+        'spinner は inline で text と並べ、単独で flow を blocking しないようにします。',
       ]}
       code={CODE}
     />

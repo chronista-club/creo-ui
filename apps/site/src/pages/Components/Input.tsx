@@ -76,11 +76,11 @@ export default function Input() {
       title="Input"
       lead={
         <>
-          single-line text field (native <code>&lt;input&gt;</code>)。 form の主役。 Creo aesthetic
-          では "輪郭の柔らかさ + focus 時のはっきりした意思" を両立。
+          single-line text field (native <code>&lt;input&gt;</code>) で、form の主役です。Creo
+          aesthetic では "輪郭の柔らかさ + focus 時のはっきりした意思" を両立しています。
         </>
       }
-      playgroundHint="playground input の variant / size / placeholder / value / disabled を即時編集できる。"
+      playgroundHint="playground input の variant / size / placeholder / value / disabled を即時編集できます。"
       preview={
         <>
           <InputLivePreview />
@@ -107,17 +107,19 @@ export default function Input() {
       tokens={TOKENS}
       accessibility={[
         <>
-          必ず <code>&lt;label for="id"&gt;</code> を関連付ける (implicit / explicit どちらでも)
+          必ず <code>&lt;label for="id"&gt;</code> を関連付けます (implicit / explicit
+          どちらでも構いません)。
         </>,
         <>
           error state は <code>aria-invalid="true"</code> + <code>aria-describedby</code>{' '}
-          でメッセージを関連付け
+          でメッセージを関連付けます。
         </>,
-        'placeholder を label 代わりに使わない (focus 時に消えて context が失われる)',
+        'placeholder を label 代わりに使わないでください (focus 時に消えて context が失われます)。',
         <>
-          autocomplete 属性を適切に (<code>email</code> / <code>current-password</code> 等)
+          autocomplete 属性を適切に設定してください (<code>email</code> /{' '}
+          <code>current-password</code> 等)。
         </>,
-        'error は色だけで示さない (色覚多様性配慮、 aria-invalid + icon 併用)',
+        'error は色だけで示さないでください (色覚多様性配慮として aria-invalid + icon を併用します)。',
       ]}
       code={CODE}
     />

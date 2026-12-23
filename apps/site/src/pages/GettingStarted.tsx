@@ -7,9 +7,9 @@ export default function GettingStarted() {
         <p class="docs-page-eyebrow">Overview</p>
         <h1>Getting started</h1>
         <p class="docs-page-lead">
-          creo-ui は <strong>Web · Apple · Rust</strong> の 3 platform を 1 つの DTCG token から
-          生成する design system。 このページでは Web (CSS + SolidJS) を例に install → first example
-          まで案内。
+          creo-ui は、<strong>Creo エコシステムが利用する各プラットフォーム</strong>
+          へ単一の DTCG token からデザイン言語を届けるデザインシステムです。このページでは Web (CSS
+          + SolidJS) を例に install → first example まで案内します。
         </p>
       </header>
 
@@ -23,10 +23,10 @@ bun add @chronista-club/creo-ui
 bun add @chronista-club/creo-ui-editor-host solid-js
 
 # (任意) Iconify-based icon adapter
-bun add @chronista-club/creo-ui-icons-web`}</code>
+bun add @chronista-club/creo-ui-icons`}</code>
         </pre>
         <p class="docs-page-helper">
-          npm / yarn / pnpm でも同様。 すべての package は{' '}
+          npm / yarn / pnpm でも同様です。すべての package は{' '}
           <a
             href="https://www.npmjs.com/package/@chronista-club/creo-ui"
             target="_blank"
@@ -34,7 +34,7 @@ bun add @chronista-club/creo-ui-icons-web`}</code>
           >
             npmjs.com
           </a>{' '}
-          公開中 (Apache-2.0)。
+          で公開中です (Apache-2.0)。
         </p>
       </section>
 
@@ -46,9 +46,9 @@ import '@chronista-club/creo-ui/tokens.css'        // 8 theme + 全 token (--col
 import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class (.creo-btn, .creo-card, ...)`}</code>
         </pre>
         <p class="docs-page-helper">
-          tokens.css は <code>:root</code> に CSS custom property を定義。 components.css は class +
-          data-attribute base (<A href="/foundations/principles">原則 6</A>) の framework-agnostic
-          形式。
+          tokens.css は <code>:root</code> に CSS custom property を定義します。components.css は
+          class + data-attribute base (<A href="/foundations/principles">原則 6</A>) の
+          framework-agnostic 形式です。
         </p>
       </section>
 
@@ -70,7 +70,8 @@ import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class
 </article>`}</code>
         </pre>
         <p class="docs-page-helper">
-          → <A href="/components">All components</A> で 27 component の variant matrix を確認。
+          → <A href="/components">All components</A> で 27 component の variant matrix
+          を確認できます。
         </p>
       </section>
 
@@ -91,7 +92,7 @@ import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class
         </pre>
         <p class="docs-page-helper">
           → <A href="/foundations/theming">Theming</A> で 8 theme の brand 色 / fleetstage 互換
-          alias (<code>.dark</code> / <code>[data-theme="dark"]</code>) を確認。
+          alias (<code>.dark</code> / <code>[data-theme="dark"]</code>) を確認できます。
         </p>
       </section>
 
@@ -123,21 +124,21 @@ function CardPanel() {
   <EditorLayer />
 </EditorHostProvider>
 
-// Ctrl+Shift+E で Editor Mode toggle、 RIGHT panel で field 操作
+// Ctrl+Shift+E で Editor Mode toggle（<EditorLayer /> は Headless 枠表示、field 操作は外部 creo-inspector 等で実行）
 
 // 注意: bind は field 登録時に initial を document root へ適用する。
 // 対象は app 固有の var (--app-*) にすること。design token (--spacing-m 等) を
 // 直接 bind すると、Editor Mode が OFF でもその値が焼き込まれて全体に効く。`}</code>
         </pre>
         <p class="docs-page-helper">
-          → <A href="/lab/editor">Playground</A> で動作実演、{' '}
-          <A href="/concepts/editor-mode">Editor Mode protocol</A> で D-1 〜 D-12 articulate。
+          → <A href="/lab/editor">Playground</A> で動作を実演しており、{' '}
+          <A href="/concepts/editor-mode">Editor Mode protocol</A> で D-1 〜 D-12 を解説しています。
         </p>
       </section>
 
       <section>
         <h2 class="docs-section-title">Multi-platform (Apple / Rust)</h2>
-        <p class="docs-page-helper">同 token を Swift / Rust から消費するには:</p>
+        <p class="docs-page-helper">同 token を Swift / Rust から消費する例です:</p>
         <pre class="docs-code">
           <code>{`# Apple (Swift Package Manager)
 dependencies: [
@@ -151,18 +152,18 @@ Text("Hi").foregroundColor(.colorBrandPrimary)
 
 # Rust (Cargo)
 [dependencies]
-creo-ui = "0.3"
-# 必要に応じて feature flag
-# creo-ui = { version = "0.3", features = ["ratatui"] }
+creo-ui = "0.12"
+# 必要に応じて KDL テーマパーサー feature
+# creo-ui = { version = "0.12", features = ["kdl"] }
 
 // Rust
-use creo-ui::tokens;
-let primary = tokens::COLOR_BRAND_PRIMARY;  // Rgb { r, g, b }
+use creo_ui::tokens;
+let primary = tokens::COLOR_BRAND_PRIMARY;  // Rgb { r, g, b, a }
 let m = tokens::SPACING_M;                  // f32 px (5 tier 中央)`}</code>
         </pre>
         <p class="docs-page-helper">
-          → <A href="/concepts/multi-platform">Multi-platform pipeline</A> で命名規約 + custom
-          format の理由。
+          → <A href="/concepts/multi-platform">Multi-platform pipeline</A> で命名規約と custom
+          format の理由を解説しています。
         </p>
       </section>
 
@@ -170,14 +171,14 @@ let m = tokens::SPACING_M;                  // f32 px (5 tier 中央)`}</code>
         <h2 class="docs-section-title">次に読むもの</h2>
         <ul class="docs-bullet-list">
           <li>
-            <A href="/foundations/principles">Principles</A> — token 設計を貫く 6 原則
+            <A href="/foundations/principles">Principles</A> — token 設計を貫く 8 原則
           </li>
           <li>
-            <A href="/concepts/frame-system">Frame system</A> — 3D Spatial UI の design DNA
-            (近日着手)
+            <A href="/concepts/frame-system">Frame system</A> — 3D Spatial UI の design DNA（
+            <code>@chronista-club/creo-ui-frame</code> 実装済み）
           </li>
           <li>
-            <A href="/components">Components</A> — 27 component (live preview + Token reference)
+            <A href="/components">Components</A> — 35 component (live preview + Token reference)
           </li>
           <li>
             <A href="/lab/editor">Playground</A> — Editor Mode の live demo

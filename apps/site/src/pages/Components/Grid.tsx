@@ -14,7 +14,7 @@ const PROPS = [
     values: '1 / 2 / 3 / 4 / 6 / 12 / auto-xs / auto-s / auto-m / auto-l / auto-xl',
     def: '12',
     meaning:
-      'column 数。 auto-* は responsive (min-column-width 基準で auto-fit、 5 tier xs/s/m/l/xl)',
+      'column 数。auto-* は responsive（min-column-width 基準で auto-fit、5 tier xs/s/m/l/xl）です。',
   },
   {
     attr: 'data-gap',
@@ -90,13 +90,13 @@ export default function Grid() {
       title="Grid"
       lead={
         <>
-          2D layout primitive (CSS Grid)。 column 数を <code>data-cols</code> で指定
-          (1/2/3/4/6/12)、 または <code>auto-xs/s/m/l/xl</code> で responsive auto-fit (5 tier、
-          spacing convention 整合)。 gap は 5-step token。 dashboard / image gallery / card list
-          等。
+          CSS Grid による 2D layout primitive です。column 数は <code>data-cols</code>{' '}
+          で指定（1/2/3/4/6/12）できるほか、<code>auto-xs/s/m/l/xl</code> による responsive
+          auto-fit（spacing convention と整合した 5 tier）にも対応しています。gap は 5 段階の token
+          で制御でき、dashboard / image gallery / card list などに適しています。
         </>
       }
-      playgroundHint="playground grid の columns / gap / cell 数 / cell text を即時編集できる。"
+      playgroundHint="playground grid の columns / gap / cell 数 / cell text を即時編集できます。"
       preview={
         <>
           <GridLivePreview />
@@ -153,14 +153,16 @@ export default function Grid() {
         <DocSection title="Grid vs Stack">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Grid</strong> — 2D (行 × 列)、 column 数を制御、 cell が span を持つことも可
+              <strong>Grid</strong> — 2D（行 × 列）で column 数を制御し、cell に span
+              を持たせることもできます。
             </li>
             <li>
-              <strong>Stack</strong> — 1D (縦 or 横)、 flex base、 list / toolbar
+              <strong>Stack</strong> — 1D（縦または横）の flex ベースで、list や toolbar
+              に使います。
             </li>
             <li>
-              <code>data-cols="auto-*"</code> は responsive (container 幅に応じて column 数自動、 5
-              tier)
+              <code>data-cols="auto-*"</code> は responsive 動作になり、container 幅に応じて column
+              数が自動で決まります（5 tier）。
             </li>
           </ul>
         </DocSection>

@@ -129,7 +129,7 @@ run('npm', ['run', 'build'], consumer)
 
 const checkRegistry = `
   import { getIcon } from 'iconify-icon';
-  import { SYSTEM } from '@chronista-club/creo-ui-icons-web/registry/system';
+  import { SYSTEM } from '@chronista-club/creo-ui-icons/registry/system';
   for (const name of [SYSTEM.search, SYSTEM.microphone, SYSTEM.stop]) {
     if (!getIcon(name)) throw new Error('Unregistered shared icon: ' + name);
   }

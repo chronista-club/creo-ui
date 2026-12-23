@@ -43,13 +43,9 @@ jobs:
         working-directory: packages/rust
         run: cargo test --verbose
 
-      - name: Test (ratatui feature)
+      - name: Test (kdl protocol parity feature)
         working-directory: packages/rust
-        run: cargo test --features ratatui --verbose
-
-      - name: Test (egui feature)
-        working-directory: packages/rust
-        run: cargo test --features egui --verbose
+        run: cargo test --features kdl --verbose
 
       - name: Publish to crates.io
         working-directory: packages/rust

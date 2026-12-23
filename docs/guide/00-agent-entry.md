@@ -8,16 +8,16 @@
 ## 1. まず押さえる 4 つの設計原則
 
 1. **図と地（Figure / Ground / Latent）**:
-   - **地（Ground）**: 定常の骨格・落ち着いたサーフェス・常駐コントロール。主張しすぎない。
-   - **図（Figure）**: 選択状態・変更差分・警告・いま操作中の対象だけにブランド色や強いコントラストを与える。
-   - **裏（Latent）**: 設定や接続診断は普段は折り畳み（例: `CreoRack` 内 `[⚙]`）、必要な瞬間だけ引き出す。
+   - **地（Ground）**: 定常の骨格・落ち着いたサーフェス・常駐コントロールです。主張しすぎません。
+   - **図（Figure）**: 選択状態・変更差分・警告・いま操作中の対象だけにブランド色や強いコントラストを与えます。
+   - **裏（Latent）**: 設定や接続診断は普段は折り畳み（例: `CreoRack` 内 `[⚙]`）、必要な瞬間だけ引き出します。
 2. **Token SSOT（ハードコード色・マジックナンバー禁止）**:
-   - 色はすべて `protocol/themes/*.kdl`（4 ファミリー × Light/Dark = 8 テーマ、5 色パレット `c1..c5` + セマンティックロール）と `tokens/**/*.json` から生成される。
-   - UI コードに生の `#RRGGBB` や `rgb(...)` を直書きしない。必ずテーマトークン（Web: `--color-*` / Swift: `CreoTheme` / Rust GPUI: `cx.creo_theme_for_window(window)`）を使う。
+   - 色はすべて `protocol/themes/*.kdl`（4 ファミリー × Light/Dark = 8 テーマ、5 色パレット `c1..c5` + セマンティックロール）と `tokens/**/*.json` から生成されます。
+   - UI コードに生の `#RRGGBB` や `rgb(...)` を直書きしません。必ずテーマトークン（Web: `--color-*` / Swift: `CreoTheme` / Rust GPUI: `cx.creo_theme_for_window(window)`）を使います。
 3. **5-tier 尺度統一（`xs / s / m / l / xl`）**:
-   - 余白・角丸・タイポグラフィ・アイコンサイズ・モーション時間はすべて `xs / s / m / l / xl`（Tailwind 流の `sm / md / lg` は廃止済み）。
+   - 余白・角丸・タイポグラフィ・アイコンサイズ・モーション時間はすべて `xs / s / m / l / xl` です（Tailwind 流の `sm / md / lg` は廃止済みです）。
 4. **箱（Shell）から先に決めて、中に部品（Primitive）を置く**:
-   - 画面全体を手組み `div` / `VStack` で始める前に、まず **Principal Layout Shells**（`EdgeShell` / `Rail` / `PaneStage` / `StageLens` / `CreoRack`）で空間骨格を決める。
+   - 画面全体を手組み `div` / `VStack` で始める前に、まず **Principal Layout Shells**（`EdgeShell` / `Rail` / `PaneStage` / `StageLens` / `CreoRack`）で空間骨格を決めます。
 
 ---
 
@@ -29,7 +29,7 @@
 | 色・余白・タイポグラフィ・28 基本部品 CSS・Solid Shells | `@chronista-club/creo-ui` (`packages/core`) | [`packages/core/README.md`](../../packages/core/README.md) |
 | アプリへ Editor Mode（Pick 青枠・ライブ変数同期・Deck 配信）を載せる | `@chronista-club/creo-ui-editor-host` (`packages/editor-host`) | [`packages/editor-host/README.md`](../../packages/editor-host/README.md) |
 | 2D ペイン分割・attention 連続場・`PaneStage` | `@chronista-club/creo-ui-layout` (`packages/layout`) | [`packages/layout/README.md`](../../packages/layout/README.md) |
-| 共通 Phosphor 70 アイコン（Web / Swift / GPUI 同一意味名） | `@chronista-club/creo-ui-icons-web` (`packages/icons-web`) | [`packages/icons-web/README.md`](../../packages/icons-web/README.md) |
+| 共通 Phosphor 70 アイコン（Web / Swift / GPUI 同一意味名） | `@chronista-club/creo-ui-icons` (`packages/icons`) | [`packages/icons/README.md`](../../packages/icons/README.md) |
 | 3D Frame / FLIP / spring / timeline モーション | `@chronista-club/creo-ui-frame` (`packages/frame`) | [`packages/frame/README.md`](../../packages/frame/README.md) |
 | 共通拍動（BPM）・Presence 入退場・`PresenceStage` | `@chronista-club/creo-ui-rhythm` (`packages/rhythm`) | [`packages/rhythm/README.md`](../../packages/rhythm/README.md) |
 | `CreoPersona` v1 キャラクター再現（直交感情/存在/注意軸・Three.js/SVG・Solid 編集 UI） | `@chronista-club/creo-character` (`packages/character`) | [`packages/character/README.md`](../../packages/character/README.md) |
@@ -84,9 +84,9 @@ Layer 3: InspectorPane & 物理機材 (creo-ui-inspector + LNX)
 
 ## 5. Consumer Agent がやりがちな NG（回避チェックリスト）
 
-- **生の hex / rgb を UI に直書きする**: 必ずテーマトークンを使う（ダーク／ライト・8 テーマ切替が壊れる）。
-- **既存の `Creo*` プリミティブ・Shell を無視して素の要素から組み直す**: まず対象プラットフォームの README と `docs/design/04-gpui-native-layer.md` / `apps/site/src/pages/` を確認する。
-- **Web の `tokens.css` や Rust/Swift の `Generated/` を手編集する**: すべて `protocol/themes/*.kdl` と `tokens/**/*.json` から自動生成される。
-- **GPUI で `cx.creo_theme()` だけを決め打ちする**: Window 単位テーマに対応するため、描画時は `cx.creo_theme_for_window(window)` を使う。
-- **独自アイコン SVG をコピペで増やす**: まず 70 種の共有カタログ（`icons/catalog.json` / `CreoIconName` / `@chronista-club/creo-ui-icons-web`）に無いか確認し、追加時は `icons/` SSOT から `bun scripts/build-icons.ts` で 3 プラットフォーム同時生成する。
-- **Editor Mode でアプリ本体へパネルやオーバーレイを直接埋め込む**: アプリ側は 2px 青枠の Pick と `.controls()` / `editor-host` 公開に徹し、調整 UI は `InspectorPane`（VP R-Peek 等）または単体 `creo-inspector` に任せる。
+- **生の hex / rgb を UI に直書きする**: 必ずテーマトークンを使います（ダーク／ライト・8 テーマ切替が壊れます）。
+- **既存の `Creo*` プリミティブ・Shell を無視して素の要素から組み直す**: まず対象プラットフォームの README と `docs/design/04-gpui-native-layer.md` / `apps/site/src/pages/` を確認します。
+- **Web の `tokens.css` や Rust/Swift の `Generated/` を手編集する**: すべて `protocol/themes/*.kdl` と `tokens/**/*.json` から自動生成されます。
+- **GPUI で `cx.creo_theme()` だけを決め打ちする**: Window 単位テーマに対応するため、描画時は `cx.creo_theme_for_window(window)` を使います。
+- **独自アイコン SVG をコピペで増やす**: まず 70 種の共有カタログ（`icons/catalog.json` / `CreoIconName` / `@chronista-club/creo-ui-icons`）に無いか確認し、追加時は `icons/` SSOT から `bun scripts/build-icons.ts` で 3 プラットフォーム同時生成します。
+- **Editor Mode でアプリ本体へパネルやオーバーレイを直接埋め込む**: アプリ側は 2px 青枠の Pick と `.controls()` / `editor-host` 公開に徹し、調整 UI は `InspectorPane`（VP R-Peek 等）または単体 `creo-inspector` に任せます。

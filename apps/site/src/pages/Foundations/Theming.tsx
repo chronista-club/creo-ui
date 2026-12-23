@@ -14,28 +14,28 @@ const FAMILY_OPERATIONAL: readonly FamilyAxis[] = [
     hue: 'primary 160 (mint green) / secondary 300 (violet) — 補色 pair',
     mood: '生命 / 静寂 / 集中 — Creo identity の core (memory / canvas / 創造 surface)',
     audience: '日常的 dev session / long-form 思考 / memory recall — 集中持続 user',
-    surfaceIntent: '主軸 surface (default 推奨)、 すべての ecosystem product 共通 baseline',
+    surfaceIntent: '主軸 surface (default 推奨)、すべての ecosystem product 共通 baseline',
   },
   {
     family: '空 (Sora)',
     hue: 'primary 230 (sky blue) / secondary 200 (cyan)',
-    mood: '冷静 / 観察 / 制御感 — tech-ops 系の落ち着き、 monitor の声',
-    audience: 'observability / log monitoring / 長時間 watch、 stress 緩和重視',
+    mood: '冷静 / 観察 / 制御感 — tech-ops 系の落ち着き、monitor の声',
+    audience: 'observability / log monitoring / 長時間 watch、stress 緩和重視',
     surfaceIntent: '管理画面 / dashboard / log viewer / VP terminal mode に適合',
   },
   {
     family: 'Contrast / Paradox',
     hue: 'primary 270 (violet) / secondary 335 (magenta) / tertiary 195 (cyan) — 高彩度三色',
-    mood: '高揚 / 演出 / 主張 — creative session、 paradox 的な刺激',
-    audience: 'creative output / presentation / demo、 短時間集中 burst user',
-    surfaceIntent: 'editor mode / demo surface / hero / accent demo、 long-form は疲労原因',
+    mood: '高揚 / 演出 / 主張 — creative session、paradox 的な刺激',
+    audience: 'creative output / presentation / demo、短時間集中 burst user',
+    surfaceIntent: 'editor mode / demo surface / hero / accent demo、long-form は疲労原因',
   },
   {
     family: 'Old School',
     hue: 'primary 145 (olive green) / secondary 55 (amber)',
     mood: 'retro / typography 重視 / corporate — paper-like 落ち着き',
     audience: 'タイポ駆動 reading / corporate 用途 / 紙的体験を求める user',
-    surfaceIntent: 'document viewer / blog / 長文 prose、 chrome は控えめ',
+    surfaceIntent: 'document viewer / blog / 長文 prose、chrome は控えめ',
   },
 ] as const
 
@@ -52,15 +52,15 @@ const MODE_OPERATIONAL: readonly ModeAxis[] = [
     mode: 'Light',
     environment: '高照度 office / cafe / outdoor — 周囲光が強い',
     timeOfDay: '朝 / 日中 — circadian rhythm が能動的',
-    attentionState: 'fresh / alert — 短時間 burst で集中可、 高 contrast を許容',
-    luminanceTarget: 'bg luminance 0.95-1.0、 text 0.10-0.30 (黒寄り)',
+    attentionState: 'fresh / alert — 短時間 burst で集中可、高 contrast を許容',
+    luminanceTarget: 'bg luminance 0.95-1.0、text 0.10-0.30 (黒寄り)',
   },
   {
     mode: 'Dark',
     environment: '低照度 home / 深夜 office / cinema mode — 周囲光が弱い',
     timeOfDay: '夕方 / 夜 / 深夜 — circadian が静寂モード',
-    attentionState: 'fatigued / focused — 長時間 session で疲労最小化、 低 contrast 許容',
-    luminanceTarget: 'bg luminance 0.10-0.25、 text 0.85-0.95 (白寄り、 純白避け)',
+    attentionState: 'fatigued / focused — 長時間 session で疲労最小化、低 contrast 許容',
+    luminanceTarget: 'bg luminance 0.10-0.25、text 0.85-0.95 (白寄り、純白避け)',
   },
 ] as const
 
@@ -69,26 +69,26 @@ const FAMILIES = [
     family: 'Creo (mint)',
     light: 'mint-light',
     dark: 'mint-dark',
-    note: 'Default — Creo ecosystem 共通の identity 色 (hue 160 mint)',
+    note: 'Default — Creo ecosystem 共通の identity 色 (hue 160 mint) です。',
     isDefault: true,
   },
   {
     family: '空 (Sora)',
     light: 'sora-light',
     dark: 'sora-dark',
-    note: 'Hue 230 sky blue。 落ち着いた tech-ops 系 surface 向き',
+    note: 'Hue 230 sky blue です。落ち着いた tech-ops 系 surface に向いています。',
   },
   {
     family: 'Contrast / Paradox',
     light: 'contrast-light',
     dark: 'contrast-dark',
-    note: 'Hue 270 violet (+335 magenta, +195 cyan)。 高彩度 / 強コントラスト演出',
+    note: 'Hue 270 violet (+335 magenta, +195 cyan) です。高彩度 / 強コントラストの演出に向きます。',
   },
   {
     family: 'Old School',
     light: 'oldschool-light',
     dark: 'oldschool-dark',
-    note: 'Hue 145 olive + 55 amber。 タイポ重視の retro / corporate',
+    note: 'Hue 145 olive + 55 amber です。タイポ重視の retro / corporate 向けです。',
   },
 ] as const
 
@@ -99,11 +99,12 @@ export default function Theming() {
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Theming</h1>
         <p class="docs-page-lead">
-          4 family × light/dark = <strong>8 theme</strong> を同梱。 family は{' '}
+          4 family × light/dark = <strong>8 theme</strong> を同梱しています。family は{' '}
           <strong>4 axis</strong> (Hue / Mood / Audience / Surface intent) で operational に
-          articulate、 light/dark も 4 axis (Environment / Time / Attention / Luminance target) で。
-          切替は <code>data-theme</code> 属性、 値は OKLCH、 Swift / Rust ビルド時に hex / Rgb
-          に変換 (Mint Dark のみ)。
+          articulate し、light/dark も 4 axis (Environment / Time / Attention / Luminance target)
+          で定義しています。切替は <code>data-theme</code> 属性で行い、ソースは{' '}
+          <code>protocol/themes/*.kdl</code>（OKLCH 値）から Web CSS および Swift / Rust の全 8
+          テーマ（<code>CreoTheme</code>）へ変換して生成しています。
         </p>
       </header>
 
@@ -112,10 +113,10 @@ export default function Theming() {
         <p class="docs-page-helper">
           各 family を <strong>支配 hue (Hue dominant)</strong> ×{' '}
           <strong>表現される気分 (Mood)</strong> × <strong>想定 audience</strong> ×{' '}
-          <strong>適用 surface intent</strong> で articulate。 「mint green」 「sky blue」 のような
-          色名 1 行ではなく、 family の <strong>意図と居場所</strong>{' '}
-          を計測可能な軸で定義することで、 family 増設や既存 family 改訂の判断が rubric ベースに
-          shift する。
+          <strong>適用 surface intent</strong> で articulate しています。「mint green」「sky blue」
+          のような色名 1 行ではなく、family の <strong>意図と居場所</strong>{' '}
+          を計測可能な軸で定義することで、family 増設や既存 family 改訂の判断が rubric ベースへ
+          shift します。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -150,11 +151,11 @@ export default function Theming() {
       <section>
         <h2 class="docs-section-title">Light/Dark mode operational definition — 4 axis</h2>
         <p class="docs-page-helper">
-          light/dark は単なる「user の好み」 ではなく、 <strong>環境 (Environment)</strong> ×{' '}
+          light/dark は単なる「user の好み」ではなく、<strong>環境 (Environment)</strong> ×{' '}
           <strong>時間帯 (Time of day)</strong> × <strong>注意状態 (Attention state)</strong> ×{' '}
-          <strong>luminance target</strong> に応じた surface 適応。 system{' '}
-          <code>prefers-color-scheme</code> media query は時間帯軸を 自動追従、 user override
-          は注意状態軸を本人が manual に切替える operation。
+          <strong>luminance target</strong> に応じた surface 適応です。system の{' '}
+          <code>prefers-color-scheme</code> media query は時間帯軸を自動追従し、user override
+          は注意状態軸を本人が manual に切り替える operation です。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -224,11 +225,11 @@ body {
 }`}</code>
         </pre>
         <p class="docs-page-helper">
-          Header 右上の theme switcher は <code>localStorage</code> に永続化、 全 page 共通。
-          fleetstage 互換 alias として <code>.dark</code> / <code>[data-theme="dark"]</code> =
-          mint-dark、 <code>[data-theme="light"]</code> = mint-light も解釈。 system{' '}
-          <code>prefers-color-scheme: light</code> で <code>[data-theme]</code> 未指定なら
-          mint-light に逆転。
+          Header 右上の theme switcher は <code>localStorage</code> に永続化され、全 page
+          共通で適用されます。fleetstage 互換 alias として <code>.dark</code> /{' '}
+          <code>[data-theme="dark"]</code> = mint-dark、<code>[data-theme="light"]</code> =
+          mint-light も解釈します。system の <code>prefers-color-scheme: light</code> で{' '}
+          <code>[data-theme]</code> が未指定なら mint-light に逆転します。
         </p>
       </section>
     </>

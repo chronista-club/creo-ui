@@ -27,9 +27,9 @@ final class CreoUITests: XCTestCase {
         _ = Color.colorBrandPrimary
     }
 
-    func testThemePresetsAreEightAndUnique() {
-        XCTAssertEqual(CreoTheme.all.count, 8)
-        XCTAssertEqual(Set(CreoTheme.all.map(\.id)).count, 8)
+    func testThemePresetsAreAllUnique() {
+        XCTAssertEqual(CreoTheme.all.count, 10)
+        XCTAssertEqual(Set(CreoTheme.all.map(\.id)).count, 10)
     }
 
     func testThemePresetLookupById() {
@@ -41,7 +41,9 @@ final class CreoUITests: XCTestCase {
         XCTAssertEqual(CreoThemeFamily.mint.dark.id, "mint-dark")
         XCTAssertEqual(CreoThemeFamily.mint.light.id, "mint-light")
         XCTAssertEqual(CreoThemeFamily.oldschool.light.id, "oldschool-light")
-        XCTAssertEqual(CreoThemeFamily.allCases.count, 4)
+        XCTAssertEqual(CreoThemeFamily.tale.dark.id, "tale-dark")
+        XCTAssertEqual(CreoThemeFamily.tale.light.id, "tale-light")
+        XCTAssertEqual(CreoThemeFamily.allCases.count, 5)
     }
 
     func testMintDarkMatchesFlatTokens() {

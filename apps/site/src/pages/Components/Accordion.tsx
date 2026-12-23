@@ -75,13 +75,13 @@ export default function Accordion() {
       title="Accordion"
       lead={
         <>
-          collapsible content panels。 native <code>&lt;details&gt;</code> +{' '}
-          <code>&lt;summary&gt;</code> で a11y / keyboard / animation を browser に任せる JS-zero
-          実装。 <code>name</code> 属性 (Chrome 120+) で exclusive accordion (1 つだけ open) も
-          native 対応。 chevron rotation は CSS-only。
+          折りたたみ可能なコンテンツパネルです。native の <code>&lt;details&gt;</code> +{' '}
+          <code>&lt;summary&gt;</code> により、a11y・keyboard 操作・animation を browser に任せる
+          JS-zero 実装です。<code>name</code> 属性 (Chrome 120+) を使えば、exclusive accordion （1
+          つだけ open）にも native で対応できます。chevron の回転も CSS-only で実現しています。
         </>
       }
-      playgroundHint="playground accordion の variant / exclusive / open state / title を即時編集できる。"
+      playgroundHint="playground accordion の variant / exclusive / open state / title を即時編集できます。"
       preview={
         <>
           <AccordionLivePreview />
@@ -93,8 +93,8 @@ export default function Accordion() {
             </summary>
             <div class="creo-accordion-content">
               <p>
-                3D Frame system protocol — 名前付き spatial container + slot binding。 view
-                component が slot に bind され、 setFrame() で morph trigger。
+                3D Frame system protocol — 名前付き spatial container + slot binding です。view
+                component が slot に bind され、setFrame() で morph をトリガーします。
               </p>
             </div>
           </details>
@@ -105,7 +105,7 @@ export default function Accordion() {
             <div class="creo-accordion-content">
               <p>
                 universal Editor Mode protocol — field 宣言 / 4 方向 layout / Content 非侵襲性 / AI
-                agent access。
+                agent access を備えています。
               </p>
             </div>
           </details>
@@ -115,8 +115,9 @@ export default function Accordion() {
             </summary>
             <div class="creo-accordion-content">
               <p>
-                Webcam motion capture (MediaPipe) + on-device only。 Apple Vision Pro 思想 — gesture
-                は fluent input layer (keyboard/mouse の上に乗る、 primary 化しない)。
+                Webcam motion capture (MediaPipe) による on-device only 実装です。Apple Vision Pro
+                の思想に基づき、gesture は keyboard/mouse の上に乗る fluent input layer
+                として扱い、primary 化しません。
               </p>
             </div>
           </details>
@@ -127,7 +128,7 @@ export default function Accordion() {
               <span class="creo-accordion-title">FAQ 1</span>
             </summary>
             <div class="creo-accordion-content">
-              <p>Subtle variant — border なしの minimal 表現、 dense info 群に。</p>
+              <p>Subtle variant — border なしの minimal な表現で、dense info 群に適しています。</p>
             </div>
           </details>
           <details class="creo-accordion" data-variant="subtle">
@@ -135,7 +136,7 @@ export default function Accordion() {
               <span class="creo-accordion-title">FAQ 2</span>
             </summary>
             <div class="creo-accordion-content">
-              <p>長い content が下に展開、 click で toggle。</p>
+              <p>長い content が下に展開され、click で toggle できます。</p>
             </div>
           </details>
         </>
@@ -144,16 +145,16 @@ export default function Accordion() {
       tokens={TOKENS}
       accessibility={[
         <>
-          native <code>&lt;details&gt;</code> + <code>&lt;summary&gt;</code> で keyboard / screen
-          reader / open-close は all-browser 自動
+          native の <code>&lt;details&gt;</code> + <code>&lt;summary&gt;</code> により、keyboard /
+          screen reader / open-close は全 browser で自動対応します。
         </>,
-        'summary に icon 単独でなく必ず文字 title (識別性)',
+        'summary には icon 単独ではなく、識別性のために必ず文字 title を含めます。',
         <>
-          exclusive (1 つだけ open) は <code>name</code> 属性 (Chrome 120+ / Safari TP)、 未対応
-          browser は普通の accordion (graceful fallback)
+          exclusive（1 つだけ open）は <code>name</code> 属性（Chrome 120+ / Safari TP）で指定し、
+          未対応 browser では通常の accordion として動作します（graceful fallback）。
         </>,
-        '長 content (画面 80%+) は accordion でなく別 page / dialog 検討',
-        'focus は summary、 content はその下、 Tab 順自然',
+        '長い content（画面の 80% 以上）は accordion ではなく別 page や dialog の利用を検討してください。',
+        'focus は summary に当たり、content はその下に配置されるため、自然な Tab 順になります。',
       ]}
       code={CODE}
     />
@@ -206,8 +207,8 @@ function AccordionLivePreview() {
           </summary>
           <div class="creo-accordion-content">
             <p>
-              3D Frame system protocol — 名前付き spatial container + slot binding。 setFrame() で
-              morph trigger。
+              3D Frame system protocol — 名前付き spatial container + slot binding です。setFrame()
+              で morph をトリガーします。
             </p>
           </div>
         </details>
@@ -216,7 +217,10 @@ function AccordionLivePreview() {
             <span class="creo-accordion-title">Editor Mode</span>
           </summary>
           <div class="creo-accordion-content">
-            <p>universal Editor Mode protocol — field 宣言 / 4 方向 layout / Content 非侵襲性。</p>
+            <p>
+              universal Editor Mode protocol — field 宣言 / 4 方向 layout / Content
+              非侵襲性を備えています。
+            </p>
           </div>
         </details>
         <details class="creo-accordion" data-variant={variant()} name={groupName()}>
@@ -224,7 +228,10 @@ function AccordionLivePreview() {
             <span class="creo-accordion-title">Vision input</span>
           </summary>
           <div class="creo-accordion-content">
-            <p>Webcam motion capture + on-device only — gesture は fluent input layer。</p>
+            <p>
+              Webcam motion capture + on-device only です。gesture は fluent input layer
+              として動作します。
+            </p>
           </div>
         </details>
       </div>

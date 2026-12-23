@@ -58,14 +58,14 @@ export default function Skeleton() {
       title="Skeleton"
       lead={
         <>
-          loading 中の content shape placeholder。 spinner と異なり{' '}
-          <strong>最終 layout の 形を hint</strong> することで perceived performance が向上 (user は
-          "何が来るか" 視覚的に予測できる)。 3 shape (text / circle / rect) を組み合わせて article
-          preview / avatar list / image card 等を作る。 <code>prefers-reduced-motion: reduce</code>{' '}
-          で shimmer 停止。
+          loading 中の content shape placeholder です。spinner と異なり{' '}
+          <strong>最終 layout の形を hint</strong> することで perceived performance が向上します
+          (user は "何が来るか" を視覚的に予測できます)。3 shape (text / circle / rect)
+          を組み合わせて article preview / avatar list / image card 等を作ります。
+          <code>prefers-reduced-motion: reduce</code> で shimmer を停止します。
         </>
       }
-      playgroundHint="playground skeleton の shape / width / height を即時編集できる。"
+      playgroundHint="playground skeleton の shape / width / height を即時編集できます。"
       preview={
         <>
           <SkeletonLivePreview />
@@ -123,31 +123,34 @@ export default function Skeleton() {
         <DocSection title="Skeleton vs Spinner">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Skeleton</strong> — content shape を hint、 perceived performance 高、 数百 ms
-              以上の load (block render 系) 向け
+              <strong>Skeleton</strong> — content shape を hint するため perceived performance
+              が高く、数百 ms 以上の load (block render 系) に向いています。
             </li>
             <li>
-              <strong>Spinner</strong> — content 形が予測できない / 短い load (button click feedback
-              等) 向け
+              <strong>Spinner</strong> — content の形が予測できない場合や、短い load (button click
+              feedback 等) に向いています。
             </li>
-            <li>"何が来るか分かっている" なら skeleton、 "とりあえず処理中" なら spinner</li>
+            <li>
+              "何が来るか分かっている" なら skeleton、"とりあえず処理中" なら spinner を使います。
+            </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          container に <code>aria-busy="true"</code> を付与、 完了したら removed (screen reader が
-          "loading" を読む)
+          container に <code>aria-busy="true"</code> を付与し、完了したら削除します (screen reader
+          が "loading" を読み上げます)。
         </>,
         <>
-          skeleton 自体は装飾、 <code>aria-hidden="true"</code> でも OK (text 内容 0 なので)
+          skeleton 自体は装飾のため、<code>aria-hidden="true"</code> でも構いません (text 内容が 0
+          のため)。
         </>,
         <>
-          <code>prefers-reduced-motion: reduce</code> で shimmer animation 停止 (CSS で 自動
-          fallback)
+          <code>prefers-reduced-motion: reduce</code> で shimmer animation を停止します (CSS で自動
+          fallback します)。
         </>,
-        'load 完了で skeleton → real content に置換、 layout shift を防ぐため形を一致',
-        '長期 load (5 秒+) は skeleton + cancel button + retry など progressive UI を',
+        'load 完了で skeleton を real content に置換します。layout shift を防ぐため形を一致させます。',
+        '長期 load (5 秒+) では skeleton + cancel button + retry などの progressive UI を検討してください。',
       ]}
       code={CODE}
     />

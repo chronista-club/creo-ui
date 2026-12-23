@@ -11,35 +11,35 @@ type AxisRow = {
 const OPERATIONAL: readonly AxisRow[] = [
   {
     token: 'none',
-    elevation: 'flat (z=0) — 同 plane、 no separation',
+    elevation: 'flat (z=0) — 同 plane、no separation',
     visualLayer: '同 layer (background と同居)',
     floatiness: '0 (anchored)',
     context: 'reset / technical surface / strict grid / table cell',
   },
   {
     token: 's',
-    elevation: 'slight (z=1) — micro lift、 ほぼ flat',
-    visualLayer: 'hover / focus state hint — 「動きました」 の signal',
+    elevation: 'slight (z=1) — micro lift、ほぼ flat',
+    visualLayer: 'hover / focus state hint — 「動きました」の signal',
     floatiness: '1 (whisper)',
     context: 'sidebar item hover / dropdown 微発光 / chip hover / segmented active',
   },
   {
     token: 'm',
-    elevation: 'medium (z=2) — clear lift、 認識される',
+    elevation: 'medium (z=2) — clear lift、認識される',
     visualLayer: 'card hover / popover layer — content から離れた前景',
     floatiness: '2 (lift)',
     context: 'card hover state / popover / dropdown panel / tooltip',
   },
   {
     token: 'l',
-    elevation: 'high (z=3) — overlay 然、 page から分離',
+    elevation: 'high (z=3) — overlay 然、page から分離',
     visualLayer: 'sheet / drawer layer — page をなぞる overlay',
     floatiness: '3 (float)',
     context: 'side drawer / bottom sheet / overlay panel / focused popover',
   },
   {
     token: 'xl',
-    elevation: 'maximum (z=4) — modal、 page を侵略',
+    elevation: 'maximum (z=4) — modal、page を侵略',
     visualLayer: 'modal / focal layer — 注意を集中させる anchor',
     floatiness: '4 (anchor)',
     context: 'modal dialog / page-blocking overlay / spotlight tour anchor',
@@ -56,9 +56,9 @@ const RUBRIC: readonly RubricItem[] = [
     category: '5 tier discipline',
     criteria: [
       'none + s/m/l/xl の 5 step (5 tier convention の variant: none を special として持つ)',
-      '中央 m が default、 端で発散 (size-feel 認知負荷の下限)',
-      'shadow value は theme で適応 — dark theme で opacity 強め、 light で subtle',
-      '新 step 追加時: visual layer の意味的区別 (z-depth) が必要、 大きさだけで増やさない',
+      '中央 m が default、端で発散 (size-feel 認知負荷の下限)',
+      'shadow value は theme で適応 — dark theme で opacity 強め、light で subtle',
+      '新 step 追加時: visual layer の意味的区別 (z-depth) が必要、大きさだけで増やさない',
     ],
   },
   {
@@ -75,10 +75,10 @@ const RUBRIC: readonly RubricItem[] = [
   {
     category: 'Theme 適応 rubric',
     criteria: [
-      'dark theme: opacity 強め (visible 確保)、 ambient occlusion 寄り',
-      'light theme: opacity 控えめ (subtle)、 outer-glow 寄り',
+      'dark theme: opacity 強め (visible 確保)、ambient occlusion 寄り',
+      'light theme: opacity 控えめ (subtle)、outer-glow 寄り',
       'theme 切替で shadow 値が自動追従 (token が theme で値を持つ)',
-      'WCAG: shadow に頼った visible 階層は不可、 必ず border / contrast でも区別',
+      'WCAG: shadow に頼った visible 階層は不可、必ず border / contrast でも区別',
     ],
   },
   {
@@ -86,7 +86,7 @@ const RUBRIC: readonly RubricItem[] = [
     criteria: [
       'shadow transition は motion-* token (duration / easing) と coordinate',
       'prefers-reduced-motion 環境では transition を無効化 (a11y baseline)',
-      'shadow 自体は静的、 elevation 変化が animate される (hover lift 等)',
+      'shadow 自体は静的、elevation 変化が animate される (hover lift 等)',
       '原則 8 (a11y baseline) の dogfood',
     ],
   },
@@ -108,8 +108,9 @@ export default function Shadow() {
         <h1>Shadow</h1>
         <p class="docs-page-lead">
           5 階層の elevation (none / s / m / l / xl) を <strong>4 axis</strong> (z-depth × 視覚層 ×
-          浮遊感 × context) で operational に articulate。 dark theme では opacity 強め、 light
-          theme では subtle に — token 値が theme 切替で適切な visible に追従。
+          浮遊感 × context) で operational に articulate しています。dark theme では opacity
+          強め、light theme では subtle に調整され、token 値が theme 切替で適切な visible
+          に追従します。
         </p>
       </header>
 
@@ -118,8 +119,9 @@ export default function Shadow() {
         <p class="docs-page-helper">
           各 step を <strong>elevation (z-depth)</strong> × <strong>視覚層 (Visual layer)</strong> ×{' '}
           <strong>浮遊感 (Floatiness scale)</strong> × <strong>context (どこで使うか)</strong> で
-          articulate。 「subtle / medium」 の大きさ表現ではなく{' '}
-          <strong>「どの z-depth に置きたいか」</strong> で judge する rubric ベース選定に shift。
+          articulate しています。「subtle / medium」のような大きさ表現ではなく{' '}
+          <strong>「どの z-depth に置きたいか」</strong> で judge する rubric ベース選定へ shift
+          します。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
@@ -154,7 +156,8 @@ export default function Shadow() {
       <section>
         <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
         <p class="docs-page-helper">
-          shadow 選定 / 新 step 追加 / theme 適応の判断 rubric。 PR review でこの基準と照合する。
+          shadow 選定 / 新 step 追加 / theme 適応の判断 rubric です。PR review
+          でこの基準と照合します。
         </p>
         <dl class="docs-rubric">
           <For each={RUBRIC}>

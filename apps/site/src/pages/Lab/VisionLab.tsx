@@ -13,7 +13,8 @@ export default function VisionLab() {
         <p class="docs-page-eyebrow">Lab</p>
         <h1>Vision input — gesture / camera lab</h1>
         <p class="docs-page-lead">
-          <code>creo-ui-vision</code> の gesture / hand-tracking を mock と実 webcam で試す area。
+          <code>creo-ui-vision</code> の gesture / hand-tracking を mock と実 webcam で試す area
+          です。
         </p>
       </header>
 
@@ -21,11 +22,10 @@ export default function VisionLab() {
         <h2 class="docs-section-title">Gesture-driven Frame morph (Phase 4 mock)</h2>
         <p class="docs-page-helper">
           <code>creo-ui-vision</code> の <strong>mock source</strong> (wave pattern) →{' '}
-          <code>useGesture('wave')</code> →<code>setFrame(next)</code> の binding。 実 webcam
-          は使わず synthetic 信号で実演。
-          <code>HandPinch</code> 位置も mock で円周運動。 →{' '}
-          <A href="/concepts/editor-mode">Editor Mode</A> 経由で keyboard / mouse / gesture / MCP の
-          4 経路統合。
+          <code>useGesture('wave')</code> → <code>setFrame(next)</code> の binding です。実 webcam
+          は使わず synthetic 信号で実演します。<code>HandPinch</code> 位置も mock で円周運動します。
+          → <A href="/concepts/editor-mode">Editor Mode</A> 経由で keyboard / mouse / gesture / MCP
+          の 4 経路を統合しています。
         </p>
         <VisionFrameDemo />
       </section>
@@ -33,10 +33,10 @@ export default function VisionLab() {
       <section>
         <h2 class="docs-section-title">Camera probe (diagnostic)</h2>
         <p class="docs-page-helper">
-          VP / browser が公開している camera の一覧、 取得 stream の解像度、 preview 映像、
-          MediaPipe asset の load 履歴を画面に直接表示。 visionOS Safari で 「 hand 検出されない」
-          等の partial-α 観察時に、 persona camera 経由か / 解像度が model 想定と外れているか /
-          model load が完了しているかを切り分ける。
+          VP / browser が公開している camera の一覧、取得 stream の解像度、preview 映像、MediaPipe
+          asset の load 履歴を画面に直接表示します。visionOS Safari で「hand が検出されない」等の
+          partial-α 観察時に、persona camera 経由か / 解像度が model 想定と外れているか / model load
+          が完了しているかを切り分けられます。
         </p>
         <CameraProbe />
       </section>
@@ -44,23 +44,24 @@ export default function VisionLab() {
       <section>
         <h2 class="docs-section-title">Real MediaPipe demo (Phase 4.5 + P-5 spatial morph)</h2>
         <p class="docs-page-helper">
-          実 webcam + <code>createMediaPipeSource()</code> での hand tracking。{' '}
-          <strong>opt-in</strong> — enable button を押した時点で permission request + MediaPipe
-          Tasks Web SDK (~3MB) を lazy load。 🤏 indicator が <strong>本物の手</strong> の pinch
-          位置に追従、 <strong>左で pinch</strong> → dashboard、 <strong>右で pinch</strong> →
-          reading frame に morph (空間意味付き trigger、 V-6 user-space coords)。 中央帯
-          (x=0.4〜0.6) は <strong>dead-band</strong> で意図しない切替を防止。 raw frame は on-device
-          に閉じる (V-4 不変条件)、 jitter は One-Euro Filter で平滑化済 (default)。
+          実 webcam + <code>createMediaPipeSource()</code> での hand tracking です。{' '}
+          <strong>opt-in</strong> のため、enable button を押した時点で permission request +
+          MediaPipe Tasks Web SDK (~3MB) を lazy load します。🤏 indicator が{' '}
+          <strong>本物の手</strong> の pinch 位置に追従し、<strong>左で pinch</strong> → dashboard、
+          <strong>右で pinch</strong> → reading frame に morph します (空間意味付き trigger、V-6
+          user-space coords)。中央帯 (x=0.4〜0.6) は <strong>dead-band</strong>{' '}
+          で意図しない切替を防止します。raw frame は on-device に閉じ (V-4 不変条件)、jitter は
+          One-Euro Filter で平滑化済です (default)。
         </p>
         <p class="docs-page-helper">
           <strong>Target environments (CV-8)</strong>: この demo は{' '}
-          <strong>Mac / Windows / Linux の desktop browser</strong> 向け。 hand tracking を mouse /
-          keyboard と並ぶ <strong>UI input modality の一つ</strong> として使う想定。{' '}
+          <strong>Mac / Windows / Linux の desktop browser</strong> 向けです。hand tracking を mouse
+          / keyboard と並ぶ <strong>UI input modality の一つ</strong> として使う想定です。{' '}
           <strong>Vision Pro Safari では動きません</strong> — OS が eye+pinch を pointer event
-          として透過提供しているので、 VP page では <code>creo-ui-vision</code>を import せず Frame
-          system + 通常 <code>onClick</code> で同じ UX が成立する (
-          <A href="/concepts/frame-system">Frame system</A> 参照、 vision-cross-platform.md §10
-          Phase A observation log)。
+          として透過提供しているため、VP page では <code>creo-ui-vision</code> を import せず Frame
+          system + 通常 <code>onClick</code> で同じ UX が成立します (
+          <A href="/concepts/frame-system">Frame system</A> 参照、vision-cross-platform.md §10 Phase
+          A observation log)。
         </p>
         <RealMediaPipeDemo />
       </section>
@@ -164,8 +165,8 @@ function RealMediaPipeDemo() {
           <h3 class="docs-mediapipe-prompt-title">Webcam を有効化</h3>
           <ul class="docs-bullet-list">
             <li>カメラへのアクセス許可を求めます (browser native dialog)</li>
-            <li>MediaPipe Tasks Web SDK (~3MB) を jsDelivr CDN から lazy load</li>
-            <li>HandLandmarker を初期化して inference loop 開始</li>
+            <li>MediaPipe Tasks Web SDK (~3MB) を jsDelivr CDN から lazy load します</li>
+            <li>HandLandmarker を初期化して inference loop を開始します</li>
             <li>Raw frame は on-device に閉じます (V-4 contract)</li>
           </ul>
           <fieldset class="docs-mediapipe-delegate">
@@ -503,8 +504,8 @@ function CameraProbe() {
           <h4>MediaPipe asset loads ({assetLoads()?.length})</h4>
           <Show when={assetLoads()?.length === 0}>
             <p class="docs-page-helper">
-              MediaPipe asset 履歴なし。 Real MediaPipe demo を一度 Enable すると fetched
-              履歴が見える。
+              MediaPipe asset 履歴はありません。Real MediaPipe demo を一度 Enable すると fetched
+              履歴が表示されます。
             </p>
           </Show>
           <ul class="docs-bullet-list">

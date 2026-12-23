@@ -44,10 +44,10 @@ export default function Badge() {
   return (
     <ComponentDoc
       title="Badge"
-      lead="pill-shaped status / count / tag。unread count / online status / version number / tag list 等の inline 強調に。6 variant (neutral + 5 semantic)、fully rounded (radius.full)、keyboard 不要。"
+      lead="pill 型のステータス・カウント・タグ表示です。unread count / online status / version number / tag list などの inline 強調に使います。6 種類の variant（neutral + 5 semantic）を備え、fully rounded（radius.full）で keyboard 操作は不要です。"
       playgroundHint={
         <>
-          playground badge の variant (6 種) / text を即時編集できる（padding は{' '}
+          playground badge の variant (6 種) / text を即時編集できます（padding は{' '}
           <code>--_badge-*</code> を自動発見）。
         </>
       }
@@ -90,24 +90,24 @@ export default function Badge() {
       tokens={TOKENS}
       accessibility={[
         <>
-          数字 only の badge (例: unread count) は <code>aria-label="3 件未読"</code>{' '}
-          等の説明を持たせる
+          数字のみの badge（例: unread count）には <code>aria-label="3 件未読"</code>{' '}
+          のような説明を持たせます。
         </>,
         <>
-          装飾 only の badge は <code>aria-hidden="true"</code> でも OK
+          装飾のみの badge は <code>aria-hidden="true"</code> にしても問題ありません。
         </>,
-        'color だけで意味を伝えない (icon + text を併用、例: "Beta" 等の文字)',
-        'interactive ではないので keyboard focus 不要 (button にする場合は別 component)',
+        '色だけで意味を伝えず、icon や text（例: "Beta" などの文字）を併用します。',
+        'interactive ではないため keyboard focus は不要です（button にする場合は別 component を使います）。',
       ]}
       doList={[
-        '短い text (1-3 word、数字、1 行)',
-        'inline で大きさを揃える (font-size: sm 固定)',
-        'semantic variant を意味通り使う (success = positive、error = blocking)',
+        '短い text（1〜3 語、数字、1 行）に留めます。',
+        'inline で大きさを揃えます（font-size: sm 固定）。',
+        'semantic variant は意味通りに使います（success = positive、error = blocking）。',
       ]}
       dontList={[
-        '長い文を入れない (overflow + visual noise)',
-        'interactive にしない (badge は status、button は action)',
-        '6 variant を超える色を作らない (semantic 系 5 + neutral で十分)',
+        '長い文を入れないでください（overflow や visual noise の原因になります）。',
+        'interactive にしないでください（badge は status、button は action です）。',
+        '6 variant を超える色を増やさないでください（semantic 系 5 種 + neutral で十分です）。',
       ]}
       code={CODE}
     />

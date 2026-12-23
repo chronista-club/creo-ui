@@ -72,7 +72,7 @@ flowchart TD
 | `CreoSwitch` | `.creo-switch` / `CreoSwitch` | `S / M` ピル型トグルスイッチ（`Role::Switch`、Space / Enter キー対応） |
 | `CreoSelect` | `.creo-select` | 任意個数の選択肢チップ（7 択以上は `◀ (i/N) ▶` コンパクトステッパーへ自動切替、`.dropdown(open)` 指定時は狭幅 Peek で非選択項目をドロップダウン内へ隠す 1 ライナー `[選択値 ▾]` モード、ROTO ロータリー段数バッジ対応） |
 | `CreoColorSwatch` | color swatch | CSS `#hex`・`rgb()`・`oklch()` を純 Rust で sRGB プレビュー変換するカラースウォッチ |
-| `CreoIcon` | `@chronista-club/creo-ui-icons-web` / `Image(systemName:)` | 公式 Phosphor Icons (`@phosphor-icons/core`, MIT) 256×256 SVG 69 種 (`fill="#000000"`) + 任意バイト列 `Svg::data` ベクタ描画・`Xs..Xl`/`Custom`・`CreoTheme` 着色 |
+| `CreoIcon` | `@chronista-club/creo-ui-icons` / `Image(systemName:)` | 公式 Phosphor Icons (`@phosphor-icons/core`, MIT) 256×256 SVG 69 種 (`fill="#000000"`) + 任意バイト列 `Svg::data` ベクタ描画・`Xs..Xl`/`Custom`・`CreoTheme` 着色 |
 | `CreoSelectableText` | `.creo-text` (selectable) | 読み取り専用複数行折り返しテキスト・ドラッグ範囲選択・ダブルクリック単語選択・ストリーミング追記時選択維持・`Cmd+C` コピー |
 | `CreoTextarea` | `.creo-textarea` | 複数行折り返し入力・日本語 IME・確定単位 Undo/Redo（上限 100 件）・`EnterSubmits` / `NewlineOnEnter` 切替・縦自動スクロール |
 

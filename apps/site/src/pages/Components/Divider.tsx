@@ -68,12 +68,12 @@ export default function Divider() {
       title="Divider"
       lead={
         <>
-          区切り線 — section 間の視覚的境界。 native <code>&lt;hr&gt;</code> + class で a11y 自動
-          (separator role)。 horizontal (default) / vertical、 thin / thick、 spacing 5-step、
-          default / subtle variant。
+          section 間の視覚的な境界を示す区切り線です。native の <code>&lt;hr&gt;</code> に class
+          を付けるだけで a11y（separator role）が自動で確保されます。horizontal（default）/
+          vertical、thin / thick、5 段階の spacing、default / subtle variant に対応しています。
         </>
       }
-      playgroundHint="playground divider の orientation / thickness / spacing / variant を即時編集できる。"
+      playgroundHint="playground divider の orientation / thickness / spacing / variant を即時編集できます。"
       preview={
         <>
           <DividerLivePreview />
@@ -121,15 +121,15 @@ export default function Divider() {
       tokens={TOKENS}
       accessibility={[
         <>
-          native <code>&lt;hr&gt;</code> = <code>role="separator"</code> 自動、 screen reader が
-          "separator" を読む
+          native の <code>&lt;hr&gt;</code> は自動で <code>role="separator"</code> になり、screen
+          reader が "separator" として読み上げます。
         </>,
         <>
-          vertical orientation でも <code>&lt;hr&gt;</code> 推奨 (semantic 維持)
+          vertical 方向でも semantics を維持するため <code>&lt;hr&gt;</code> の使用を推奨します。
         </>,
-        '過度に divider を使わない (3-5 sections 以上は別 layout 検討)',
+        'divider を過度に多用しないでください（3〜5 section 以上になる場合は別の layout を検討します）。',
         <>
-          装飾目的のみなら <code>aria-hidden="true"</code> を付与
+          装飾目的のみの場合は <code>aria-hidden="true"</code> を付与します。
         </>,
       ]}
       code={CODE}

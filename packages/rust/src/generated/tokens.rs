@@ -3,8 +3,7 @@
 // Theme: mint-dark (Creo Design System default).
 
 /// 8-bit-per-channel RGBA color (straight / unpremultiplied alpha)。
-/// `egui::Color32` 等 alpha を扱える色型へはそのまま、
-/// `ratatui::style::Color::Rgb` 等 alpha を持てない型へは RGB channels のみで変換する。
+/// alpha を扱える色型へはそのまま、RGB のみの色型へは RGB channels のみで変換する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rgb {
     pub r: u8,

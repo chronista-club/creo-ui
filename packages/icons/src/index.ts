@@ -1,0 +1,5 @@
+export type { CreoIconProps } from './core/CreoIcon'
+export { CreoIcon } from './core/CreoIcon'
+export type { IconName, IconPrefix, PhosphorWeight } from './core/types'
+export { SHARED, type SharedIconKey } from './generated/catalog'
+export { SYSTEM, type SystemIconKey } from './registry/system'

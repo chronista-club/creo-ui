@@ -60,13 +60,13 @@ export default function Menu() {
       title="Menu (Dropdown)"
       lead={
         <>
-          context-specific action を集約する dropdown menu。 native HTML Popover API (Chrome 114+ /
-          Safari 17+ / Firefox 125+) を base に、 focus trap / outside-click / Esc close を{' '}
-          <strong>browser に任せる</strong> JS-light 実装。 trigger button + popover container +
-          items の 3 part 構成。
+          context-specific action を集約する dropdown menu です。native HTML Popover API (Chrome
+          114+ / Safari 17+ / Firefox 125+) を base に、focus trap / outside-click / Esc close を{' '}
+          <strong>browser に任せる</strong> JS-light 実装です。trigger button + popover container +
+          items の 3 part で構成されます。
         </>
       }
-      playgroundHint="playground menu の section label / separator / destructive item / item label を即時編集できる。"
+      playgroundHint="playground menu の section label / separator / destructive item / item label を即時編集できます。"
       preview={
         <>
           <MenuLivePreview />
@@ -93,8 +93,8 @@ export default function Menu() {
             </div>
           </PreviewGroup>
           <p class="docs-page-helper">
-            ↑ button を click すると popover として open。 Esc / 外 click で close (browser
-            native)。
+            ↑ button を click すると popover として open します。Esc / 外 click で close します
+            (browser native)。
           </p>
         </>
       }
@@ -104,33 +104,36 @@ export default function Menu() {
         <DocSection title="Menu vs Popover vs Dialog">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Menu</strong> — list of action items、 click で 1 つを選んで実行 + close
+              <strong>Menu</strong> — list of action items です。click で 1 つを選んで実行し、close
+              します。
             </li>
             <li>
-              <strong>Popover</strong> — small inline content、 form input や config 等の{' '}
-              <strong>interactive UI</strong> を内包
+              <strong>Popover</strong> — small inline content です。form input や config 等の{' '}
+              <strong>interactive UI</strong> を内包します。
             </li>
             <li>
-              <strong>Dialog</strong> — modal で user 注意を hijack、 重要な決定 (削除確認等)
+              <strong>Dialog</strong> — modal で user 注意を hijack します。重要な決定 (削除確認等)
+              に使います。
             </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          native <code>popover</code> attribute → browser 自動で focus 移動 / Esc close /
-          outside-click close
+          native <code>popover</code> attribute により、browser 自動で focus 移動 / Esc close /
+          outside-click close を行います。
         </>,
         <>
-          trigger button に <code>popovertarget="{'<menu-id>'}"</code>、 menu 側に <code>id</code> +{' '}
-          <code>popover</code> 属性
+          trigger button に <code>popovertarget="{'<menu-id>'}"</code>、menu 側に <code>id</code> +{' '}
+          <code>popover</code> 属性を指定します。
         </>,
-        'arrow navigation は browser 標準では未提供、 必要なら別途 JS',
+        'arrow navigation は browser 標準では未提供のため、必要であれば別途 JS で実装します。',
         <>
-          destructive item は <code>color.semantic.error</code> + 文字 hint (色 only NG)
+          destructive item は <code>color.semantic.error</code> + 文字 hint を併用します (色 only
+          NG)。
         </>,
         <>
-          icon-only trigger は <code>aria-label</code> 必須
+          icon-only trigger には <code>aria-label</code> が必須です。
         </>,
       ]}
       code={CODE}

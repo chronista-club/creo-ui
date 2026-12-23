@@ -55,8 +55,8 @@ export default function EmptyState() {
   return (
     <ComponentDoc
       title="Empty state"
-      lead='data 不在 / 検索結果 0 / 初回 onboarding 等の "何もない状態" を意味あるものに変える UI。 icon + title + description + action(s) の 4 part 構成。 user に「何が起きたか」 + 「次に何ができるか」 を一目で示す、 dead-end でなく opportunity に。'
-      playgroundHint="playground empty state の size / actions / icon / title / description を即時編集できる。"
+      lead="データ不在・検索結果 0 件・初回 onboarding などの「何もない状態」を、意味のある画面に変える UI です。icon + title + description + action(s) の 4 パートで構成し、user に「何が起きたか」と「次に何ができるか」を一目で伝えて、行き止まりではなく次の行動への入口にします。"
+      playgroundHint="playground empty state の size / actions / icon / title / description を即時編集できます。"
       preview={
         <>
           <EmptyStateLivePreview />
@@ -67,7 +67,7 @@ export default function EmptyState() {
             </div>
             <h3 class="creo-empty-state-title">No projects yet</h3>
             <p class="creo-empty-state-description">
-              最初の project を作って始めましょう。 token / component / docs を一元管理できます。
+              最初の project を作って始めましょう。token / component / docs を一元管理できます。
             </p>
             <div class="creo-empty-state-actions">
               <button type="button" class="creo-btn" data-variant="primary">
@@ -102,7 +102,7 @@ export default function EmptyState() {
             </div>
             <h3 class="creo-empty-state-title">Welcome to creo-ui</h3>
             <p class="creo-empty-state-description">
-              token-driven な multi-platform design system。 まず Foundations から見るか、 直接
+              token-driven な multi-platform design system です。まず Foundations から見るか、直接
               Components catalog を探索できます。
             </p>
             <div class="creo-empty-state-actions">
@@ -122,26 +122,31 @@ export default function EmptyState() {
         <DocSection title="3 use cases">
           <ul class="docs-bullet-list">
             <li>
-              <strong>First-time</strong> — まだ何もない、 onboarding を兼ねる "Create" CTA
+              <strong>First-time</strong> — まだデータがない初回状態で、onboarding を兼ねて "Create"
+              CTA を提示します。
             </li>
             <li>
-              <strong>Search no result</strong> — 検索 hit 0、 "Clear filters" or "再検索" を促す
+              <strong>Search no result</strong> — 検索結果が 0 件のときに、"Clear filters"
+              や「再検索」を促します。
             </li>
             <li>
-              <strong>Error / unauthorized</strong> — 接続失敗 / 権限なし、 retry or contact CTA
+              <strong>Error / unauthorized</strong> — 接続失敗や権限不足のときに、retry や contact
+              の CTA を提示します。
             </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          icon は <code>aria-hidden="true"</code>、 状態は title + description で text 伝達
+          icon には <code>aria-hidden="true"</code> を付け、状態は title + description の text
+          で伝えます。
         </>,
         <>
-          title は <code>&lt;h3&gt;</code> 等の heading で document hierarchy 維持
+          title には <code>&lt;h3&gt;</code> などの heading を使用して document hierarchy
+          を維持します。
         </>,
-        'action は最大 2 button (primary + secondary)、 多すぎる選択肢は decision fatigue',
-        '"何もない" の state は user の current intent を理解した提案文を提示',
+        'action は最大 2 button（primary + secondary）までに留めます。選択肢が多すぎると判断疲れを招きます。',
+        '「何もない」状態では、user の現在の意図に沿った次の提案文を提示します。',
       ]}
       code={CODE}
     />
@@ -154,7 +159,7 @@ function EmptyStateLivePreview() {
   const [icon, setIcon] = createSignal('📁')
   const [title, setTitle] = createSignal('No projects yet')
   const [description, setDescription] = createSignal(
-    '最初の project を作って始めましょう。 token / component / docs を一元管理できます。',
+    '最初の project を作って始めましょう。token / component / docs を一元管理できます。',
   )
 
   const binders = [

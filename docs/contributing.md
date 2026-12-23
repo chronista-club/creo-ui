@@ -28,10 +28,10 @@ xs  /  s  /  m  /  l  /  xl
 
 ## Token 追加・変更 flow
 
-1. **SSOT は `tokens/**/*.json`** のみ。 platform 別 generated 出力 (`packages/core/dist/`, `packages/swift/Sources/CreoUI/Generated/`, `packages/rust/src/generated/`) を直接編集してはいけない。
+1. **SSOT はテーマが `protocol/themes/*.kdl`、それ以外の定数トークンが `tokens/**/*.json`**。`tokens/color/themes/*.json` は `bun run build:protocol`（`bun run build` の先頭で自動実行）により `protocol/themes/*.kdl` から生成されるため手編集禁止。同様に platform 別 generated 出力 (`packages/core/dist/`, `packages/swift/Sources/CreoUI/Generated/`, `packages/rust/src/generated/`) も直接編集してはいけない。
 2. **Issue は creo-memories** で管理: タスク・TODO として起票し、 PR と pair にする (GitHub Issues は無効化済)。
 3. branch naming は `<stage>/<slug>` 形式（`wip/<slug>` → `review/<slug>`、PR base は `nightly`）。
-4. `tokens/<category>/<file>.json` を編集。 DTCG 準拠を維持、 3 階層まで dot-notation。
+4. テーマ変更時は `protocol/themes/*.kdl`、それ以外は `tokens/<category>/<file>.json` を編集。 DTCG 準拠を維持、 3 階層まで dot-notation。
 5. **`bun run build` で全 platform 出力を再生成**。 Swift / Rust の generated は **commit 対象** (consumer は generated 前提で build する)、 Web の `packages/core/dist/` は **gitignore** (npm publish workflow が再生成)。
 6. `bun run typecheck && bun run lint && bun run test:runtime && bun run test:transforms && bun run health` を通す。
 7. PR description に memory ID (creo-memories) を記載。
@@ -44,7 +44,7 @@ token name 変更 (例: v0.17 で `sm/md/lg` → `s/m/l`) は **ecosystem 全層
 
 ### Layer A: SSOT (source of truth)
 
-- [ ] `tokens/**/*.json` を編集 (token name + value + $description)
+- [ ] テーマ変更時は `protocol/themes/*.kdl`、それ以外は `tokens/**/*.json` を編集 (token name + value + $description)
 - [ ] tokens 内 cross-reference (`{margin.lg}` 等) も同 rename
 
 ### Layer B: Generated outputs (build で再生成、 commit 必要)
@@ -67,7 +67,7 @@ token name 変更 (例: v0.17 で `sm/md/lg` → `s/m/l`) は **ecosystem 全層
 
 ### Layer D: Documentation (Living docs sync、 原則 07)
 
-- [ ] `packages/{core,swift,rust,gpui,editor-host,frame,layout,icons-web,vision}/README.md` — consumer 入口
+- [ ] `packages/{core,swift,rust,gpui,inspector,editor-host,frame,layout,rhythm,icons,vision}/README.md` — consumer 入口
 - [ ] `apps/site/src/pages/Components/*.tsx` — component 仕様の単一正本（`bun run check:drift` で検証）
 - [ ] `docs/design/*.md` — ADR / design 文書
 - [ ] `docs/migration/*.md` — migration guide

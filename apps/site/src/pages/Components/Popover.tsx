@@ -74,14 +74,14 @@ export default function Popover() {
       title="Popover"
       lead={
         <>
-          inline interactive content panel — config / preview / form 等の "click で開く小さな UI"。
-          native HTML Popover API (Chrome 114+ / Safari 17+ / Firefox 125+) base、 focus trap / Esc
-          / outside-click は browser 自動。 Tooltip と異なり <strong>interactive</strong>
-          (内部 button / link / form OK)、 Dialog と異なり <strong>非 modal</strong>
-          (background interaction blocked しない)。
+          inline interactive content panel — config / preview / form 等の "click で開く小さな UI"
+          です。native HTML Popover API (Chrome 114+ / Safari 17+ / Firefox 125+) base で、focus
+          trap / Esc / outside-click は browser が自動処理します。Tooltip と異なり{' '}
+          <strong>interactive</strong> (内部 button / link / form OK) で、Dialog と異なり{' '}
+          <strong>非 modal</strong> (background interaction を block しません)。
         </>
       }
-      playgroundHint="playground popover の size / header / footer / title / body を即時編集できる。"
+      playgroundHint="playground popover の size / header / footer / title / body を即時編集できます。"
       preview={
         <>
           <PopoverLivePreview />
@@ -137,30 +137,31 @@ export default function Popover() {
         <DocSection title="Popover vs Tooltip vs Dialog">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Popover</strong> — interactive (form / button)、 non-modal、 多行 OK
+              <strong>Popover</strong> — interactive (form / button) で non-modal、多行 OK です。
             </li>
             <li>
-              <strong>Tooltip</strong> — 非 interactive、 hover/focus で出る短い text 補足
+              <strong>Tooltip</strong> — 非 interactive で、hover/focus で出る短い text 補足です。
             </li>
             <li>
-              <strong>Dialog</strong> — modal で background block、 重要決定 (削除確認等)
+              <strong>Dialog</strong> — modal で background を block します。重要決定 (削除確認等)
+              に使います。
             </li>
           </ul>
         </DocSection>
       }
       accessibility={[
         <>
-          native <code>popover</code> attribute → focus 移動 / Esc close / outside-click close が
-          browser 自動
+          native <code>popover</code> attribute により、focus 移動 / Esc close / outside-click close
+          が browser で自動処理されます。
         </>,
         <>
-          trigger に <code>popovertarget</code>、 popover 側に <code>id</code> + 属性
+          trigger に <code>popovertarget</code>、popover 側に <code>id</code> + 属性を指定します。
         </>,
         <>
-          title は <code>&lt;h3&gt;</code> 等の semantic heading で hierarchy 維持
+          title は <code>&lt;h3&gt;</code> 等の semantic heading で hierarchy を維持します。
         </>,
-        'focus は trigger → popover 内へ自動移動、 close 時は trigger に戻る',
-        '長 content (画面 60%+) なら drawer / dialog を検討',
+        'focus は trigger → popover 内へ自動移動し、close 時は trigger に戻ります。',
+        '長 content (画面 60%+) の場合は drawer / dialog を検討してください。',
       ]}
       code={CODE}
     />

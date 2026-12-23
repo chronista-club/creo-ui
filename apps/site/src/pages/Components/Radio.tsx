@@ -68,12 +68,12 @@ export default function Radio() {
       title="Radio"
       lead={
         <>
-          排他選択 (同 group で 1 つのみ) の form input。 同 <code>name</code> 属性を持つ radio が
-          group を成す。 <code>accent-color</code> で brand 色に染める。 同等代替の{' '}
-          <code>creo-segmented</code> も別途あり (toggle group の見た目)。
+          排他選択 (同 group で 1 つのみ) の form input です。同 <code>name</code> 属性を持つ radio
+          が group を成します。<code>accent-color</code> で brand 色に染めます。同等代替の{' '}
+          <code>creo-segmented</code> も別途あります (toggle group の見た目)。
         </>
       }
-      playgroundHint="playground radio の checked / disabled / label を即時編集できる（group 全体は scope 大のため single radio で示す）。"
+      playgroundHint="playground radio の checked / disabled / label を即時編集できます（group 全体は scope が大きいため single radio で示しています）。"
       preview={
         <>
           <RadioLivePreview />
@@ -107,14 +107,16 @@ export default function Radio() {
       tokens={TOKENS}
       accessibility={[
         <>
-          同 <code>name</code> で group 化、 keyboard arrow keys で同 group 内移動 (native)
+          同 <code>name</code> で group 化し、keyboard arrow keys で同 group 内を移動できます
+          (native)。
         </>,
         <>
-          group 全体に <code>&lt;fieldset&gt;</code> + <code>&lt;legend&gt;</code> で見出しを (推奨)
+          group 全体に <code>&lt;fieldset&gt;</code> + <code>&lt;legend&gt;</code>{' '}
+          で見出しを付けることを推奨します。
         </>,
-        'Tab は group 単位 (group に入る/出る)、 group 内は arrow で navigate (native)',
-        'Space で activate (focus 中の radio が selected)',
-        '必ず 1 つは selected を default で持たせる (none = unsubmitted form)',
+        'Tab は group 単位 (group に入る/出る) で移動し、group 内は arrow で navigate します (native)。',
+        'Space で activate します (focus 中の radio が selected になります)。',
+        '必ず 1 つは selected を default で持たせてください (none = unsubmitted form)。',
       ]}
       code={CODE}
     />

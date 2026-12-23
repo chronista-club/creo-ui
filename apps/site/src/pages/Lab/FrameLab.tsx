@@ -13,7 +13,7 @@ export default function FrameLab() {
         <h1>Frame & Gaze — 3D Frame lab</h1>
         <p class="docs-page-lead">
           <code>creo-ui-frame</code> の <code>FrameProvider</code> / <code>FrameSlot</code> /{' '}
-          <code>setFrame</code> と gaze (視線) を実 runtime で試す area。
+          <code>setFrame</code> と gaze (視線) を実 runtime で試す area です。
         </p>
       </header>
 
@@ -21,9 +21,9 @@ export default function FrameLab() {
         <h2 class="docs-section-title">Frame system demo (Phase 3)</h2>
         <p class="docs-page-helper">
           <code>creo-ui-frame</code> の <code>FrameProvider</code> + <code>FrameSlot</code> +{' '}
-          <code>useFrame()</code> で 2 frame (dashboard / reading) を切替。 同 DOM 保持で transform
-          / opacity が CSS transition で morph。 →{' '}
-          <A href="/concepts/frame-system">Frame system 概念</A> も参照。
+          <code>useFrame()</code> で 2 frame (dashboard / reading) を切替えます。同 DOM 保持で
+          transform / opacity が CSS transition で morph します。→{' '}
+          <A href="/concepts/frame-system">Frame system 概念</A> も参照してください。
         </p>
         <FrameDemo />
       </section>
@@ -31,10 +31,11 @@ export default function FrameLab() {
       <section>
         <h2 class="docs-section-title">Gaze (視線 / horizon) Live Preview — F-4</h2>
         <p class="docs-page-helper">
-          <code>Frame.gaze</code> + <code>useFrame().setGaze</code> の実 runtime。 stage を掴んで
-          注視点を動かす (ドラッグ) か、 <kbd>Ctrl+Shift+G</kbd> / 鉛筆 toggle で Editor Mode ON →
-          パネルの slider (消失点 X / 水平線 Y / perspective) で精密調整できる (双方向 sync)。 →{' '}
-          <A href="/concepts/frame-system">F-4 視線の概念</A> も参照。
+          <code>Frame.gaze</code> + <code>useFrame().setGaze</code> の実 runtime です。stage
+          を掴んで注視点を動かす (ドラッグ) か、<kbd>Ctrl+Shift+E</kbd> / 鉛筆 toggle で Editor Mode
+          を ON にすると、接続した外部 <code>creo-inspector</code> 等の slider (消失点 X / 水平線 Y
+          / perspective) で精密調整できます (双方向 sync)。→{' '}
+          <A href="/concepts/frame-system">F-4 視線の概念</A> も参照してください。
         </p>
         <GazeLivePreview />
       </section>
@@ -44,20 +45,21 @@ export default function FrameLab() {
           Spatial 3D model in Frame slot (Phase B-spatial-web、 visionOS 26)
         </h2>
         <p class="docs-page-helper">
-          HTML <code>&lt;model&gt;</code> element (Apple WebKit、 visionOS 26 で実装) を FrameSlot
-          内に配置。 <strong>visionOS Safari では物理 3D entity</strong> として render され
-          pinch-and-drag で rotate 可能、{' '}
+          HTML <code>&lt;model&gt;</code> element (Apple WebKit、visionOS 26 で実装) を FrameSlot
+          内に配置しています。<strong>visionOS Safari では物理 3D entity</strong> として render され
+          pinch-and-drag で rotate 可能で、{' '}
           <strong>
             他 browser では子の <code>&lt;img&gt;</code> が graceful fallback
           </strong>{' '}
-          として表示される。 同じ web markup で 「VP では literal 3D、 desktop では平面 image」
-          を実現するのが Apple の progressive enhancement 流儀。
+          として表示されます。同じ web markup で「VP では literal 3D、desktop では平面
+          image」を実現するのが Apple の progressive enhancement 流儀です。
         </p>
         <p class="docs-page-helper">
-          Frame system <strong>F-3 (depth metaphor multi-platform)</strong> の web 実装例 — protocol
-          (FrameSlot) は変えず、 representation だけが platform 能力で richer に。 dashboard /
-          reading button で frame morph すると、 <code>&lt;model&gt;</code> entity も spatial に
-          移動する (CSS transform は VP の <code>&lt;model&gt;</code> render にも適用される)。
+          Frame system <strong>F-3 (depth metaphor multi-platform)</strong> の web 実装例です —
+          protocol (FrameSlot) は変えず、representation だけが platform 能力で richer
+          になります。dashboard / reading button で frame morph すると、<code>&lt;model&gt;</code>{' '}
+          entity も spatial に移動します (CSS transform は VP の <code>&lt;model&gt;</code> render
+          にも適用されます)。
         </p>
         <ModelInFrameDemo />
       </section>

@@ -36,7 +36,8 @@ const DECISIONS = [
   {
     id: 'D-7',
     topic: 'Mode toggle',
-    decision: '手動のみ (keyboard / floating button / programmatic API / MCP)、 自動 ON なし',
+    decision:
+      '手動のみ (keyboard / app toggle / programmatic API / Editor Link・MCP)、 自動 ON なし',
   },
   { id: 'D-8', topic: 'Mode OFF の挙動', decision: 'Editor Layer 完全不可視、 field 値は保持' },
   {
@@ -69,95 +70,107 @@ export default function EditorMode() {
         <p class="docs-page-eyebrow">Concepts</p>
         <h1>Editor Mode protocol</h1>
         <p class="docs-page-lead">
-          Creo ecosystem の任意の app において、 mutable な field を「選んで live 編集」 できる
-          ユニバーサルな UI 状態。 Studio / DevEditor 等の instance ではなく、 全 app が持つ
-          <strong> mode (状態)</strong>。 schema は creo-ui が owner、 runtime 実装は consumer (
-          <code>@chronista-club/creo-ui-editor-host</code> for Web、 将来 Swift / Rust)。
+          Creo ecosystem の任意の app において、mutable な field を「選んで live
+          編集」できるユニバーサルな UI 状態です。Studio / DevEditor 等の instance ではなく、全 app
+          が持つ <strong>mode (状態)</strong> です。schema は creo-ui が owner となり、runtime
+          実装は consumer 側が担います (<code>@chronista-club/creo-ui-editor-host</code> for
+          Web、将来 Swift / Rust)。
         </p>
       </header>
 
       <section>
         <h2 class="docs-section-title">何を解決するか</h2>
         <p class="docs-page-helper">
-          多くの app は「設定画面」 や「dev tools」 を別 page として持つ。 これは:
+          多くの app は「設定画面」や「dev tools」を別 page
+          として持ちます。これには次のような課題があります:
         </p>
         <ul class="docs-bullet-list">
-          <li>page 切替の cognitive break — 実装中の content から離れて設定画面に行き、 戻る</li>
-          <li>app ごとに異なる UX — 同じ意味の設定なのに app A と B で UI が違う</li>
-          <li>AI agent 不在 — 人間の hand-driven UI で agent が field を触れない</li>
+          <li>
+            page 切替の cognitive break — 実装中の content
+            から離れて設定画面に行き、戻る手間が発生します
+          </li>
+          <li>app ごとに異なる UX — 同じ意味の設定なのに app A と B で UI が違います</li>
+          <li>AI agent 不在 — 人間の hand-driven UI のため agent が field を触れません</li>
         </ul>
         <p class="docs-page-helper">
-          Editor Mode はこれを <strong>universal overlay protocol</strong> として解決:
+          Editor Mode はこれを <strong>universal overlay protocol</strong> として解決します:
         </p>
         <ul class="docs-bullet-list">
           <li>
-            Content layer の上に <strong>4 方向 overlay</strong> として展開 — 別 page に行かない
+            Content layer の上に <strong>4 方向 overlay</strong> として展開します — 別 page
+            に移動しません
           </li>
           <li>
-            field 宣言と layout を <strong>schema として規定</strong> — 全 app で同じ操作感
+            field 宣言と layout を <strong>schema として規定</strong>します — 全 app
+            で同じ操作感になります
           </li>
-          <li>同 protocol を MCP で expose — AI agent が同じく field 操作可能</li>
+          <li>同 protocol を MCP で expose します — AI agent も同じく field を操作できます</li>
         </ul>
       </section>
 
       <Decision number="D-1" title="Editor の粒度 — Mode であって Instance ではない">
         <h3>Why</h3>
         <p>
-          「Studio」 「DevEditor」 等の <strong>instance 命名</strong> は app ごとに分裂を招く。
-          Studio の Editor と DevEditor の Editor が「似てるけど違う」 と分岐すると、
-          共通体験が崩壊する。 また AI agent 視点でも instance ごとに違う protocol
-          を学習する負債が出る。
+          「Studio」「DevEditor」等の <strong>instance 命名</strong> は app ごとに分裂を招きます。
+          Studio の Editor と DevEditor の Editor が「似ているけど違う」と分岐すると、
+          共通体験が崩壊します。また AI agent 視点でも instance ごとに違う protocol
+          を学習する負債が出ます。
         </p>
         <h3>How it shows up</h3>
         <p>
-          creo-ui は <code>EditorMode</code> 1 概念のみ規定。 各 app は「Editor Mode を持つ」
-          と表現するだけで、 UI / protocol / MCP API は共通。 instance 名 (Studio など) を Editor
-          の修飾子に使うのを禁止。
+          creo-ui は <code>EditorMode</code> の 1 概念のみを規定します。各 app は「Editor Mode
+          を持つ」と表現するだけで、UI / protocol / MCP API は共通になります。instance 名 (Studio
+          など) を Editor の修飾子に使うことは禁止しています。
         </p>
       </Decision>
 
       <Decision number="D-6" title="非侵襲性 — Content を一切触らない">
         <h3>Why</h3>
         <p>
-          Editor Layer が Content の座標を変えると 「Editor ON にしたら layout が崩れた」
-          という最悪の体験。 dev tools が「触ると壊れる」 場所になり、 開発者 / designer が Editor
-          Mode を恐れる。 結果、 機能が使われない。
+          Editor Layer が Content の座標を変えると「Editor ON にしたら layout
+          が崩れた」という最悪の体験になります。dev tools が「触ると壊れる」場所になり、開発者 /
+          designer が Editor Mode を恐れるようになります。結果として機能が使われなくなります。
         </p>
         <h3>How it shows up</h3>
         <p>
-          Editor Layer は <strong>position: fixed の overlay のみ</strong>。 Content Layer の DOM /
-          z-index / scroll を一切変更しない。 ON / OFF を切替えても Content の reflow ゼロ。
-          詳しくは <A href="/concepts/layers">Layers</A>。
+          Editor Layer は <strong>position: fixed の overlay のみ</strong> で構成します。Content
+          Layer の DOM / z-index / scroll を一切変更しません。ON / OFF を切替えても Content の
+          reflow はゼロです。詳しくは <A href="/concepts/layers">Layers</A> を参照してください。
         </p>
       </Decision>
 
-      <Decision number="D-7" title="Mode toggle — 手動のみ、 自動 ON なし">
+      <Decision number="D-7" title="Mode toggle — 手動のみ、自動 ON なし">
         <h3>Why</h3>
         <p>
-          自動 ON (例: dev 環境で常時 ON) は 「いつのまにか UI が変わってる」 という驚きを生む。 AI
-          agent の操作で勝手に ON になるのも危険 — 編集してるつもりの無い user の content を
-          意図せず変える事故が起きる。
+          自動 ON (例: dev 環境で常時 ON) は「いつのまにか UI
+          が変わっている」という驚きを生みます。AI agent の操作で勝手に ON
+          になるのも危険で、編集しているつもりの無い user の content
+          を意図せず変えてしまう事故が起きます。
         </p>
         <h3>How it shows up</h3>
         <p>
-          ON 経路は明示的 4 つのみ: keyboard shortcut (<code>Ctrl+Shift+E</code>)、 floating
-          button、 programmatic <code>host.mode.enable()</code>、 MCP <code>editor_mode_enter</code>
-          。 dev / production 区別なし、 user 意思のみで切替。
+          ON 経路は明示的な操作のみです: keyboard shortcut (<code>Ctrl+Shift+E</code>)、app 側の
+          toggle UI（docs site では <code>&lt;EditorModeToggle /&gt;</code>）、programmatic{' '}
+          <code>host.enable()</code>（Console REPL の <code>window.creoEditor.mode.enable()</code>{' '}
+          とは異なり <code>EditorHost</code> 本体は直下の <code>host.enable()</code> を呼びます）、
+          外部 <code>creo-inspector</code> / MCP (<code>host.mcp.enable()</code>)。dev / production
+          の区別はなく、user の意思のみで切替えます。
         </p>
       </Decision>
 
       <Decision number="D-11" title="Protocol owner — creo-ui が schema、 consumer が runtime">
         <h3>Why</h3>
         <p>
-          Schema (field 宣言、 layout 規約、 MCP API) を creo-ui が独占的に決めることで、 platform
-          横断の 一貫性を担保。 runtime 実装は platform に最適化したい (Web は SolidJS、 Swift は
-          SwiftUI、 Rust は ratatui) ので consumer 側が持つ。
+          Schema (field 宣言、layout 規約、MCP API) を creo-ui が独占的に決めることで、platform
+          横断の一貫性を担保します。runtime 実装は platform に最適化したい (Web は SolidJS、Swift は
+          SwiftUI、Rust は ratatui) ため、consumer 側が持ちます。
         </p>
         <h3>How it shows up</h3>
         <p>
-          creo-ui repo: <code>tokens/editor-mode/</code> + <code>docs/design/editor-mode.md</code>。
-          Web runtime: <code>packages/editor-host/</code> (@chronista-club/creo-ui-editor-host
-          npm)。 Swift / Rust runtime: 将来別 package。
+          creo-ui repo は <code>tokens/editor-mode/</code> + <code>docs/design/editor-mode.md</code>{' '}
+          を管理します。Web runtime は <code>packages/editor-host/</code>{' '}
+          (@chronista-club/creo-ui-editor-host npm) として提供し、Swift / Rust runtime は将来別
+          package として展開します。
         </p>
       </Decision>
 
@@ -200,10 +213,11 @@ export default function EditorMode() {
           実装 — @chronista-club/creo-ui-editor-host (Web reference)
         </h2>
         <p class="docs-page-helper">
-          SolidJS で書かれた Web reference runtime。 <code>EditorHostProvider</code> +{' '}
-          <code>EditorLayer</code> +<code>bind()</code> + Console REPL (
-          <code>window.creoEditor</code>) + Auto-discover + URL share + Cross-tab sync を提供。{' '}
-          <A href="/lab/editor">Playground</A> で実演。
+          SolidJS で書かれた Web reference runtime です。<code>EditorHostProvider</code> + Headless
+          な選択・ホバー枠を描く <code>EditorLayer</code> + <code>bind()</code> + Console REPL (
+          <code>window.creoEditor</code>) + Auto-discover + URL share + Cross-tab sync + 外部調整 UI
+          （<code>creo-inspector</code> 等）と繋ぐ <code>Editor Link</code> を提供しています。
+          <A href="/lab/editor">Playground</A> で実演しています。
         </p>
         <pre class="docs-code">
           <code>{`import { EditorHostProvider, EditorLayer, bind, number, cssVarNumberTarget } from '@chronista-club/creo-ui-editor-host'

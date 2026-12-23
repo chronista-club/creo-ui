@@ -21,7 +21,8 @@ const PROPS = [
     attr: 'aria-live',
     values: '"assertive" / "polite"',
     def: 'assertive (推奨)',
-    meaning: 'error は緊急性高い、 polite では assertive なし、 assertive で割り込み',
+    meaning:
+      'error は緊急性が高いため、assertive で割り込んで読み上げます（polite では即時通知されません）。',
   },
   {
     attr: 'data-size',
@@ -77,14 +78,15 @@ export default function ErrorBoundary() {
       title="Error boundary"
       lead={
         <>
-          状態 polish primitive — semantic error 色 (subtle bg + text) と brand identity (primary
-          subtle + family border) の <strong>dual layer</strong> で「壊れたが、 まだ Creo」 を
-          articulate。 purely error-tinted は anonymity、 brand layer を残すことで Creo ecosystem
-          internal の error と認識される。 詳細は <A href="/foundations/principles">Principles</A>{' '}
-          原則 5 (Multi-platform parity) と原則 8 (a11y baseline)。
+          エラー状態を整える primitive です。semantic error 色（subtle bg + text）と brand identity
+          （primary subtle + family border）の <strong>dual layer</strong> により、「壊れたが、まだ
+          Creo の中にある」ことを表現します。純粋な error 色だけにすると匿名化してしまうため、brand
+          layer を残すことで Creo ecosystem 内部の error であると認識できるようにしています。詳細は{' '}
+          <A href="/foundations/principles">Principles</A> の原則 5（Multi-platform parity）と原則
+          8（a11y baseline）を参照してください。
         </>
       }
-      playgroundHint="playground error boundary の size / technical detail / title / reason を即時編集できる。"
+      playgroundHint="playground error boundary の size / technical detail / title / reason を即時編集できます。"
       preview={
         <>
           <ErrorBoundaryLivePreview />
@@ -154,41 +156,42 @@ export default function ErrorBoundary() {
       tokens={TOKENS}
       accessibility={[
         <>
-          <code>role="alert"</code> 必須 — screen reader が即座に announce
+          <code>role="alert"</code> は必須です。screen reader が即座に announce します。
         </>,
         <>
-          <code>aria-live="assertive"</code> (default) — error は緊急性高い、 polite だと screen
-          reader 読み上げが遅延。 inline で軽い retry 可能 error は <code>aria-live="polite"</code>{' '}
-          も可
+          <code>aria-live="assertive"</code>（default）— error は緊急性が高いため、polite
+          だと読み上げが遅延します。inline で軽く retry できる error には{' '}
+          <code>aria-live="polite"</code> も使えます。
         </>,
         <>
-          retry button は keyboard reachable (<code>creo-btn</code> の <code>:focus-visible</code>{' '}
-          policy が apply、 詳細は <A href="/foundations/focus-ring">Focus Ring</A>)
+          retry button は keyboard で到達可能にします（<code>creo-btn</code> の{' '}
+          <code>:focus-visible</code> policy が適用されます。詳細は{' '}
+          <A href="/foundations/focus-ring">Focus Ring</A> を参照してください）。
         </>,
         <>
-          technical detail は collapsible (<code>&lt;details&gt;</code>) で default closed、 dev
-          mode のみ open
+          technical detail は折りたたみ（<code>&lt;details&gt;</code>
+          ）にして初期状態では閉じ、dev mode のみ開くようにします。
         </>,
-        'color contrast は semantic-error-text が semantic-error-subtle bg 上で WCAG AAA 確保 (8 theme 全部)',
+        'color contrast は semantic-error-text が semantic-error-subtle bg 上で WCAG AAA を確保しています（全 8 theme 共通）。',
       ]}
       afterAccessibility={
         <DocSection title="設計規約">
           <ul class="docs-bullet-list">
             <li>
-              <strong>Dual layer aesthetic</strong> — semantic error (assertive) + brand identity
-              (whisper) で「壊れたが、 まだ Creo」 を articulate
+              <strong>Dual layer aesthetic</strong> — semantic error（assertive）と brand identity
+              （whisper）の組み合わせで「壊れたが、まだ Creo」であることを表現します。
             </li>
             <li>
-              <strong>Recovery affordance 必須</strong> — error だけでなく retry / reload / report
-              の CTA を articulate (user が次の action を取れる状態に戻す)
+              <strong>Recovery affordance 必須</strong> — error の表示だけでなく、retry / reload /
+              report の CTA を用意し、user が次の action を取れる状態に戻せるようにします。
             </li>
             <li>
-              <strong>Reason は読みやすく</strong> — technical detail は detail 内 collapsible
-              に隔離、 一次 reason は user-facing language で
+              <strong>Reason は読みやすく</strong> — technical detail は detail
+              内の折りたたみ領域に隔離し、一次的な理由は user 向けの言葉で読みやすく伝えます。
             </li>
             <li>
-              inline error と page-blocking error を size で articulate (s / m / l = inline /
-              default / blocking)
+              inline error と page-blocking error を size で明確に区別します（s / m / l = inline /
+              default / blocking）。
             </li>
           </ul>
         </DocSection>

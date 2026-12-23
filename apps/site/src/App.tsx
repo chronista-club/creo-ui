@@ -29,7 +29,14 @@ function Root(props: { children?: JSX.Element }) {
 }
 
 const Home = lazy(() => import('./pages/Home'))
+const Ecosystem = lazy(() => import('./pages/Ecosystem'))
 const Stub = lazy(() => import('./pages/Stub'))
+
+const PackagesIndex = lazy(() => import('./pages/Packages/index'))
+const PackagesShells = lazy(() => import('./pages/Packages/Shells'))
+const PackagesRhythm = lazy(() => import('./pages/Packages/Rhythm'))
+const PackagesCharacter = lazy(() => import('./pages/Packages/Character'))
+const PackagesNative = lazy(() => import('./pages/Packages/Native'))
 
 const Principles = lazy(() => import('./pages/Foundations/Principles'))
 const Color = lazy(() => import('./pages/Foundations/Color'))
@@ -94,6 +101,7 @@ const FrameLab = lazy(() => import('./pages/Lab/FrameLab'))
 const VisionLab = lazy(() => import('./pages/Lab/VisionLab'))
 const LayoutLab = lazy(() => import('./pages/Lab/LayoutLab'))
 const FrameNestLab = lazy(() => import('./pages/Lab/FrameNestLab'))
+const CharacterLab = lazy(() => import('./pages/Lab/CharacterLab'))
 const GettingStarted = lazy(() => import('./pages/GettingStarted'))
 
 function RedirectToEditorLab() {
@@ -107,7 +115,13 @@ const Router = createRouter({
   base: '/creo-ui',
   routes: [
     { path: '/', component: Home },
+    { path: '/ecosystem', component: Ecosystem },
     { path: '/getting-started', component: GettingStarted },
+    { path: '/packages', component: PackagesIndex },
+    { path: '/packages/shells', component: PackagesShells },
+    { path: '/packages/rhythm', component: PackagesRhythm },
+    { path: '/packages/character', component: PackagesCharacter },
+    { path: '/packages/native', component: PackagesNative },
     { path: '/foundations', component: Principles },
     { path: '/foundations/principles', component: Principles },
     { path: '/foundations/color', component: Color },
@@ -170,6 +184,7 @@ const Router = createRouter({
     { path: '/lab/frame-nest', component: FrameNestLab },
     { path: '/lab/vision', component: VisionLab },
     { path: '/lab/layout', component: LayoutLab },
+    { path: '/lab/character', component: CharacterLab },
     { path: '/playground', component: RedirectToEditorLab },
     { path: '*404', component: Stub },
   ],
