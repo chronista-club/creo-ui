@@ -86,9 +86,9 @@ const PACKAGES = [
   {
     dir: 'packages/rust',
     name: 'creo-ui (crates.io)',
-    version: 'v0.12.0',
+    version: 'v0.13.0',
     platform: 'Rust',
-    role: 'トークン定数・8 CreoTheme・opt-in kdl feature（既定 zero-dep）',
+    role: 'トークン定数・10 CreoTheme・opt-in kdl feature（既定 zero-dep）',
     href: '/packages/native',
   },
   {

@@ -30,7 +30,7 @@ bun add @chronista-club/creo-character        # CreoPersona v1 (SVG / Three / So
   rust: {
     label: 'Rust',
     code: `# Cargo.toml
-creo-ui = "0.12.0"            # zero-dep tokens + 8 CreoTheme
+creo-ui = "0.13.0"            # zero-dep tokens + 10 CreoTheme
 # opt-in: features = ["kdl"]  # KDL theme parser`,
   },
 }
