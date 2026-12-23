@@ -121,8 +121,8 @@ mod tests {
     }
 
     #[test]
-    fn all_eight_themes_are_generated_and_match_mint_dark_baseline() {
-        assert_eq!(CreoTheme::ALL.len(), 8);
+    fn all_themes_are_generated_and_match_mint_dark_baseline() {
+        assert_eq!(CreoTheme::ALL.len(), 10);
         assert_eq!(CreoTheme::default(), CreoTheme::MINT_DARK);
         assert_eq!(CreoTheme::MINT_DARK.brand_primary, tokens::COLOR_BRAND_PRIMARY);
         assert_eq!(CreoTheme::MINT_DARK.surface_bg_base, tokens::COLOR_SURFACE_BG_BASE);
@@ -138,5 +138,7 @@ mod tests {
             CreoThemeFamily::Oldschool.resolve(false).id,
             "oldschool-light"
         );
+        assert_eq!(CreoThemeFamily::Tale.resolve(true).id, "tale-dark");
+        assert_eq!(CreoThemeFamily::Tale.resolve(false).id, "tale-light");
     }
 }
