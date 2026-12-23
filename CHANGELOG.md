@@ -5,6 +5,25 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## tale テーマ追加・icons 改名＆オフライン同梱・サイト全面刷新・ratatui/egui 整理 (2026-12-24) — web v0.36.0 / rust v0.13.0 / icons v0.2.0
+
+> **web `0.36.0`** / **rust `0.13.0`（BREAKING）** / **icons `0.2.0`（新規 npm 名 `@chronista-club/creo-ui-icons`）** を release。`editor-host` (`0.15.0`) / `layout` (`0.4.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) は機能変更なしで据え置き。`packages/swift` (`CreoUI`) も `tale` テーマ生成反映を含め `main` へ昇格。
+
+- **web (`@chronista-club/creo-ui` 0.36.0)**:
+  - `CUEdgeShell` に `upEdgeSpan` / `downEdgeSpan`（`'center' | 'full'`、既定 `'center'`）を追加し Swift 版と対称化 (#270)。
+  - 5 番目のテーマファミリー **`tale`**（`tale-dark` / `tale-light`、計 5 ファミリー / 10 テーマ）を `protocol/themes/tale.kdl` に正式追加し、CSS トークンを再生成 (#273)。
+- **rust (`creo-ui` 0.13.0 — BREAKING)**:
+  - **BREAKING**: 未使用だった `ratatui` / `egui` feature と各アダプタ・統合テストを削除（`kdl` feature は `packages/inspector` 使用のため維持）(#270)。
+  - `CreoThemeFamily::Tale` / `CreoTheme::TALE_DARK` / `CreoTheme::TALE_LIGHT` を追加（計 10 テーマ）(#273)。
+- **icons (`@chronista-club/creo-ui-icons` 0.2.0 — 旧 `creo-ui-icons-web` 改名＋オフライン同梱)**:
+  - パッケージ名・ディレクトリ・publish workflow を `@chronista-club/creo-ui-icons`（`packages/icons`、`icons-v*`）へ改名 (#274)。
+  - `scripts/build-icons.ts` で `<path fill="currentColor">` が欠落し暗背景で黒塗りになっていたバグを修正 (#270)。
+  - 厳選 173 個の Iconify アイコンを `scripts/build-icon-registries.ts` でビルド時抽出してサブパス単位でオフライン同梱し、実在しなかったアイコン名 6 箇所（`minimize-line` / `3-dots-bounce` / `terminal-cmd` / `replace` / `bi:typescript`）を修正 (#275)。
+  - root export を `CreoIcon` / `SHARED` / `SYSTEM` に絞り、専門 7 レジストリ（特に `flag` / `emoji`）の初期バンドル混入を解消。
+- **docs サイト (`apps/site`) & 運用基盤**:
+  - ドキュメント文体を `です・ます` 調に統一し、実装との重大不整合を修正 (#268)。
+  - 4 レール IA への再構成と `creo-ui` フル dogfooding（Shells / Rhythm / Character / Icons）(#269)、単一 `rail ⇄ peek` 化 (#270)、Motion ID ブランドアイコン・favicon (#271)、VP Chains (`demo:{up,ps,down,restart}`, `check`) 整備 (#272)、`topEdge` 再配置・5 色 `ThemeSwitcher`・`Home` 1st View 刷新と `.cu-wrap` 修正 (#273)。
+
 ## CreoPersona v1 & creo-character 新設・Swift タブ/レール拡充・ROTO バンク同期 (2026-12-22) — character v0.1.0
 
 > **character `0.1.0`（新規: `@chronista-club/creo-character`）** を release。`web` (`0.35.0`) / `editor-host` (`0.15.0`) / `layout` (`0.4.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `icons-web` (`0.2.0`) / `rust` (`0.12.0`) は機能変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/inspector` (`creo-inspector`)・`.vp.kdl` もあわせて `main` へ昇格。

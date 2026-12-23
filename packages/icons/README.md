@@ -56,8 +56,8 @@ import { CreoIcon, SYSTEM } from '@chronista-club/creo-ui-icons'
 
 ## オフライン同梱と外部アイコンの取得
 
-- **`SHARED`（`creo:*` 70 個）** および **8 つの厳選 registry（`SYSTEM` / `STATUS` / `EDITOR` / `BRAND` / `MOTION` / `FLAG` / `EMOJI` / `FILETYPE`）に含まれる 173 個** は、ビルド時に `@iconify-json/*`（devDependencies のみ）から抽出してサブパス単位で同梱済みです。各 `./registry/*` を import した時点で `addCollection()` されるため、外部通信なしで即座に描画されます。
-- サブパス分割されているため、例えば `./registry/brand` だけを使えば `flag` / `emoji` をバンドルに抱え込みません。
+- **root entry（`@chronista-club/creo-ui-icons`）** は `CreoIcon` / `SHARED`（70 個） / `SYSTEM`（19 個）のみを公開し、初期バンドルを軽量に保ちます。
+- **専門 7 registry**（`STATUS` / `EDITOR` / `BRAND` / `MOTION` / `FLAG` / `EMOJI` / `FILETYPE`、計 173 個）はサブパス（例: `@chronista-club/creo-ui-icons/registry/brand`）から import してください。各サブパスを import した時点で `addCollection()` され、外部通信なしで即座に描画されます（`flag` や `emoji` を不要なアプリへ抱え込みません）。
 - 上記 registry 外の Iconify 名（例: `ph:book-open`）を直接文字列指定した場合のみ、Iconify の取得経路を使います。オフライン保証が必要な箇所は `SHARED` または各 registry 定数を使ってください。
 
 ## License

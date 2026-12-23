@@ -1,15 +1,11 @@
-import {
-  BRAND,
-  CreoIcon,
-  EDITOR,
-  EMOJI,
-  FILETYPE,
-  FLAG,
-  type IconName,
-  MOTION,
-  STATUS,
-  SYSTEM,
-} from '@chronista-club/creo-ui-icons'
+import { CreoIcon, type IconName, SYSTEM } from '@chronista-club/creo-ui-icons'
+import { BRAND } from '@chronista-club/creo-ui-icons/registry/brand'
+import { EDITOR } from '@chronista-club/creo-ui-icons/registry/editor'
+import { EMOJI } from '@chronista-club/creo-ui-icons/registry/emoji'
+import { FILETYPE } from '@chronista-club/creo-ui-icons/registry/filetype'
+import { FLAG } from '@chronista-club/creo-ui-icons/registry/flag'
+import { MOTION } from '@chronista-club/creo-ui-icons/registry/motion'
+import { STATUS } from '@chronista-club/creo-ui-icons/registry/status'
 import { For } from 'solid-js'
 import { A } from '../../ui/RouterLink'
 
@@ -111,7 +107,8 @@ export default function Icons() {
       <section>
         <h2 class="docs-section-title">使い方</h2>
         <pre class="docs-code">
-          <code>{`import { CreoIcon, STATUS } from '@chronista-club/creo-ui-icons'
+          <code>{`import { CreoIcon } from '@chronista-club/creo-ui-icons'
+import { STATUS } from '@chronista-club/creo-ui-icons/registry/status'
 
 // Registry の semantic key 経由 (推奨)
 <CreoIcon name={STATUS.success} size={24} />
