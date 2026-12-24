@@ -3358,32 +3358,64 @@ kbd {
 .docs-arch3d-scene {
   position: relative;
   width: 364px;
-  height: 424px;
+  height: 436px;
   transform-style: preserve-3d;
 }
 
-/* カード面に一切重ならない右上引き出し線 + 右外側垂直バス */
+/* カードタイトル行中央から伸びる 3D 軸リーダー + すぐ外側の 3D Z軸垂直バス */
 .docs-arch3d-bus {
   position: absolute;
   inset: 0;
   width: 364px;
-  height: 424px;
-  color: color-mix(in oklch, var(--color-brand-primary) 72%, var(--color-surface-border));
+  height: 436px;
+  color: color-mix(in oklch, var(--color-brand-primary) 68%, var(--color-surface-border));
   pointer-events: none;
   z-index: 5;
+}
+
+.docs-arch3d-bus-spine,
+.docs-arch3d-bus-arrow {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.docs-arch3d-bus-leg path {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2.5;
+  transition:
+    stroke var(--motion-duration-fast) var(--motion-easing-out),
+    opacity var(--motion-duration-fast) var(--motion-easing-out);
+}
+
+.docs-arch3d-bus-leg[data-state="focus"] path {
+  stroke: var(--color-brand-primary);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+.docs-arch3d-bus-leg[data-state="dim"] {
+  opacity: 0.38;
 }
 
 .docs-arch3d-dot {
   fill: var(--color-surface-bg-base);
   stroke: var(--color-brand-primary);
-  stroke-width: 2;
+  stroke-width: 1.8;
 }
 
-/* transform-origin: 100% 0% により右上角が (x=304, top) = right: 60px に厳密一致する */
+.docs-arch3d-joint {
+  fill: var(--color-brand-primary);
+}
+
+/* transform-origin: 100% 24px (= border 1px + padding-top 14px + head 18px/2) により
+   全カードのタイトル行中央右端が (x=306, top+24) = right: 58px に高さ非依存で厳密一致する */
 .docs-arch3d-slab {
   position: absolute;
-  right: 60px;
-  width: 308px;
+  right: 58px;
+  width: 304px;
   padding: 14px 16px;
   border-radius: var(--radius-l);
   border: 1px solid color-mix(in oklch, var(--color-text-primary) 16%, var(--color-surface-border));
@@ -3392,7 +3424,7 @@ kbd {
   box-shadow:
     0 20px 38px -18px rgba(0, 0, 0, 0.45),
     inset 0 1px 0 var(--face-edge-light);
-  transform-origin: 100% 0%;
+  transform-origin: 100% 24px;
   transform: rotateX(48deg) rotateZ(-24deg);
   transition:
     transform var(--motion-duration-normal) var(--motion-easing-spring),
@@ -3403,10 +3435,13 @@ kbd {
 }
 
 .docs-arch3d-slab--l1 {
-  top: 18px;
+  top: 22px;
   z-index: 4;
-  border-width: 1.5px;
-  border-color: color-mix(in oklch, var(--color-brand-primary) 68%, var(--color-surface-border));
+  border-color: color-mix(in oklch, var(--color-brand-primary) 72%, var(--color-surface-border));
+  box-shadow:
+    0 0 0 0.5px color-mix(in oklch, var(--color-brand-primary) 55%, transparent),
+    0 20px 38px -18px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 var(--face-edge-light);
   background: color-mix(
     in oklch,
     var(--color-brand-primary-subtle) 46%,
@@ -3415,13 +3450,13 @@ kbd {
 }
 
 .docs-arch3d-slab--l2 {
-  top: 142px;
+  top: 146px;
   z-index: 3;
   border-color: color-mix(in oklch, var(--color-brand-secondary) 45%, var(--color-surface-border));
 }
 
 .docs-arch3d-slab--l3 {
-  top: 266px;
+  top: 270px;
   z-index: 2;
 }
 
@@ -3441,6 +3476,8 @@ kbd {
   display: flex;
   align-items: center;
   gap: 6px;
+  height: 18px;
+  line-height: 1;
   margin-bottom: 10px;
   font-size: 10.5px;
   font-weight: var(--typography-weight-bold);

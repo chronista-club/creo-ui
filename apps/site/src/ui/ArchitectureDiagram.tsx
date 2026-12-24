@@ -87,34 +87,31 @@ export default function ArchitectureDiagram() {
       <div class="docs-arch3d-stage" aria-hidden="true">
         <div class="docs-arch3d-glow" />
         <div class="docs-arch3d-scene">
-          {/* カード面に一切被らない右上コーナー引き出し線 + 外側垂直バス */}
-          <svg class="docs-arch3d-bus" viewBox="0 0 364 424" fill="none">
-            <title>Layer flow bus</title>
-            {/* L1 / L2 / L3 右上角 (304, y) から外側バス (352, y) への水平リーダー */}
-            <path d="M304 18 H352" stroke="currentColor" stroke-width="1.5" />
-            <path d="M304 142 H352" stroke="currentColor" stroke-width="1.5" />
-            <path d="M304 266 H352" stroke="currentColor" stroke-width="1.5" />
-            {/* カード右外側の垂直バス (x=352: カード最右端 x≈343 のさらに外側) */}
-            <path d="M352 18 V266" stroke="currentColor" stroke-width="1.5" />
-            {/* L1 -> L2 -> L3 の下向きフロー矢印 */}
-            <path
-              d="M348.5 82 L352 87 L355.5 82"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M348.5 206 L352 211 L355.5 206"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            {/* 各カード右上角のアンカードット */}
-            <circle cx="304" cy="18" r="3.5" class="docs-arch3d-dot" />
-            <circle cx="304" cy="142" r="3.5" class="docs-arch3d-dot" />
-            <circle cx="304" cy="266" r="3.5" class="docs-arch3d-dot" />
+          {/* カードタイトル行中央 (x=306, top+24) からタイトル行の 3D 軸 (+X_card: Δx=+46, Δy=-13.7) に沿って伸ばすバス線 */}
+          <svg class="docs-arch3d-bus" viewBox="0 0 364 436" fill="none">
+            <title>3D layer axis bus</title>
+            {/* 3D Z軸（積層方向の垂直バス x=352: カード最右端 x≈343 のすぐ外側） */}
+            <path d="M352 32.3 V280.3" class="docs-arch3d-bus-spine" />
+            {/* L1 -> L2 -> L3 下向きフロー矢印 */}
+            <path d="M348.8 92 L352 97.5 L355.2 92" class="docs-arch3d-bus-arrow" />
+            <path d="M348.8 216 L352 221.5 L355.2 216" class="docs-arch3d-bus-arrow" />
+
+            {/* 各カードのタイトル行中央右端 (306, top+24) からカードタイトル軸と同一角度で伸びる 3D リーダー */}
+            <g class="docs-arch3d-bus-leg" data-state={stateOf('ssot')}>
+              <path d="M306 46 L352 32.3" />
+              <circle cx="306" cy="46" r="3.2" class="docs-arch3d-dot" />
+              <circle cx="352" cy="32.3" r="2.4" class="docs-arch3d-joint" />
+            </g>
+            <g class="docs-arch3d-bus-leg" data-state={stateOf('compiler')}>
+              <path d="M306 170 L352 156.3" />
+              <circle cx="306" cy="170" r="3.2" class="docs-arch3d-dot" />
+              <circle cx="352" cy="156.3" r="2.4" class="docs-arch3d-joint" />
+            </g>
+            <g class="docs-arch3d-bus-leg" data-state={stateOf('targets')}>
+              <path d="M306 294 L352 280.3" />
+              <circle cx="306" cy="294" r="3.2" class="docs-arch3d-dot" />
+              <circle cx="352" cy="280.3" r="2.4" class="docs-arch3d-joint" />
+            </g>
           </svg>
 
           {/* Layer 1 (Top): SSOT */}
