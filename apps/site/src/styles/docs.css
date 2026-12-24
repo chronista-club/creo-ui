@@ -3310,3 +3310,341 @@ kbd {
     gap: var(--spacing-m);
   }
 }
+
+/* ─── ArchitectureDiagram（3D アイソメトリック積層レイヤー + 連動インスペクタ） ─── */
+.docs-arch3d {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.96fr) minmax(0, 1.04fr);
+  gap: var(--spacing-l);
+  align-items: center;
+  padding: var(--spacing-l);
+  border-radius: var(--radius-l);
+  border: 1px solid var(--color-surface-border);
+  background: var(--color-surface-bg-subtle);
+}
+
+.docs-arch3d-stage {
+  position: relative;
+  min-height: 380px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1100px;
+  border-radius: var(--radius-l);
+  background: radial-gradient(
+    65% 60% at 50% 55%,
+    color-mix(in oklch, var(--color-brand-primary) 14%, transparent),
+    var(--color-surface-bg-base) 82%
+  );
+  border: 1px solid var(--color-surface-border-subtle);
+  overflow: hidden;
+  padding: var(--spacing-l) var(--spacing-m);
+}
+
+.docs-arch3d-glow {
+  position: absolute;
+  inset: auto 15% 10% 15%;
+  height: 110px;
+  border-radius: 999px;
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    color-mix(in oklch, var(--color-brand-primary) 28%, transparent),
+    transparent 75%
+  );
+  filter: blur(12px);
+  pointer-events: none;
+}
+
+.docs-arch3d-scene {
+  position: relative;
+  width: 284px;
+  height: 320px;
+  transform-style: preserve-3d;
+}
+
+.docs-arch3d-slab {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-l);
+  border: 1px solid color-mix(in oklch, var(--color-text-primary) 16%, var(--color-surface-border));
+  background: color-mix(in oklch, var(--color-surface-surface) 88%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    0 18px 34px -16px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 var(--face-edge-light);
+  transform: rotateX(52deg) rotateZ(-28deg);
+  transform-origin: 50% 50%;
+  transition:
+    transform var(--motion-duration-normal) var(--motion-easing-spring),
+    border-color var(--motion-duration-fast) var(--motion-easing-out),
+    opacity var(--motion-duration-fast) var(--motion-easing-out),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-out);
+  cursor: pointer;
+}
+
+.docs-arch3d-slab--top {
+  top: 6px;
+  z-index: 4;
+}
+
+.docs-arch3d-slab--mid {
+  top: 108px;
+  z-index: 3;
+  border-color: color-mix(in oklch, var(--color-brand-secondary) 42%, var(--color-surface-border));
+}
+
+.docs-arch3d-slab--base {
+  top: 204px;
+  z-index: 2;
+  border-width: 1.5px;
+  border-color: color-mix(in oklch, var(--color-brand-primary) 65%, var(--color-surface-border));
+  background: color-mix(
+    in oklch,
+    var(--color-brand-primary-subtle) 45%,
+    var(--color-surface-surface)
+  );
+}
+
+.docs-arch3d-slab[data-state="focus"] {
+  transform: rotateX(52deg) rotateZ(-28deg) translate3d(-6px, -10px, 18px);
+  border-color: var(--color-brand-primary);
+  box-shadow:
+    0 26px 44px -14px var(--face-glow-brand),
+    inset 0 1px 0 var(--face-edge-light);
+}
+
+.docs-arch3d-slab[data-state="dim"] {
+  opacity: 0.42;
+}
+
+.docs-arch3d-beam {
+  position: absolute;
+  left: 50%;
+  width: 2px;
+  height: 62px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    to top,
+    var(--color-brand-primary),
+    color-mix(in oklch, var(--color-brand-primary) 15%, transparent)
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.docs-arch3d-beam::before {
+  content: "";
+  position: absolute;
+  left: -34px;
+  right: -34px;
+  top: 0;
+  bottom: 0;
+  width: 70px;
+  background: linear-gradient(
+    to top,
+    color-mix(in oklch, var(--color-brand-primary) 18%, transparent),
+    transparent
+  );
+  clip-path: polygon(22% 0%, 78% 0%, 100% 100%, 0% 100%);
+}
+
+.docs-arch3d-beam--upper {
+  top: 78px;
+}
+
+.docs-arch3d-beam--lower {
+  top: 174px;
+}
+
+.docs-arch3d-slab-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 10px;
+  font-weight: var(--typography-weight-bold);
+  letter-spacing: 0.08em;
+  color: var(--color-text-secondary);
+}
+
+.docs-arch3d-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  background: var(--color-surface-bg-emphasis);
+  color: var(--color-text-primary);
+}
+
+.docs-arch3d-pill.is-ssot {
+  background: var(--color-brand-primary);
+  color: var(--color-surface-bg-base);
+}
+
+.docs-arch3d-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.docs-arch3d-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 7px;
+  border-radius: var(--radius-s);
+  background: var(--color-surface-bg-subtle);
+  border: 1px solid var(--color-surface-border-subtle);
+}
+
+.docs-arch3d-tile.is-ssot {
+  background: var(--color-surface-surface);
+  border-color: color-mix(in oklch, var(--color-brand-primary) 35%, var(--color-surface-border));
+}
+
+.docs-arch3d-tile strong {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--color-text-primary);
+}
+
+.docs-arch3d-tile span {
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.docs-arch3d-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.docs-arch3d-chips > span {
+  font-size: 10px;
+  font-weight: var(--typography-weight-medium);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-surface-bg-subtle);
+  border: 1px solid var(--color-surface-border-subtle);
+  color: var(--color-text-primary);
+}
+
+/* 右側インスペクタ */
+.docs-arch3d-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-s);
+  min-width: 0;
+}
+
+.docs-arch3d-card {
+  padding: var(--spacing-m);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--color-surface-border);
+  background: var(--color-surface-surface);
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-easing-out),
+    opacity var(--motion-duration-fast) var(--motion-easing-out),
+    background-color var(--motion-duration-fast) var(--motion-easing-out);
+}
+
+.docs-arch3d-card[data-state="focus"] {
+  border-color: var(--color-brand-primary);
+  background: color-mix(
+    in oklch,
+    var(--color-brand-primary-subtle) 35%,
+    var(--color-surface-surface)
+  );
+}
+
+.docs-arch3d-card[data-state="dim"] {
+  opacity: 0.58;
+}
+
+.docs-arch3d-card-step {
+  font-size: 10.5px;
+  font-weight: var(--typography-weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-brand-primary);
+}
+
+.docs-arch3d-card-title {
+  margin: 2px 0 4px;
+  font-size: var(--typography-size-m);
+  font-weight: var(--typography-weight-bold);
+}
+
+.docs-arch3d-card-body {
+  margin: 0 0 var(--spacing-s);
+  font-size: var(--typography-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+
+.docs-arch3d-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.docs-arch3d-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--color-surface-border-subtle);
+  background: var(--color-surface-bg-subtle);
+  font-size: 11px;
+  text-decoration: none;
+  max-width: 100%;
+  transition: border-color var(--motion-duration-fast) var(--motion-easing-out);
+}
+
+.docs-arch3d-link:hover {
+  text-decoration: none;
+  border-color: var(--color-brand-primary);
+}
+
+.docs-arch3d-link-label {
+  font-weight: var(--typography-weight-medium);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.docs-arch3d-link-code {
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+  .docs-arch3d {
+    grid-template-columns: 1fr;
+    padding: var(--spacing-m);
+  }
+  .docs-arch3d-stage {
+    min-height: 350px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-arch3d-slab,
+  .docs-arch3d-card,
+  .docs-arch3d-link {
+    transition: none;
+  }
+  .docs-arch3d-slab[data-state="focus"] {
+    transform: rotateX(52deg) rotateZ(-28deg);
+  }
+}

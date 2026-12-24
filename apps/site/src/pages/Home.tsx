@@ -4,6 +4,7 @@ import { CUButton } from '@chronista-club/creo-ui/controls'
 import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { PresenceStage } from '@chronista-club/creo-ui-rhythm/solid'
 import { createSignal, For } from 'solid-js'
+import ArchitectureDiagram from '../ui/ArchitectureDiagram'
 import { A } from '../ui/RouterLink'
 
 type InstallTab = 'web' | 'motion' | 'swift' | 'rust'
@@ -310,20 +311,7 @@ export default function Home() {
 
       <section>
         <h2 class="docs-section-title">全体構造（単一ソース → 各環境）</h2>
-        <div class="docs-flow-band">
-          <div class="docs-flow-node" data-tier="ssot">
-            <strong>KDL / DTCG / SVG</strong>
-            <span class="docs-pkg-code">protocol/ · tokens/ · icons/</span>
-          </div>
-          <div class="docs-flow-node">
-            <strong>Web (SolidJS 2 + CSS)</strong>
-            <span class="docs-pkg-code">core · shells · layout · frame · rhythm · character</span>
-          </div>
-          <div class="docs-flow-node">
-            <strong>Apple &amp; Rust</strong>
-            <span class="docs-pkg-code">CreoUI (SPM) · creo-ui · gpui · inspector</span>
-          </div>
-        </div>
+        <ArchitectureDiagram />
       </section>
 
       <section class="docs-quick-install">
