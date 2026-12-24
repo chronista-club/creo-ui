@@ -1,3 +1,4 @@
+import CodeBlock from '../ui/CodeBlock'
 import { A } from '../ui/RouterLink'
 
 export default function GettingStarted() {
@@ -15,16 +16,16 @@ export default function GettingStarted() {
 
       <section>
         <h2 class="docs-section-title">Install</h2>
-        <pre class="docs-code">
-          <code>{`# 必須 (token CSS + components.css)
+        <CodeBlock
+          code={`# 必須 (token CSS + components.css)
 bun add @chronista-club/creo-ui
 
 # (任意) Editor Mode の reference runtime
 bun add @chronista-club/creo-ui-editor-host solid-js
 
 # (任意) Iconify-based icon adapter
-bun add @chronista-club/creo-ui-icons`}</code>
-        </pre>
+bun add @chronista-club/creo-ui-icons`}
+        />
         <p class="docs-page-helper">
           npm / yarn / pnpm でも同様です。すべての package は{' '}
           <a
@@ -40,11 +41,11 @@ bun add @chronista-club/creo-ui-icons`}</code>
 
       <section>
         <h2 class="docs-section-title">CSS の取り込み</h2>
-        <pre class="docs-code">
-          <code>{`// app entry (例: main.tsx)
-import '@chronista-club/creo-ui/tokens.css'        // 8 theme + 全 token (--color-*, --spacing-*, ...)
-import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class (.creo-btn, .creo-card, ...)`}</code>
-        </pre>
+        <CodeBlock
+          code={`// app entry (例: main.tsx)
+import '@chronista-club/creo-ui/tokens.css'        // 12 theme + 全 token (--color-*, --spacing-*, ...)
+import '@chronista-club/creo-ui/components.css'    // 35+ component の CSS class (.creo-btn, .creo-card, ...)`}
+        />
         <p class="docs-page-helper">
           tokens.css は <code>:root</code> に CSS custom property を定義します。components.css は
           class + data-attribute base (<A href="/foundations/principles">原則 6</A>) の
@@ -54,8 +55,8 @@ import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class
 
       <section>
         <h2 class="docs-section-title">First example — Button + Input + Card</h2>
-        <pre class="docs-code">
-          <code>{`<!-- React / Vue / Solid / 生 HTML どれでも同じ -->
+        <CodeBlock
+          code={`<!-- React / Vue / Solid / 生 HTML どれでも同じ -->
 <article class="creo-card" data-variant="elevated" data-padding="l">
   <h2>Sign up</h2>
   <p>creo-ui を試してみる</p>
@@ -67,18 +68,18 @@ import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class
     <button class="creo-btn" data-variant="primary">Sign up</button>
     <button class="creo-btn" data-variant="secondary">Cancel</button>
   </div>
-</article>`}</code>
-        </pre>
+</article>`}
+        />
         <p class="docs-page-helper">
-          → <A href="/components">All components</A> で 27 component の variant matrix
+          → <A href="/components">All components</A> で全 component の variant matrix
           を確認できます。
         </p>
       </section>
 
       <section>
         <h2 class="docs-section-title">Theme switching</h2>
-        <pre class="docs-code">
-          <code>{`<!-- HTML 属性で theme 切替 -->
+        <CodeBlock
+          code={`<!-- HTML 属性で theme 切替 -->
 <html data-theme="sora-dark">
   <!-- ... -->
 </html>
@@ -87,19 +88,20 @@ import '@chronista-club/creo-ui/components.css'    // 27 component の CSS class
 <script>
   document.documentElement.setAttribute('data-theme', 'mint-dark')
   // 'mint-light' / 'mint-dark' / 'sora-light' / 'sora-dark' /
-  // 'contrast-light' / 'contrast-dark' / 'oldschool-light' / 'oldschool-dark'
-</script>`}</code>
-        </pre>
+  // 'contrast-light' / 'contrast-dark' / 'oldschool-light' / 'oldschool-dark' /
+  // 'tale-light' / 'tale-dark' / 'ichimi-light' / 'ichimi-dark'
+</script>`}
+        />
         <p class="docs-page-helper">
-          → <A href="/foundations/theming">Theming</A> で 8 theme の brand 色 / fleetstage 互換
+          → <A href="/foundations/theming">Theming</A> で 12 theme の brand 色 / fleetstage 互換
           alias (<code>.dark</code> / <code>[data-theme="dark"]</code>) を確認できます。
         </p>
       </section>
 
       <section>
         <h2 class="docs-section-title">Editor Mode (live editing)</h2>
-        <pre class="docs-code">
-          <code>{`import {
+        <CodeBlock
+          code={`import {
   EditorHostProvider,
   EditorLayer,
   bind,
@@ -128,8 +130,8 @@ function CardPanel() {
 
 // 注意: bind は field 登録時に initial を document root へ適用する。
 // 対象は app 固有の var (--app-*) にすること。design token (--spacing-m 等) を
-// 直接 bind すると、Editor Mode が OFF でもその値が焼き込まれて全体に効く。`}</code>
-        </pre>
+// 直接 bind すると、Editor Mode が OFF でもその値が焼き込まれて全体に効く。`}
+        />
         <p class="docs-page-helper">
           → <A href="/lab/editor">Playground</A> で動作を実演しており、{' '}
           <A href="/concepts/editor-mode">Editor Mode protocol</A> で D-1 〜 D-12 を解説しています。
@@ -139,8 +141,8 @@ function CardPanel() {
       <section>
         <h2 class="docs-section-title">Multi-platform (Apple / Rust)</h2>
         <p class="docs-page-helper">同 token を Swift / Rust から消費する例です:</p>
-        <pre class="docs-code">
-          <code>{`# Apple (Swift Package Manager)
+        <CodeBlock
+          code={`# Apple (Swift Package Manager)
 dependencies: [
   .package(url: "https://github.com/chronista-club/creo-ui", branch: "main"),
 ],
@@ -152,15 +154,15 @@ Text("Hi").foregroundColor(.colorBrandPrimary)
 
 # Rust (Cargo)
 [dependencies]
-creo-ui = "0.12"
+creo-ui = "0.14"
 # 必要に応じて KDL テーマパーサー feature
-# creo-ui = { version = "0.12", features = ["kdl"] }
+# creo-ui = { version = "0.14", features = ["kdl"] }
 
 // Rust
 use creo_ui::tokens;
 let primary = tokens::COLOR_BRAND_PRIMARY;  // Rgb { r, g, b, a }
-let m = tokens::SPACING_M;                  // f32 px (5 tier 中央)`}</code>
-        </pre>
+let m = tokens::SPACING_M;                  // f32 px (5 tier 中央)`}
+        />
         <p class="docs-page-helper">
           → <A href="/concepts/multi-platform">Multi-platform pipeline</A> で命名規約と custom
           format の理由を解説しています。

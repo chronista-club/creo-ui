@@ -7,6 +7,7 @@ import { FLAG } from '@chronista-club/creo-ui-icons/registry/flag'
 import { MOTION } from '@chronista-club/creo-ui-icons/registry/motion'
 import { STATUS } from '@chronista-club/creo-ui-icons/registry/status'
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 interface CategorySpec {
@@ -106,8 +107,8 @@ export default function Icons() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`import { CreoIcon } from '@chronista-club/creo-ui-icons'
+        <CodeBlock
+          code={`import { CreoIcon } from '@chronista-club/creo-ui-icons'
 import { STATUS } from '@chronista-club/creo-ui-icons/registry/status'
 
 // Registry の semantic key 経由 (推奨)
@@ -126,8 +127,8 @@ import { STATUS } from '@chronista-club/creo-ui-icons/registry/status'
 
 // Rotate / flip
 <CreoIcon name={SYSTEM.arrowRight} rotate={90} />
-<CreoIcon name={EDITOR.bold} flip="horizontal" />`}</code>
-        </pre>
+<CreoIcon name={EDITOR.bold} flip="horizontal" />`}
+        />
       </section>
 
       <section>

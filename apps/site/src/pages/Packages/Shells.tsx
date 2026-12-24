@@ -1,6 +1,7 @@
 import { CUButton } from '@chronista-club/creo-ui/controls'
 import { CUEdgeShell } from '@chronista-club/creo-ui/shells'
 import { createSignal, For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 const PARITY_ROWS = [
@@ -262,8 +263,8 @@ export default function ShellsPage() {
 
       <section>
         <h2 class="docs-section-title">Web での最小構成</h2>
-        <pre class="docs-code">
-          <code>{`import '@chronista-club/creo-ui/tokens.css'
+        <CodeBlock
+          code={`import '@chronista-club/creo-ui/tokens.css'
 import '@chronista-club/creo-ui/components.css'
 import '@chronista-club/creo-ui/shells/index.css'
 import { CUEdgeShell, CUPageShell, CURail } from '@chronista-club/creo-ui/shells'
@@ -275,8 +276,8 @@ import { CUEdgeShell, CUPageShell, CURail } from '@chronista-club/creo-ui/shells
   <CUPageShell>
     <article>{props.children}</article>
   </CUPageShell>
-</CUEdgeShell>`}</code>
-        </pre>
+</CUEdgeShell>`}
+        />
         <p class="docs-page-helper">
           → ルート遷移の法則（<code>selectRailId</code>）や角の規律は{' '}
           <A href="/concepts/layers">Layers</A> や{' '}

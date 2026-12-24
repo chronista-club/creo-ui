@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 
 type ScaleEntry = {
   readonly name: string
@@ -419,31 +420,31 @@ export default function Typography() {
         <p class="docs-page-helper">
           <strong>(a) Global override</strong> — app 全体で 1 font に統一 (典型的な use case)
         </p>
-        <pre class="docs-code">
-          <code>{`/* consumer 側 (例: creo-web の src/index.css) */
+        <CodeBlock
+          code={`/* consumer 側 (例: creo-web の src/index.css) */
 :root {
   --typography-family-sans: 'Mizolet', var(--typography-family-sans);
-}`}</code>
-        </pre>
+}`}
+        />
 
         <p class="docs-page-helper">
           <strong>(b) Theme-scoped</strong> — 特定 theme でだけ font 切替 (theme と typography
           は独立 token ですが、cascade selector で組み合わせれば theme-aware typography が可能です)
         </p>
-        <pre class="docs-code">
-          <code>{`[data-theme="oldschool-dark"] {
+        <CodeBlock
+          code={`[data-theme="oldschool-dark"] {
   --typography-family-sans: 'Departure Mono', var(--typography-family-sans);
-}`}</code>
-        </pre>
+}`}
+        />
 
         <p class="docs-page-helper">
           <strong>(c) Subtree-scoped</strong> — 特定 workspace / section のみ
         </p>
-        <pre class="docs-code">
-          <code>{`.atelier-workspace {
+        <CodeBlock
+          code={`.atelier-workspace {
   --typography-family-sans: 'iA Writer Quattro S', var(--typography-family-sans);
-}`}</code>
-        </pre>
+}`}
+        />
       </section>
     </>
   )

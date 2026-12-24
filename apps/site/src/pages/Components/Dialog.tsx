@@ -7,6 +7,7 @@ import {
 } from '@chronista-club/creo-ui-editor-host'
 import type { JSX } from '@solidjs/web'
 import { createSignal } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { ComponentDoc, DocSection, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 
 const PROPS = [
@@ -216,9 +217,7 @@ export default function Dialog() {
       </dialog>
 
       <DocSection title="Code">
-        <pre class="docs-code">
-          <code>{CODE}</code>
-        </pre>
+        <CodeBlock code={CODE} />
       </DocSection>
     </ComponentDoc>
   )

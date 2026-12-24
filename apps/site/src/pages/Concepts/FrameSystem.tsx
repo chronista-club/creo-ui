@@ -1,4 +1,5 @@
 import type { JSX } from '@solidjs/web'
+import CodeBlock from '../../ui/CodeBlock'
 import GazeLivePreview from '../../ui/GazeLivePreview'
 import { A } from '../../ui/RouterLink'
 
@@ -19,8 +20,8 @@ export default function FrameSystem() {
 
       <section>
         <h2 class="docs-section-title">何が Frame か</h2>
-        <pre class="docs-code">
-          <code>{`type Frame = {
+        <CodeBlock
+          code={`type Frame = {
   id: string                              // "dashboard" / "reading" / "editor" / ...
   slots: Record<SlotName, SlotPlacement>  // 名前付き slot の集合
   perspective: PerspectiveConfig          // camera 位置 / FOV / depth budget
@@ -36,8 +37,8 @@ type SlotPlacement = {
   rotateY?: number
   scale?: number
   opacity?: number
-}`}</code>
-        </pre>
+}`}
+        />
         <p class="docs-page-helper">
           Component は <code>&lt;FrameSlot name="hero"&gt;...&lt;/FrameSlot&gt;</code> 等で slot に
           bind します。<code>setFrame('reading')</code> で Frame morph を trigger すると、全 bound
@@ -127,8 +128,8 @@ type SlotPlacement = {
           gaze は <strong>深度 metaphor の強調方向</strong> (どの layer を foreground に引き出すか)
           として解釈されます。
         </p>
-        <pre class="docs-code">
-          <code>{`const frame: Frame = {
+        <CodeBlock
+          code={`const frame: Frame = {
   id: 'reading',
   slots: { /* ... */ },
   gaze: { x: '50%', y: '42%' },   // 消失点(x) + 水平線の高さ(y)
@@ -137,8 +138,8 @@ type SlotPlacement = {
 // runtime で視点を user 操作に開く
 const { gaze, setGaze } = useFrame()
 setGaze({ x: '35%', y: '30%' })   // horizon を上げて見下ろす
-setGaze(undefined)                // Frame.gaze に戻す`}</code>
-        </pre>
+setGaze(undefined)                // Frame.gaze に戻す`}
+        />
         <GazeLivePreview />
         <p class="docs-page-helper">
           <kbd>Ctrl+Shift+E</kbd> か鉛筆 toggle で Editor Mode を ON にすると、接続した外部{' '}
