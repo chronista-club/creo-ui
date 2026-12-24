@@ -1,5 +1,5 @@
 import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
-import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 
 type FamilyId = 'mint' | 'sora' | 'contrast' | 'oldschool' | 'tale' | 'ichimi'
 type Mode = 'light' | 'dark'
@@ -92,6 +92,16 @@ const FAMILIES: readonly FamilyMeta[] = [
 const VALID_IDS = new Set<string>(FAMILIES.flatMap((f) => [`${f.id}-light`, `${f.id}-dark`]))
 const STORAGE_KEY = 'creo-ui-docs.theme'
 
+function readInitialTheme(): ThemeId {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY)
+      if (saved && VALID_IDS.has(saved)) return saved as ThemeId
+    } catch {}
+  }
+  return 'mint-dark'
+}
+
 function splitTheme(id: ThemeId): { family: FamilyId; mode: Mode } {
   const [family, mode] = id.split('-') as [FamilyId, Mode]
   return { family, mode }
@@ -103,7 +113,7 @@ function splitTheme(id: ThemeId): { family: FamilyId; mode: Mode } {
  * 開くと昼夜トグル + 6 ファミリーの 5 色パレットチップが並ぶ。
  */
 export default function ThemeSwitcher() {
-  const [theme, setTheme] = createSignal<ThemeId>('mint-dark')
+  const [theme, setTheme] = createSignal<ThemeId>(readInitialTheme())
   const [open, setOpen] = createSignal(false)
   let rootRef: HTMLDivElement | undefined
 
@@ -112,21 +122,15 @@ export default function ThemeSwitcher() {
     () => FAMILIES.find((f) => f.id === current().family) ?? FAMILIES[0],
   )
 
-  onSettled(() => {
-    if (typeof window === 'undefined') return
-    const saved = window.localStorage.getItem(STORAGE_KEY)
-    if (saved && VALID_IDS.has(saved)) {
-      setTheme(saved as ThemeId)
-    }
-  })
-
   createEffect(
     () => theme(),
     (next) => {
       if (typeof document === 'undefined') return
       document.documentElement.setAttribute('data-theme', next)
       if (typeof window !== 'undefined') {
-        window.localStorage.setItem(STORAGE_KEY, next)
+        try {
+          window.localStorage.setItem(STORAGE_KEY, next)
+        } catch {}
       }
     },
   )
