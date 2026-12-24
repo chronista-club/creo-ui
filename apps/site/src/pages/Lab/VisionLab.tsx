@@ -2,6 +2,7 @@ import { FrameProvider, useFrame } from '@chronista-club/creo-ui-frame'
 import { useGesture, useHandPinch, VisionProvider, type VisionSource } from 'creo-ui-vision'
 import { createMockSource } from 'creo-ui-vision/mock'
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 import { FrameStage } from './FrameStage'
 import { dashboardFrame, readingFrame } from './frames'
@@ -481,7 +482,7 @@ function CameraProbe() {
           </p>
           <details class="docs-camera-probe-details">
             <summary>raw settings</summary>
-            <pre class="docs-code">{JSON.stringify(trackSettings(), null, 2)}</pre>
+            <CodeBlock code={JSON.stringify(trackSettings(), null, 2)} />
           </details>
         </div>
       </Show>

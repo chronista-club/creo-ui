@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 import { DimensionScale, type DimensionToken } from '../../ui/TokenList'
 
@@ -240,8 +241,8 @@ export default function Radius() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`/* CSS */
+        <CodeBlock
+          code={`/* CSS */
 .card { border-radius: var(--radius-m); }      /* 8px、 friendly container */
 .avatar { border-radius: var(--radius-full); } /* pill / circle */
 
@@ -254,8 +255,8 @@ const childRadius = concentric(parentRadius, parentPadding)
 .cornerRadius(CreoUITokens.radiusM)
 
 /* Rust (token const) */
-creo_ui::tokens::RADIUS_M  // → 8.0 (f32 px)`}</code>
-        </pre>
+creo_ui::tokens::RADIUS_M  // → 8.0 (f32 px)`}
+        />
       </section>
     </>
   )

@@ -7,6 +7,7 @@ import { CreoCharacterSvg } from '@chronista-club/creo-character/solid'
 import { CUButton } from '@chronista-club/creo-ui/controls'
 import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { createMemo, createSignal, For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 export default function CharacterPage() {
@@ -63,12 +64,12 @@ export default function CharacterPage() {
 
       <section>
         <h2 class="docs-section-title">3 つの Subpath Exports</h2>
-        <pre class="docs-code">
-          <code>{`import { defaultPersona } from '@chronista-club/creo-character'          // ゼロ依存コア
+        <CodeBlock
+          code={`import { defaultPersona } from '@chronista-club/creo-character'          // ゼロ依存コア
 import { createCharacterActor } from '@chronista-club/creo-character/three' // Three.js 3D
 import { CreoCharacterEditor, CreoCharacterStage, CreoCharacterSvg } from '@chronista-club/creo-character/solid'
-import '@chronista-club/creo-character/styles.css'`}</code>
-        </pre>
+import '@chronista-club/creo-character/styles.css'`}
+        />
       </section>
     </>
   )

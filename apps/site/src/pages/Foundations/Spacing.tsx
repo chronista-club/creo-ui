@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 import { DimensionScale, type DimensionToken } from '../../ui/TokenList'
 
@@ -266,8 +267,8 @@ export default function Spacing() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`/* CSS */
+        <CodeBlock
+          code={`/* CSS */
 .card {
   padding: var(--spacing-m);            /* 内側 — sibling scale */
   gap: var(--layout-gap-sibling);        /* alias 推奨 */
@@ -287,8 +288,8 @@ section + section {
 
 /* Rust (token const) */
 creo_ui::tokens::SPACING_M   // → 18.0 (f32 px、 ratatui consumer は cell 換算で適用)
-creo_ui::tokens::MARGIN_L    // → 40.0`}</code>
-        </pre>
+creo_ui::tokens::MARGIN_L    // → 40.0`}
+        />
       </section>
     </>
   )

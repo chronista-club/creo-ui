@@ -514,16 +514,121 @@ a:hover {
   letter-spacing: -0.015em;
 }
 
+.docs-code-wrap {
+  position: relative;
+}
+
 .docs-code {
+  --docs-syn-comment: var(--color-text-tertiary);
+  --docs-syn-keyword: color-mix(
+    in oklch,
+    var(--color-brand-secondary) 76%,
+    var(--color-text-primary)
+  );
+  --docs-syn-string: color-mix(
+    in oklch,
+    var(--color-semantic-success) 76%,
+    var(--color-text-primary)
+  );
+  --docs-syn-tag: color-mix(in oklch, var(--color-brand-primary) 82%, var(--color-text-primary));
+  --docs-syn-attr: color-mix(in oklch, var(--color-semantic-info) 78%, var(--color-text-primary));
+  --docs-syn-type: color-mix(
+    in oklch,
+    var(--color-semantic-warning) 76%,
+    var(--color-text-primary)
+  );
+  --docs-syn-func: color-mix(in oklch, var(--color-brand-primary) 68%, var(--color-semantic-info));
+  --docs-syn-var: color-mix(in oklch, var(--color-brand-tertiary) 76%, var(--color-text-primary));
+  --docs-syn-number: color-mix(
+    in oklch,
+    var(--color-semantic-warning) 68%,
+    var(--color-brand-secondary)
+  );
+  --docs-syn-punct: var(--color-text-secondary);
+
   font-family: var(--docs-font-mono);
   font-size: var(--typography-size-s);
+  line-height: 1.65;
   background: var(--color-surface-bg-subtle);
   border: 1px solid var(--color-surface-border);
   border-radius: var(--radius-m);
   padding: var(--spacing-m);
+  padding-inline-end: calc(var(--spacing-m) + 34px);
   overflow-x: auto;
   margin: 0;
   color: var(--color-text-primary);
+}
+
+.docs-code-copy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--color-surface-border-subtle);
+  background: color-mix(in oklch, var(--color-surface-surface) 84%, transparent);
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  opacity: 0.72;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-easing-out),
+    color var(--motion-duration-fast) var(--motion-easing-out),
+    border-color var(--motion-duration-fast) var(--motion-easing-out),
+    background-color var(--motion-duration-fast) var(--motion-easing-out);
+}
+
+.docs-code-wrap:hover .docs-code-copy,
+.docs-code-copy:focus-visible,
+.docs-code-copy[data-copied="true"] {
+  opacity: 1;
+}
+
+.docs-code-copy:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-brand-primary);
+  background: var(--color-surface-surface);
+}
+
+.docs-code-copy[data-copied="true"] {
+  color: var(--color-semantic-success);
+  border-color: var(--color-semantic-success);
+}
+
+.docs-syn-comment {
+  color: var(--docs-syn-comment);
+}
+.docs-syn-keyword {
+  color: var(--docs-syn-keyword);
+}
+.docs-syn-string {
+  color: var(--docs-syn-string);
+}
+.docs-syn-tag {
+  color: var(--docs-syn-tag);
+}
+.docs-syn-attr {
+  color: var(--docs-syn-attr);
+}
+.docs-syn-type {
+  color: var(--docs-syn-type);
+}
+.docs-syn-func {
+  color: var(--docs-syn-func);
+}
+.docs-syn-var {
+  color: var(--docs-syn-var);
+}
+.docs-syn-number {
+  color: var(--docs-syn-number);
+}
+.docs-syn-punct {
+  color: var(--docs-syn-punct);
 }
 
 .docs-hero {

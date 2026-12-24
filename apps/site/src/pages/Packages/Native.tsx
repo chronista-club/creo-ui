@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 const NATIVE_PACKAGES = [
@@ -85,16 +86,16 @@ export default function NativePackagesPage() {
 
       <section>
         <h2 class="docs-section-title">最小の導入スニペット</h2>
-        <pre class="docs-code">
-          <code>{`// SwiftUI (Package.swift)
+        <CodeBlock
+          code={`// SwiftUI (Package.swift)
 import CreoUI
 Text("Hello").foregroundColor(theme.brandPrimary).padding(CreoUITokens.spacingM)
 
-// Rust (Cargo.toml: creo-ui = "0.12.0")
+// Rust (Cargo.toml: creo-ui = "0.14.0")
 use creo_ui::tokens;
 use creo_ui::themes::CreoThemeId;
-let pad = tokens::SPACING_M;`}</code>
-        </pre>
+let pad = tokens::SPACING_M;`}
+        />
         <p class="docs-page-helper">
           → 生成パイプラインの詳細は <A href="/concepts/multi-platform">Multi-platform</A>、
           ライブ編集連携は <A href="/concepts/editor-mode">Editor Mode</A> を参照してください。

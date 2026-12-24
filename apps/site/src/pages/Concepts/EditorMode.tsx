@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web'
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 const DECISIONS = [
@@ -219,8 +220,8 @@ export default function EditorMode() {
           （<code>creo-inspector</code> 等）と繋ぐ <code>Editor Link</code> を提供しています。
           <A href="/lab/editor">Playground</A> で実演しています。
         </p>
-        <pre class="docs-code">
-          <code>{`import { EditorHostProvider, EditorLayer, bind, number, cssVarNumberTarget } from '@chronista-club/creo-ui-editor-host'
+        <CodeBlock
+          code={`import { EditorHostProvider, EditorLayer, bind, number, cssVarNumberTarget } from '@chronista-club/creo-ui-editor-host'
 
 // bind({ target, control, placement }) — Provider の下で呼ぶ
 bind({
@@ -235,8 +236,8 @@ bind({
 </EditorHostProvider>
 
 // 対象は app 固有の var (--app-*) にする。 design token を直接 bind すると
-// field 登録時に initial が document root へ焼き込まれ、全体に効いてしまう。`}</code>
-        </pre>
+// field 登録時に initial が document root へ焼き込まれ、全体に効いてしまう。`}
+        />
       </section>
     </>
   )
