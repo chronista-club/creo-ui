@@ -4,6 +4,7 @@ import { CUButton } from '@chronista-club/creo-ui/controls'
 import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { PresenceStage } from '@chronista-club/creo-ui-rhythm/solid'
 import { createSignal, For } from 'solid-js'
+import ArchitectureDiagram from '../ui/ArchitectureDiagram'
 import { A } from '../ui/RouterLink'
 
 type InstallTab = 'web' | 'motion' | 'swift' | 'rust'
@@ -30,7 +31,7 @@ bun add @chronista-club/creo-character        # CreoPersona v1 (SVG / Three / So
   rust: {
     label: 'Rust',
     code: `# Cargo.toml
-creo-ui = "0.13.0"            # zero-dep tokens + 10 CreoTheme
+creo-ui = "0.13.0"            # zero-dep tokens + 12 CreoTheme
 # opt-in: features = ["kdl"]  # KDL theme parser`,
   },
 }
@@ -48,8 +49,8 @@ interface FeatureHighlight {
 const FEATURES: readonly FeatureHighlight[] = [
   {
     kind: 'theme',
-    title: '5 色パレット（KDL）と 10 テーマ',
-    body: 'protocol/themes/*.kdl の 5 色パレットと roles を単一ソースに、Web / Swift / Rust / GPUI へ 10 テーマを自動生成します。',
+    title: '5 色パレット（KDL）と 12 テーマ',
+    body: 'protocol/themes/*.kdl の 5 色パレットと roles を単一ソースに、Web / Swift / Rust / GPUI へ 12 テーマを自動生成します。',
     href: '/foundations/theming',
     cta: 'Theming →',
   },
@@ -118,6 +119,13 @@ const THEME_PREVIEW_ROWS: readonly (readonly string[])[] = [
     'oklch(0.833 0.106 90.9)',
     'oklch(0.775 0.109 62.8)',
     'oklch(0.67 0.129 39.1)',
+  ],
+  [
+    'oklch(0.482 0.092 308.4)',
+    'oklch(0.263 0.098 311.9)',
+    'oklch(0.684 0.192 351.5)',
+    'oklch(0.603 0.24 6.4)',
+    'oklch(0.768 0.028 208.3)',
   ],
 ]
 
@@ -259,7 +267,7 @@ export default function Home() {
               </div>
               <div class="cu-row cu-wrap cu-gap-xs">
                 <span class="creo-badge" data-variant="success">
-                  10 themes
+                  12 themes
                 </span>
                 <span class="creo-badge" data-variant="info">
                   70 icons
@@ -303,20 +311,7 @@ export default function Home() {
 
       <section>
         <h2 class="docs-section-title">全体構造（単一ソース → 各環境）</h2>
-        <div class="docs-flow-band">
-          <div class="docs-flow-node" data-tier="ssot">
-            <strong>KDL / DTCG / SVG</strong>
-            <span class="docs-pkg-code">protocol/ · tokens/ · icons/</span>
-          </div>
-          <div class="docs-flow-node">
-            <strong>Web (SolidJS 2 + CSS)</strong>
-            <span class="docs-pkg-code">core · shells · layout · frame · rhythm · character</span>
-          </div>
-          <div class="docs-flow-node">
-            <strong>Apple &amp; Rust</strong>
-            <span class="docs-pkg-code">CreoUI (SPM) · creo-ui · gpui · inspector</span>
-          </div>
-        </div>
+        <ArchitectureDiagram />
       </section>
 
       <section class="docs-quick-install">

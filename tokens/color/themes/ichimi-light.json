@@ -1,0 +1,289 @@
+{
+  "color": {
+    "themes": {
+      "ichimi-light": {
+        "palette": {
+          "c1": {
+            "$value": "oklch(0.482 0.092 308.4)",
+            "$type": "color",
+            "$description": "Theme palette pillar 1"
+          },
+          "c2": {
+            "$value": "oklch(0.263 0.098 311.9)",
+            "$type": "color",
+            "$description": "Theme palette pillar 2"
+          },
+          "c3": {
+            "$value": "oklch(0.684 0.192 351.5)",
+            "$type": "color",
+            "$description": "Theme palette pillar 3"
+          },
+          "c4": {
+            "$value": "oklch(0.603 0.24 6.4)",
+            "$type": "color",
+            "$description": "Theme palette pillar 4"
+          },
+          "c5": {
+            "$value": "oklch(0.768 0.028 208.3)",
+            "$type": "color",
+            "$description": "Theme palette pillar 5"
+          }
+        },
+        "brand": {
+          "primary": {
+            "$value": "oklch(0.564 0.212 351.5)",
+            "$type": "color",
+            "$description": "Brand primary (base)"
+          },
+          "primary-hover": {
+            "$value": "oklch(0.514 0.222 351.5)",
+            "$type": "color",
+            "$description": "Brand primary — hover"
+          },
+          "primary-active": {
+            "$value": "oklch(0.464 0.232 351.5)",
+            "$type": "color",
+            "$description": "Brand primary — active / pressed"
+          },
+          "primary-subtle": {
+            "$value": "oklch(0.95 0.05 351.5)",
+            "$type": "color",
+            "$description": "Brand primary — subtle tint surface"
+          },
+          "secondary": {
+            "$value": "oklch(0.483 0.26 6.4)",
+            "$type": "color",
+            "$description": "Brand secondary (base)"
+          },
+          "secondary-hover": {
+            "$value": "oklch(0.433 0.27 6.4)",
+            "$type": "color",
+            "$description": "Brand secondary — hover"
+          },
+          "secondary-active": {
+            "$value": "oklch(0.383 0.28 6.4)",
+            "$type": "color",
+            "$description": "Brand secondary — active / pressed"
+          },
+          "secondary-subtle": {
+            "$value": "oklch(0.95 0.05 6.4)",
+            "$type": "color",
+            "$description": "Brand secondary — subtle tint surface"
+          },
+          "tertiary": {
+            "$value": "oklch(0.48 0.112 308.4)",
+            "$type": "color",
+            "$description": "Brand tertiary (base)"
+          },
+          "tertiary-hover": {
+            "$value": "oklch(0.43 0.122 308.4)",
+            "$type": "color",
+            "$description": "Brand tertiary — hover"
+          },
+          "tertiary-active": {
+            "$value": "oklch(0.38 0.132 308.4)",
+            "$type": "color",
+            "$description": "Brand tertiary — active / pressed"
+          },
+          "tertiary-subtle": {
+            "$value": "oklch(0.95 0.05 308.4)",
+            "$type": "color",
+            "$description": "Brand tertiary — subtle tint surface"
+          }
+        },
+        "semantic": {
+          "success": {
+            "$value": "oklch(0.62 0.17 145)",
+            "$type": "color",
+            "$description": "Semantic success (base)"
+          },
+          "success-hover": {
+            "$value": "oklch(0.57 0.18 145)",
+            "$type": "color",
+            "$description": "Semantic success — hover"
+          },
+          "success-active": {
+            "$value": "oklch(0.52 0.19 145)",
+            "$type": "color",
+            "$description": "Semantic success — active"
+          },
+          "success-subtle": {
+            "$value": "oklch(0.95 0.05 145)",
+            "$type": "color",
+            "$description": "Semantic success — subtle surface"
+          },
+          "success-text": {
+            "$value": "oklch(0.35 0.12 145)",
+            "$type": "color",
+            "$description": "Semantic success — text on tinted bg"
+          },
+          "warning": {
+            "$value": "oklch(0.72 0.16 85)",
+            "$type": "color",
+            "$description": "Semantic warning (base)"
+          },
+          "warning-hover": {
+            "$value": "oklch(0.67 0.17 85)",
+            "$type": "color",
+            "$description": "Semantic warning — hover"
+          },
+          "warning-active": {
+            "$value": "oklch(0.62 0.18 85)",
+            "$type": "color",
+            "$description": "Semantic warning — active"
+          },
+          "warning-subtle": {
+            "$value": "oklch(0.95 0.05 85)",
+            "$type": "color",
+            "$description": "Semantic warning — subtle surface"
+          },
+          "warning-text": {
+            "$value": "oklch(0.4 0.12 85)",
+            "$type": "color",
+            "$description": "Semantic warning — text on tinted bg"
+          },
+          "error": {
+            "$value": "oklch(0.6 0.2 25)",
+            "$type": "color",
+            "$description": "Semantic error (base)"
+          },
+          "error-hover": {
+            "$value": "oklch(0.55 0.21 25)",
+            "$type": "color",
+            "$description": "Semantic error — hover"
+          },
+          "error-active": {
+            "$value": "oklch(0.5 0.22 25)",
+            "$type": "color",
+            "$description": "Semantic error — active"
+          },
+          "error-subtle": {
+            "$value": "oklch(0.95 0.05 25)",
+            "$type": "color",
+            "$description": "Semantic error — subtle surface"
+          },
+          "error-text": {
+            "$value": "oklch(0.38 0.14 25)",
+            "$type": "color",
+            "$description": "Semantic error — text on tinted bg"
+          },
+          "info": {
+            "$value": "oklch(0.6 0.15 240)",
+            "$type": "color",
+            "$description": "Semantic info (base)"
+          },
+          "info-hover": {
+            "$value": "oklch(0.55 0.16 240)",
+            "$type": "color",
+            "$description": "Semantic info — hover"
+          },
+          "info-active": {
+            "$value": "oklch(0.5 0.17 240)",
+            "$type": "color",
+            "$description": "Semantic info — active"
+          },
+          "info-subtle": {
+            "$value": "oklch(0.95 0.05 240)",
+            "$type": "color",
+            "$description": "Semantic info — subtle surface"
+          },
+          "info-text": {
+            "$value": "oklch(0.38 0.12 240)",
+            "$type": "color",
+            "$description": "Semantic info — text on tinted bg"
+          }
+        },
+        "surface": {
+          "bg-base": {
+            "$value": "oklch(0.99 0.007 311.9)",
+            "$type": "color",
+            "$description": "Root background — page canvas"
+          },
+          "bg-subtle": {
+            "$value": "oklch(0.97 0.013 311.9)",
+            "$type": "color",
+            "$description": "Subtle background — panels, sections"
+          },
+          "bg-emphasis": {
+            "$value": "oklch(0.9 0.025 311.9)",
+            "$type": "color",
+            "$description": "Emphasized background — highlighted regions"
+          },
+          "surface": {
+            "$value": "oklch(1 0 311.9)",
+            "$type": "color",
+            "$description": "Card / modal / elevated container surface"
+          },
+          "border": {
+            "$value": "oklch(0.88 0.025 311.9)",
+            "$type": "color",
+            "$description": "Default border / divider"
+          },
+          "border-subtle": {
+            "$value": "oklch(0.92 0.013 311.9)",
+            "$type": "color",
+            "$description": "Subtle border — quiet separators"
+          }
+        },
+        "text": {
+          "primary": {
+            "$value": "oklch(0.2 0.025 208.3)",
+            "$type": "color",
+            "$description": "Primary foreground text"
+          },
+          "secondary": {
+            "$value": "oklch(0.4 0.025 208.3)",
+            "$type": "color",
+            "$description": "Secondary text — supporting copy"
+          },
+          "tertiary": {
+            "$value": "oklch(0.55 0.025 208.3)",
+            "$type": "color",
+            "$description": "Tertiary text — captions, hints"
+          },
+          "disabled": {
+            "$value": "oklch(0.7 0.025 208.3)",
+            "$type": "color",
+            "$description": "Disabled text"
+          },
+          "inverse": {
+            "$value": "oklch(0.98 0 311.9)",
+            "$type": "color",
+            "$description": "Inverse text — on dark surfaces"
+          }
+        },
+        "shadow": {
+          "base": {
+            "$value": "oklch(0.2 0.025 311.9 / 0.08)",
+            "$type": "color",
+            "$description": "Shadow tint — default"
+          },
+          "strong": {
+            "$value": "oklch(0.2 0.025 311.9 / 0.15)",
+            "$type": "color",
+            "$description": "Shadow tint — strong"
+          }
+        },
+        "focus-ring": {
+          "color": {
+            "$value": "oklch(0.45 0.232 351.5)",
+            "$type": "color",
+            "$description": "Focus ring color — outer 2px solid ring"
+          },
+          "halo": {
+            "$value": "oklch(0.45 0.232 351.5 / 0.18)",
+            "$type": "color",
+            "$description": "Focus halo — inner 4px subtle bg tint"
+          }
+        },
+        "gradient": {
+          "hero": {
+            "$value": "linear-gradient(135deg, oklch(0.92 0.08 351.5) 0%, oklch(0.94 0.06 308.4) 50%, oklch(0.9 0.1 6.4) 100%)",
+            "$type": "color",
+            "$description": "Hero gradient — marketing / splash surfaces"
+          }
+        }
+      }
+    }
+  }
+}

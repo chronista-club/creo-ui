@@ -1,7 +1,7 @@
 import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
-import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 
-type FamilyId = 'mint' | 'sora' | 'contrast' | 'oldschool' | 'tale'
+type FamilyId = 'mint' | 'sora' | 'contrast' | 'oldschool' | 'tale' | 'ichimi'
 type Mode = 'light' | 'dark'
 type ThemeId = `${FamilyId}-${Mode}`
 
@@ -29,7 +29,7 @@ const FAMILIES: readonly FamilyMeta[] = [
   },
   {
     id: 'sora',
-    label: '空 (Sora)',
+    label: 'Sora',
     palette: [
       'oklch(0.851 0.112 155.1)',
       'oklch(0.918 0.104 172.7)',
@@ -65,7 +65,7 @@ const FAMILIES: readonly FamilyMeta[] = [
   },
   {
     id: 'tale',
-    label: 'tale',
+    label: 'Tale',
     palette: [
       'oklch(0.377 0.036 233.8)',
       'oklch(0.635 0.076 183.1)',
@@ -75,10 +75,32 @@ const FAMILIES: readonly FamilyMeta[] = [
     ],
     miniDots: ['oklch(0.635 0.076 183.1)', 'oklch(0.67 0.129 39.1)'],
   },
+  {
+    id: 'ichimi',
+    label: 'Ichimi',
+    palette: [
+      'oklch(0.482 0.092 308.4)',
+      'oklch(0.263 0.098 311.9)',
+      'oklch(0.684 0.192 351.5)',
+      'oklch(0.603 0.24 6.4)',
+      'oklch(0.768 0.028 208.3)',
+    ],
+    miniDots: ['oklch(0.684 0.192 351.5)', 'oklch(0.603 0.24 6.4)'],
+  },
 ]
 
 const VALID_IDS = new Set<string>(FAMILIES.flatMap((f) => [`${f.id}-light`, `${f.id}-dark`]))
 const STORAGE_KEY = 'creo-ui-docs.theme'
+
+function readInitialTheme(): ThemeId {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY)
+      if (saved && VALID_IDS.has(saved)) return saved as ThemeId
+    } catch {}
+  }
+  return 'mint-dark'
+}
 
 function splitTheme(id: ThemeId): { family: FamilyId; mode: Mode } {
   const [family, mode] = id.split('-') as [FamilyId, Mode]
@@ -88,10 +110,10 @@ function splitTheme(id: ThemeId): { family: FamilyId; mode: Mode } {
 /**
  * コンパクトなテーマスイッチャー。
  * 閉じたときは「2 色ドット + モードアイコン」の小さなピル、
- * 開くと昼夜トグル + 5 ファミリーの 5 色パレットチップが並ぶ。
+ * 開くと昼夜トグル + 6 ファミリーの 5 色パレットチップが並ぶ。
  */
 export default function ThemeSwitcher() {
-  const [theme, setTheme] = createSignal<ThemeId>('mint-dark')
+  const [theme, setTheme] = createSignal<ThemeId>(readInitialTheme())
   const [open, setOpen] = createSignal(false)
   let rootRef: HTMLDivElement | undefined
 
@@ -100,21 +122,15 @@ export default function ThemeSwitcher() {
     () => FAMILIES.find((f) => f.id === current().family) ?? FAMILIES[0],
   )
 
-  onSettled(() => {
-    if (typeof window === 'undefined') return
-    const saved = window.localStorage.getItem(STORAGE_KEY)
-    if (saved && VALID_IDS.has(saved)) {
-      setTheme(saved as ThemeId)
-    }
-  })
-
   createEffect(
     () => theme(),
     (next) => {
       if (typeof document === 'undefined') return
       document.documentElement.setAttribute('data-theme', next)
       if (typeof window !== 'undefined') {
-        window.localStorage.setItem(STORAGE_KEY, next)
+        try {
+          window.localStorage.setItem(STORAGE_KEY, next)
+        } catch {}
       }
     },
   )
@@ -189,7 +205,7 @@ export default function ThemeSwitcher() {
             </button>
           </fieldset>
 
-          <div class="docs-theme-grid">
+          <div class="docs-theme-list">
             <For each={FAMILIES}>
               {(fam) => {
                 const selected = () => current().family === fam.id
@@ -205,14 +221,12 @@ export default function ThemeSwitcher() {
                         {(color) => <span class="docs-theme-dot" style={{ background: color }} />}
                       </For>
                     </span>
-                    <span class="docs-theme-item-row">
-                      <span class="docs-theme-item-label">{fam.label}</span>
-                      <Show when={selected()}>
-                        <span class="docs-theme-item-check" aria-hidden="true">
-                          <CreoIcon name={SHARED.check} size={13} />
-                        </span>
-                      </Show>
-                    </span>
+                    <span class="docs-theme-item-label">{fam.label}</span>
+                    <Show when={selected()}>
+                      <span class="docs-theme-item-check" aria-hidden="true">
+                        <CreoIcon name={SHARED.check} size={13} />
+                      </span>
+                    </Show>
                   </button>
                 )
               }}

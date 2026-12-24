@@ -185,7 +185,7 @@ a:hover {
   top: calc(100% + 8px);
   right: 0;
   z-index: 60;
-  width: 264px;
+  width: 224px;
   padding: var(--spacing-s);
   border-radius: var(--radius-l);
   border: 1px solid var(--color-surface-border);
@@ -211,6 +211,8 @@ a:hover {
 .docs-theme-modes {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  min-width: 0;
+  width: 100%;
   gap: 4px;
   margin: 0;
   padding: 3px;
@@ -243,37 +245,35 @@ a:hover {
   box-shadow: var(--shadow-xs);
 }
 
-.docs-theme-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--spacing-xs);
-}
-
-.docs-theme-item:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
+.docs-theme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .docs-theme-item {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
   border-radius: var(--radius-m);
-  border: 1px solid var(--color-surface-border-subtle);
-  background: var(--color-surface-bg-subtle);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--color-text-primary);
   cursor: pointer;
   text-align: left;
   transition:
-    transform var(--motion-duration-fast) var(--motion-easing-out),
     border-color var(--motion-duration-fast) var(--motion-easing-out),
     background-color var(--motion-duration-fast) var(--motion-easing-out);
 }
 
 .docs-theme-item:hover {
-  transform: translateY(-1px);
-  border-color: var(--color-surface-border);
-  background: var(--color-surface-bg-emphasis);
+  border-color: var(--color-surface-border-subtle);
+  background: var(--color-surface-bg-subtle);
 }
 
 .docs-theme-item[data-active="true"] {
@@ -282,33 +282,23 @@ a:hover {
 }
 
 .docs-theme-swatch {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 4px;
-  height: 36px;
-  padding: 0 6px;
-  border-radius: var(--radius-s);
-  background: var(--color-surface-surface);
-  border: 1px solid var(--color-surface-border-subtle);
+  flex-shrink: 0;
 }
 
 .docs-theme-dot {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
   border-radius: 999px;
   box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-text-primary) 16%, transparent);
 }
 
-.docs-theme-item-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-
 .docs-theme-item-label {
+  flex: 1;
+  min-width: 0;
   font-size: var(--typography-size-xs);
   font-weight: var(--typography-weight-medium);
   white-space: nowrap;
@@ -3318,5 +3308,373 @@ kbd {
   .docs-highlight-item {
     grid-template-columns: 1fr;
     gap: var(--spacing-m);
+  }
+}
+
+/* ─── ArchitectureDiagram（3D アイソメトリック積層レイヤー + 右上スパイン + 連動インスペクタ） ─── */
+.docs-arch3d {
+  display: grid;
+  grid-template-columns: minmax(356px, 1.04fr) minmax(0, 0.96fr);
+  gap: var(--spacing-l);
+  align-items: stretch;
+  padding: var(--spacing-l);
+  border-radius: var(--radius-l);
+  border: 1px solid var(--color-surface-border);
+  background: var(--color-surface-bg-subtle);
+}
+
+.docs-arch3d-stage {
+  position: relative;
+  min-height: 452px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1200px;
+  border-radius: var(--radius-l);
+  background: radial-gradient(
+    70% 62% at 50% 48%,
+    color-mix(in oklch, var(--color-brand-primary) 13%, transparent),
+    var(--color-surface-bg-base) 84%
+  );
+  border: 1px solid var(--color-surface-border-subtle);
+  overflow: hidden;
+  padding: var(--spacing-m);
+}
+
+.docs-arch3d-glow {
+  position: absolute;
+  inset: 12% 14% auto 14%;
+  height: 140px;
+  border-radius: 999px;
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    color-mix(in oklch, var(--color-brand-primary) 24%, transparent),
+    transparent 75%
+  );
+  filter: blur(16px);
+  pointer-events: none;
+}
+
+.docs-arch3d-scene {
+  position: relative;
+  width: 364px;
+  height: 436px;
+  transform-style: preserve-3d;
+}
+
+/* カードタイトル行中央から伸びる 3D 軸リーダー + すぐ外側の 3D Z軸垂直バス */
+.docs-arch3d-bus {
+  position: absolute;
+  inset: 0;
+  width: 364px;
+  height: 436px;
+  color: color-mix(in oklch, var(--color-brand-primary) 68%, var(--color-surface-border));
+  pointer-events: none;
+  z-index: 5;
+}
+
+.docs-arch3d-bus-spine,
+.docs-arch3d-bus-arrow {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.docs-arch3d-bus-leg path {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2.5;
+  transition:
+    stroke var(--motion-duration-fast) var(--motion-easing-out),
+    opacity var(--motion-duration-fast) var(--motion-easing-out);
+}
+
+.docs-arch3d-bus-leg[data-state="focus"] path {
+  stroke: var(--color-brand-primary);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+.docs-arch3d-bus-leg[data-state="dim"] {
+  opacity: 0.38;
+}
+
+.docs-arch3d-dot {
+  fill: var(--color-surface-bg-base);
+  stroke: var(--color-brand-primary);
+  stroke-width: 1.8;
+}
+
+.docs-arch3d-joint {
+  fill: var(--color-brand-primary);
+}
+
+/* transform-origin: 100% 24px (= border 1px + padding-top 14px + head 18px/2) により
+   全カードのタイトル行中央右端が (x=306, top+24) = right: 58px に高さ非依存で厳密一致する */
+.docs-arch3d-slab {
+  position: absolute;
+  right: 58px;
+  width: 304px;
+  padding: 14px 16px;
+  border-radius: var(--radius-l);
+  border: 1px solid color-mix(in oklch, var(--color-text-primary) 16%, var(--color-surface-border));
+  background: color-mix(in oklch, var(--color-surface-surface) 90%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    0 20px 38px -18px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 var(--face-edge-light);
+  transform-origin: 100% 24px;
+  transform: rotateX(48deg) rotateZ(-24deg);
+  transition:
+    transform var(--motion-duration-normal) var(--motion-easing-spring),
+    border-color var(--motion-duration-fast) var(--motion-easing-out),
+    opacity var(--motion-duration-fast) var(--motion-easing-out),
+    box-shadow var(--motion-duration-fast) var(--motion-easing-out);
+  cursor: pointer;
+}
+
+.docs-arch3d-slab--l1 {
+  top: 22px;
+  z-index: 4;
+  border-color: color-mix(in oklch, var(--color-brand-primary) 72%, var(--color-surface-border));
+  box-shadow:
+    0 0 0 0.5px color-mix(in oklch, var(--color-brand-primary) 55%, transparent),
+    0 20px 38px -18px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 var(--face-edge-light);
+  background: color-mix(
+    in oklch,
+    var(--color-brand-primary-subtle) 46%,
+    var(--color-surface-surface)
+  );
+}
+
+.docs-arch3d-slab--l2 {
+  top: 146px;
+  z-index: 3;
+  border-color: color-mix(in oklch, var(--color-brand-secondary) 45%, var(--color-surface-border));
+}
+
+.docs-arch3d-slab--l3 {
+  top: 270px;
+  z-index: 2;
+}
+
+.docs-arch3d-slab[data-state="focus"] {
+  transform: rotateX(48deg) rotateZ(-24deg) translate3d(-4px, -6px, 16px);
+  border-color: var(--color-brand-primary);
+  box-shadow:
+    0 28px 46px -14px var(--face-glow-brand),
+    inset 0 1px 0 var(--face-edge-light);
+}
+
+.docs-arch3d-slab[data-state="dim"] {
+  opacity: 0.42;
+}
+
+.docs-arch3d-slab-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  line-height: 1;
+  margin-bottom: 10px;
+  font-size: 10.5px;
+  font-weight: var(--typography-weight-bold);
+  letter-spacing: 0.08em;
+  color: var(--color-text-secondary);
+}
+
+.docs-arch3d-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  background: var(--color-surface-bg-emphasis);
+  color: var(--color-text-primary);
+}
+
+.docs-arch3d-pill.is-ssot {
+  background: var(--color-brand-primary);
+  color: var(--color-surface-bg-base);
+}
+
+.docs-arch3d-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.docs-arch3d-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 8px;
+  border-radius: var(--radius-s);
+  background: var(--color-surface-bg-subtle);
+  border: 1px solid var(--color-surface-border-subtle);
+}
+
+.docs-arch3d-tile.is-ssot {
+  background: var(--color-surface-surface);
+  border-color: color-mix(in oklch, var(--color-brand-primary) 35%, var(--color-surface-border));
+}
+
+.docs-arch3d-tile-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-brand-primary);
+}
+
+.docs-arch3d-tile strong {
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--color-text-primary);
+}
+
+.docs-arch3d-tile span {
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.docs-arch3d-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.docs-arch3d-chips > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: var(--typography-weight-medium);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--color-surface-bg-subtle);
+  border: 1px solid var(--color-surface-border-subtle);
+  color: var(--color-text-primary);
+}
+
+.docs-arch3d-chips > span iconify-icon {
+  color: var(--color-brand-primary);
+}
+
+/* 右側インスペクタ */
+.docs-arch3d-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-s);
+  min-width: 0;
+}
+
+.docs-arch3d-card {
+  padding: var(--spacing-m);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--color-surface-border);
+  background: var(--color-surface-surface);
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-easing-out),
+    opacity var(--motion-duration-fast) var(--motion-easing-out),
+    background-color var(--motion-duration-fast) var(--motion-easing-out);
+}
+
+.docs-arch3d-card[data-state="focus"] {
+  border-color: var(--color-brand-primary);
+  background: color-mix(
+    in oklch,
+    var(--color-brand-primary-subtle) 35%,
+    var(--color-surface-surface)
+  );
+}
+
+.docs-arch3d-card[data-state="dim"] {
+  opacity: 0.58;
+}
+
+.docs-arch3d-card-step {
+  font-size: 10.5px;
+  font-weight: var(--typography-weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-brand-primary);
+}
+
+.docs-arch3d-card-title {
+  margin: 2px 0 4px;
+  font-size: var(--typography-size-m);
+  font-weight: var(--typography-weight-bold);
+}
+
+.docs-arch3d-card-body {
+  margin: 0 0 var(--spacing-s);
+  font-size: var(--typography-size-xs);
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+
+.docs-arch3d-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.docs-arch3d-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--color-surface-border-subtle);
+  background: var(--color-surface-bg-subtle);
+  font-size: 11px;
+  text-decoration: none;
+  max-width: 100%;
+  transition: border-color var(--motion-duration-fast) var(--motion-easing-out);
+}
+
+.docs-arch3d-link:hover {
+  text-decoration: none;
+  border-color: var(--color-brand-primary);
+}
+
+.docs-arch3d-link-label {
+  font-weight: var(--typography-weight-medium);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.docs-arch3d-link-code {
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+  .docs-arch3d {
+    grid-template-columns: 1fr;
+    padding: var(--spacing-m);
+  }
+  .docs-arch3d-stage {
+    min-height: 350px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-arch3d-slab,
+  .docs-arch3d-card,
+  .docs-arch3d-link {
+    transition: none;
+  }
+  .docs-arch3d-slab[data-state="focus"] {
+    transform: rotateX(48deg) rotateZ(-24deg);
   }
 }
