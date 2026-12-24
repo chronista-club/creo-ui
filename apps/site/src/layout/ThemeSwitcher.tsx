@@ -29,7 +29,7 @@ const FAMILIES: readonly FamilyMeta[] = [
   },
   {
     id: 'sora',
-    label: '空 (Sora)',
+    label: 'Sora',
     palette: [
       'oklch(0.851 0.112 155.1)',
       'oklch(0.918 0.104 172.7)',
@@ -65,7 +65,7 @@ const FAMILIES: readonly FamilyMeta[] = [
   },
   {
     id: 'tale',
-    label: 'tale',
+    label: 'Tale',
     palette: [
       'oklch(0.377 0.036 233.8)',
       'oklch(0.635 0.076 183.1)',
@@ -77,7 +77,7 @@ const FAMILIES: readonly FamilyMeta[] = [
   },
   {
     id: 'ichimi',
-    label: 'Ichimi Bass',
+    label: 'Ichimi',
     palette: [
       'oklch(0.482 0.092 308.4)',
       'oklch(0.263 0.098 311.9)',
@@ -201,7 +201,7 @@ export default function ThemeSwitcher() {
             </button>
           </fieldset>
 
-          <div class="docs-theme-grid">
+          <div class="docs-theme-list">
             <For each={FAMILIES}>
               {(fam) => {
                 const selected = () => current().family === fam.id
@@ -217,14 +217,12 @@ export default function ThemeSwitcher() {
                         {(color) => <span class="docs-theme-dot" style={{ background: color }} />}
                       </For>
                     </span>
-                    <span class="docs-theme-item-row">
-                      <span class="docs-theme-item-label">{fam.label}</span>
-                      <Show when={selected()}>
-                        <span class="docs-theme-item-check" aria-hidden="true">
-                          <CreoIcon name={SHARED.check} size={13} />
-                        </span>
-                      </Show>
-                    </span>
+                    <span class="docs-theme-item-label">{fam.label}</span>
+                    <Show when={selected()}>
+                      <span class="docs-theme-item-check" aria-hidden="true">
+                        <CreoIcon name={SHARED.check} size={13} />
+                      </span>
+                    </Show>
                   </button>
                 )
               }}

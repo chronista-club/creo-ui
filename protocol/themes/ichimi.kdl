@@ -1,5 +1,5 @@
 // Creo Theme Protocol v1 — Single Source of Truth
-theme "ichimi" name="Ichimi Bass" {
+theme "ichimi" name="Ichimi" {
   flavor "一味が支えます — deep aubergine × rose × crimson × sage mist"
 
   palette {
