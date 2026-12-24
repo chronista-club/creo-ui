@@ -1,7 +1,7 @@
 import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js'
 
-type FamilyId = 'mint' | 'sora' | 'contrast' | 'oldschool' | 'tale'
+type FamilyId = 'mint' | 'sora' | 'contrast' | 'oldschool' | 'tale' | 'ichimi'
 type Mode = 'light' | 'dark'
 type ThemeId = `${FamilyId}-${Mode}`
 
@@ -75,6 +75,18 @@ const FAMILIES: readonly FamilyMeta[] = [
     ],
     miniDots: ['oklch(0.635 0.076 183.1)', 'oklch(0.67 0.129 39.1)'],
   },
+  {
+    id: 'ichimi',
+    label: 'Ichimi Bass',
+    palette: [
+      'oklch(0.482 0.092 308.4)',
+      'oklch(0.263 0.098 311.9)',
+      'oklch(0.684 0.192 351.5)',
+      'oklch(0.603 0.24 6.4)',
+      'oklch(0.768 0.028 208.3)',
+    ],
+    miniDots: ['oklch(0.684 0.192 351.5)', 'oklch(0.603 0.24 6.4)'],
+  },
 ]
 
 const VALID_IDS = new Set<string>(FAMILIES.flatMap((f) => [`${f.id}-light`, `${f.id}-dark`]))
@@ -88,7 +100,7 @@ function splitTheme(id: ThemeId): { family: FamilyId; mode: Mode } {
 /**
  * コンパクトなテーマスイッチャー。
  * 閉じたときは「2 色ドット + モードアイコン」の小さなピル、
- * 開くと昼夜トグル + 5 ファミリーの 5 色パレットチップが並ぶ。
+ * 開くと昼夜トグル + 6 ファミリーの 5 色パレットチップが並ぶ。
  */
 export default function ThemeSwitcher() {
   const [theme, setTheme] = createSignal<ThemeId>('mint-dark')

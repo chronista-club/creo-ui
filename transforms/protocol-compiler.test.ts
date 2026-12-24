@@ -13,8 +13,8 @@ import {
 const ROOT = path.resolve(import.meta.dirname, '..')
 
 describe('Creo Theme Protocol v1 (KDL SSOT)', () => {
-  test('all 5 built-in KDL manifests parse, round-trip, and emit 52 color slots + hero gradient', () => {
-    for (const id of ['mint', 'sora', 'contrast', 'oldschool', 'tale']) {
+  test('all 6 built-in KDL manifests parse, round-trip, and emit 52 color slots + hero gradient', () => {
+    for (const id of ['mint', 'sora', 'contrast', 'oldschool', 'tale', 'ichimi']) {
       const kdl = readFileSync(path.join(ROOT, `protocol/themes/${id}.kdl`), 'utf8')
       const spec = parseThemeProtocolKdl(kdl)
       expect(spec.id).toBe(id)

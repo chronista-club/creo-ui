@@ -1,0 +1,17 @@
+// Creo Theme Protocol v1 — Single Source of Truth
+theme "ichimi" name="Ichimi Bass" {
+  flavor "一味が支えます — deep aubergine × rose × crimson × sage mist"
+
+  palette {
+    c1 "oklch(0.482 0.092 308.4)"
+    c2 "oklch(0.263 0.098 311.9)"
+    c3 "oklch(0.684 0.192 351.5)"
+    c4 "oklch(0.603 0.24 6.4)"
+    c5 "oklch(0.768 0.028 208.3)"
+  }
+
+  roles canvas=2 ink=5 primary=3 secondary=4 tertiary=1
+  tuning contrast=1 surface-depth=1
+  overrides mode="dark" {}
+  overrides mode="light" {}
+}
