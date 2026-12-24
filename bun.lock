@@ -76,7 +76,7 @@
     },
     "packages/core": {
       "name": "@chronista-club/creo-ui",
-      "version": "0.35.0",
+      "version": "0.37.0",
       "devDependencies": {
         "@solidjs/vite-plugin": "^3.0.1",
         "@solidjs/web": "^2.0.4",

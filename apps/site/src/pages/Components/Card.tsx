@@ -94,19 +94,13 @@ export default function Card() {
           </PreviewGroup>
           <PreviewGroup label="Paddings" class={CARDS_GRID}>
             <article class="creo-card" data-padding="s">
-              <code style="font-family: var(--typography-family-sans); font-size: var(--typography-size-xs);">
-                data-padding="s"
-              </code>
+              <code style="font-size: var(--typography-size-xs);">data-padding="s"</code>
             </article>
             <article class="creo-card" data-padding="m">
-              <code style="font-family: var(--typography-family-sans); font-size: var(--typography-size-xs);">
-                data-padding="m"
-              </code>
+              <code style="font-size: var(--typography-size-xs);">data-padding="m"</code>
             </article>
             <article class="creo-card" data-padding="l">
-              <code style="font-family: var(--typography-family-sans); font-size: var(--typography-size-xs);">
-                data-padding="l"
-              </code>
+              <code style="font-size: var(--typography-size-xs);">data-padding="l"</code>
             </article>
           </PreviewGroup>
         </>
