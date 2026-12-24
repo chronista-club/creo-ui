@@ -10,6 +10,7 @@ import {
   string,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal, Show } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 export default function EditorLab() {
@@ -61,8 +62,8 @@ export default function EditorLab() {
 
       <section>
         <h2 class="docs-section-title">この component の構成</h2>
-        <pre class="docs-code">
-          <code>{`import {
+        <CodeBlock
+          code={`import {
   EditorHostProvider,
   EditorLayer,
   bind,
@@ -96,8 +97,8 @@ function Demo() {
 <EditorHostProvider config={{ exposeConsole: true, link: true }}>
   <Demo />
   <EditorLayer />
-</EditorHostProvider>`}</code>
-        </pre>
+</EditorHostProvider>`}
+        />
       </section>
 
       <section>

@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 type AxisRow = {
@@ -204,8 +205,8 @@ export default function Density() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`<!-- HTML — ancestor に data-density を付ける -->
+        <CodeBlock
+          code={`<!-- HTML — ancestor に data-density を付ける -->
 <body data-density="compact">  <!-- 全 page を dense に -->
   <main>
     <button class="creo-btn">Compact button</button>
@@ -232,8 +233,8 @@ export default function Density() {
   gap: calc(var(--layout-gap-tight) * var(--density-gap-scale, 1));
 }
 
-/* default scale 1 で attribute 無しの component に変化なし (backward compat) */`}</code>
-        </pre>
+/* default scale 1 で attribute 無しの component に変化なし (backward compat) */`}
+        />
       </section>
     </>
   )

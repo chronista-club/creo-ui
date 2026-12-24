@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 
 type FamilyAxis = {
   readonly family: string
@@ -212,8 +213,8 @@ export default function Theming() {
 
       <section>
         <h2 class="docs-section-title">Switching</h2>
-        <pre class="docs-code">
-          <code>{`<!-- HTML attribute -->
+        <CodeBlock
+          code={`<!-- HTML attribute -->
 <html data-theme="sora-dark">
   ...
 </html>
@@ -222,8 +223,8 @@ export default function Theming() {
 body {
   background: var(--color-surface-bg-base);
   color: var(--color-text-primary);
-}`}</code>
-        </pre>
+}`}
+        />
         <p class="docs-page-helper">
           Header 右上の theme switcher は <code>localStorage</code> に永続化され、全 page
           共通で適用されます。fleetstage 互換 alias として <code>.dark</code> /{' '}

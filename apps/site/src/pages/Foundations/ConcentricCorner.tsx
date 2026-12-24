@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 type AxisRow = {
@@ -309,8 +310,8 @@ export default function ConcentricCorner() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`/* CSS — calc() で articulate */
+        <CodeBlock
+          code={`/* CSS — calc() で articulate */
 .parent {
   border-radius: var(--radius-xl); /* 21.5px */
   padding: var(--spacing-m);       /* 18px (spacing-l=24px だと 21.5-24=-2.5px で負数) */
@@ -339,8 +340,8 @@ concentricTokens('xl', 'm', { radiusPrefix: '--my-radius-', paddingPrefix: '--my
 /* Rust (手計算) */
 let parent_radius = creo_ui::tokens::RADIUS_XL;   // 21.5
 let parent_padding = creo_ui::tokens::SPACING_M; // 18.0 (SPACING_L=24.0 だと -2.5)
-let child_radius = (parent_radius - parent_padding).max(0.0);  // 3.5`}</code>
-        </pre>
+let child_radius = (parent_radius - parent_padding).max(0.0);  // 3.5`}
+        />
       </section>
     </>
   )

@@ -5,6 +5,7 @@ import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
 import { PresenceStage } from '@chronista-club/creo-ui-rhythm/solid'
 import { createSignal, For } from 'solid-js'
 import ArchitectureDiagram from '../ui/ArchitectureDiagram'
+import CodeBlock from '../ui/CodeBlock'
 import { A } from '../ui/RouterLink'
 
 type InstallTab = 'web' | 'motion' | 'swift' | 'rust'
@@ -332,11 +333,7 @@ export default function Home() {
         </div>
         <PresenceStage
           activeKey={installTab}
-          render={(key) => (
-            <pre class="docs-code" style={{ margin: 0 }}>
-              <code>{INSTALL_SNIPPETS[key].code}</code>
-            </pre>
-          )}
+          render={(key) => <CodeBlock code={INSTALL_SNIPPETS[key].code} />}
         />
         <p class="docs-quick-install-note" style={{ 'margin-top': 'var(--spacing-s)' }}>
           詳しい導入手順は <A href="/getting-started">Getting started</A>、パッケージの選び方は{' '}

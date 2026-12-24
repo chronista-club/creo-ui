@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 type AxisRow = {
@@ -330,8 +331,8 @@ export default function FocusRing() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`/* 通常: _focus.css の policy が自動適用 (.creo-* class を持つ
+        <CodeBlock
+          code={`/* 通常: _focus.css の policy が自動適用 (.creo-* class を持つ
    interactive element に :focus-visible で ring が出る)。 */
 
 /* 例外: switch 等 sibling selector の場合は個別 articulate */
@@ -345,8 +346,8 @@ export default function FocusRing() {
 .creo-input:focus {
   border-color: var(--color-focus-ring-color);
   /* outline + halo は :focus-visible policy が担当 (keyboard-only) */
-}`}</code>
-        </pre>
+}`}
+        />
       </section>
     </>
   )

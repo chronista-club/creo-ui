@@ -8,6 +8,7 @@ import {
   useEditorSelectable,
 } from '@chronista-club/creo-ui-editor-host'
 import { createSignal } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { ComponentDoc, EditorPlayground, PreviewGroup } from '../../ui/ComponentDoc'
 import { A } from '../../ui/RouterLink'
 
@@ -199,9 +200,7 @@ export default function Button() {
             <div class="docs-preview-row-label">Reactive variant (signal 追従の実証)</div>
             <CUButtonReactiveDemo />
           </div>
-          <pre class="docs-code">
-            <code>{SOLID_CODE}</code>
-          </pre>
+          <CodeBlock code={SOLID_CODE} />
         </section>
       }
       accessibility={[

@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 
 type AxisRow = {
   readonly token: string
@@ -194,8 +195,8 @@ export default function Shadow() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`/* CSS */
+        <CodeBlock
+          code={`/* CSS */
 .card-hover {
   box-shadow: var(--shadow-m);  /* z=2 lift layer */
 }
@@ -209,8 +210,8 @@ export default function Shadow() {
 }
 .card:hover {
   box-shadow: var(--shadow-m);
-}`}</code>
-        </pre>
+}`}
+        />
       </section>
     </>
   )

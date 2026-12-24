@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 type AxisRow = {
@@ -205,8 +206,8 @@ export default function KineticTypography() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`<!-- Hover で variation -->
+        <CodeBlock
+          code={`<!-- Hover で variation -->
 <h1 class="creo-kinetic-hero">Hero title</h1>
 
 <!-- Brand gradient text -->
@@ -230,8 +231,8 @@ export default function KineticTypography() {
 </header>
 <article class="memory-content">
   <p>Long-form reading text...</p>  <!-- static、 stability 優先 -->
-</article>`}</code>
-        </pre>
+</article>`}
+        />
       </section>
     </>
   )

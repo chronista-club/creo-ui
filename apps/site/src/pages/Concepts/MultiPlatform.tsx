@@ -1,3 +1,4 @@
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 const NAMING = [
@@ -133,25 +134,25 @@ export default function MultiPlatform() {
           CSS custom property です。OKLCH 値は literal で emit し、modern browser
           がそのまま解釈します。
         </p>
-        <pre class="docs-code">
-          <code>{`/* dist/tokens.css */
+        <CodeBlock
+          code={`/* dist/tokens.css */
 :root {
   --color-brand-primary: oklch(73% 0.15 160);
   --spacing-m: 18px;
 }
 
 /* dist/components.css — 全 token 経由で書かれた component 集 */
-.creo-btn { padding: var(--spacing-m); ... }`}</code>
-        </pre>
+.creo-btn { padding: var(--spacing-m); ... }`}
+        />
 
         <h3 class="docs-platform-title">Apple — CreoUI (Swift)</h3>
         <p class="docs-page-helper">
           SwiftUI <code>Color</code> + <code>CGFloat</code> です。iOS 17+ / macOS 14+ / watchOS 10+
-          / tvOS 17+ に対応しています。<code>protocol/themes/*.kdl</code> から全 8 テーマ（
+          / tvOS 17+ に対応しています。<code>protocol/themes/*.kdl</code> から全 12 テーマ（
           <code>CreoTheme</code> / <code>CreoThemeFamily</code>）を生成しています。
         </p>
-        <pre class="docs-code">
-          <code>{`// Sources/CreoUI/Generated/Tokens.swift
+        <CodeBlock
+          code={`// Sources/CreoUI/Generated/Tokens.swift
 public extension Color {
     static let colorBrandPrimary = Color(red: 0.3804, green: 0.7725, blue: 0.5804)
 }
@@ -159,22 +160,22 @@ public extension Color {
 public enum CreoUITokens {
     public static let spacingM: CGFloat = 18.0
     public static let radiusM: CGFloat = 8.0
-}`}</code>
-        </pre>
+}`}
+        />
 
         <h3 class="docs-platform-title">Rust — creo-ui</h3>
         <p class="docs-page-helper">
           struct + const です。既定 zero-dep の base crate で、opt-in の <code>kdl</code> feature
           とネイティブ GUI 層 <code>creo-ui-gpui</code> を組み合わせて使います。
         </p>
-        <pre class="docs-code">
-          <code>{`// src/generated/tokens.rs (include! 経由で lib.rs から取り込み)
+        <CodeBlock
+          code={`// src/generated/tokens.rs (include! 経由で lib.rs から取り込み)
 pub struct Rgb { pub r: u8, pub g: u8, pub b: u8, pub a: u8 }
 
 pub const COLOR_BRAND_PRIMARY: Rgb = Rgb::new(97, 197, 148);
 pub const SPACING_M: f32 = 18.0;
-pub const RADIUS_M: f32 = 8.0;`}</code>
-        </pre>
+pub const RADIUS_M: f32 = 8.0;`}
+        />
       </section>
 
       <section>
@@ -209,12 +210,12 @@ pub const RADIUS_M: f32 = 8.0;`}</code>
 
       <section>
         <h2 class="docs-section-title">Build flow</h2>
-        <pre class="docs-code">
-          <code>{`bun run build         # 全 platform を再生成
+        <CodeBlock
+          code={`bun run build         # 全 platform を再生成
 bun run build:web     # Web のみ
 bun run build:swift   # Swift のみ
-bun run build:rust    # Rust のみ`}</code>
-        </pre>
+bun run build:rust    # Rust のみ`}
+        />
         <p class="docs-page-helper">
           Web の <code>dist/</code> は gitignore 対象 (npm publish workflow で生成) ですが、Swift /
           Rust の generated ファイルは <strong>commit 対象</strong> です。これは consumer (cargo

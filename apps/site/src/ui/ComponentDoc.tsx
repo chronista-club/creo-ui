@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web'
 import { Show } from 'solid-js'
+import CodeBlock from './CodeBlock'
 import { type PropsRow, PropsTable, type TokensRow, TokensTable } from './DocsTables'
 import EditorModeToggle from './EditorModeToggle'
 import { A } from './RouterLink'
@@ -103,12 +104,12 @@ export function ComponentDoc(p: ComponentDocProps) {
       </Show>
 
       <Show when={p.code}>
-        <section>
-          <h2 class="docs-section-title">{p.codeTitle ?? 'Code'}</h2>
-          <pre class="docs-code">
-            <code>{p.code}</code>
-          </pre>
-        </section>
+        {(code) => (
+          <section>
+            <h2 class="docs-section-title">{p.codeTitle ?? 'Code'}</h2>
+            <CodeBlock code={code()} />
+          </section>
+        )}
       </Show>
 
       {p.children}

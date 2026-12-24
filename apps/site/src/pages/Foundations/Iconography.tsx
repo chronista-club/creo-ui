@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
 type AxisRow = {
@@ -271,8 +272,8 @@ export default function Iconography() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`<!-- creo-ui-icon CSS class (Nerd Font glyph) -->
+        <CodeBlock
+          code={`<!-- creo-ui-icon CSS class (Nerd Font glyph) -->
 <span class="creo-ui-icon" data-size="m" aria-hidden="true"></span>
 <span class="creo-ui-icon" data-size="l" data-variant="success">✓</span>
 
@@ -298,8 +299,8 @@ import { CreoIcon } from '@chronista-club/creo-ui-icons'
 <!-- 機能 icon -->
 <button class="creo-btn" aria-label="Add to favorites">
   <span class="creo-ui-icon" aria-hidden="true">★</span>
-</button>`}</code>
-        </pre>
+</button>`}
+        />
       </section>
     </>
   )

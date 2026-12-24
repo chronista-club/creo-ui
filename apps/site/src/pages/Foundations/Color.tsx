@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 import { ColorGroup, type ColorSwatchSpec } from '../../ui/ColorSwatch'
 
 type AxisRow = {
@@ -222,8 +223,8 @@ export default function Color() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`/* CSS */
+        <CodeBlock
+          code={`/* CSS */
 .button {
   background: var(--color-brand-primary);
   color: var(--color-text-primary);
@@ -233,8 +234,8 @@ export default function Color() {
 Color.colorBrandPrimary
 
 /* Rust (creo-ui::tokens) */
-tokens::COLOR_BRAND_PRIMARY  // → Rgb { r, g, b }`}</code>
-        </pre>
+tokens::COLOR_BRAND_PRIMARY  // → Rgb { r, g, b }`}
+        />
       </section>
     </>
   )

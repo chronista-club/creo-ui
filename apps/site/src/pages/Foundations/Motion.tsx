@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import CodeBlock from '../../ui/CodeBlock'
 
 type AxisRow = {
   readonly useCase: string
@@ -316,8 +317,8 @@ export default function Motion() {
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
-        <pre class="docs-code">
-          <code>{`/* CSS — component で mapping token を参照 */
+        <CodeBlock
+          code={`/* CSS — component で mapping token を参照 */
 .creo-btn {
   transition:
     background-color
@@ -354,8 +355,8 @@ export default function Motion() {
     transition: none;
     animation: none;
   }
-}`}</code>
-        </pre>
+}`}
+        />
       </section>
     </>
   )
