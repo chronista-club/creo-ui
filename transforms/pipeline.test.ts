@@ -79,7 +79,9 @@ describe('web (tokens.css)', () => {
   })
 
   test('rem 化 policy — 通常 dimension は rem、radius.full (実質無限) は px のまま', () => {
-    expect(out.css).toMatch(/--spacing-m: 1\.125rem/)
+    expect(out.css).toMatch(/--spacing-m: 1rem/)
+    expect(out.css).toMatch(/--radius-none: 0;/)
+    expect(out.css).toMatch(/--radius-m: calc\(0\.75rem \* var\(--radius-scale, 1\)\)/)
     expect(out.css).toMatch(/--radius-full: 9999px/)
   })
 

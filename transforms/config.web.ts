@@ -22,6 +22,9 @@ const pxToRem = (value: unknown): string | null => {
 const isTypographyFontSize = (token: TransformedToken): boolean =>
   token.path[0] === 'typography' && ['size', 'display', 'icon'].includes(token.path[1])
 
+const isScalableRadius = (token: TransformedToken): boolean =>
+  token.path[0] === 'radius' && ['xs', 's', 'm', 'l', 'xl'].includes(token.path[1])
+
 const renderValue = (token: TransformedToken): string => {
   const original = token.original?.$value ?? token.original?.value
   if (typeof original === 'string' && /^\{[^}]+\}$/.test(original)) {
@@ -34,6 +37,7 @@ const renderValue = (token: TransformedToken): string => {
     const rem = pxToRem(value)
     if (rem !== null) {
       if (isTypographyFontSize(token)) return `calc(${rem} * var(--typography-scale, 1))`
+      if (isScalableRadius(token)) return `calc(${rem} * var(--radius-scale, 1))`
       return rem
     }
   }

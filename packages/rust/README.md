@@ -39,7 +39,7 @@ fn main() {
 
     // Dimension は f32 (論理 px — 下の「dimension token は論理 px」節を参照)
     let md = tokens::SPACING_M;
-    assert_eq!(md, 18.0_f32);
+    assert_eq!(md, 16.0_f32);
 
     // Typography の family 等は &'static str
     let font = tokens::TYPOGRAPHY_FAMILY_SANS;
@@ -69,7 +69,7 @@ use creo_ui::{tokens, Scale};
 let scale = Scale::new(2.0);
 
 let font_px = scale.px(tokens::TYPOGRAPHY_SIZE_M); // 16 論理 px → 32 物理 px
-let pad_px  = scale.px(tokens::SPACING_M);         // 18 論理 px → 36 物理 px
+let pad_px  = scale.px(tokens::SPACING_M);         // 16 論理 px → 32 物理 px
 ```
 
 文字だけでなく padding や配置座標など **layout 値も論理で組んで同じ `Scale` を通す**

@@ -6,14 +6,14 @@
       "$description": "Extra-small margin — tight stack (paragraph spacing, inline gap)"
     },
     "s": {
-      "$value": "16px",
+      "$value": "12px",
       "$type": "dimension",
-      "$description": "Small margin — standard vertical rhythm between elements"
+      "$description": "Small margin — 12px (compact vertical rhythm between blocks)"
     },
     "m": {
-      "$value": "18px",
+      "$value": "16px",
       "$type": "dimension",
-      "$description": "Medium margin — component block separation (default、 spacing.m と揃える)"
+      "$description": "Medium margin — 16px (component block separation, knotted with spacing.m)"
     },
     "l": {
       "$value": "40px",

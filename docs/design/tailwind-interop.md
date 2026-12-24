@@ -58,7 +58,7 @@ v0.17 の 5 tier 統一 (`sm/md/lg` 廃止 → `s/m/l`) が、結果的に Tailw
 ### 梯子の逆転 (shim 無しでも起きる)
 
 ```
-rounded-xl  = 21.5px (creo-ui)
+rounded-xl  = 28px (creo-ui)
 rounded-2xl = 16px   (Tailwind 既定)  ← 大きくしたつもりが小さくなる
 ```
 

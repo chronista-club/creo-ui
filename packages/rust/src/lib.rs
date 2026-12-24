@@ -89,8 +89,8 @@ mod tests {
     }
 
     #[test]
-    fn spacing_md_is_18px() {
-        assert_eq!(tokens::SPACING_M, 18.0_f32);
+    fn spacing_md_is_16px() {
+        assert_eq!(tokens::SPACING_M, 16.0_f32);
     }
 
     #[test]

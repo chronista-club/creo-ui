@@ -1,207 +1,262 @@
-import { For } from 'solid-js'
+import { createSignal, For } from 'solid-js'
 import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 import { DimensionScale, type DimensionToken } from '../../ui/TokenList'
-
-type AxisRow = {
-  readonly token: string
-  readonly shape: string
-  readonly surface: string
-  readonly softness: string
-  readonly example: string
-}
-
-const OPERATIONAL: readonly AxisRow[] = [
-  {
-    token: 'none',
-    shape: 'sharp / orthogonal — 直角 (radius=0)',
-    surface: 'grid lines / table cells / technical surface — 機能優先',
-    softness: '0 (硬質、機械的)',
-    example: 'reset / inline image / data table / 技術的 illustration',
-  },
-  {
-    token: 'xs',
-    shape: 'minimal rounding — ほぼ直角だが角に微弱なやわらかさ',
-    surface: 'inline element / 小さな chip — text-flow に並ぶ要素',
-    softness: '1 (whisper)',
-    example: 'chip / tag / inline label / small badge',
-  },
-  {
-    token: 's',
-    shape: 'gentle rounding — 認識できる丸みだが control 然',
-    surface: 'input control — 操作対象の認識',
-    softness: '2 (control)',
-    example: 'button / input / select / segmented control',
-  },
-  {
-    token: 'm (default)',
-    shape: 'rounded — はっきり丸い、friendly な container',
-    surface: 'container surface — content を包む',
-    softness: '3 (friendly)',
-    example: 'card / popover / tooltip / menu / dropdown panel',
-  },
-  {
-    token: 'l',
-    shape: 'soft rounding — はっきり柔らかい、上位 surface',
-    surface: 'elevated surface — overlay / sheet 系',
-    softness: '4 (welcoming)',
-    example: 'modal / drawer / sheet / dialog frame',
-  },
-  {
-    token: 'xl',
-    shape: 'very soft — 包み込む丸み、immersive',
-    surface: 'hero surface — page 内最大の包容性',
-    softness: '5 (immersive)',
-    example: 'hero card / splash banner / onboarding card / feature tile',
-  },
-  {
-    token: 'full',
-    shape: 'pill / circle — 形状を radius が定義する',
-    surface: 'shape-defining — 内容より形が priority',
-    softness: '∞ (organic)',
-    example: 'avatar / circular badge / pill button / tag closer',
-  },
-] as const
-
-type RubricItem = {
-  readonly category: string
-  readonly criteria: readonly string[]
-}
-
-const RUBRIC: readonly RubricItem[] = [
-  {
-    category: '5 tier discipline',
-    criteria: [
-      'xs / s / m / l / xl の 5 tier convention strict (sm/md/lg 命名禁止)',
-      '中央 m が default、端で発散 (size-feel 認知負荷の下限)',
-      '新 step 追加時: visual softness の進行性 (硬質 → 柔らか) に連続的に integrate',
-      '5 tier 外の hue を作らない — special semantic (none/full) のみ例外',
-    ],
-  },
-  {
-    category: 'Concentric corner (Apple HIG)',
-    criteria: [
-      '親子の radius は 「子 radius = 親 radius - 親 padding」 で揃える',
-      '機械的計算は @chronista-club/creo-ui-editor-host の concentric() helper を使用',
-      'theme 切替で親 radius が変わっても子が追従する設計',
-      '原則 04 (Concentric corners) の dogfood — 違和感「中の要素が角に当たって押される」を防止',
-    ],
-  },
-  {
-    category: 'Surface 適合 rubric',
-    criteria: [
-      'inline element (chip / tag) → xs',
-      'input control (button / input / select) → s',
-      'container surface (card / popover) → m (default)',
-      'elevated surface (modal / drawer) → l',
-      'hero surface (splash / onboarding) → xl',
-      'shape-defining (avatar / pill) → full (special)',
-      '同 surface 内で複数 radius を使わない (visual hierarchy 統一)',
-    ],
-  },
-  {
-    category: 'Special semantic (none / full)',
-    criteria: [
-      'none: explicit reset — table cell / 技術的 illustration / strict grid',
-      'full: shape-defining — radius が形状の主役 (avatar / pill)',
-      '5 tier 内では表現できない「機能優先 (none)」と「形状優先 (full)」の 2 極',
-      '中間 step の代用ではない — 用途が明確に分離している場合のみ採用',
-    ],
-  },
-] as const
+import { RADIUS_PX, RADIUS_VAL, SPACING_VAL } from '../../ui/token-values'
 
 const RADII: readonly DimensionToken[] = [
-  { name: 'radius.none', cssVar: '--radius-none', value: '0px', hint: 'Explicit reset (special)' },
+  {
+    name: 'radius.none',
+    cssVar: '--radius-none',
+    value: RADIUS_VAL.none,
+    hint: '直角リセット（特殊値）',
+  },
   {
     name: 'radius.xs',
     editorField: 'radius.xs',
     cssVar: '--radius-xs',
-    value: '3.5px',
-    hint: 'Chip / Tag',
+    value: RADIUS_VAL.xs,
+    hint: 'チップ・タグ・同心円の内側',
   },
   {
     name: 'radius.s',
     editorField: 'radius.s',
     cssVar: '--radius-s',
-    value: '4px',
-    hint: 'Button / Input',
+    value: RADIUS_VAL.s,
+    hint: 'ボタン・入力欄・操作部品',
   },
   {
     name: 'radius.m',
     editorField: 'radius.m',
     cssVar: '--radius-m',
-    value: '8px',
-    hint: 'Card / Popover (default)',
+    value: RADIUS_VAL.m,
+    hint: 'カード・ポップオーバー（標準）',
   },
   {
     name: 'radius.l',
     editorField: 'radius.l',
     cssVar: '--radius-l',
-    value: '17.5px',
-    hint: 'Modal / Drawer',
+    value: RADIUS_VAL.l,
+    hint: 'モーダル・ドロワー・上位面',
   },
   {
     name: 'radius.xl',
     editorField: 'radius.xl',
     cssVar: '--radius-xl',
-    value: '21.5px',
-    hint: 'Hero surface',
+    value: RADIUS_VAL.xl,
+    hint: 'ヒーロー面・大きな舞台',
   },
   {
     name: 'radius.full',
     cssVar: '--radius-full',
-    value: '9999px',
-    hint: 'Pill / Avatar (special)',
+    value: RADIUS_VAL.full,
+    hint: 'ピル・アバター（特殊値・伸縮対象外）',
   },
 ]
 
+const LADDER = [
+  { key: 'none', val: RADIUS_VAL.none, role: 'リセット', surface: '表組み・格子' },
+  { key: 'xs', val: RADIUS_VAL.xs, role: '最小', surface: 'タグ・チップ' },
+  { key: 's', val: RADIUS_VAL.s, role: '操作部品', surface: 'ボタン・入力' },
+  { key: 'm', val: RADIUS_VAL.m, role: '標準（既定）', surface: 'カード・枠' },
+  { key: 'l', val: RADIUS_VAL.l, role: '上位面', surface: 'モーダル・シート' },
+  { key: 'xl', val: RADIUS_VAL.xl, role: '最大', surface: 'ヒーロー面' },
+  { key: 'full', val: RADIUS_VAL.full, role: '完全丸み', surface: 'ピル・円形' },
+] as const
+
+const SCALE_PRESETS = [
+  { label: 'シャープ (0)', value: 0 },
+  { label: '控えめ (0.6)', value: 0.6 },
+  { label: '標準 (1.0)', value: 1 },
+  { label: '柔らかめ (1.35)', value: 1.35 },
+] as const
+
+const USAGE_ROWS = [
+  {
+    token: 'radius.none',
+    val: RADIUS_VAL.none,
+    shape: '直角（伸縮対象外）',
+    use: 'データ表・技術図・厳密な格子',
+  },
+  {
+    token: 'radius.xs',
+    val: RADIUS_VAL.xs,
+    shape: 'ごく控えめな丸み',
+    use: 'タグ・チップ・同心円の内側要素',
+  },
+  {
+    token: 'radius.s',
+    val: RADIUS_VAL.s,
+    shape: '操作対象らしい丸み',
+    use: 'ボタン・入力欄・セレクト',
+  },
+  {
+    token: 'radius.m',
+    val: RADIUS_VAL.m,
+    shape: '親しみやすい標準の丸み',
+    use: 'カード・メニュー・ポップオーバー',
+  },
+  {
+    token: 'radius.l',
+    val: RADIUS_VAL.l,
+    shape: '包み込む上位面の丸み',
+    use: 'モーダル・ドロワー・ダイアログ',
+  },
+  {
+    token: 'radius.xl',
+    val: RADIUS_VAL.xl,
+    shape: '画面を象徴する大きな丸み',
+    use: 'ヒーローカード・導入ステージ',
+  },
+  {
+    token: 'radius.full',
+    val: RADIUS_VAL.full,
+    shape: 'ピル・真円（伸縮対象外）',
+    use: 'アバター・バッジ・ピルボタン',
+  },
+] as const
+
 export default function Radius() {
+  const [scale, setScale] = createSignal(1)
+
+  const scaledPx = (base: number) => `${Math.round(base * scale() * 10) / 10}px`
+
   return (
     <>
       <header class="docs-page-header">
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Radius</h1>
         <p class="docs-page-lead">
-          7 step (xs / s / m / l / xl の <strong>5 tier convention</strong> + <code>none</code> /{' '}
-          <code>full</code> の 2 special) を <strong>4 axis</strong> (形状語彙 × 適用 surface ×
-          柔らかさ × 用例) で operational に articulate しています。親子は{' '}
-          <strong>concentric corner</strong> (子 = 親 - 親 padding) で揃える慣習で、Apple HIG
-          に由来します。詳細は <A href="/foundations/principles">Principles</A> 原則 4
-          を参照してください。
+          角丸は 5 段階（<code>xs: {RADIUS_VAL.xs}</code> / <code>s: {RADIUS_VAL.s}</code> /{' '}
+          <code>m: {RADIUS_VAL.m}</code> / <code>l: {RADIUS_VAL.l}</code> /{' '}
+          <code>xl: {RADIUS_VAL.xl}</code>）と両端の特殊値（<code>none</code> / <code>full</code>
+          ）の計 7 ステップです。4px グリッドに沿って定義しているため、余白（
+          <code>
+            {SPACING_VAL.s} / {SPACING_VAL.m} / 24px
+          </code>
+          ）と組み合わせた <A href="/foundations/concentric-corner">同心円の角丸</A>{' '}
+          が整数のトークン値同士で綺麗に揃います。さらに <code>--radius-scale</code> 変数 1
+          本で、画面全体の角丸の柔らかさを一括で調整できます。
         </p>
       </header>
 
       <section>
-        <h2 class="docs-section-title">Radius operational definition — 4 axis</h2>
+        <h2 class="docs-section-title">7 段階の角丸と適用レイヤー</h2>
+        <div class="docs-pdiag">
+          <div class="docs-rdiag-ladder">
+            <For each={LADDER}>
+              {(step) => (
+                <div class="docs-rdiag-step" data-default={step.key === 'm' ? 'true' : undefined}>
+                  <div
+                    class="docs-rdiag-swatch"
+                    style={{ 'border-radius': `var(--radius-${step.key})` }}
+                  />
+                  <code>{step.key}</code>
+                  <span>{step.val}</span>
+                  <small>{step.surface}</small>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">--radius-scale ライブ体験（一括スケール）</h2>
         <p class="docs-page-helper">
-          各 step を <strong>形状語彙 (Shape vocabulary)</strong> ×{' '}
-          <strong>適用 surface (Surface intent)</strong> ×{' '}
-          <strong>柔らかさ (Softness scale)</strong> × <strong>用例 (Example)</strong> で articulate
-          しています。「これは chip だから s を使おう」ではなく「inline element に gentle rounding
-          を当てたい → s」のように、judge path が rubric ベースになります。
+          <code>--radius-xs</code>〜<code>--radius-xl</code> は内部で{' '}
+          <code>calc(&lt;rem&gt; * var(--radius-scale, 1))</code> として出力されます。特殊値の{' '}
+          <code>none (0)</code> と <code>full (9999px)</code> はスケール対象外なので、<code>0</code>
+          （シャープ）にしてもピルバッジやアバターの円形は崩れません。
         </p>
+        <div class="docs-pdiag">
+          <div class="docs-rdiag-controls">
+            <div class="cu-row cu-wrap cu-gap-xs">
+              <For each={SCALE_PRESETS}>
+                {(p) => (
+                  <button
+                    type="button"
+                    class="creo-btn"
+                    data-variant={scale() === p.value ? 'primary' : 'secondary'}
+                    data-size="s"
+                    aria-pressed={scale() === p.value ? 'true' : 'false'}
+                    onClick={() => setScale(p.value)}
+                  >
+                    {p.label}
+                  </button>
+                )}
+              </For>
+            </div>
+            <label class="docs-rdiag-slider">
+              <span>
+                <code>--radius-scale: {scale().toFixed(2)}</code>
+              </span>
+              <input
+                type="range"
+                min="0"
+                max="1.5"
+                step="0.05"
+                value={scale()}
+                onInput={(e) => setScale(Number.parseFloat(e.currentTarget.value))}
+              />
+            </label>
+          </div>
+
+          <div class="docs-rdiag-stage" style={{ '--radius-scale': String(scale()) }}>
+            <article class="creo-card docs-rdiag-preview-card" data-padding="m">
+              <div class="cu-row cu-wrap cu-gap-xs" style={{ 'justify-content': 'space-between' }}>
+                <strong>カード（radius.m → {scaledPx(RADIUS_PX.m)}）</strong>
+                <span class="creo-badge" data-variant="primary">
+                  pill は radius.full 維持
+                </span>
+              </div>
+              <div class="docs-rdiag-preview-tags">
+                <span class="docs-rdiag-tag">タグ（xs → {scaledPx(RADIUS_PX.xs)}）</span>
+                <span class="docs-rdiag-tag">チップ（xs → {scaledPx(RADIUS_PX.xs)}）</span>
+              </div>
+              <input
+                type="text"
+                class="creo-input"
+                value={`入力欄（s → ${scaledPx(RADIUS_PX.s)}）`}
+                readonly
+              />
+              <div class="cu-row cu-wrap cu-gap-xs">
+                <button type="button" class="creo-btn" data-variant="primary" data-size="s">
+                  ボタン（s → {scaledPx(RADIUS_PX.s)}）
+                </button>
+                <button type="button" class="creo-btn" data-variant="secondary" data-size="s">
+                  キャンセル
+                </button>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">用途別の選び方</h2>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
             <thead class="creo-table-head">
               <tr class="creo-table-row">
-                <th class="creo-table-cell">Token</th>
-                <th class="creo-table-cell">形状語彙 (Shape)</th>
-                <th class="creo-table-cell">適用 surface</th>
-                <th class="creo-table-cell">柔らかさ</th>
-                <th class="creo-table-cell">用例</th>
+                <th class="creo-table-cell">トークン</th>
+                <th class="creo-table-cell">基準値</th>
+                <th class="creo-table-cell">丸みの印象</th>
+                <th class="creo-table-cell">主な用途</th>
               </tr>
             </thead>
             <tbody class="creo-table-body">
-              <For each={OPERATIONAL}>
+              <For each={USAGE_ROWS}>
                 {(row) => (
                   <tr class="creo-table-row">
                     <th class="creo-table-cell">
                       <code>{row.token}</code>
                     </th>
+                    <td class="creo-table-cell">
+                      <code>{row.val}</code>
+                    </td>
                     <td class="creo-table-cell">{row.shape}</td>
-                    <td class="creo-table-cell">{row.surface}</td>
-                    <td class="creo-table-cell">{row.softness}</td>
-                    <td class="creo-table-cell">{row.example}</td>
+                    <td class="creo-table-cell">{row.use}</td>
                   </tr>
                 )}
               </For>
@@ -211,51 +266,33 @@ export default function Radius() {
       </section>
 
       <section>
-        <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
-        <p class="docs-page-helper">
-          radius 選定 / 新 step 追加 / concentric 設計の判断 rubric です。PR review
-          でこの基準と照合します。
-        </p>
-        <dl class="docs-rubric">
-          <For each={RUBRIC}>
-            {(item) => (
-              <>
-                <dt>
-                  <code>{item.category}</code>
-                </dt>
-                <dd>
-                  <ul>
-                    <For each={item.criteria}>{(c) => <li>{c}</li>}</For>
-                  </ul>
-                </dd>
-              </>
-            )}
-          </For>
-        </dl>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Live tokens</h2>
+        <h2 class="docs-section-title">ライブトークン一覧</h2>
         <DimensionScale tokens={RADII} type="radius" card />
       </section>
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
         <CodeBlock
-          code={`/* CSS */
-.card { border-radius: var(--radius-m); }      /* 8px、 friendly container */
-.avatar { border-radius: var(--radius-full); } /* pill / circle */
+          code={`/* CSS — 通常の指定（scale に自動追従） */
+.card   { border-radius: var(--radius-m); }    /* 12px × --radius-scale */
+.avatar { border-radius: var(--radius-full); } /* 9999px 固定（円形維持） */
 
-/* concentric helper (@chronista-club/creo-ui-editor-host) */
-import { concentric } from '@chronista-club/creo-ui-editor-host'
-const childRadius = concentric(parentRadius, parentPadding)
-// e.g. parent radius=8, parent padding=4 → child radius=4
+/* アプリ全体または特定領域の角丸を一括調整 */
+:root {
+  --radius-scale: 0.6; /* シャープ寄りに統一 */
+}
+.hero-section {
+  --radius-scale: 1.25; /* この領域だけ柔らかく */
+}
 
-/* Swift */
-.cornerRadius(CreoUITokens.radiusM)
+/* 個別トークンの基準値上書き */
+:root {
+  --radius-m: calc(14px * var(--radius-scale, 1));
+}
 
-/* Rust (token const) */
-creo_ui::tokens::RADIUS_M  // → 8.0 (f32 px)`}
+/* SwiftUI / Rust */
+.cornerRadius(CreoUITokens.radiusM)          // 12pt
+let r = scale.px(creo_ui::tokens::RADIUS_M); // 12.0 × scale_factor`}
         />
       </section>
     </>

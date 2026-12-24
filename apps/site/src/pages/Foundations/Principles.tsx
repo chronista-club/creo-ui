@@ -1,4 +1,49 @@
 import type { JSX } from '@solidjs/web'
+import { For } from 'solid-js'
+import {
+  ConcentricDiagram,
+  FiveTierDiagram,
+  GovernanceDiagram,
+  LivingDocsDiagram,
+  NoHardcodeDiagram,
+  ParityDiagram,
+  SpacingMarginDiagram,
+  TokenAliasDiagram,
+} from '../../ui/PrincipleDiagrams'
+import { A } from '../../ui/RouterLink'
+import { MARGIN_VAL, RADIUS_PX, RADIUS_VAL, SPACING_PX, SPACING_VAL } from '../../ui/token-values'
+
+const QUICK_CHECKS = [
+  {
+    question: '「2xl の余白トークンを足したい」',
+    principle: '原則 01',
+    answer: `5 段階（xs〜xl）を超えるため追加しません。広い区切りが必要なら margin.l（${MARGIN_VAL.l}）や margin.xl（${MARGIN_VAL.xl}）を使います。`,
+  },
+  {
+    question: '「spacing と margin を 1 系統にまとめたい」',
+    principle: '原則 02',
+    answer:
+      '要素同士のまとまり（密）とセクション間の呼吸（疎）は役割が異なるため統合しません。用途に応じて layout.gap.* エイリアスを選びます。',
+  },
+  {
+    question: '「カードの中のボタンの角丸が浮いて見える」',
+    principle: '原則 04',
+    answer:
+      '親子に同じ角丸を指定せず、「子の角丸 = 親の角丸 − 親の padding」（concentric() ヘルパー）で同心円に揃えます。',
+  },
+  {
+    question: '「CSS に直接 16px や #3fb984 を書いてよい？」',
+    principle: '原則 06',
+    answer:
+      '固定値の直書きはテーマ切替・Editor Mode・他環境との同期を壊すため禁止です。必ず var(--spacing-*) や var(--color-*) を参照します。',
+  },
+  {
+    question: '「先にドキュメントへ未実装の API を書いてよい？」',
+    principle: '原則 07',
+    answer:
+      '利用者が存在しない API を呼ぶ原因になるため不可です。トークン・実装・ドキュメントは同じ PR で揃えます。',
+  },
+] as const
 
 export default function Principles() {
   return (
@@ -7,274 +52,213 @@ export default function Principles() {
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Principles</h1>
         <p class="docs-page-lead">
-          Token 設計と design system 運営を貫く 8 つの原則です。「なぜこの構造か」を articulate
-          し、token を増やす・削る・alias を作るとき、doc を整えるとき、PR
-          の進め方を決めるときの判断基準とします。確立: 2026-04-22 / v0.18 で完全更新: 2026-05-08。
+          <code>creo-ui</code> のトークン設計とデザインシステム運用を貫く{' '}
+          <strong>8 つの原則</strong>{' '}
+          です。「なぜこの構造になっているのか」を明確にし、トークンの追加・整理、コンポーネント実装、ドキュメント更新で迷ったときの共通の判断基準として使います。
         </p>
       </header>
 
       <Principle
         number="01"
-        title="5 tier size-feel convention"
-        rule="Dimension scale は xs / s / m / l / xl の 5 tier を基本骨格とします。中央 (m) が default、上下 2 段ずつです。"
+        title="5 段階のサイズ体系（xs / s / m / l / xl）"
+        rule="寸法スケールは xs / s / m / l / xl の 5 段階を基本骨格とします。中央の m を標準（既定値）とし、上下に 2 段階ずつ配置します。"
+        diagram={<FiveTierDiagram />}
       >
-        <h3>Why</h3>
+        <h3>なぜそうするのか</h3>
         <p>
-          Miller の <strong>7±2 法則</strong> — 人間の短期記憶は 5-9 項目です。5 tier
-          は認知負荷の下限に近く、一目で全体を把握できます。段階数を増やすほど「どれを使うか」の判断コストが膨らみ、一貫性が崩れます。デザイナへの
-          constraint も意図的なもので、多すぎる値は misuse を招きます。
+          人が一度に無理なく見分けられる選択肢は <strong>5〜9 個前後</strong> です。5
+          段階に絞ることで全体像を一目で把握でき、「8px と 10px と 12px
+          のどれを使うべきか」といった迷いや実装ごとのバラつきを防げます。適度な制約があることで、誰が組んでもリズムの揃った画面になります。
         </p>
-        <h3>How it shows up</h3>
+        <h3>実際の現れ方</h3>
         <p>
-          全 dimension scale token (<code>spacing</code> / <code>margin</code> / <code>radius</code>{' '}
-          / <code>shadow</code> / <code>typography.size</code> / <code>typography.display</code> /{' '}
-          <code>typography.icon</code> / <code>layout.container</code> /{' '}
-          <code>layout.grid.col-min</code>) が <code>xs</code> / <code>s</code> / <code>m</code> /{' '}
-          <code>l</code> / <code>xl</code> で揃います (v0.17 token + v0.18 attribute で完全統一)。
-          Component の size variant は <code>s</code> / <code>m</code> / <code>l</code> の 3 段階 =
-          5 tier から中央 3 段を抜粋しています。Tailwind 流の <code>sm/md/lg</code>{' '}
-          命名は完全廃止しました。例外として <code>radius</code> は <code>none</code> /{' '}
-          <code>full</code>、<code>shadow</code> は <code>none</code> を special
-          として持ちますが、中の 5 段は rule に従います。
+          <code>spacing</code>・<code>margin</code>・<code>radius</code>・<code>shadow</code>・
+          <code>typography.size</code>・<code>typography.display</code>・
+          <code>typography.icon</code>・<code>layout.container</code>・
+          <code>layout.grid.col-min</code> のすべてが <code>xs / s / m / l / xl</code>{' '}
+          で統一されています（<code>sm / md / lg</code> のような別表記は使いません）。
+        </p>
+        <p>
+          ボタンや入力欄などのコンポーネントの <code>size</code> 属性は、この中央 3 段階（
+          <code>s / m / l</code>）を抜粋します。例外として角丸の <code>none</code>（0px）/
+          <code>full</code>（ピル形状）や影の <code>none</code> だけを両端の特殊値として持ちます。
         </p>
       </Principle>
 
       <Principle
         number="02"
-        title="Spacing vs Margin — sibling と block の区別"
-        rule="spacing.* = 要素「間」の gap (sibling 間、密)。margin.* = block「外」の rhythm (section 間、疎)。同 m=18px で結節し、lg/xl で発散する 2 系統です。"
+        title="Spacing と Margin の分離 — 要素のまとまりとセクションの呼吸"
+        rule={`spacing.* は要素同士の隙間（密なまとまり）、margin.* はブロック外側の余白（疎な区切り）です。中央の m = ${SPACING_VAL.m} で一致し、l / xl で大きく開く 2 系統に分かれています。`}
+        diagram={<SpacingMarginDiagram />}
       >
-        <h3>Why</h3>
+        <h3>なぜそうするのか</h3>
         <p>
-          タイポグラフィの <strong>line-height (paragraph 内)</strong> と{' '}
-          <strong>leading (paragraph 間)</strong> の関係を layout に拡張したものです。sibling 間と
-          block 間で必要な breathing space は質的に異なります — 前者は <strong>密接さ</strong>{' '}
-          (情報のかたまり)、後者は <strong>呼吸</strong> (情報の境界) を表します。同じ scale
-          で扱うと「カードの padding と section の間隔が同じ」のような違和感が出ます。
+          文章における「段落内の行間」と「段落同士の間隔」の関係を UI
+          レイアウトに広げた設計です。同じカード内の要素を束ねる余白と、話題が切り替わるセクション間の余白とでは求められる広さが質的に異なります。1
+          本のスケールで兼用すると、「カード内の余白とセクション間の余白が同じで境界が分かりにくい」といった違和感が生じます。
         </p>
-        <h3>How it shows up</h3>
+        <h3>実際の現れ方</h3>
         <p>
-          中央 (<code>m</code> = 18px) で結節し、端 (<code>l</code> / <code>xl</code>) で発散します:
-        </p>
-        <ul>
-          <li>
-            <code>spacing.l = 24px</code> / <code>margin.l = 40px</code> (1.67 倍)
-          </li>
-          <li>
-            <code>spacing.xl = 32px</code> / <code>margin.xl = 64px</code> (2 倍)
-          </li>
-        </ul>
-        <p>
-          form field の縦間隔は <code>spacing.s</code>、hero と footer の間は <code>margin.xl</code>{' '}
-          です。大きくなるほど margin は呼吸量を増やす設計です。
+          どちらも中央の <code>{`m = ${SPACING_VAL.m}`}</code> で結節し、大きいサイズ（
+          <code>l</code> / <code>xl</code>）になるほど <code>margin</code>{' '}
+          が大きく呼吸をとります。たとえばフォーム項目の縦並びには{' '}
+          <code>{`spacing.s (${SPACING_VAL.s})`}</code> や{' '}
+          <code>{`spacing.m (${SPACING_VAL.m})`}</code> を、ヒーロー領域と次セクションの区切りには{' '}
+          <code>{`margin.l (${MARGIN_VAL.l})`}</code> や{' '}
+          <code>{`margin.xl (${MARGIN_VAL.xl})`}</code> を使います。詳細は{' '}
+          <A href="/foundations/spacing">Spacing &amp; Margin</A> を参照してください。
         </p>
       </Principle>
 
       <Principle
         number="03"
-        title="Token と Alias の二層"
-        rule="基本 token (spacing / margin / radius / shadow) は atomic で直接値です。Alias (layout.gap.{tight,sibling,section,page}) は semantic で基本 token を参照します。"
+        title="基本トークンと意味エイリアスの二層構造"
+        rule="第 1 層の基本トークン（spacing / margin / radius / shadow）は実数値を持ち、第 2 層の意味エイリアス（layout.gap.* など）は用途名で基本トークンを参照します。"
+        diagram={<TokenAliasDiagram />}
       >
-        <h3>Why</h3>
+        <h3>なぜそうするのか</h3>
         <p>
-          Designer は「これは sibling 間」「ここは page-level break」という <strong>意図</strong>{' '}
-          で考えます。alias がその語彙を提供する一方で、base token (atomic) を変えれば全 alias
-          が同期します。単層 (alias 無し) だと意図表現が弱く、単層 (atomic 無し)
-          だと再利用性が破綻します。
+          画面を組むときは「ここは隣り合う要素の間隔（<code>sibling</code>
+          ）」「ここはセクションの区切り（
+          <code>section</code>）」のように <strong>役割（意図）</strong>{' '}
+          で考えるのが自然です。一方、システム全体の密度やトーンを調整するときは基本トークンの実数値を変えるだけで全箇所が一斉に追従する必要があります。実数値と用途名を二層に分けることで、意図の分かりやすさと保守性を両立します。
         </p>
-        <h3>How it shows up</h3>
+        <h3>実際の現れ方</h3>
         <p>
-          <code>layout.gap.tight = {'{spacing.xs}'}</code>、{' '}
-          <code>layout.gap.sibling = {'{spacing.m}'}</code>、{' '}
-          <code>layout.gap.section = {'{margin.l}'}</code>、{' '}
-          <code>layout.gap.page = {'{margin.xl}'}</code> となります。consumer は alias
-          を使い、maintainer は base を tune します。base を変えれば全 alias の値が自動追従する DTCG
-          token reference 機構 (<code>{'{...}'}</code> syntax) を style-dictionary が解決します。
+          DTCG の参照記法（<code>{'{spacing.m}'}</code> など）を Style Dictionary v5
+          がビルド時に解決します。アプリケーション側は意味エイリアス（
+          <code>--layout-gap-sibling</code> や <code>--layout-gap-section</code>）を優先して使い、
+          <code>creo-ui</code> 側は基本トークンで全体のバランスを整えます。
         </p>
       </Principle>
 
       <Principle
         number="04"
-        title="Concentric corners (Apple HIG)"
-        rule="親子の radius は「子 radius = 親 radius - 親 padding」を満たします。機械的維持には concentric() helper を使います。"
+        title="同心円の角丸（Concentric Corners）"
+        rule="入れ子になる親子の角丸は「子の角丸 = 親の角丸 − 親の padding」で揃えます。Web では concentric() ヘルパーで自動計算できます。"
+        diagram={<ConcentricDiagram />}
       >
-        <h3>Why</h3>
+        <h3>なぜそうするのか</h3>
         <p>
-          親 container の角と内側の child の角が <strong>同心円的に揃う</strong> と、視覚的調和が
-          生まれます。逆に揃っていないと「中の要素が角に当たって押されている」不快感が出ます。Apple
-          HIG (iOS 16+) で明文化された原則であり、SwiftUI の <code>cornerRadius</code> は default で
-          concentric を内部計算します。
+          外側のカードと内側の要素の角丸が同じ中心点（同心円）を共有していると、角のカーブに沿って余白の幅が均一になり、自然で落ち着いた見た目になります。逆に親子へ同じ角丸値を指定すると中心がズレ、角の内側だけが詰まったり浮いたりして窮屈な印象になります（Apple
+          HIG でも標準化された原則です）。
         </p>
-        <h3>How it shows up</h3>
+        <h3>実際の現れ方</h3>
         <p>
-          radius は 7 step (<code>none</code> / <code>xs</code> / <code>s</code> / <code>m</code> /{' '}
-          <code>l</code> / <code>xl</code> / <code>full</code>) です。中の 5 tier が size-feel
-          convention に従い、<code>none</code> / <code>full</code> は special (explicit reset / pill
-          shape) です。機械的計算は <code>@chronista-club/creo-ui-editor-host</code> の{' '}
-          <code>concentric()</code> helper が担当し、`concentric('var(--radius-m)',
-          'var(--spacing-m)')` で `calc(var(--radius-m) - var(--spacing-m))` を返します。親 radius
-          が theme 切替で動いても child が追従します。
+          たとえば親カードの角丸が <code>{`radius.xl (${RADIUS_VAL.xl})`}</code>、内側余白が{' '}
+          <code>{`spacing.m (${SPACING_VAL.m})`}</code> のとき、内側の要素は{' '}
+          <code>{`${RADIUS_VAL.xl} − ${SPACING_VAL.m} = ${RADIUS_PX.xl - SPACING_PX.m}px`}</code>（
+          <code>radius.m</code> 相当）で綺麗に揃います。CSS では{' '}
+          <code>@chronista-club/creo-ui-editor-host</code> の{' '}
+          <code>concentric('var(--radius-xl)', 'var(--spacing-m)')</code> を使うと{' '}
+          <code>calc()</code>{' '}
+          式が生成され、後から親の値を変更しても子の角丸が自動で追従します。詳細は{' '}
+          <A href="/foundations/concentric-corner">Concentric corner</A> を参照してください。
         </p>
       </Principle>
 
       <Principle
         number="05"
-        title="Multi-platform parity"
-        rule="同一 token が Web (CSS variable) / Apple (SwiftUI Color, CGFloat) / Rust (Rgb 構造体, f32) で同じ意味を持ちます。命名規約は platform 慣習に追従します。"
+        title="マルチプラットフォームの一貫性 — 意味の統一と命名の現地化"
+        rule="単一のトークン・テーマ正本から Web（CSS）・Apple（SwiftUI）・Rust（GPUI / 構造体定数）を生成します。意味と値は完全に揃え、命名規則は各言語の標準慣習に従います。"
+        diagram={<ParityDiagram />}
       >
-        <h3>Why</h3>
+        <h3>なぜそうするのか</h3>
         <p>
-          Creo ecosystem は Web 中心ではありません — Vantage Point (Rust TUI / wry WebView) や Mac
-          native app も同じ design system を共有します。platform ごとに token を別々に定義すると
-          drift が発生し、「Web の brand color と Mac app の brand color
-          が微妙に違う」という最悪の体験になります。
+          Creo エコシステムでは Web アプリだけでなく、Rust / GPUI 製のネイティブツール（
+          <code>creo-inspector</code> など）や SwiftUI
+          製アプリが同じデザイン言語を共有します。環境ごとに別管理すると「Web
+          とネイティブアプリでブランド色や余白が微妙に違う」というズレが必ず起きるため、上流の正本を
+          1 つに絞っています。
         </p>
-        <h3>How it shows up</h3>
+        <h3>実際の現れ方</h3>
         <p>
-          <code>{'tokens/**/*.json'}</code> (DTCG 準拠) が <strong>SSOT</strong> です。
-          <code>style-dictionary v4</code> + custom format が以下を生成します:
-        </p>
-        <ul>
-          <li>
-            Web → CSS variable + JS export (<code>--color-brand-primary</code>) — kebab-case CSS
-            convention
-          </li>
-          <li>
-            Apple → SwiftUI Color extension (<code>colorBrandPrimary</code>) — Swift camelCase
-            convention
-          </li>
-          <li>
-            Rust → Rgb 構造体 + f32 const (<code>COLOR_BRAND_PRIMARY</code>) — Rust SCREAMING_SNAKE
-            const convention
-          </li>
-        </ul>
-        <p>
-          <strong>意味は統一し、命名は慣習に従います</strong>。同じ token を 3 platform consumer が
-          import して、視覚的同一性を実現します。
+          5 色パレット定義の <code>{'protocol/themes/*.kdl'}</code>、定数トークンの{' '}
+          <code>{'tokens/**/*.json'}</code>、共有アイコンの <code>icons/</code> を正本とし、
+          <code>bun run build</code>（Style Dictionary v5 + 専用ジェネレータ）で Web の{' '}
+          <code>--color-brand-primary</code>、Swift の <code>.colorBrandPrimary</code>、Rust の{' '}
+          <code>COLOR_BRAND_PRIMARY</code> を一括出力します。パイプラインの詳細は{' '}
+          <A href="/concepts/multi-platform">Multi-platform</A> を参照してください。
         </p>
       </Principle>
 
       <Principle
         number="06"
-        title="Token SSOT 強制 — no hardcode"
-        rule="component CSS / Swift / Rust で hardcode の値 (色 / 数値 / radius) は禁止です。必ず var(--...) や CreoUITokens 経由で参照します。"
+        title="ハードコード禁止 — すべてトークン経由で参照する"
+        rule="コンポーネントや画面スタイルに色コード（#...）や生のピクセル値（16px など）を直接書くことは禁止です。必ず CSS 変数や生成定数を経由します。"
+        diagram={<NoHardcodeDiagram />}
       >
-        <h3>Why</h3>
-        <p>Hardcode を 1 箇所許すと、以下の 3 機能が同時に壊れます:</p>
-        <ul>
-          <li>
-            <strong>Theme 切替</strong> — 8 theme (4 family × light/dark) のうち、hardcode
-            部分だけ追従しません
-          </li>
-          <li>
-            <strong>Editor Mode</strong> — live token edit が hardcode
-            部分を素通りし、「動かないつまみ」ができます
-          </li>
-          <li>
-            <strong>Cross-platform parity</strong> — Web は固定値で動いても、同 component を Swift /
-            Rust に移植する時に同期しません
-          </li>
-        </ul>
-        <h3>How it shows up</h3>
+        <h3>なぜそうするのか</h3>
         <p>
-          <code>@chronista-club/creo-ui/components.css</code> 全体が token
-          経由で記述されています。docs site (この page を含む) も <code>--color-*</code> /{' '}
-          <code>--spacing-*</code> 経由で書かれているため、docs 自身が{' '}
-          <strong>regression detection 装置</strong> として働きます。token に変更があれば docs site
-          の見た目が即座に変わります。v0.16-v0.18 の 5 tier rename では、{' '}
-          <code>token-shim.css</code> legacy alias で旧 var 名を維持しつつ、dogfood で sweep
-          漏れを視覚的に検出した実例があります。
+          固定値を 1 箇所でも直書きすると、<strong>12 テーマの切り替え</strong>・
+          <strong>Editor Mode でのライブ編集</strong>・
+          <strong>Web / Swift / Rust 間の見た目同期</strong> の 3
+          つがその箇所だけ同時に効かなくなります。
+        </p>
+        <h3>実際の現れ方</h3>
+        <p>
+          <code>@chronista-club/creo-ui/components.css</code>{' '}
+          の全コンポーネントはもちろん、このドキュメントサイト自身もすべてトークン経由で組まれています。そのためトークン値を更新するとサイト全体の見た目に即座に反映され、設定漏れや退行を目視と自動検査の両方で検知できる仕組みになっています。
         </p>
       </Principle>
 
       <Principle
         number="07"
-        title="Living docs sync — 3 SSOT 同期義務"
-        rule="tokens/ JSON、packages/ 実装、docs/ 文献の 3 SSOT は常に同期します。page と token reality は乖離させません。"
+        title="Living Documentation — 仕様・実装・ドキュメントの 3 点同期"
+        rule="トークン正本（protocol/・tokens/）、パッケージ実装（packages/）、ドキュメント（apps/site・docs/）の 3 つは常に同じ PR で同期させ、実態との乖離を残しません。"
+        diagram={<LivingDocsDiagram />}
       >
-        <h3>Why</h3>
+        <h3>なぜそうするのか</h3>
         <p>
-          Doc が token reality を超えて進むと、consumer が doc を信じて存在しない API を呼ぶような
-          hallucinate な誘導が起きます。v0.18 sweep の経験から articulate された原則です — token
-          rename と doc rename を同じ PR 内で sync しないと、publish された README が consumer に{' '}
-          <strong>古い消費 API を教える状態</strong> が永続化します (npm 詳細ページの stale README
-          は最悪の入り口です)。
+          実装より先にドキュメントだけが先行したり、逆にトークン名を変えたのに README
+          やサイトが古いまま残ったりすると、利用者や AI
+          エージェントが存在しないクラス名・変数名を書いてしまいます。公開ドキュメントは常に「いま動く実装の正確な鏡」である必要があります。
         </p>
-        <h3>How it shows up</h3>
-        <p>3 つの正本が canonical な spec / state を持ち、sync 義務があります:</p>
-        <ul>
-          <li>
-            <code>{'tokens/**/*.json'}</code> — DTCG SSOT です。全 platform token
-            はここから生成します。
-          </li>
-          <li>
-            <code>apps/site/src/pages/</code> — component class API (Props / Token reference / A11y
-            / Live preview) の単一正本です。<code>packages/core/src/components/*.css</code>{' '}
-            の実定義と <code>bun run check:drift</code> で静的照合します。
-          </li>
-          <li>
-            <code>docs/design/*.md</code> — Architecture Decision Record / 設計境界です。実装と同一
-            PR で同期します。
-          </li>
-        </ul>
+        <h3>実際の現れ方</h3>
         <p>
-          doc や showcase の記述が token / CSS の実体と乖離していたら、<strong>即時止血</strong>{' '}
-          が原則 06 より優先されます。
+          変更時は同じ PR の中で生成物（Swift / Rust トークン）と解説ページを更新し、
+          <code>bun run check:drift</code>（サイト内の CSS クラス・カスタムプロパティ・
+          <code>data-*</code> 属性の実在照合）と <code>bun run health</code>{' '}
+          をパスしてからマージします。もし実装とドキュメントの食い違いを見つけた場合は、新機能追加よりも食い違いの解消を最優先します。
         </p>
       </Principle>
 
       <Principle
         number="08"
-        title="2 axis hybrid governance — concept proactive / surface feedback"
-        rule="Concept / Architecture / Foundation は creo-ui 側が proactive に drive します。Surface friction / API ergonomics / new component need は consumer feedback driven で進めます。"
+        title="2 軸の設計ガバナンス — 構想主導と現場フィードバック駆動"
+        rule="新しい概念や基盤構造は creo-ui 側から主導して提案し、日々の API の使い勝手や部品の拡充は利用アプリ側の実運用フィードバックを起点に育てます。"
+        diagram={<GovernanceDiagram />}
       >
-        <h3>Why</h3>
+        <h3>なぜそうするのか</h3>
         <p>
-          設計の駆動源を「consumer-only feedback」一本にすると、consumer が現状の語彙で要求を
-          articulate できない領域 (Frame system / Editor Mode / Theme palette / 5 tier convention
-          等の concept) が永遠に articulate されません。逆に creo-ui-only proactive だと、consumer
-          の実 friction が観察できず「想定 friction を回避するための rename loop」で疲弊します
-          (v0.16 → v0.17 → v0.18 で実体験しました)。
+          利用アプリ側の要望待ちだけにすると、5 段階スケールや 5 色 Theme Protocol、3D Frame、Editor
+          Mode のような「まだ語彙自体が存在しない新しい仕組み」はいつまでも生まれません。反対に{' '}
+          <code>creo-ui</code>{' '}
+          側の理想だけで先回りしすぎると、現場で使われない複雑な仕様や不要な改名を繰り返してしまいます。
         </p>
-        <h3>How it shows up</h3>
-        <p>2 axis を PR ごとに articulate して進めます:</p>
-        <ul>
-          <li>
-            <strong>Concept driven (creo-ui proactive)</strong> — Frame system protocol / Editor
-            Mode 4 region / 8 theme palette / 5 tier convention / OKLCH adoption / DTCG SSOT 設計 /
-            a11y baseline (reduced-motion / WCAG)
-          </li>
-          <li>
-            <strong>Surface driven (consumer feedback)</strong> — data-* attribute friction / 新
-            token request / migration ハマり / a11y bug / component-specific size graduation
-          </li>
-        </ul>
+        <h3>実際の現れ方</h3>
         <p>
-          境界判断は <strong>「consumer が現状の語彙で要求を articulate できるか」</strong> です —
-          できない場合は creo-ui 側で先に concept を起こす責務があり、できる場合は consumer feedback
-          を待ちます。固定 rule よりも case-by-case 判断を優先し、PR
-          説明文でどちら駆動かを明示します。詳細は <code>docs/contributing.md</code>{' '}
-          を参照してください。
+          迷ったときは <strong>「利用側がいまの語彙で要求を具体的に表現できるか」</strong>{' '}
+          を基準にします。表現できない領域は <code>creo-ui</code>{' '}
+          が先にコンセプトとプロトタイプを起こし、表現できる領域（属性の過不足、移行時のつまずき、アクセシビリティ改善など）は実際の利用フィードバックを受けてから的確に反映します。
         </p>
       </Principle>
 
       <section class="docs-principles-footnote">
-        <h2 class="docs-section-title">この原則をどう使うか</h2>
-        <p>
-          token を増やしたい / 削りたいと思ったら、上記 8 原則と照らし合わせます。「2xl spacing
-          欲しい」→ 原則 1 に照らして 5 tier 違反のため不採用です。「margin と spacing
-          統合できる?」→ 原則 2 で双 scale が機能設計となっており、統合すると意図表現が落ちるため
-          不可です。「component で直接 16px 書きたい」→ 原則 6 で禁止のため、<code>spacing.s</code>{' '}
-          を経由します。「README に新 API 書いてあるけど実装無い」→ 原則 7 違反のため、即時止血で
-          sync します。「PR の方向は誰が決める?」→ 原則 8 で concept か surface かを articulate
-          し、case-by-case で判断します。
-        </p>
-        <p>
-          原則は時間で風化します — 半年後も同じ判断ができるよう、docs に articulate して残します。
-          これが design system における <strong>Architecture Decision Record</strong> です。
-          原則自身も living document です — v0.18 で 6 → 8 原則に拡張したように、ecosystem
-          の成熟に応じて articulate を更新していきます。
-        </p>
+        <h2 class="docs-section-title">迷ったときの判断クイックリファレンス</h2>
+        <div class="docs-pdiag-qref">
+          <For each={QUICK_CHECKS}>
+            {(item) => (
+              <div class="docs-pdiag-qref-card">
+                <div class="docs-pdiag-qref-top">
+                  <strong>{item.question}</strong>
+                  <span class="docs-pdiag-badge">{item.principle}</span>
+                </div>
+                <p>{item.answer}</p>
+              </div>
+            )}
+          </For>
+        </div>
       </section>
     </>
   )
@@ -284,6 +268,7 @@ interface PrincipleProps {
   number: string
   title: string
   rule: string
+  diagram?: JSX.Element
   children: JSX.Element
 }
 
@@ -297,6 +282,7 @@ function Principle(props: PrincipleProps) {
         <h2 class="docs-principle-title">{props.title}</h2>
       </header>
       <p class="docs-principle-rule">{props.rule}</p>
+      {props.diagram}
       <div class="docs-principle-body">{props.children}</div>
     </section>
   )

@@ -7,8 +7,8 @@ final class CreoUITests: XCTestCase {
         XCTAssertEqual(CreoUI.version, "0.0.1")
     }
 
-    func testSpacingMdIs18() {
-        XCTAssertEqual(CreoUITokens.spacingM, 18.0, accuracy: 0.001)
+    func testSpacingMdIs16() {
+        XCTAssertEqual(CreoUITokens.spacingM, 16.0, accuracy: 0.001)
     }
 
     func testMarginMdMatchesSpacingMd() {
