@@ -1,7 +1,9 @@
+import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
+import { BRAND } from '@chronista-club/creo-ui-icons/registry/brand'
 import { createSignal, For } from 'solid-js'
 import { A } from './RouterLink'
 
-type LayerId = 'targets' | 'compiler' | 'ssot'
+type LayerId = 'ssot' | 'compiler' | 'targets'
 
 interface LayerSpec {
   id: LayerId
@@ -12,39 +14,6 @@ interface LayerSpec {
 }
 
 const LAYERS: readonly LayerSpec[] = [
-  {
-    id: 'targets',
-    step: 'Layer 3 · Platforms',
-    title: '各プラットフォームの実装パッケージ',
-    summary: '生成された定数・テーマ・アイコンを受け取り、各環境の UI 部品と Shell を提供します。',
-    links: [
-      {
-        label: 'Web (SolidJS 2 + CSS)',
-        code: 'creo-ui · icons · layout · frame · rhythm · character',
-        href: '/getting-started',
-      },
-      { label: 'Apple (SwiftUI)', code: 'CreoUI (SPM)', href: '/packages/native' },
-      {
-        label: 'Rust & GPUI 0.3',
-        code: 'creo-ui · creo-ui-gpui · creo-inspector',
-        href: '/packages/native',
-      },
-    ],
-  },
-  {
-    id: 'compiler',
-    step: 'Layer 2 · Pipeline',
-    title: '変換・コード生成レイヤー（bun run build）',
-    summary:
-      'KDL パレットの 53 スロット展開、Style Dictionary v5 変換、アイコン辞書抽出を一括実行します。',
-    links: [
-      {
-        label: 'Multi-platform pipeline',
-        code: 'transforms/* · scripts/build-icons.ts',
-        href: '/concepts/multi-platform',
-      },
-    ],
-  },
   {
     id: 'ssot',
     step: 'Layer 1 · Single Source of Truth',
@@ -64,11 +33,44 @@ const LAYERS: readonly LayerSpec[] = [
       { label: 'Shared Icons (70 + 173)', code: 'icons/*.svg', href: '/icons' },
     ],
   },
+  {
+    id: 'compiler',
+    step: 'Layer 2 · Pipeline',
+    title: '変換・コード生成層（bun run build）',
+    summary:
+      'KDL パレットの 53 スロット展開、Style Dictionary v5 変換、アイコン辞書抽出を一括実行します。',
+    links: [
+      {
+        label: 'Multi-platform pipeline',
+        code: 'transforms/* · scripts/build-icons.ts',
+        href: '/concepts/multi-platform',
+      },
+    ],
+  },
+  {
+    id: 'targets',
+    step: 'Layer 3 · Platforms',
+    title: '各プラットフォームの実装パッケージ',
+    summary: '生成された定数・テーマ・アイコンを受け取り、各環境の UI 部品と Shell を提供します。',
+    links: [
+      {
+        label: 'Web (SolidJS 2 + CSS)',
+        code: 'creo-ui · icons · layout · frame · rhythm · character',
+        href: '/getting-started',
+      },
+      { label: 'Apple (SwiftUI)', code: 'CreoUI (SPM)', href: '/packages/native' },
+      {
+        label: 'Rust & GPUI 0.3',
+        code: 'creo-ui · creo-ui-gpui · creo-inspector',
+        href: '/packages/native',
+      },
+    ],
+  },
 ]
 
 /**
- * creo-ui の 3 層アーキテクチャ（SSOT 基盤 → 変換パイプライン → 3 プラットフォーム）を
- * アイソメトリック 3D レイヤーと連動インスペクタで表現するダイアグラム。
+ * creo-ui の 3 層アーキテクチャ（Layer 1: SSOT → Layer 2: 変換 → Layer 3: 各プラットフォーム）を
+ * アイソメトリック 3D レイヤー（右上スパイン整列・アイコン入り）と連動インスペクタで表現する図。
  */
 export default function ArchitectureDiagram() {
   const [active, setActive] = createSignal<LayerId | null>(null)
@@ -81,62 +83,43 @@ export default function ArchitectureDiagram() {
 
   return (
     <div class="docs-arch3d" onPointerLeave={() => setActive(null)}>
-      {/* 左: 3D アイソメトリック積層ステージ */}
+      {/* 左: 3D アイソメトリック積層ステージ（L1 → L2 → L3） */}
       <div class="docs-arch3d-stage" aria-hidden="true">
         <div class="docs-arch3d-glow" />
         <div class="docs-arch3d-scene">
-          {/* Top Plane: 3 Platforms */}
+          {/* カード面に一切被らない右上コーナー引き出し線 + 外側垂直バス */}
+          <svg class="docs-arch3d-bus" viewBox="0 0 364 424" fill="none">
+            <title>Layer flow bus</title>
+            {/* L1 / L2 / L3 右上角 (304, y) から外側バス (352, y) への水平リーダー */}
+            <path d="M304 18 H352" stroke="currentColor" stroke-width="1.5" />
+            <path d="M304 142 H352" stroke="currentColor" stroke-width="1.5" />
+            <path d="M304 266 H352" stroke="currentColor" stroke-width="1.5" />
+            {/* カード右外側の垂直バス (x=352: カード最右端 x≈343 のさらに外側) */}
+            <path d="M352 18 V266" stroke="currentColor" stroke-width="1.5" />
+            {/* L1 -> L2 -> L3 の下向きフロー矢印 */}
+            <path
+              d="M348.5 82 L352 87 L355.5 82"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M348.5 206 L352 211 L355.5 206"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            {/* 各カード右上角のアンカードット */}
+            <circle cx="304" cy="18" r="3.5" class="docs-arch3d-dot" />
+            <circle cx="304" cy="142" r="3.5" class="docs-arch3d-dot" />
+            <circle cx="304" cy="266" r="3.5" class="docs-arch3d-dot" />
+          </svg>
+
+          {/* Layer 1 (Top): SSOT */}
           <div
-            class="docs-arch3d-slab docs-arch3d-slab--top"
-            data-state={stateOf('targets')}
-            onPointerEnter={() => setActive('targets')}
-          >
-            <div class="docs-arch3d-slab-head">
-              <span class="docs-arch3d-pill">L3</span>
-              <span>PLATFORMS</span>
-            </div>
-            <div class="docs-arch3d-tiles">
-              <div class="docs-arch3d-tile">
-                <strong>Web</strong>
-                <span>Solid 2 · CSS</span>
-              </div>
-              <div class="docs-arch3d-tile">
-                <strong>Apple</strong>
-                <span>SwiftUI</span>
-              </div>
-              <div class="docs-arch3d-tile">
-                <strong>Rust</strong>
-                <span>Tokens · GPUI</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Projection beam L2 -> L3 */}
-          <div class="docs-arch3d-beam docs-arch3d-beam--upper" />
-
-          {/* Middle Plane: Compiler */}
-          <div
-            class="docs-arch3d-slab docs-arch3d-slab--mid"
-            data-state={stateOf('compiler')}
-            onPointerEnter={() => setActive('compiler')}
-          >
-            <div class="docs-arch3d-slab-head">
-              <span class="docs-arch3d-pill">L2</span>
-              <span>COMPILER · bun run build</span>
-            </div>
-            <div class="docs-arch3d-chips">
-              <span>Protocol</span>
-              <span>Style Dictionary v5</span>
-              <span>Icon Builder</span>
-            </div>
-          </div>
-
-          {/* Projection beam L1 -> L2 */}
-          <div class="docs-arch3d-beam docs-arch3d-beam--lower" />
-
-          {/* Bottom Plane: SSOT Foundation */}
-          <div
-            class="docs-arch3d-slab docs-arch3d-slab--base"
+            class="docs-arch3d-slab docs-arch3d-slab--l1"
             data-state={stateOf('ssot')}
             onPointerEnter={() => setActive('ssot')}
           >
@@ -146,23 +129,94 @@ export default function ArchitectureDiagram() {
             </div>
             <div class="docs-arch3d-tiles">
               <div class="docs-arch3d-tile is-ssot">
-                <strong>KDL</strong>
+                <div class="docs-arch3d-tile-top">
+                  <CreoIcon name={SHARED.palette} size={14} />
+                  <strong>KDL</strong>
+                </div>
                 <span>12 Themes</span>
               </div>
               <div class="docs-arch3d-tile is-ssot">
-                <strong>DTCG</strong>
+                <div class="docs-arch3d-tile-top">
+                  <CreoIcon name={SHARED.sliders} size={14} />
+                  <strong>DTCG</strong>
+                </div>
                 <span>5-Tier Tokens</span>
               </div>
               <div class="docs-arch3d-tile is-ssot">
-                <strong>SVG</strong>
+                <div class="docs-arch3d-tile-top">
+                  <CreoIcon name={SHARED.sparkles} size={14} />
+                  <strong>SVG</strong>
+                </div>
                 <span>70 + 173 Icons</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Layer 2 (Middle): Compiler */}
+          <div
+            class="docs-arch3d-slab docs-arch3d-slab--l2"
+            data-state={stateOf('compiler')}
+            onPointerEnter={() => setActive('compiler')}
+          >
+            <div class="docs-arch3d-slab-head">
+              <span class="docs-arch3d-pill">L2</span>
+              <CreoIcon name={SHARED.gearSix} size={13} />
+              <span>COMPILER · bun run build</span>
+            </div>
+            <div class="docs-arch3d-chips">
+              <span>
+                <CreoIcon name={SHARED.arrowsClockwise} size={12} />
+                Protocol
+              </span>
+              <span>
+                <CreoIcon name={SHARED.treeStructure} size={12} />
+                Style Dictionary v5
+              </span>
+              <span>
+                <CreoIcon name={SHARED.wrench} size={12} />
+                Icon Builder
+              </span>
+            </div>
+          </div>
+
+          {/* Layer 3 (Bottom): Platforms */}
+          <div
+            class="docs-arch3d-slab docs-arch3d-slab--l3"
+            data-state={stateOf('targets')}
+            onPointerEnter={() => setActive('targets')}
+          >
+            <div class="docs-arch3d-slab-head">
+              <span class="docs-arch3d-pill">L3</span>
+              <span>PLATFORMS &amp; PACKAGES</span>
+            </div>
+            <div class="docs-arch3d-tiles">
+              <div class="docs-arch3d-tile">
+                <div class="docs-arch3d-tile-top">
+                  <CreoIcon name={SHARED.browser} size={14} />
+                  <strong>Web</strong>
+                </div>
+                <span>Solid 2 · CSS</span>
+              </div>
+              <div class="docs-arch3d-tile">
+                <div class="docs-arch3d-tile-top">
+                  <CreoIcon name={BRAND.swift} size={13} />
+                  <strong>Apple</strong>
+                </div>
+                <span>SwiftUI</span>
+              </div>
+              <div class="docs-arch3d-tile">
+                <div class="docs-arch3d-tile-top">
+                  <CreoIcon name={BRAND.rust} size={13} />
+                  <strong>Rust</strong>
+                </div>
+                <span>Tokens · GPUI</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 右: 3D レイヤーと双方向連動する読みやすい説明リスト */}
+      {/* 右: Layer 1 → 2 → 3 順の説明リスト（3D レイヤーと双方向連動） */}
       <div class="docs-arch3d-legend">
         <For each={LAYERS}>
           {(layer) => (
