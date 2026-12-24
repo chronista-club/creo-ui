@@ -507,13 +507,16 @@ Esc 終了 · Ctrl+Shift+E で切替
 | id | 内容 | 範囲 |
 |---|---|---|
 | `typography.scale` | 文字だけの全体伸縮。token emit の `calc(<rem> * var(--typography-scale, 1))` に効く | 0.8–1.2 / step 0.01 |
+| `radius.scale` | 角丸だけの全体伸縮。token emit の `calc(<rem> * var(--radius-scale, 1))` に効く | 0–1.5 / step 0.05 |
 | `typography.size.{xs..xl}` | size 梯子 5 段。SSOT 値を initial に持つ | 8–32px |
+| `radius.{xs..xl}` | radius 梯子 5 段。SSOT 値 (`4/8/12/20/28px`) を initial に持つ | 0–48px / step 1 |
 | `color.brand.{hue,chroma}` | brand 系 8 var を OKLCH のまま一括で回す | hue 0–360° / chroma ×0–2 |
 | `color.surface.{hue,chroma}` | surface 系 8 var を同上 | hue 0–360° / chroma ×0–3 |
 | `layout.gap.sibling` | stacked 要素間の既定 gap | 0–48px |
 
-**radius 梯子ノブは撤去した** (2026-08-14)。v0.29.0 で実測値を SSOT へ焼き込んで役目を終えたため。
-必要になれば同じ形で戻せる。
+`--radius-scale` の emit と `radius.scale` / `radius.{xs..xl}` ノブは、`typography.scale` /
+`typography.size.{xs..xl}` と対称な仕組みとして追加されている（基準値は SSOT で固定しつつ、
+全体倍率および各段の上書きが可能）。
 
 #### 色ノブの設計 — 族を相対で回す / token を絶対で編む
 

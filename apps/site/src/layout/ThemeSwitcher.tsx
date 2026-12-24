@@ -1,111 +1,6 @@
 import { CreoIcon, SHARED } from '@chronista-club/creo-ui-icons'
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
-
-type FamilyId = 'mint' | 'sora' | 'contrast' | 'oldschool' | 'tale' | 'ichimi'
-type Mode = 'light' | 'dark'
-type ThemeId = `${FamilyId}-${Mode}`
-
-interface FamilyMeta {
-  id: FamilyId
-  label: string
-  /** 5 色カラフル版パレット（Contrast / Old School は元パレット確定値、Sora は素材抽出、Creo は暫定補完） */
-  palette: readonly [string, string, string, string, string]
-  /** 閉じたトリガーピル用の代表 2 色 */
-  miniDots: readonly [string, string]
-}
-
-const FAMILIES: readonly FamilyMeta[] = [
-  {
-    id: 'mint',
-    label: 'Creo',
-    palette: [
-      'oklch(0.78 0.13 140)',
-      'oklch(0.75 0.12 160)',
-      'oklch(0.75 0.11 195)',
-      'oklch(0.72 0.11 250)',
-      'oklch(0.7 0.12 300)',
-    ],
-    miniDots: ['oklch(0.75 0.12 160)', 'oklch(0.7 0.12 300)'],
-  },
-  {
-    id: 'sora',
-    label: 'Sora',
-    palette: [
-      'oklch(0.851 0.112 155.1)',
-      'oklch(0.918 0.104 172.7)',
-      'oklch(0.958 0.054 196.3)',
-      'oklch(0.943 0.086 149.8)',
-      'oklch(0.98 0.073 107.7)',
-    ],
-    miniDots: ['oklch(0.851 0.112 155.1)', 'oklch(0.958 0.054 196.3)'],
-  },
-  {
-    id: 'contrast',
-    label: 'Contrast',
-    palette: [
-      'oklch(0.505 0.15 270.7)',
-      'oklch(0.27 0.149 270.6)',
-      'oklch(0.726 0.205 333.7)',
-      'oklch(0.648 0.271 346.5)',
-      'oklch(0.88 0.102 200.1)',
-    ],
-    miniDots: ['oklch(0.505 0.15 270.7)', 'oklch(0.648 0.271 346.5)'],
-  },
-  {
-    id: 'oldschool',
-    label: 'Old School',
-    palette: [
-      'oklch(0.658 0.119 218.5)',
-      'oklch(0.732 0.14 111.3)',
-      'oklch(0.98 0.099 109.9)',
-      'oklch(0.393 0.106 141.7)',
-      'oklch(0.706 0.187 47.2)',
-    ],
-    miniDots: ['oklch(0.658 0.119 218.5)', 'oklch(0.706 0.187 47.2)'],
-  },
-  {
-    id: 'tale',
-    label: 'Tale',
-    palette: [
-      'oklch(0.377 0.036 233.8)',
-      'oklch(0.635 0.076 183.1)',
-      'oklch(0.833 0.106 90.9)',
-      'oklch(0.775 0.109 62.8)',
-      'oklch(0.67 0.129 39.1)',
-    ],
-    miniDots: ['oklch(0.635 0.076 183.1)', 'oklch(0.67 0.129 39.1)'],
-  },
-  {
-    id: 'ichimi',
-    label: 'Ichimi',
-    palette: [
-      'oklch(0.482 0.092 308.4)',
-      'oklch(0.263 0.098 311.9)',
-      'oklch(0.684 0.192 351.5)',
-      'oklch(0.603 0.24 6.4)',
-      'oklch(0.768 0.028 208.3)',
-    ],
-    miniDots: ['oklch(0.684 0.192 351.5)', 'oklch(0.603 0.24 6.4)'],
-  },
-]
-
-const VALID_IDS = new Set<string>(FAMILIES.flatMap((f) => [`${f.id}-light`, `${f.id}-dark`]))
-const STORAGE_KEY = 'creo-ui-docs.theme'
-
-function readInitialTheme(): ThemeId {
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY)
-      if (saved && VALID_IDS.has(saved)) return saved as ThemeId
-    } catch {}
-  }
-  return 'mint-dark'
-}
-
-function splitTheme(id: ThemeId): { family: FamilyId; mode: Mode } {
-  const [family, mode] = id.split('-') as [FamilyId, Mode]
-  return { family, mode }
-}
+import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { type FamilyId, type Mode, THEME_FAMILIES, useDocsTheme } from './theme-store'
 
 /**
  * コンパクトなテーマスイッチャー。
@@ -113,27 +8,9 @@ function splitTheme(id: ThemeId): { family: FamilyId; mode: Mode } {
  * 開くと昼夜トグル + 6 ファミリーの 5 色パレットチップが並ぶ。
  */
 export default function ThemeSwitcher() {
-  const [theme, setTheme] = createSignal<ThemeId>(readInitialTheme())
+  const { setTheme, current, currentFamily } = useDocsTheme()
   const [open, setOpen] = createSignal(false)
   let rootRef: HTMLDivElement | undefined
-
-  const current = createMemo(() => splitTheme(theme()))
-  const currentFamily = createMemo(
-    () => FAMILIES.find((f) => f.id === current().family) ?? FAMILIES[0],
-  )
-
-  createEffect(
-    () => theme(),
-    (next) => {
-      if (typeof document === 'undefined') return
-      document.documentElement.setAttribute('data-theme', next)
-      if (typeof window !== 'undefined') {
-        try {
-          window.localStorage.setItem(STORAGE_KEY, next)
-        } catch {}
-      }
-    },
-  )
 
   createEffect(
     () => open(),
@@ -206,7 +83,7 @@ export default function ThemeSwitcher() {
           </fieldset>
 
           <div class="docs-theme-list">
-            <For each={FAMILIES}>
+            <For each={THEME_FAMILIES}>
               {(fam) => {
                 const selected = () => current().family === fam.id
                 return (

@@ -128,16 +128,24 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
       else style.setProperty(cssVar, format(v))
     }
   const typographyPx = (v: number): string => `calc(${v}px * var(--typography-scale, 1))`
+  const radiusPx = (v: number): string => `calc(${v}px * var(--radius-scale, 1))`
   const plainPx = (v: number): string => `${v}px`
   const brandColor = createOklchColorControl(BRAND_COLOR_VARS, '--color-brand-primary')
   const surfaceColor = createOklchColorControl(SURFACE_COLOR_VARS, '--color-surface-surface')
 
   const SIZE_LADDER = [
-    ['xs', 13],
-    ['s', 15],
-    ['m', 17],
-    ['l', 18.5],
-    ['xl', 20.5],
+    ['xs', 12],
+    ['s', 14],
+    ['m', 16],
+    ['l', 18],
+    ['xl', 20],
+  ] as const
+  const RADIUS_LADDER = [
+    ['xs', 4],
+    ['s', 8],
+    ['m', 12],
+    ['l', 20],
+    ['xl', 28],
   ] as const
   const surfaceTokenInitial = (cssVar: string): string =>
     typeof document === 'undefined'
@@ -180,6 +188,20 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
       cssVar: '--typography-scale',
       group: 'Global',
     },
+    {
+      id: 'radius.scale',
+      label: 'Radius scale',
+      type: 'number',
+      semantic: 'global',
+      scope: 'token',
+      order: 1,
+      initial: 1,
+      constraints: { min: 0, max: 1.5, step: 0.05 },
+      role: 'user',
+      persistence: 'localStorage',
+      cssVar: '--radius-scale',
+      group: 'Global',
+    },
     ...SIZE_LADDER.map(
       ([tier, px], i): EditorField => ({
         id: `typography.size.${tier}`,
@@ -194,6 +216,22 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
         role: 'user',
         persistence: 'localStorage',
         apply: varApplyUnlessDefault(`--typography-size-${tier}`, typographyPx, px),
+      }),
+    ),
+    ...RADIUS_LADDER.map(
+      ([tier, px], i): EditorField => ({
+        id: `radius.${tier}`,
+        label: `radius.${tier}`,
+        type: 'number',
+        semantic: 'global',
+        scope: 'token',
+        group: 'Global',
+        order: 15 + i,
+        initial: px,
+        constraints: { min: 0, max: 48, step: 1, unit: 'px' },
+        role: 'user',
+        persistence: 'localStorage',
+        apply: varApplyUnlessDefault(`--radius-${tier}`, radiusPx, px),
       }),
     ),
     {
@@ -260,11 +298,11 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
       scope: 'token',
       group: 'Global',
       order: 30,
-      initial: 18,
+      initial: 16,
       constraints: { min: 0, max: 48, step: 0.5, unit: 'px' },
       role: 'user',
       persistence: 'localStorage',
-      apply: varApplyUnlessDefault('--layout-gap-sibling', plainPx, 18),
+      apply: varApplyUnlessDefault('--layout-gap-sibling', plainPx, 16),
     },
   ]
   const unregisterFramework = host.register([...frameworkFields, ...surfaceTokenFields])

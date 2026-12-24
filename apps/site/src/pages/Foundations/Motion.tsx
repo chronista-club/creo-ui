@@ -1,245 +1,375 @@
-import { For } from 'solid-js'
+import { createMemo, createSignal, For } from 'solid-js'
 import CodeBlock from '../../ui/CodeBlock'
+import { A } from '../../ui/RouterLink'
+import { MOTION_DURATION_MS, MOTION_DURATION_VAL, MOTION_EASING_VAL } from '../../ui/token-values'
 
-type AxisRow = {
-  readonly useCase: string
-  readonly duration: string
-  readonly easing: string
-  readonly why: string
+type DurationItem = {
+  readonly key: keyof typeof MOTION_DURATION_MS
+  readonly label: string
+  readonly value: string
+  readonly ms: number
+  readonly use: string
 }
 
-const OPERATIONAL: readonly AxisRow[] = [
+const DURATIONS: readonly DurationItem[] = [
   {
-    useCase: 'hover',
-    duration: 'fast (160ms)',
-    easing: 'out',
-    why: 'small surface motion、「変化が現れる」感、ease-out で「登場 → 落ち着く」',
+    key: 'instant',
+    label: 'instant',
+    value: MOTION_DURATION_VAL.instant,
+    ms: MOTION_DURATION_MS.instant,
+    use: '押下・フォーカスリング',
   },
   {
-    useCase: 'press',
-    duration: 'instant (80ms)',
-    easing: 'in',
-    why: 'micro feedback、押下の即時感、ease-in で「押し込み」 (急停止)',
+    key: 'fast',
+    label: 'fast',
+    value: MOTION_DURATION_VAL.fast,
+    ms: MOTION_DURATION_MS.fast,
+    use: 'ホバー・ドロップダウン',
   },
   {
-    useCase: 'toggle',
-    duration: 'normal (220ms)',
-    easing: 'in-out',
-    why: 'state change (radio / checkbox / switch / segmented)、両端滑らか',
+    key: 'normal',
+    label: 'normal',
+    value: MOTION_DURATION_VAL.normal,
+    ms: MOTION_DURATION_MS.normal,
+    use: 'トグル・退場・画面遷移（既定）',
   },
   {
-    useCase: 'focus-ring',
-    duration: 'instant (80ms)',
-    easing: 'out',
-    why: 'keyboard tab に即応、「ring が現れる」が即座に visible',
+    key: 'slow',
+    label: 'slow',
+    value: MOTION_DURATION_VAL.slow,
+    ms: MOTION_DURATION_MS.slow,
+    use: 'モーダル登場・Frame morph',
   },
   {
-    useCase: 'dropdown',
-    duration: 'fast (160ms)',
-    easing: 'out',
-    why: 'popover / menu / tooltip、軽快な登場、「ふわっと出る」',
-  },
-  {
-    useCase: 'modal-enter',
-    duration: 'slow (320ms)',
-    easing: 'out',
-    why: 'modal / drawer / dialog、「落ち着いた登場」、fast → slow で前面に止まる',
-  },
-  {
-    useCase: 'modal-exit',
-    duration: 'normal (220ms)',
-    easing: 'in',
-    why: 'modal close、「素早く消える」、slow → fast で退場',
-  },
-  {
-    useCase: 'page-transition',
-    duration: 'normal (220ms)',
-    easing: 'in-out',
-    why: 'route change、滑らかな移動、両端滑らか',
-  },
-  {
-    useCase: 'frame-morph',
-    duration: 'slow (320ms)',
-    easing: 'spring',
-    why: 'Frame system morph、Creo brand bouncy curve (3D depth metaphor articulate)',
-  },
-  {
-    useCase: 'skeleton-shimmer',
-    duration: 'lazy (480ms)',
-    easing: 'linear',
-    why: 'loading shimmer、cumulative motion、「途切れない流れ」 (時間流動)',
-  },
-  {
-    useCase: 'progress-indeterminate',
-    duration: 'lazy (480ms)',
-    easing: 'linear',
-    why: 'progress bar 途中、end-less cumulative、constant velocity',
+    key: 'lazy',
+    label: 'lazy',
+    value: MOTION_DURATION_VAL.lazy,
+    ms: MOTION_DURATION_MS.lazy,
+    use: 'スケルトン・不定進行バー',
   },
 ] as const
 
-type RubricItem = {
+type EasingItem = {
+  readonly key: string
+  readonly value: string
+  readonly path: string
+  readonly use: string
+}
+
+const EASINGS: readonly EasingItem[] = [
+  {
+    key: 'linear',
+    value: MOTION_EASING_VAL.linear,
+    path: 'M 0 100 L 100 0',
+    use: '等速（読み込み・進捗バー）',
+  },
+  {
+    key: 'in',
+    value: MOTION_EASING_VAL.in,
+    path: 'M 0 100 C 40 100 100 0 100 0',
+    use: '加速（退場・押し込み）',
+  },
+  {
+    key: 'out',
+    value: MOTION_EASING_VAL.out,
+    path: 'M 0 100 C 0 100 20 0 100 0',
+    use: '減速（登場・ホバー）',
+  },
+  {
+    key: 'in-out',
+    value: MOTION_EASING_VAL.inOut,
+    path: 'M 0 100 C 40 100 20 0 100 0',
+    use: '両端滑らか（状態切替・遷移）',
+  },
+  {
+    key: 'spring',
+    value: MOTION_EASING_VAL.spring,
+    path: 'M 0 100 C 20 20 20 0 100 0',
+    use: '弾む曲線（3D Frame morph）',
+  },
+] as const
+
+type MappingRow = {
+  readonly useCase: string
+  readonly durationKey: keyof typeof MOTION_DURATION_VAL
+  readonly easingKey: 'linear' | 'in' | 'out' | 'in-out' | 'spring'
+  readonly durationVar: string
+  readonly easingVar: string
+  readonly why: string
+}
+
+const MAPPINGS: readonly MappingRow[] = [
+  {
+    useCase: 'hover',
+    durationKey: 'fast',
+    easingKey: 'out',
+    durationVar: '--motion-mapping-hover-duration',
+    easingVar: '--motion-mapping-hover-easing',
+    why: '小さな表面変化を軽やかに示し、静かに落ち着かせます。',
+  },
+  {
+    useCase: 'press',
+    durationKey: 'instant',
+    easingKey: 'in',
+    durationVar: '--motion-mapping-press-duration',
+    easingVar: '--motion-mapping-press-easing',
+    why: '押下への即応と、ぐっと押し込む感触を返します。',
+  },
+  {
+    useCase: 'toggle',
+    durationKey: 'normal',
+    easingKey: 'in-out',
+    durationVar: '--motion-mapping-toggle-duration',
+    easingVar: '--motion-mapping-toggle-easing',
+    why: 'Switch や Checkbox などの状態切替を両端滑らかに運びます。',
+  },
+  {
+    useCase: 'focus-ring',
+    durationKey: 'instant',
+    easingKey: 'out',
+    durationVar: '--motion-mapping-focus-ring-duration',
+    easingVar: '--motion-mapping-focus-ring-easing',
+    why: 'キーボードの Tab 移動に遅れずリングを立ち上げます。',
+  },
+  {
+    useCase: 'dropdown',
+    durationKey: 'fast',
+    easingKey: 'out',
+    durationVar: '--motion-mapping-dropdown-duration',
+    easingVar: '--motion-mapping-dropdown-easing',
+    why: 'メニューやツールチップを軽快に手前へ開きます。',
+  },
+  {
+    useCase: 'modal-enter',
+    durationKey: 'slow',
+    easingKey: 'out',
+    durationVar: '--motion-mapping-modal-enter-duration',
+    easingVar: '--motion-mapping-modal-enter-easing',
+    why: 'ダイアログやドロワーを落ち着いた速度で前面に据えます。',
+  },
+  {
+    useCase: 'modal-exit',
+    durationKey: 'normal',
+    easingKey: 'in',
+    durationVar: '--motion-mapping-modal-exit-duration',
+    easingVar: '--motion-mapping-modal-exit-easing',
+    why: '閉じるときは登場より素早く引き下げて邪魔をしません。',
+  },
+  {
+    useCase: 'page-transition',
+    durationKey: 'normal',
+    easingKey: 'in-out',
+    durationVar: '--motion-mapping-page-transition-duration',
+    easingVar: '--motion-mapping-page-transition-easing',
+    why: '画面の切り替わりを一定のテンポで滑らかに繋ぎます。',
+  },
+  {
+    useCase: 'frame-morph',
+    durationKey: 'slow',
+    easingKey: 'spring',
+    durationVar: '--motion-mapping-frame-morph-duration',
+    easingVar: '--motion-mapping-frame-morph-easing',
+    why: 'Creo らしい弾力のある曲線で立体的な変形を表します。',
+  },
+  {
+    useCase: 'skeleton-shimmer',
+    durationKey: 'lazy',
+    easingKey: 'linear',
+    durationVar: '--motion-mapping-skeleton-shimmer-duration',
+    easingVar: '--motion-mapping-skeleton-shimmer-easing',
+    why: '途切れのない一定速度の光で待機状態を示します。',
+  },
+  {
+    useCase: 'progress-indeterminate',
+    durationKey: 'lazy',
+    easingKey: 'linear',
+    durationVar: '--motion-mapping-progress-indeterminate-duration',
+    easingVar: '--motion-mapping-progress-indeterminate-easing',
+    why: '完了時刻が未知の進捗を等速で流し続けます。',
+  },
+] as const
+
+const MAX_MS = MOTION_DURATION_MS.lazy
+
+const easingValueFor = (key: MappingRow['easingKey']): string =>
+  key === 'in-out' ? MOTION_EASING_VAL.inOut : MOTION_EASING_VAL[key]
+
+type RuleItem = {
   readonly category: string
   readonly criteria: readonly string[]
 }
 
-const RUBRIC: readonly RubricItem[] = [
+const RULES: readonly RuleItem[] = [
   {
-    category: 'Use-case driven (主観 → rubric)',
+    category: '用途ベースでの選択',
     criteria: [
-      '「何 ms か」を主観で決めず、use-case ごとに mapping token を参照します。',
-      '新 component で transition を articulate するときは、既存 mapping から最も近い意図を探します。',
-      '既存 11 mapping で表現できない場合のみ新 mapping を追加します (PR review で必須 articulate)。',
-      'duration / easing の組み合わせは 11 mapping に articulate 済みのため、random な組み合わせは禁止です。',
+      '「何 ms にするか」を都度判断せず、11 種類の用途マッピングから近い意図を選びます。',
+      '既存 11 種類で表現できない動きが必要になったときだけ、PR で新マッピングを追加します。',
+      '個別コンポーネントの CSS に時間やイージングを直書きしません。',
     ],
   },
   {
-    category: 'Duration scale (5 step、5 tier convention)',
+    category: 'モーション低減への適合',
     criteria: [
-      'instant (80ms) — micro feedback (button click、focus ring)',
-      'fast (160ms) — small UI transition (hover、dropdown)',
-      'normal (220ms) — default state change (toggle、page transition、modal exit)',
-      'slow (320ms) — perceptible motion (modal enter、frame morph)',
-      'lazy (480ms) — long cumulative (loading、progress)',
+      'prefers-reduced-motion: reduce では transition / animation を無効化します。',
+      '色や位置など状態変化の結果自体は静的に反映し、情報が欠落しないようにします。',
+      'フォーカスリングは表示を維持したまま、遷移アニメーションのみ停止します。',
     ],
   },
   {
-    category: 'Easing semantic',
+    category: 'Rhythm & Presence との棲み分け',
     criteria: [
-      'linear — constant velocity (loading / progress、cumulative motion)',
-      'ease-in — slow → fast (退場、引っ込む、急停止)',
-      'ease-out — fast → slow (登場、落ち着く、Material 3 default)',
-      'ease-in-out — 両端滑らか (state change、toggle、page transition)',
-      'spring — Creo brand bouncy (Frame system 専用、lively interaction)',
+      'このページが扱うのはボタン押下・モーダル開閉など操作に反応する遷移トークンです。',
+      '画面横断の呼吸や共通拍動など、継続的な存在感の演出は Rhythm & Presence が担当します。',
     ],
-  },
-  {
-    category: 'Reduced-motion 適合 (a11y baseline)',
-    criteria: [
-      'prefers-reduced-motion: reduce 環境では transition / animation を無効化します。',
-      'ただし state change は static で示します (color / position の即時変化)。',
-      'focus ring は ring 自体は表示し、transition のみ無効化します (a11y 最優先)。',
-      'Frame morph は static fallback とします (perspective / depth は CSS 維持)。',
-      '全 component CSS で `@media (prefers-reduced-motion: reduce)` を articulate します。',
-    ],
-  },
-  {
-    category: 'Component override 規約',
-    criteria: [
-      '原則: 個別 component CSS での hardcode duration / easing は禁止です。',
-      '例外: animation 自身 (skeleton shimmer の keyframes) は @keyframes 内で specific 値を使い、transition の length は mapping token を使います。',
-      'mapping token に articulate されない use-case があれば PR で新 mapping を議論します。',
-      'consumer も同 mapping token を import 可能です (CSS variable で全 platform expose)。',
-    ],
-  },
-] as const
-
-type MappingToken = {
-  readonly name: string
-  readonly durationVar: string
-  readonly easingVar: string
-}
-
-const MAPPING_TOKENS: readonly MappingToken[] = [
-  {
-    name: 'hover',
-    durationVar: '--motion-mapping-hover-duration',
-    easingVar: '--motion-mapping-hover-easing',
-  },
-  {
-    name: 'press',
-    durationVar: '--motion-mapping-press-duration',
-    easingVar: '--motion-mapping-press-easing',
-  },
-  {
-    name: 'toggle',
-    durationVar: '--motion-mapping-toggle-duration',
-    easingVar: '--motion-mapping-toggle-easing',
-  },
-  {
-    name: 'focus-ring',
-    durationVar: '--motion-mapping-focus-ring-duration',
-    easingVar: '--motion-mapping-focus-ring-easing',
-  },
-  {
-    name: 'dropdown',
-    durationVar: '--motion-mapping-dropdown-duration',
-    easingVar: '--motion-mapping-dropdown-easing',
-  },
-  {
-    name: 'modal-enter',
-    durationVar: '--motion-mapping-modal-enter-duration',
-    easingVar: '--motion-mapping-modal-enter-easing',
-  },
-  {
-    name: 'modal-exit',
-    durationVar: '--motion-mapping-modal-exit-duration',
-    easingVar: '--motion-mapping-modal-exit-easing',
-  },
-  {
-    name: 'page-transition',
-    durationVar: '--motion-mapping-page-transition-duration',
-    easingVar: '--motion-mapping-page-transition-easing',
-  },
-  {
-    name: 'frame-morph',
-    durationVar: '--motion-mapping-frame-morph-duration',
-    easingVar: '--motion-mapping-frame-morph-easing',
-  },
-  {
-    name: 'skeleton-shimmer',
-    durationVar: '--motion-mapping-skeleton-shimmer-duration',
-    easingVar: '--motion-mapping-skeleton-shimmer-easing',
-  },
-  {
-    name: 'progress-indeterminate',
-    durationVar: '--motion-mapping-progress-indeterminate-duration',
-    easingVar: '--motion-mapping-progress-indeterminate-easing',
   },
 ] as const
 
 export default function Motion() {
+  const [selectedKey, setSelectedKey] = createSignal<string>('frame-morph')
+  const [forward, setForward] = createSignal(false)
+
+  const selected = createMemo(
+    () => MAPPINGS.find((m) => m.useCase === selectedKey()) ?? MAPPINGS[0],
+  )
+
+  const handleSelect = (useCase: string): void => {
+    setSelectedKey(useCase)
+    setForward((v) => !v)
+  }
+
   return (
     <>
       <header class="docs-page-header">
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Motion</h1>
         <p class="docs-page-lead">
-          Motion は <strong>11 use-case × 4 axis</strong> で operational に articulate しています。
-          base token (5 duration × 5 easing) を組み合わせる主観判断ではなく、{' '}
-          <strong>use-case 駆動 rubric</strong> で「hover / press / toggle / modal-enter /
-          frame-morph 等」を選ぶ path へ shift します。Material 3 distance-based を Creo brand (mint
-          + spring) で再解釈した SSOT です。
+          動きは <strong>5 段階の時間 × 5 種の曲線</strong> を束ねた{' '}
+          <strong>11 の用途マッピング</strong> で定義しています。数値を主観で決めるのではなく、
+          「ホバー」「押下」「モーダル登場」などの用途名で参照します。継続的な拍動や存在感の仕組みは{' '}
+          <A href="/packages/rhythm">Rhythm &amp; Presence</A> を参照してください。
         </p>
       </header>
 
       <section>
-        <h2 class="docs-section-title">Motion mapping operational definition — 4 axis</h2>
+        <h2 class="docs-section-title">Duration（5 段階）と Easing（5 曲線）</h2>
+        <div class="docs-mdiag-durations">
+          <For each={DURATIONS}>
+            {(d) => (
+              <div class="docs-mdiag-dur-row">
+                <code>{d.label}</code>
+                <div class="docs-mdiag-dur-track">
+                  <div class="docs-mdiag-dur-fill" style={{ width: `${(d.ms / MAX_MS) * 100}%` }} />
+                </div>
+                <span class="docs-mdiag-dur-val">{d.value}</span>
+                <small>{d.use}</small>
+              </div>
+            )}
+          </For>
+        </div>
+
+        <div class="docs-mdiag-easings">
+          <For each={EASINGS}>
+            {(e) => (
+              <article class="docs-mdiag-ease-card">
+                <svg class="docs-mdiag-ease-svg" viewBox="-6 -6 112 112" aria-hidden="true">
+                  <line x1="0" y1="100" x2="100" y2="0" class="docs-mdiag-ease-ref" />
+                  <path d={e.path} class="docs-mdiag-ease-curve" />
+                  <circle cx="0" cy="100" r="3.5" class="docs-mdiag-ease-dot" />
+                  <circle cx="100" cy="0" r="3.5" class="docs-mdiag-ease-dot" />
+                </svg>
+                <code>{e.key}</code>
+                <small>{e.use}</small>
+                <span class="docs-mdiag-ease-fn">{e.value}</span>
+              </article>
+            )}
+          </For>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">インタラクティブ再生ステージ（11 用途）</h2>
         <p class="docs-page-helper">
-          各 use-case を <strong>Use-case (どこで使うか)</strong> × <strong>Duration (時間)</strong>{' '}
-          × <strong>Easing (動きの形)</strong> × <strong>Why (心理的根拠)</strong> で articulate
-          しています。consumer は mapping token (例:{' '}
-          <code>var(--motion-mapping-hover-duration)</code>) を参照し、maintainer は base (duration
-          / easing) を tune します。
+          用途を選ぶか「再生」を押すと、対応する <code>duration</code> と <code>easing</code>{' '}
+          トークンで右のパックが移動します。
         </p>
+        <div class="docs-mdiag-stage">
+          <div class="docs-mdiag-pills">
+            <For each={MAPPINGS}>
+              {(m) => (
+                <button
+                  type="button"
+                  class="creo-btn"
+                  data-size="xs"
+                  data-variant={selected().useCase === m.useCase ? 'primary' : 'secondary'}
+                  onClick={() => handleSelect(m.useCase)}
+                >
+                  {m.useCase}
+                </button>
+              )}
+            </For>
+          </div>
+          <div class="docs-mdiag-track-box">
+            <div class="docs-mdiag-track">
+              <div
+                class="docs-mdiag-puck"
+                data-forward={forward() ? 'true' : 'false'}
+                style={{
+                  'transition-duration': `var(${selected().durationVar})`,
+                  'transition-timing-function': `var(${selected().easingVar})`,
+                }}
+              />
+            </div>
+            <button
+              type="button"
+              class="creo-btn"
+              data-size="s"
+              data-variant="primary"
+              onClick={() => setForward((v) => !v)}
+            >
+              再生
+            </button>
+          </div>
+          <div class="docs-mdiag-readout">
+            <div>
+              <code>motion.mapping.{selected().useCase}</code>
+              <span>
+                {selected().durationKey} ({MOTION_DURATION_VAL[selected().durationKey]}) /{' '}
+                {selected().easingKey} ({easingValueFor(selected().easingKey)})
+              </span>
+            </div>
+            <p>{selected().why}</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">11 マッピング一覧</h2>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
             <thead class="creo-table-head">
               <tr class="creo-table-row">
-                <th class="creo-table-cell">Use-case</th>
+                <th class="creo-table-cell">用途</th>
                 <th class="creo-table-cell">Duration</th>
                 <th class="creo-table-cell">Easing</th>
-                <th class="creo-table-cell">Why</th>
+                <th class="creo-table-cell">意図</th>
               </tr>
             </thead>
             <tbody class="creo-table-body">
-              <For each={OPERATIONAL}>
+              <For each={MAPPINGS}>
                 {(row) => (
                   <tr class="creo-table-row">
                     <th class="creo-table-cell">
                       <code>{row.useCase}</code>
                     </th>
-                    <td class="creo-table-cell">{row.duration}</td>
-                    <td class="creo-table-cell">{row.easing}</td>
+                    <td class="creo-table-cell">
+                      <code>
+                        {row.durationKey} ({MOTION_DURATION_VAL[row.durationKey]})
+                      </code>
+                    </td>
+                    <td class="creo-table-cell">
+                      <code>{row.easingKey}</code>
+                    </td>
                     <td class="creo-table-cell">{row.why}</td>
                   </tr>
                 )}
@@ -250,18 +380,12 @@ export default function Motion() {
       </section>
 
       <section>
-        <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
-        <p class="docs-page-helper">
-          Use-case driven 選定 / Duration scale / Easing semantic / Reduced-motion 適合 / Component
-          override 規約の 5 軸で rubric を articulate しています。PR review でこの基準と照合します。
-        </p>
+        <h2 class="docs-section-title">設計ルール</h2>
         <dl class="docs-rubric">
-          <For each={RUBRIC}>
+          <For each={RULES}>
             {(item) => (
               <>
-                <dt>
-                  <code>{item.category}</code>
-                </dt>
+                <dt>{item.category}</dt>
                 <dd>
                   <ul>
                     <For each={item.criteria}>{(c) => <li>{c}</li>}</For>
@@ -274,51 +398,9 @@ export default function Motion() {
       </section>
 
       <section>
-        <h2 class="docs-section-title">Mapping tokens</h2>
-        <p class="docs-page-helper">
-          11 use-case で duration + easing が SSOT として articulate されています。各 token は base
-          (motion.duration.* / motion.easing.*) への alias 参照です。
-        </p>
-        <div class="docs-table-scroll">
-          <table class="creo-table" data-size="s">
-            <tbody class="creo-table-body">
-              <For each={MAPPING_TOKENS}>
-                {(t) => (
-                  <tr class="creo-table-row">
-                    <td class="creo-table-cell">
-                      <code>motion.mapping.{t.name}</code>
-                    </td>
-                    <td class="creo-table-cell">
-                      <code>
-                        {(() => {
-                          const d =
-                            typeof window === 'undefined'
-                              ? ''
-                              : getComputedStyle(document.documentElement)
-                                  .getPropertyValue(t.durationVar)
-                                  .trim()
-                          const e =
-                            typeof window === 'undefined'
-                              ? ''
-                              : getComputedStyle(document.documentElement)
-                                  .getPropertyValue(t.easingVar)
-                                  .trim()
-                          return `${d || '—'} / ${e || '—'}`
-                        })()}
-                      </code>
-                    </td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section>
         <h2 class="docs-section-title">使い方</h2>
         <CodeBlock
-          code={`/* CSS — component で mapping token を参照 */
+          code={`/* コンポーネントは用途マッピングを参照 */
 .creo-btn {
   transition:
     background-color
@@ -329,18 +411,14 @@ export default function Motion() {
       var(--motion-mapping-press-easing);
 }
 
-.creo-btn:active {
-  transform: translateY(1px); /* press 時の押下感 */
-}
-
-/* Modal / Drawer / Dialog の登場 / 退場 */
+/* モーダル登場 */
 .creo-dialog[open] {
   animation: dialog-enter
     var(--motion-mapping-modal-enter-duration)
     var(--motion-mapping-modal-enter-easing);
 }
 
-/* Skeleton shimmer */
+/* スケルトン読み込み */
 .creo-skeleton::after {
   animation: shimmer
     var(--motion-mapping-skeleton-shimmer-duration)
@@ -348,7 +426,7 @@ export default function Motion() {
     infinite;
 }
 
-/* Reduced-motion (a11y baseline) */
+/* モーション低減対応 */
 @media (prefers-reduced-motion: reduce) {
   .creo-btn,
   .creo-skeleton::after {

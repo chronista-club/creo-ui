@@ -886,7 +886,7 @@ mod tests {
 
     #[test]
     fn logical_px_matches_creo_tokens() {
-        assert_eq!(logical_px(tokens::SPACING_M), px(18.0));
+        assert_eq!(logical_px(tokens::SPACING_M), px(16.0));
         assert_eq!(logical_px(tokens::LAYOUT_TARGET_TAP), px(44.0));
     }
 
