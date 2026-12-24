@@ -5,6 +5,18 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## Ichimi テーマ追加・ThemeSwitcher ワンライナー化＆永続化・3D アーキテクチャ図 (2026-12-24) — web v0.37.0 / rust v0.14.0
+
+> **web `0.37.0`** / **rust `0.14.0`** を release。`icons` (`0.2.0`) / `editor-host` (`0.15.0`) / `layout` (`0.4.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) は変更なしで据え置き。`packages/swift` (`CreoUI`) も `Ichimi` テーマ生成反映を含め `main` へ昇格。
+
+- **web (`@chronista-club/creo-ui` 0.37.0) / Swift (`CreoUI`) / Rust (`creo-ui` 0.14.0)**:
+  - 6 番目のテーマファミリー **`ichimi` (`Ichimi`)**（`ichimi-dark` / `ichimi-light`、計 6 ファミリー / 12 テーマ）を `protocol/themes/ichimi.kdl` に追加し、Web (`tokens.css`)・Swift (`CreoThemeFamily.ichimi`)・Rust (`CreoThemeFamily::Ichimi` / `CreoTheme::ICHIMI_DARK` / `CreoTheme::ICHIMI_LIGHT`) へ一括生成 (#278)。
+  - テーマ表示名を英語 Title Case（`Creo` / `Sora` / `Contrast` / `Old School` / `Tale` / `Ichimi`）に統一 (#278)。
+- **docs サイト (`apps/site`)**:
+  - `Gen Interface JP Display`（Regular / Medium / Bold）と `UDEV Gothic 35NF`（Regular / Bold）の `.woff2` Web フォント（SIL OFL 1.1）を同梱配信し、メイン UI を `Gen Interface JP Display`、コード・トークン表記（`code` / `pre` / `.docs-code` 等）を `UDEV Gothic 35NF` 等幅に統一 (#279)。
+  - `ThemeSwitcher` をコンパクトな 1 行リストへ刷新し、`index.html` `<head>` の同期復元スクリプトでリロード時のテーマちらつき（FOUC）を解消 (#278)。
+  - `Home` / `Ecosystem map` に 3 層アイソメトリック `<ArchitectureDiagram />`（Layer 1: SSOT → Layer 2: Pipeline → Layer 3: Platforms、アイコン・3D 軸連動バス線・ホバー連動インスペクタ）を追加 (#278)。
+
 ## tale テーマ追加・icons 改名＆オフライン同梱・サイト全面刷新・ratatui/egui 整理 (2026-12-24) — web v0.36.0 / rust v0.13.0 / icons v0.2.0
 
 > **web `0.36.0`** / **rust `0.13.0`（BREAKING）** / **icons `0.2.0`（新規 npm 名 `@chronista-club/creo-ui-icons`）** を release。`editor-host` (`0.15.0`) / `layout` (`0.4.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) は機能変更なしで据え置き。`packages/swift` (`CreoUI`) も `tale` テーマ生成反映を含め `main` へ昇格。

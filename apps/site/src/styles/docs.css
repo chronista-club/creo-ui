@@ -1,4 +1,63 @@
+/* ─── Docs Web Fonts (SIL OFL 1.1 — see /creo-ui/fonts/OFL.txt) ─── */
+@font-face {
+  font-family: "Gen Interface JP Display";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    local("GenInterfaceJPDisplay-Regular"),
+    local("Gen Interface JP Display Regular"),
+    url("../assets/fonts/GenInterfaceJPDisplay-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Gen Interface JP Display";
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  src:
+    local("GenInterfaceJPDisplay-Medium"),
+    local("Gen Interface JP Display Medium"),
+    url("../assets/fonts/GenInterfaceJPDisplay-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Gen Interface JP Display";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src:
+    local("GenInterfaceJPDisplay-Bold"),
+    local("Gen Interface JP Display Bold"),
+    url("../assets/fonts/GenInterfaceJPDisplay-Bold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "UDEV Gothic 35NF";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    local("UDEVGothic35NF-Regular"),
+    local("UDEV Gothic 35NF Regular"),
+    url("../assets/fonts/UDEVGothic35NF-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "UDEV Gothic 35NF";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src:
+    local("UDEVGothic35NF-Bold"),
+    local("UDEV Gothic 35NF Bold"),
+    url("../assets/fonts/UDEVGothic35NF-Bold.woff2") format("woff2");
+}
+
 :root {
+  --typography-family-sans:
+    "Gen Interface JP Display", "Gen Interface JP", "UDEV Gothic 35NF", sans-serif;
+  --docs-font-mono: "UDEV Gothic 35NF", ui-monospace, monospace;
   --docs-sidebar-width: 248px;
   --docs-header-height: 56px;
   --docs-content-width: 84%;
@@ -38,12 +97,12 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* UA stylesheet の font-family: monospace を打ち消し単一 font stack に統一 */
+/* コード・トークン表記は UDEV Gothic 35NF 等幅で統一 */
 code,
 pre,
 kbd,
 samp {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
 }
 
 a {
@@ -456,7 +515,7 @@ a:hover {
 }
 
 .docs-code {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-s);
   background: var(--color-surface-bg-subtle);
   border: 1px solid var(--color-surface-border);
@@ -591,7 +650,7 @@ a:hover {
 }
 
 .docs-stub-path {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-s);
   color: var(--color-text-tertiary);
   background: var(--color-surface-bg-subtle);
@@ -698,7 +757,7 @@ a:hover {
 }
 
 .docs-color-swatch-name {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-xs);
   color: var(--color-text-primary);
   font-weight: var(--typography-weight-medium);
@@ -706,7 +765,7 @@ a:hover {
 }
 
 .docs-color-swatch-var {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: 10px;
   color: var(--color-text-tertiary);
   word-break: break-all;
@@ -736,7 +795,7 @@ a:hover {
 }
 
 .docs-dim-name {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   color: var(--color-text-primary);
 }
 
@@ -757,7 +816,7 @@ a:hover {
 }
 
 .docs-dim-value {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   color: var(--color-text-secondary);
   font-size: var(--typography-size-xs);
 }
@@ -826,14 +885,14 @@ a:hover {
 .docs-typo-size-row > code,
 .docs-typo-weight-row > code,
 .docs-typo-semantic-row > code {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-xs);
   color: var(--color-text-primary);
 }
 
 .docs-typo-size-value,
 .docs-typo-weight-value {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-xs);
   color: var(--color-text-tertiary);
 }
@@ -861,12 +920,12 @@ a:hover {
 }
 
 .docs-shadow-name {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-weight: var(--typography-weight-medium);
 }
 
 .docs-shadow-var {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-xs);
   color: var(--color-text-tertiary);
 }
@@ -1039,7 +1098,7 @@ a:hover {
 }
 
 .docs-principle-body code {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: 0.9em;
   padding: 1px 5px;
   background: var(--color-surface-bg-subtle);
@@ -1081,7 +1140,7 @@ a:hover {
 }
 
 .docs-rubric dt code {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   background: transparent;
   padding: 0;
   color: var(--color-brand-primary);
@@ -1118,7 +1177,7 @@ a:hover {
 }
 
 .docs-bullet-list code {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: 0.9em;
   padding: 1px 5px;
   background: var(--color-surface-bg-subtle);
@@ -1537,7 +1596,7 @@ a:hover {
 kbd {
   display: inline-block;
   padding: 1px 6px;
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: 0.85em;
   background: var(--color-surface-bg-subtle);
   border: 1px solid var(--color-surface-border);
@@ -1558,7 +1617,7 @@ kbd {
 }
 
 .docs-frame-current code {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   color: var(--color-brand-primary);
 }
 
@@ -1683,7 +1742,7 @@ kbd {
   background: color-mix(in oklab, var(--color-brand-primary) 14%, var(--color-surface-surface));
   border: 1px solid color-mix(in oklab, var(--color-brand-primary) 45%, var(--color-surface-border));
   box-shadow: var(--shadow-l);
-  font-family: var(--typography-family-mono, monospace);
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-xs);
   color: var(--color-text-primary);
   text-align: center;
@@ -1768,7 +1827,7 @@ kbd {
   border-radius: var(--radius-xs);
   background: color-mix(in oklab, var(--color-surface-surface) 82%, transparent);
   border: 1px solid var(--color-surface-border);
-  font-family: var(--typography-family-mono, monospace);
+  font-family: var(--docs-font-mono);
   font-size: 11px;
   color: var(--color-text-secondary);
   pointer-events: none;
@@ -2055,7 +2114,7 @@ kbd {
 }
 
 .docs-icons-key {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: 10px;
   color: var(--color-text-secondary);
   word-break: break-all;
@@ -2082,7 +2141,7 @@ kbd {
 }
 
 .docs-mediapipe-error {
-  font-family: var(--typography-family-sans);
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-xs);
   color: var(--color-semantic-error);
   background: color-mix(in oklab, var(--color-semantic-error) 10%, transparent);
@@ -2798,6 +2857,7 @@ kbd {
 }
 
 .docs-pkg-code {
+  font-family: var(--docs-font-mono);
   font-size: var(--typography-size-xs);
   color: var(--color-text-tertiary);
   word-break: break-all;
@@ -3652,6 +3712,7 @@ kbd {
 }
 
 .docs-arch3d-link-code {
+  font-family: var(--docs-font-mono);
   color: var(--color-text-tertiary);
   white-space: nowrap;
   overflow: hidden;

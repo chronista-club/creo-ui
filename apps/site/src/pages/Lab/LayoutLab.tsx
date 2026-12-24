@@ -300,10 +300,16 @@ export default function LayoutLab() {
                   'user-select': 'none',
                 }}
               >
-                <strong style={{ 'font-family': 'monospace', 'font-size': '13px' }}>
+                <strong style={{ 'font-family': 'var(--docs-font-mono)', 'font-size': '13px' }}>
                   {pane.id}
                 </strong>
-                <span style={{ 'font-family': 'monospace', 'font-size': '11px', opacity: 0.75 }}>
+                <span
+                  style={{
+                    'font-family': 'var(--docs-font-mono)',
+                    'font-size': '11px',
+                    opacity: 0.75,
+                  }}
+                >
                   {Math.round((displayed()[pane.id]?.attention ?? 0) * 100)}%
                   {displayed()[pane.id]?.floating ? ' ~' : ''}
                 </span>
@@ -457,7 +463,7 @@ export default function LayoutLab() {
           <input
             type="text"
             value={notationInput()}
-            style={{ flex: '1', 'min-width': '240px', 'font-family': 'monospace' }}
+            style={{ flex: '1', 'min-width': '240px', 'font-family': 'var(--docs-font-mono)' }}
             onInput={(e) => setNotationInput(e.currentTarget.value)}
             onKeyDown={(e) => e.key === 'Enter' && applyNotation()}
           />
@@ -596,7 +602,12 @@ export default function LayoutLab() {
           apply）だけが刻まれます。entry click でその形に戻ります（total recall + log undo）。
         </p>
         <ol
-          style={{ display: 'grid', gap: '4px', 'font-family': 'monospace', 'font-size': '13px' }}
+          style={{
+            display: 'grid',
+            gap: '4px',
+            'font-family': 'var(--docs-font-mono)',
+            'font-size': '13px',
+          }}
         >
           <For each={[...history()].slice(-10).reverse()}>
             {(entry) => {
@@ -608,7 +619,7 @@ export default function LayoutLab() {
                 <li>
                   <button
                     type="button"
-                    style={{ 'font-family': 'monospace' }}
+                    style={{ 'font-family': 'var(--docs-font-mono)' }}
                     onClick={() =>
                       applySceneNow({
                         id: 'history',
