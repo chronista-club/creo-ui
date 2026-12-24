@@ -1,5 +1,5 @@
 // Creo Theme Protocol v1 — Single Source of Truth
-theme "tale" name="tale" {
+theme "tale" name="Tale" {
   flavor "Storybook slate teal × mustard × terracotta — 物語、温もり"
 
   palette {

@@ -8,6 +8,7 @@ import iconsWebPkg from '../../../../packages/icons/package.json'
 import layoutPkg from '../../../../packages/layout/package.json'
 import rhythmPkg from '../../../../packages/rhythm/package.json'
 import visionPkg from '../../../../packages/vision/package.json'
+import ArchitectureDiagram from '../ui/ArchitectureDiagram'
 import { A } from '../ui/RouterLink'
 
 const PACKAGES = [
@@ -88,7 +89,7 @@ const PACKAGES = [
     name: 'creo-ui (crates.io)',
     version: 'v0.13.0',
     platform: 'Rust',
-    role: 'トークン定数・10 CreoTheme・opt-in kdl feature（既定 zero-dep）',
+    role: 'トークン定数・12 CreoTheme・opt-in kdl feature（既定 zero-dep）',
     href: '/packages/native',
   },
   {
@@ -163,36 +164,7 @@ export default function Ecosystem() {
 
       <section>
         <h2 class="docs-section-title">単一ソースからの生成フロー</h2>
-        <div class="docs-flow-band">
-          <div class="docs-flow-node" data-tier="ssot">
-            <span class="creo-badge" data-variant="brand" data-size="s">
-              SSOT
-            </span>
-            <strong>protocol/themes/*.kdl</strong>
-            <span class="docs-pkg-code">5 色パレット (c1..c5) + semantic roles</span>
-          </div>
-          <div class="docs-flow-node" data-tier="ssot">
-            <span class="creo-badge" data-variant="brand" data-size="s">
-              SSOT
-            </span>
-            <strong>{'tokens/**/*.json'}</strong>
-            <span class="docs-pkg-code">5-tier 尺度 (xs/s/m/l/xl)・motion・rhythm</span>
-          </div>
-          <div class="docs-flow-node" data-tier="ssot">
-            <span class="creo-badge" data-variant="brand" data-size="s">
-              SSOT
-            </span>
-            <strong>icons/catalog.json</strong>
-            <span class="docs-pkg-code">共有 70 SVG カタログ（Web / Swift / GPUI）</span>
-          </div>
-          <div class="docs-flow-node">
-            <span class="creo-badge" data-variant="info" data-size="s">
-              Pipeline
-            </span>
-            <strong>Style Dictionary v5 + 変換器</strong>
-            <span class="docs-pkg-code">CSS / SwiftUI / Rust / GPUI へ自動生成</span>
-          </div>
-        </div>
+        <ArchitectureDiagram />
       </section>
 
       <section>

@@ -1,0 +1,1 @@
+See /creo-ui/fonts/OFL.txt (apps/site/public/fonts/OFL.txt) for full upstream copyright notices and verbatim SIL Open Font License Version 1.1 covering GenInterfaceJPDisplay-*.woff2 and UDEVGothic35NF-*.woff2.
