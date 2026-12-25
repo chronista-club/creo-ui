@@ -39,11 +39,16 @@ import { CreoIcon, SYSTEM } from '@chronista-club/creo-ui-icons'
 
 // 直接 Iconify 名で
 <CreoIcon name="ph:book-open" size={20} />
-<CreoIcon name="ph:book-open-fill" size={20} color="var(--color-accent)" />
+<CreoIcon name="ph:book-open-fill" size={20} color="var(--color-brand-primary)" />
 
 // semantic alias 経由 (推奨)
 <CreoIcon name={SYSTEM.settings} size={16} />
 <CreoIcon name={SYSTEM.settingsActive} size={16} />
+
+// HTML / ARIA 属性と ref の転送 (既定は aria-hidden="true" の装飾アイコン)
+<CreoIcon name={SHARED.star} size={20} data-testid="fav-star" />
+// aria-label / title 指定時は role="img" として公開され aria-hidden は外れる
+<CreoIcon name={SHARED.warning} size={20} aria-label="警告" />
 ```
 
 ## Architecture

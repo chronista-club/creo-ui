@@ -13,7 +13,7 @@
 
 1. **Layer 1 — App View（パラメータ仕様と Pick 青枠の SSOT）**
    - **GPUI アプリ**: ルート要素に `CreoInspectableExt::controls(node_id, label, &[ControlDef], window, cx)` を 1 行差し込み、`CreoControlReaderExt::control(&SPEC)` で型安全に現在値を読みます。任意で `CreoEditorHost::set_deck(kdl, luau, cx)` によりアプリ同梱 Deck を配信できます。
-   - **Web アプリ（Solid 2）**: `@chronista-club/creo-ui-editor-host` の `installLink(host, { deck })` で `ws://127.0.0.1:32000/link` へ接続します（DEV モードの `apps/site` 等は `/_creo/link` 経由で自動接続されます）。コンポーネントノブは `--_<comp>__<knob>` 規約で自動収集されます。
+   - **Web アプリ（Solid 2）**: `@chronista-club/creo-ui-editor-host` の `installLink(host, { deck })` で `ws://127.0.0.1:32000/link`（`vp-daemon` 未起動時は自動で単体 `creo-inspector` の `ws://127.0.0.1:32010/link`）へ接続します（DEV モードの `apps/site` 等は `/_creo/link` 経由で自動接続されます）。コンポーネントノブは `--_<comp>__<knob>` 規約で自動収集されます。
 2. **Layer 2 — KDL × Luau Deck 層（8 スロット編成と 1→多マクロ配線）**
    - **3 段階解決優先順（無停止ホットリロード）**:
      1. ローカル上書き: `~/.config/creo/decks/<app>.kdl`（＋任意 `<app>.luau`）— 保存すると即座に反映され、構文エラー時は直前の正常 Deck を維持してエラーを表示します。
@@ -24,7 +24,7 @@
 3. **Layer 3 — `InspectorPane` & 物理機材（LNX 経由）**
    - **最上部 ROOT 固定**: `CreoRack`（`InspectRack`: `ROTO-CONTROL` ⇄ `AKAI LPD8`）が `InspectorPane` の `up_stack` 最上部に固定され、タブ切替やスクロールでも流れません。
    - **1U Faceplate 統合コントロール**:
-     - **`[● Live / ○ Idle]`（One-Tap Live Sync）**: ON で `EditorMode::On`＋未起動の `GearBridge` を全経路自動起動（`hardware_toggle_handler(true)`）し、`ROTO` 優先・次点 `LPD8` の自動 Lease と Rack 自動展開を行います。他アプリ占有時は 1 クリックの **`[引き継ぐ]`** 導線を表示します。OFF で Lease を即時解放して `1U` 折畳みへ戻ります。
+     - **`[● Live / ○ Idle]`（One-Tap Live Sync & LNX 双方向パッチベイ追従）**: ON で `EditorMode::On`＋未起動の `GearBridge` を全経路自動起動（`hardware_toggle_handler(true)`）し、`ROTO` 優先・次点 `LPD8` の自動 Lease と Rack 自動展開を行います。他アプリ占有時は 1 クリックの **`[引き継ぐ]`** 導線を表示します。OFF で Lease を即時解放して `1U` 折畳みへ戻ります。逆に外部 LNX（`lnx` CLI/MCP や `LnxCreare`）側から Inspect 専用機材の Lease を付与・解除された際にも、`[● Live]` と Rack の展開／折畳みが自動で ON/OFF に追従します。
      - **`[⚙]`（モノクロ Phosphor 設定トグル）**: Rack 筐体内にインライン設定パネルを展開します（VP Hub / LNX ステータス、1 ライナー LNX `CreoSelect::dropdown`、Deck 構成表示 & **`[KDL を書き出す]`**）。独立 `Inspector テーマ` 切替は廃止され、常にホスト Window の `CreoTheme` へ追従します。
      - **`< B1/4 >` & `^`（1U 折畳み）**: バンク移動および 1U 折畳みを行います。0-surface 待機時も `1U` Rack + `[⚙]` が常駐します。
    - **Rack 直下 1 行タブバー（厳密 1 タブ = 1 バンク）**:
@@ -81,8 +81,8 @@ cd packages/inspector
 cargo run --release
 ```
 
-- **`vp-daemon` 未起動時**: `creo-inspector` 自身が `ws://127.0.0.1:32000/link` を待ち受けます。
-- **`vp-daemon` 起動中**: `ws://127.0.0.1:32000/link` の VP `LinkHub` に Controller Peer として自動相乗りし、`wire` 送信が有効になります（ポート変更: `--port 32010` / `CREO_LINK_PORT=32010`）。
+- **`vp-daemon` 未起動時（ポート完全分離）**: `:32000` は `vp-daemon` 専用として空けたまま、`creo-inspector` 自身は `ws://127.0.0.1:32010/link`（`[::1]:32010` dual-stack）で単体 Hub を待ち受けます。Web `editor-host` および GPUI `CreoEditorHost` は `:32000 → :32010` の順で自動接続し、後から `vp-daemon` が起動すると 3 秒以内に `:32010` を閉じて `VP Hub :32000` へ自動合流します。
+- **`vp-daemon` 起動中**: `ws://127.0.0.1:32000/link` の VP `LinkHub` に Controller Peer として自動相乗りし、`wire` 送信が有効になります（ポート変更: `--port <port>` / `CREO_LINK_PORT=<port>`）。
 
 ---
 

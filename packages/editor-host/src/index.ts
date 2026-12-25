@@ -46,6 +46,7 @@ export { detectLocale, LocaleProvider, messages, translate, useLocale, useT } fr
 export { EditorLayer, type EditorLayerProps, type EditorSection } from './layer'
 export {
   DEFAULT_LINK_URL,
+  FALLBACK_LINK_URL,
   installLink,
   LINK_VERSION,
   type LinkControllerHello,
@@ -74,7 +75,7 @@ export {
   useEditorPicking,
 } from './provider'
 export { installSelectionHandlers, type SelectionHandlersOptions } from './selection'
-export type { Target } from './target'
+export type { LocalStorageTargetOptions, Target } from './target'
 export {
   cssVarNumberTarget,
   cssVarTarget,
@@ -99,11 +100,14 @@ export type {
   EditorHost,
   EditorHostConfig,
   EditorHostMcpApi,
+  EditorIssue,
+  EditorIssueKind,
   EditorMode,
   EditorPersistence,
   EditorRole,
   EditorSemantic,
   EditorShortcut,
+  EditorWriteResult,
   SelectionInfo,
 } from './types'
 export {
@@ -112,3 +116,4 @@ export {
   shareUrl,
   type UrlSyncOptions,
 } from './url-sync'
+export { type WsLinkOptions, wsLink } from './ws-link'

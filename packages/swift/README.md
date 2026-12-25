@@ -2,7 +2,7 @@
 
 creo-ui Design System tokens for Apple platforms (iOS / macOS / watchOS / tvOS).
 
-単一の W3C Design Tokens (DTCG) から生成された SwiftUI `Color` extension / `CreoUITokens` 定数に加え、8 theme の `CreoTheme` 注入、`.creoText()` typography modifier、および **Principal Layout Shells (`CUEdgeShell` / `CURail`) + 4兄弟共通 3時間視点レンズ (`CUStageLens`)** を Swift Package Manager 経由で提供する。
+単一の W3C Design Tokens (DTCG) から生成された SwiftUI `Color` extension / `CreoUITokens` 定数に加え、12 theme の `CreoTheme` 注入、`.creoText()` typography modifier、および **Principal Layout Shells (`CUEdgeShell` / `CURail`) + 4兄弟共通 3時間視点レンズ (`CUStageLens`)** を Swift Package Manager 経由で提供する。
 
 ## 対応 Platform
 
@@ -81,7 +81,7 @@ struct HeroView: View {
 
 ### Theme 注入 (`@Environment(\.creoTheme)`)
 
-8 theme (4 family × light/dark、creo-memories preset 由来) を `CreoTheme` struct として同梱。
+12 theme (6 family × light/dark: `mint` / `sora` / `contrast` / `oldschool` / `tale` / `ichimi`) を `CreoTheme` struct として同梱。
 app root で 1 回注入すれば、CreoUI component と `theme.*` 参照の全 view に行き渡る:
 
 ```swift
@@ -221,7 +221,7 @@ tabs.prune(keeping: Set(tracks.map(\.id)))
 
 - Color は UIKit の `UIColor` ではなく SwiftUI の `Color` で出力している。これは iOS / macOS / watchOS / tvOS 共通で使える唯一の色型のため (UIKit は iOS / tvOS のみ)。
 - Typography は生値 (`CGFloat` / `Double`) と `.creoText()` modifier の両方を提供する。role が合う場面では modifier を推奨 (Dynamic Type / line-height が自動で正しくなる)。
-- theme 切替は `Color(dynamicProvider:)` ではなく **`@Environment(\.creoTheme)` の値注入**で実現した (2026-07-30、Ladyland consumer feedback #4)。dynamicProvider は light/dark の 2 値しか表現できないが、Environment 注入なら 8 theme + 独自 theme を同じ経路で扱える。外観モード追従は `.creoTheme(_ family:)` が担う。
+- theme 切替は `Color(dynamicProvider:)` ではなく **`@Environment(\.creoTheme)` の値注入**で実現した (2026-07-30、Ladyland consumer feedback #4)。dynamicProvider は light/dark の 2 値しか表現できないが、Environment 注入なら 12 theme + 独自 theme を同じ経路で扱える。外観モード追従は `.creoTheme(_ family:)` が担う。
 
 ## License
 

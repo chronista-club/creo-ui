@@ -24,13 +24,23 @@ pnpm add @chronista-club/creo-ui
 ## Quick start (3 行)
 
 ```ts
-import '@chronista-club/creo-ui/tokens.css'      // CSS variable + 8 theme + reduced-motion guard
-import '@chronista-club/creo-ui/components.css'  // 28 component (button / input / dialog / drawer 等)
+import '@chronista-club/creo-ui/tokens.css'      // CSS variable + 12 theme + reduced-motion guard
+import '@chronista-club/creo-ui/components.css'  // 35+ component (button / input / tabs / dialog / toast 等)
 
 document.documentElement.dataset.theme = 'mint-dark'  // optional、 default は mint-dark
 ```
 
-これで `:root` に **350+ CSS 変数** + 28 component class が usable に。
+これで `:root` に **350+ CSS 変数** + 35+ component class が usable に。
+
+### 公開サブパス (`exports`)
+
+`@chronista-club/creo-ui` はルート `.` ではなく明示サブパスを公開しています:
+- `./tokens.css` — 必須トークン変数 + 12 テーマ
+- `./components.css` — 35+ コンポーネント CSS（Tier 1 / Tier 2 共通 public API）
+- `./utilities.css` — 並び調整ユーティリティ（`.cu-row` / `.cu-col` / `.cu-wrap` / `.cu-center` / `.cu-between` / `.cu-gap-{xs..xl}`）
+- `./token-shim.css` — 下流移行互換変数（現役 47 変数）
+- `./shells` + `./shells/index.css` — SolidJS 2.0 Principal Layout Shells (`CUEdgeShell` / `CURail` / `CUPageShell` / `CUFacetGrid`)
+- `./controls` — SolidJS 2.0 Controls (`CUButton` / `CUTabs` / `CUPinnableTabBar` / `CUDialog` / `CUToast` / `CUToastRegion` / `createToaster`)
 
 ## 安定性 (public API)
 
@@ -61,7 +71,7 @@ document.documentElement.dataset.theme = 'mint-dark'  // optional、 default は
 | `layout.gap.*` | `tight / sibling / section / page` (semantic alias) | gap between elements |
 | `layout.target.*` | `tap / focus / hit` (44/32/24 px) | a11y minimum size |
 
-### Color (8 theme + semantic)
+### Color (12 theme + semantic)
 
 | Token | Keys |
 |---|---|
@@ -69,7 +79,7 @@ document.documentElement.dataset.theme = 'mint-dark'  // optional、 default は
 | `color.semantic.*` | `success / warning / error / info`（各 `-hover / -active / -subtle / -text` あり） |
 | `color.surface.*` | `bg-base / bg-subtle / bg-emphasis / surface / border / border-subtle / scrim / scrim-modal` |
 | `color.text.*` | `primary / secondary / tertiary / disabled / inverse` |
-| `color.themes.*` | 8 theme palettes (`mint-light` / `mint-dark` / `sora-*` / `contrast-*` / `oldschool-*`) |
+| `color.themes.*` | 12 theme palettes (`mint-*` / `sora-*` / `contrast-*` / `oldschool-*` / `tale-*` / `ichimi-*`) |
 
 theme 切替は `[data-theme="<id>"]` attribute で。 詳細は [`docs/design/theme-system.md`](https://github.com/chronista-club/creo-ui/blob/main/docs/design/theme-system.md)。
 
@@ -132,6 +142,64 @@ theme 切替は `[data-theme="<id>"]` attribute で。 詳細は [`docs/design/t
 ```
 
 全 component の live catalog と Props / Token reference は公式 site（[`apps/site/src/pages/Components/`](../../apps/site/src/pages/Components/)）を参照。
+
+### SolidJS Controls (`@chronista-club/creo-ui/controls`)
+
+CSS クラスだけでは完結しない WAI-ARIA ID 自動結線・roving `tabindex`・状態不変条件を内包した SolidJS 2.0 プリミティブ群です。
+
+```tsx
+import {
+  CUButton,
+  CUDialog,
+  CUTabs,
+  CUTabList,
+  CUTab,
+  CUTabPanel,
+  CUPinnableTabBar,
+  CUToastRegion,
+  createPinnableTabState,
+  createToaster,
+} from '@chronista-club/creo-ui/controls'
+
+// 1. CUButton — polymorphic (as / href / button) + disabled/loading 発火ガード
+<CUButton variant="primary" loading={saving()} onClick={save}>保存</CUButton>
+
+// 2. CUTabs — Compound / items 両対応・横/縦 orientation・keep-mounted / lazy / unmount
+<CUTabs defaultValue="general" variant="underline">
+  <CUTabList aria-label="設定">
+    <CUTab value="general">General</CUTab>
+    <CUTab value="tokens">Tokens</CUTab>
+  </CUTabList>
+  <CUTabPanel value="general">...</CUTabPanel>
+  <CUTabPanel value="tokens" mountMode="lazy">...</CUTabPanel>
+</CUTabs>
+
+// 3. CUPinnableTabBar — ピン留め × N + 未ピン追従プレビュー × 1 + 閉じる（Swift 版と同型）
+const tabs = createPinnableTabState({ pinnedIDs: ['a.ts'], previewID: 'b.ts' })
+<CUPinnableTabBar
+  items={tabs.orderedIDs().map((id) => ({ id, title: id, isPinned: tabs.isPinned(id) }))}
+  activeID={tabs.activeID()}
+  onSelect={tabs.focus}
+  onTogglePin={tabs.togglePin}
+  onPin={tabs.pin}
+  onClose={tabs.close}
+/>
+
+// 4. CUDialog — native <dialog> showModal() 同期・トリガーへのフォーカス復帰・ARIA 自動結線
+<CUDialog
+  open={confirmOpen()}
+  onOpenChange={setConfirmOpen}
+  variant="destructive"
+  title="削除の確認"
+  description="この操作は取り消せません。"
+  footer={<CUButton variant="secondary" onClick={() => setConfirmOpen(false)}>キャンセル</CUButton>}
+/>
+
+// 5. CUToastRegion + createToaster — Portal 描画・severity 別 role・ホバー中タイマー一時停止
+const toaster = createToaster()
+<CUToastRegion toaster={toaster} placement="bottom-right" />
+toaster.success('保存しました', { title: 'Saved' })
+```
 
 > **note**: v0.18 で `data-size` / `data-padding` / `data-elevation` attribute も 5 tier 統一 (`s/m/l`)。 token と attribute の **convention drift は完全解消**。
 

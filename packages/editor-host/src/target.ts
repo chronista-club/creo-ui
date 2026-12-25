@@ -1,5 +1,5 @@
-import type { Accessor } from 'solid-js'
-import type { EditorHost } from './types'
+import { type Accessor, createEffect, createRoot, untrack } from 'solid-js'
+import type { EditorHost, EditorIssue } from './types'
 
 /** Read/write data source abstraction bound to an editor control via `bind()`. */
 export interface Target<T> {
@@ -51,47 +51,147 @@ export function cssVarNumberTarget(
   }
 }
 
-/** Target backed by a SolidJS signal accessor and setter. */
+/**
+ * Target backed by a SolidJS signal accessor and setter.
+ * Includes reactive `subscribe` tracking with clean `createRoot` disposal so direct app-side
+ * signal updates automatically propagate to `EditorHost` and external `creo-inspector` / ROTO.
+ */
 export function signalTarget<T>(
   id: string,
   accessor: Accessor<T>,
   setter: (value: T) => void,
 ): Target<T> {
+  const initial = untrack(accessor)
   return {
     id,
-    initial: accessor(),
+    initial,
     get: () => accessor(),
     set: (v) => setter(v),
+    subscribe: (listener) =>
+      createRoot((dispose) => {
+        let lastSeen = untrack(accessor)
+        createEffect(
+          () => accessor(),
+          (val) => {
+            if (Object.is(val, lastSeen)) return
+            lastSeen = val
+            listener(val)
+          },
+        )
+        return dispose
+      }),
   }
 }
 
-/** Target persisted as JSON in localStorage (in-memory fallback when unavailable). */
+export interface LocalStorageTargetOptions<T> {
+  namespace?: string
+  validate?: (raw: unknown) => raw is T
+  onIssue?: (issue: EditorIssue) => void
+}
+
+const STORAGE_SCHEMA_VERSION = 1
+
+function matchesInitialPrimitiveType<T>(value: unknown, initial: T): value is T {
+  const expectedType = typeof initial
+  if (expectedType === 'number' || expectedType === 'string' || expectedType === 'boolean') {
+    if (typeof value !== expectedType) return false
+    if (expectedType === 'number' && !Number.isFinite(value as number)) return false
+    return true
+  }
+  return true
+}
+
+/** Target persisted as versioned JSON in localStorage (in-memory fallback + observable issues). */
 export function localStorageTarget<T>(
   id: string,
   initial: T,
-  namespace = '@chronista-club/creo-ui-editor-host',
+  namespaceOrOptions: string | LocalStorageTargetOptions<T> = '@chronista-club/creo-ui-editor-host',
 ): Target<T> {
+  const opts: LocalStorageTargetOptions<T> =
+    typeof namespaceOrOptions === 'string' ? { namespace: namespaceOrOptions } : namespaceOrOptions
+  const namespace = opts.namespace ?? '@chronista-club/creo-ui-editor-host'
   const key = `${namespace}:target:${id}`
   let fallback = initial
+  const listeners = new Set<(v: T) => void>()
+
+  const isValid = (candidate: unknown): candidate is T => {
+    if (opts.validate) return opts.validate(candidate)
+    return matchesInitialPrimitiveType(candidate, initial)
+  }
 
   const read = (): T => {
     if (typeof localStorage === 'undefined') return fallback
+    let raw: string | null
     try {
-      const raw = localStorage.getItem(key)
-      if (raw === null) return fallback
-      return JSON.parse(raw) as T
-    } catch {
+      raw = localStorage.getItem(key)
+    } catch (err) {
+      opts.onIssue?.({
+        kind: 'restore-failed',
+        fieldId: id,
+        message: 'localStorage read failed',
+        resolvedValue: fallback,
+        cause: err,
+      })
       return fallback
     }
+    if (raw === null) return fallback
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch (err) {
+      opts.onIssue?.({
+        kind: 'restore-failed',
+        fieldId: id,
+        message: 'Stored JSON is malformed',
+        rawValue: raw,
+        resolvedValue: fallback,
+        cause: err,
+      })
+      return fallback
+    }
+
+    const unwrapped =
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      '$creo' in parsed &&
+      'v' in parsed
+        ? (parsed as { $creo: unknown; v: unknown }).v
+        : parsed
+
+    if (!isValid(unwrapped)) {
+      opts.onIssue?.({
+        kind: 'restore-failed',
+        fieldId: id,
+        message: 'Stored value failed type/schema validation',
+        rawValue: unwrapped,
+        resolvedValue: fallback,
+      })
+      return fallback
+    }
+    return unwrapped
   }
 
   const write = (v: T): void => {
+    const changed = !Object.is(fallback, v)
     fallback = v
-    if (typeof localStorage === 'undefined') return
-    try {
-      localStorage.setItem(key, JSON.stringify(v))
-    } catch {
-      // ignore
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(key, JSON.stringify({ $creo: STORAGE_SCHEMA_VERSION, v }))
+      } catch (err) {
+        opts.onIssue?.({
+          kind: 'persist-failed',
+          fieldId: id,
+          message: 'localStorage write failed',
+          rawValue: v,
+          resolvedValue: v,
+          cause: err,
+        })
+      }
+    }
+    if (changed) {
+      for (const listener of listeners) listener(v)
     }
   }
 
@@ -100,6 +200,12 @@ export function localStorageTarget<T>(
     initial,
     get: read,
     set: write,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
   }
 }
 
@@ -135,7 +241,9 @@ export function editorHostTarget<T>(id: string, host: EditorHost, initial: T): T
       const v = host.getValue<T>(id)
       return v === undefined ? initial : v
     },
-    set: (v) => host.setValue<T>(id, v),
+    set: (v) => {
+      host.setValue<T>(id, v)
+    },
     subscribe: (listener) => host.subscribe<T>(id, listener),
   }
 }

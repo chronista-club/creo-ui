@@ -13,8 +13,8 @@
 | `packages/rhythm` | `@chronista-club/creo-ui-rhythm` | `rhythm-v*`（共通拍動・Presence・`PresenceStage`） |
 | `packages/character` | `@chronista-club/creo-character` | `character-v*`（`CreoPersona` v1・Three.js/SVG・Solid エディタ） |
 | `packages/vision` | `creo-ui-vision` | 未公開（MediaPipe + One-Euro Filter） |
-| `packages/swift` | `CreoUI` (SPM) | root `Package.swift`（8 theme + SwiftUI 基本部品） |
-| `packages/rust` | `creo-ui` (crates.io) | `rust-v*`（zero-dep `tokens` + 8 `CreoTheme` + opt-in `kdl`） |
+| `packages/swift` | `CreoUI` (SPM) | root `Package.swift`（12 theme + SwiftUI 基本部品） |
+| `packages/rust` | `creo-ui` (crates.io) | `rust-v*`（zero-dep `tokens` + 12 `CreoTheme` + opt-in `kdl`） |
 | `packages/gpui` | `creo-ui-gpui` | GPUI 0.3 GUI 部品層（`docs/design/04-gpui-native-layer.md`） |
 | `packages/inspector` | `creo-ui-inspector` | 単体 GPUI Inspector `creo-inspector`（`docs/design/05-creo-inspector.md`） |
 

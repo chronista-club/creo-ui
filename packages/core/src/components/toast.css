@@ -122,6 +122,13 @@
   line-height: var(--typography-line-height-normal);
 }
 
+.creo-toast-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing-xs) * var(--density-gap-scale, 1));
+  flex-shrink: 0;
+}
+
 .creo-toast-close {
   flex-shrink: 0;
   appearance: none;
