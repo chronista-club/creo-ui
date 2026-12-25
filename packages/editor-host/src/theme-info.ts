@@ -55,6 +55,30 @@ export const THEME_INFO: Record<string, ThemeInfo> = {
     family: 'Old School',
     flavor: 'Retro natural light theme — teal × orange',
   },
+  'tale-dark': {
+    id: 'tale-dark',
+    name: 'Tale Dark',
+    family: 'Tale',
+    flavor: 'Storybook slate teal × mustard × terracotta — 物語、温もり',
+  },
+  'tale-light': {
+    id: 'tale-light',
+    name: 'Tale Light',
+    family: 'Tale',
+    flavor: 'Storybook slate teal × mustard × terracotta — 物語、温もり',
+  },
+  'ichimi-dark': {
+    id: 'ichimi-dark',
+    name: 'Ichimi Dark',
+    family: 'Ichimi',
+    flavor: '一味が支えます — deep aubergine × rose × crimson × sage mist',
+  },
+  'ichimi-light': {
+    id: 'ichimi-light',
+    name: 'Ichimi Light',
+    family: 'Ichimi',
+    flavor: '一味が支えます — deep aubergine × rose × crimson × sage mist',
+  },
 }
 
 /** Built-in theme IDs (`mint-dark` default first). */
@@ -67,6 +91,10 @@ export const THEME_IDS = [
   'contrast-light',
   'oldschool-dark',
   'oldschool-light',
+  'tale-dark',
+  'tale-light',
+  'ichimi-dark',
+  'ichimi-light',
 ] as const
 
 export type ThemeId = (typeof THEME_IDS)[number]
