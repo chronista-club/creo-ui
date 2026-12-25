@@ -1,0 +1,176 @@
+/* ピン留めタブ × N ＋ 未ピン追従プレビュー × 1 のタブバー（Swift CUPinnableTabBar と同型）
+   角の規律: 区画（外帯）は直角、クリック可能な個体（チップ・操作ボタン）は radius-s / radius-xs */
+
+.creo-pinnable-tabs {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing-xs) * var(--density-gap-scale, 1));
+  width: 100%;
+  min-width: 0;
+  padding-inline: calc(var(--spacing-xs) * var(--density-padding-scale, 1));
+  background-color: var(--color-surface-bg-subtle);
+  border-bottom: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-none);
+}
+
+.creo-pinnable-tabs-leading,
+.creo-pinnable-tabs-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing-xs) * var(--density-gap-scale, 1));
+  flex-shrink: 0;
+}
+
+.creo-pinnable-tabs-strip {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing-xs) * var(--density-gap-scale, 1));
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding-block: calc(var(--spacing-xs) * var(--density-padding-scale, 1));
+  scrollbar-width: none;
+}
+
+.creo-pinnable-tabs-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.creo-pinnable-tabs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  flex-shrink: 0;
+  min-height: calc(
+    var(--_pinnable-tabs-chip__min-h, var(--layout-target-focus)) *
+    var(--density-min-height-scale, 1)
+  );
+  padding-inline: calc(
+    var(--_pinnable-tabs-chip__pad-x, var(--spacing-s)) *
+    var(--density-padding-scale, 1)
+  );
+  border-radius: var(--radius-s);
+  border: 1px solid var(--color-surface-border-subtle);
+  background-color: color-mix(in oklch, var(--color-surface-bg-emphasis) 50%, transparent);
+  color: var(--color-text-secondary);
+  transition:
+    background-color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing),
+    border-color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing),
+    color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing);
+}
+
+.creo-pinnable-tabs-chip[data-pinned="false"] {
+  background-color: transparent;
+  border-style: dashed;
+  border-color: var(--color-surface-border);
+}
+
+.creo-pinnable-tabs-chip:hover {
+  background-color: var(--color-surface-bg-emphasis);
+  color: var(--color-text-primary);
+}
+
+.creo-pinnable-tabs-chip[data-active="true"] {
+  background-color: var(--color-surface-surface);
+  border-color: var(--color-brand-primary);
+  box-shadow: inset 0 0 0 0.5px var(--color-brand-primary);
+  color: var(--color-text-primary);
+}
+
+.creo-pinnable-tabs-chip[data-active="true"][data-pinned="false"] {
+  box-shadow: none;
+}
+
+.creo-pinnable-tabs[data-size="s"] {
+  --_pinnable-tabs-chip__min-h: var(--layout-target-hit);
+  --_pinnable-tabs-chip__pad-x: var(--spacing-xs);
+}
+
+.creo-pinnable-tabs[data-size="l"] {
+  --_pinnable-tabs-chip__min-h: var(--layout-target-tap);
+  --_pinnable-tabs-chip__pad-x: var(--spacing-m);
+}
+
+/* 選択・ピン・閉じるは兄弟の button に分け、button の入れ子を作らない */
+.creo-pinnable-tabs-select {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: var(--layout-target-hit);
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--typography-size-xs);
+  line-height: var(--typography-line-height-tight);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.creo-pinnable-tabs[data-size="l"] .creo-pinnable-tabs-select {
+  font-size: var(--typography-size-s);
+}
+
+.creo-pinnable-tabs-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.creo-pinnable-tabs-title {
+  font-weight: var(--typography-weight-regular);
+}
+
+.creo-pinnable-tabs-chip[data-active="true"] .creo-pinnable-tabs-title {
+  font-weight: var(--typography-weight-semibold);
+}
+
+.creo-pinnable-tabs-chip[data-pinned="false"] .creo-pinnable-tabs-title {
+  font-style: italic;
+}
+
+.creo-pinnable-tabs-subtitle {
+  color: var(--color-text-tertiary);
+  font-weight: var(--typography-weight-regular);
+}
+
+.creo-pinnable-tabs-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-xs);
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing),
+    color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing);
+}
+
+.creo-pinnable-tabs-action:hover {
+  background-color: var(--surface-veil-2);
+  color: var(--color-text-primary);
+}
+
+.creo-pinnable-tabs-action[data-action="pin"][aria-pressed="true"] {
+  color: var(--color-brand-primary);
+}
+
+.creo-pinnable-tabs-action[data-action="close"]:hover {
+  color: var(--color-semantic-error-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .creo-pinnable-tabs-chip,
+  .creo-pinnable-tabs-action {
+    transition: none;
+  }
+}
