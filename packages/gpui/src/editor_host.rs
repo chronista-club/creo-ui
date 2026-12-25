@@ -28,6 +28,8 @@ use crate::theme::to_rgba;
 
 pub const DEFAULT_EDITOR_LINK_PORT: u16 = 32000;
 pub const DEFAULT_EDITOR_LINK_URL: &str = "ws://127.0.0.1:32000/link";
+pub const FALLBACK_EDITOR_LINK_PORT: u16 = 32010;
+pub const FALLBACK_EDITOR_LINK_URL: &str = "ws://127.0.0.1:32010/link";
 pub const EDITOR_LINK_VERSION: u64 = 1;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(400);
@@ -1440,7 +1442,13 @@ impl EditorLinkClient {
         config: EditorLinkConfig,
         initial_core: &EditorHostCore,
     ) -> Result<Self, String> {
-        let target = parse_loopback_ws_url(&config.url)?;
+        let primary = parse_loopback_ws_url(&config.url)?;
+        let mut targets = vec![primary];
+        if config.url.trim() == DEFAULT_EDITOR_LINK_URL
+            && let Ok(fallback) = parse_loopback_ws_url(FALLBACK_EDITOR_LINK_URL)
+        {
+            targets.push(fallback);
+        }
         let snapshot =
             WorkerSnapshot::from_core(config.app.clone(), config.surface.clone(), initial_core);
         let (ctrl_tx, ctrl_rx) = mpsc::channel::<WsControl>();
@@ -1455,7 +1463,7 @@ impl EditorLinkClient {
             .name(format!("creo-editor-link-{}", config.surface))
             .spawn(move || {
                 run_ws_worker(
-                    target,
+                    targets,
                     config.auto_reconnect,
                     snapshot,
                     ctrl_rx,
@@ -1582,8 +1590,22 @@ fn wait_for_reconnect(
     }
 }
 
+fn connect_candidates(
+    targets: &[LoopbackWsTarget],
+    shutdown: &AtomicBool,
+) -> Result<(TcpStream, String), String> {
+    let mut last_err = None;
+    for target in targets {
+        match connect_dual_stack(&target.addrs, shutdown) {
+            Ok(stream) => return Ok((stream, target.url.clone())),
+            Err(err) => last_err = Some(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| "no loopback target available".into()))
+}
+
 fn run_ws_worker(
-    target: LoopbackWsTarget,
+    targets: Vec<LoopbackWsTarget>,
     auto_reconnect: bool,
     mut snapshot: WorkerSnapshot,
     ctrl_rx: mpsc::Receiver<WsControl>,
@@ -1599,8 +1621,8 @@ fn run_ws_worker(
         }
         pending.clear();
 
-        let stream = match connect_dual_stack(&target.addrs, &shutdown) {
-            Ok(s) => s,
+        let (stream, connected_url) = match connect_candidates(&targets, &shutdown) {
+            Ok(pair) => pair,
             Err(reason) => {
                 let _ = event_tx.send_blocking(EditorLinkEvent::Disconnected { reason });
                 if !auto_reconnect || !wait_for_reconnect(&ctrl_rx, &mut snapshot, &shutdown) {
@@ -1614,7 +1636,7 @@ fn run_ws_worker(
         let _ = stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
         let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
 
-        let mut ws = match tungstenite::client(target.url.as_str(), stream) {
+        let mut ws = match tungstenite::client(connected_url.as_str(), stream) {
             Ok((ws, _resp)) => ws,
             Err(err) => {
                 let _ = event_tx.send_blocking(EditorLinkEvent::Disconnected {

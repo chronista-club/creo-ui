@@ -1,5 +1,5 @@
-//! Hybrid Editor Link Hub: standalone `:32000/link` server OR `role: "controller"` client to VP.
-// Action: mem_1ChsNosTLfPnoePjUn4KnC
+//! Hybrid Editor Link Hub: `role: "controller"` client to VP (`:32000`) OR isolated standalone `:32010/link` server.
+// Action: mem_1ChsNosTLfPnoePjUn4KnC / mem_1ChzvRXdc5qSWgbw5JhitX
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -554,7 +554,34 @@ fn apply_controller_outbound(view: &mut HubStateSnapshot, msg: ControllerOutboun
     }
 }
 
+/// Spawn the Hybrid Editor Link Hub.
+///
+/// Port isolation contract (`mem_1ChzvRXdc5qSWgbw5JhitX`):
+/// - `:32000` (`DEFAULT_LINK_PORT`) is reserved exclusively for `vp daemon` (`LinkHub` + `/api/health`).
+/// - When `preferred_port == DEFAULT_LINK_PORT`, `creo-inspector` probes `:32000` as a controller peer,
+///   NEVER binds `:32000` itself, and hosts its standalone `EmbeddedHub` on `:32010` (`FALLBACK_LINK_PORT`)
+///   while re-probing `:32000` every 3 seconds so it automatically joins `vp daemon` whenever `vp daemon` starts.
 pub fn spawn_hybrid_hub(preferred_port: u16) -> HubHandle {
+    let standalone_port = if preferred_port == DEFAULT_LINK_PORT {
+        FALLBACK_LINK_PORT
+    } else {
+        preferred_port
+    };
+    spawn_hybrid_hub_with_standalone_port(preferred_port, standalone_port)
+}
+
+pub fn spawn_hybrid_hub_with_standalone_port(
+    preferred_port: u16,
+    standalone_port: u16,
+) -> HubHandle {
+    spawn_hybrid_hub_with_options(preferred_port, standalone_port, Duration::from_secs(3))
+}
+
+fn spawn_hybrid_hub_with_options(
+    preferred_port: u16,
+    standalone_port: u16,
+    retry_interval: Duration,
+) -> HubHandle {
     let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<ControllerInbound>();
     let (state_tx, state_rx) = watch::channel(HubStateSnapshot::default());
 
@@ -574,9 +601,7 @@ pub fn spawn_hybrid_hub(preferred_port: u16) -> HubHandle {
             let mut fallback_ctrl_id: Option<u64> = None;
 
             loop {
-                // 1. Always probe existing LinkHub (e.g. `vp daemon` on IPv6 `[::]:32000` or IPv4 `127.0.0.1:32000`) FIRST!
-                // On macOS, binding IPv4 `127.0.0.1:32000` succeeds even when `vp` already bound IPv6 `*:32000`,
-                // so peer-first probing avoids dual-stack shadowing.
+                // 1. Always probe `vp daemon` / external LinkHub on `preferred_port` (`:32000`) FIRST.
                 match probe_controller_peer(preferred_port).await {
                     PeerProbe::Connected { ws, first_out } => {
                         for t in fallback_tasks.drain(..) {
@@ -622,49 +647,18 @@ pub fn spawn_hybrid_hub(preferred_port: u16) -> HubHandle {
                                 }
                             }
                         }
+                        continue;
                     }
-                    PeerProbe::PortFree => {
-                        // Nobody is listening on `preferred_port` -> bind standalone dual-stack server (`127.0.0.1` + `[::1]`)
-                        let hub = Arc::new(EmbeddedHub::default());
-                        if let Ok((bound_port, tasks)) =
-                            spawn_dual_stack_standalone_with_hub(preferred_port, Arc::clone(&hub))
-                                .await
-                        {
-                            for t in fallback_tasks.drain(..) {
-                                t.abort();
-                            }
-                            let (local_tx, mut local_rx) = mpsc::unbounded_channel();
-                            let ctrl_id = hub.register_controller(local_tx);
-                            let mut snap = HubStateSnapshot {
-                                mode: HubConnectionMode::StandaloneServer { port: bound_port },
-                                ..HubStateSnapshot::default()
-                            };
-                            let _ = state_tx.send(snap.clone());
-                            loop {
-                                tokio::select! {
-                                    Some(out) = local_rx.recv() => {
-                                        apply_controller_outbound(&mut snap, out);
-                                        let _ = state_tx.send(snap.clone());
-                                    }
-                                    cmd = cmd_rx.recv() => match cmd {
-                                        Some(c) => hub.handle_controller_cmd(Some(ctrl_id), c),
-                                        None => break,
-                                    }
-                                }
-                            }
-                            for t in tasks {
-                                t.abort();
-                            }
-                            return;
-                        }
-                    }
-                    PeerProbe::PortOccupiedNonController => {
-                        // `preferred_port` is occupied by a non-controller listener -> fall back to :32010 and retry every 3s
+                    probe @ (PeerProbe::PortFree | PeerProbe::PortOccupiedNonController) => {
+                        // Never bind `DEFAULT_LINK_PORT` (:32000); serve standalone EmbeddedHub on
+                        // `standalone_port` (:32010) and continue probing `preferred_port` periodically.
                         if fallback_port.is_none() {
-                            let fb_target = if preferred_port == DEFAULT_LINK_PORT {
-                                FALLBACK_LINK_PORT
-                            } else {
+                            let fb_target = if preferred_port == standalone_port
+                                && matches!(probe, PeerProbe::PortOccupiedNonController)
+                            {
                                 0
+                            } else {
+                                standalone_port
                             };
                             if let Ok((bound, tasks)) = spawn_dual_stack_standalone_with_hub(
                                 fb_target,
@@ -692,7 +686,7 @@ pub fn spawn_hybrid_hub(preferred_port: u16) -> HubHandle {
                 };
                 let _ = state_tx.send(snap.clone());
 
-                let retry_sleep = tokio::time::sleep(Duration::from_secs(3));
+                let retry_sleep = tokio::time::sleep(retry_interval);
                 tokio::pin!(retry_sleep);
                 loop {
                     tokio::select! {
@@ -917,5 +911,73 @@ mod tests {
         })
         .await
         .expect("hybrid hub IPv6 peer discovery timed out");
+    }
+
+    #[tokio::test]
+    async fn standalone_hub_leaves_preferred_port_free_and_auto_joins_late_vp_daemon() {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            let reserve_pref = TcpListener::bind("127.0.0.1:0").await.expect("bind pref");
+            let preferred_port = reserve_pref.local_addr().unwrap().port();
+            let reserve_standalone = TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind standalone");
+            let standalone_port = reserve_standalone.local_addr().unwrap().port();
+            drop(reserve_pref);
+            drop(reserve_standalone);
+
+            let mut handle = spawn_hybrid_hub_with_options(
+                preferred_port,
+                standalone_port,
+                Duration::from_millis(60),
+            );
+
+            // 1. When `vp daemon` is absent on `preferred_port`, `creo-inspector` hosts its
+            //    standalone EmbeddedHub on `standalone_port` (`:32010`) and NEVER binds `preferred_port`.
+            loop {
+                handle.state_rx.changed().await.expect("standalone state");
+                let snap = handle.state_rx.borrow().clone();
+                if snap.mode != HubConnectionMode::Connecting {
+                    assert_eq!(
+                        snap.mode,
+                        HubConnectionMode::StandaloneServer {
+                            port: standalone_port
+                        }
+                    );
+                    break;
+                }
+            }
+
+            // Prove `preferred_port` (`:32000` equivalent) remains completely unbound and available!
+            let probe_bind = TcpListener::bind(("127.0.0.1", preferred_port))
+                .await
+                .expect("preferred_port must remain free for vp daemon");
+            drop(probe_bind);
+
+            // 2. Simulate `vp daemon` starting later on `preferred_port`.
+            let (_vp_addr, vp_server) = spawn_standalone_server_on(SocketAddr::from((
+                Ipv4Addr::LOCALHOST,
+                preferred_port,
+            )))
+            .await
+            .expect("late vp daemon bind");
+
+            // 3. `creo-inspector` must tear down standalone `:32010` and auto-join `VpControllerPeer`.
+            loop {
+                handle.state_rx.changed().await.expect("peer join state");
+                let snap = handle.state_rx.borrow().clone();
+                if snap.mode
+                    == (HubConnectionMode::VpControllerPeer {
+                        port: preferred_port,
+                    })
+                {
+                    break;
+                }
+            }
+
+            drop(handle);
+            vp_server.abort();
+        })
+        .await
+        .expect("late vp daemon auto-join timed out");
     }
 }

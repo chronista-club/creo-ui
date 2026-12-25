@@ -247,6 +247,94 @@ impl ExternalLaneBinder {
     }
 }
 
+/// Action emitted by [`ExternalLeaseFollow`] when external LNX (`LnxCreare` / `lnx` CLI/MCP / peer `Quiesce`)
+/// grants or revokes an Inspect-dedicated controller lease (`ROTO` / `LPD8`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternalLeaseAction {
+    None,
+    /// External LNX granted an Inspect gear lease while Inspector was idle/standby → turn `[● Live]` ON and unfold `InspectRack`.
+    FollowLiveOn,
+    /// External LNX revoked our Inspect gear lease while Inspector was Live → turn `[● Live]` OFF and fold `InspectRack`.
+    FollowLiveOff,
+}
+
+/// Loop-free bidirectional state tracker synchronizing external LNX Inspect-gear leases (`ROTO` / `LPD8`)
+/// with `InspectorPane`'s `[● Live]` state and `InspectRack` fold/unfold state (`mem_1CiN6wLMnKxQidWk7YWDSB`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ExternalLeaseFollow {
+    was_inspect_gear_held: bool,
+    lease_driven_live: bool,
+    suppress_local_release: bool,
+}
+
+impl ExternalLeaseFollow {
+    #[must_use]
+    pub const fn is_lease_driven_live(&self) -> bool {
+        self.lease_driven_live
+    }
+
+    /// Record an explicit UI `[● Live]` toggle (`true` or `false`).
+    /// Turning `[● Live]` OFF from UI clears `lease_driven_live` and suppresses the resulting
+    /// `SetLiveSync { active: false }` LNX release echo from re-triggering [`ExternalLeaseAction::FollowLiveOff`].
+    pub fn note_ui_live_change(&mut self, live: bool) {
+        if !live {
+            self.lease_driven_live = false;
+            if self.was_inspect_gear_held {
+                self.suppress_local_release = true;
+            }
+        }
+    }
+
+    /// Suppress [`ExternalLeaseAction::FollowLiveOff`] for the next `held -> !held` transition when the user
+    /// explicitly disconnects hardware inside Inspector's own `⚙` panel to stay in Virtual Rack mode.
+    pub fn suppress_next_release(&mut self) {
+        if self.was_inspect_gear_held {
+            self.suppress_local_release = true;
+        }
+    }
+
+    /// Reconcile a new LNX snapshot against current UI Live state:
+    /// - `now_held`: `true` if any Inspect-dedicated gear (`ROTO` / `LPD8`) has `held_by_us == true`.
+    /// - `pending_for_us`: `true` if any present Inspect-dedicated gear is `assigned_to_us && !peer_occupied`
+    ///   (e.g. mid-handover between `ROTO` and `LPD8`).
+    /// - `ui_otherwise_live`: `true` if any connected surface is in `EditorMode::On`, `standby_live` is active,
+    ///   or Theme Studio Live Preview is active.
+    pub fn reconcile(
+        &mut self,
+        now_held: bool,
+        pending_for_us: bool,
+        ui_otherwise_live: bool,
+    ) -> ExternalLeaseAction {
+        if now_held {
+            let became_held = !self.was_inspect_gear_held;
+            self.was_inspect_gear_held = true;
+            self.suppress_local_release = false;
+            if became_held && !ui_otherwise_live && !self.lease_driven_live {
+                self.lease_driven_live = true;
+                return ExternalLeaseAction::FollowLiveOn;
+            }
+            return ExternalLeaseAction::None;
+        }
+
+        if self.was_inspect_gear_held {
+            if pending_for_us {
+                return ExternalLeaseAction::None;
+            }
+            self.was_inspect_gear_held = false;
+            if self.suppress_local_release {
+                self.suppress_local_release = false;
+                return ExternalLeaseAction::None;
+            }
+            let was_live = ui_otherwise_live || self.lease_driven_live;
+            self.lease_driven_live = false;
+            if was_live {
+                return ExternalLeaseAction::FollowLiveOff;
+            }
+        }
+        ExternalLeaseAction::None
+    }
+}
+
 /// Per-process tab GPUI entities (independent scroll offset, unsent review note draft, search input).
 struct SurfaceUiHandles {
     scroll: ScrollHandle,
@@ -303,6 +391,8 @@ pub struct InspectorPane {
     inspect_rack_variant_manual: bool,
     inspect_rack_columns: InspectRackColumns,
     inspect_rack_role_label: SharedString,
+    standby_live: bool,
+    external_lease_follow: ExternalLeaseFollow,
     last_live_sync_active: Option<bool>,
     pending_live_modes: HashMap<String, (EditorMode, Instant)>,
     hovered_rack_slot: Option<usize>,
@@ -438,6 +528,8 @@ impl InspectorPane {
             inspect_rack_variant_manual: false,
             inspect_rack_columns: InspectRackColumns::Grid2x4,
             inspect_rack_role_label: SharedString::from("INSPECT"),
+            standby_live: false,
+            external_lease_follow: ExternalLeaseFollow::default(),
             last_live_sync_active: Some(initial_any_live),
             pending_live_modes: HashMap::new(),
             hovered_rack_slot: None,
@@ -817,9 +909,14 @@ impl InspectorPane {
         }
     }
 
-    fn is_live_sync_active(&self) -> bool {
-        self.is_any_surface_live()
+    fn is_ui_otherwise_live(&self) -> bool {
+        self.standby_live
+            || self.is_any_surface_live()
             || (self.theme_designer.active && self.theme_designer.live_preview)
+    }
+
+    fn is_live_sync_active(&self) -> bool {
+        self.is_ui_otherwise_live() || self.external_lease_follow.is_lease_driven_live()
     }
 
     #[cfg(feature = "midi-io")]
@@ -881,6 +978,10 @@ impl InspectorPane {
         window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
+        if !live {
+            self.standby_live = false;
+        }
+        self.external_lease_follow.note_ui_live_change(live);
         let mode = if live {
             EditorMode::On
         } else {
@@ -920,6 +1021,86 @@ impl InspectorPane {
         #[cfg(feature = "midi-io")]
         self.push_hardware_projection();
         cx.notify();
+    }
+
+    /// Toggle `[● Live]` when 0 target surfaces are currently connected (`waiting_rack`).
+    /// If a target surface connects while standby Live (or external LNX lease Live) is active,
+    /// that surface is automatically promoted to `EditorMode::On`.
+    pub fn set_standby_live_mode(
+        &mut self,
+        live: bool,
+        window: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
+        self.standby_live = live;
+        self.external_lease_follow.note_ui_live_change(live);
+        self.sync_live_edge_from_state();
+        #[cfg(feature = "midi-io")]
+        if live && self.gear.is_none() {
+            if let (Some(cb), Some(win)) = (self.on_toggle_hardware.clone(), window) {
+                self.pending_auto_hardware_enable = false;
+                win.defer(cx, move |w, cx| {
+                    cb(true, w, cx);
+                });
+            } else if self.on_toggle_hardware.is_some() {
+                self.pending_auto_hardware_enable = true;
+            }
+        } else if !live {
+            self.pending_auto_hardware_enable = false;
+        }
+        #[cfg(not(feature = "midi-io"))]
+        let _ = window;
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
+        cx.notify();
+    }
+
+    /// Bidirectional LNX Patchbay auto-follow (`mem_1CiN6wLMnKxQidWk7YWDSB`):
+    /// - External LNX Inspect-gear lease granted (`ROTO` / `LPD8`, `held_by_us`) → `[● Live]` ON & Rack unfold.
+    /// - External LNX Inspect-gear lease revoked / yielded → `[● Live]` OFF & Rack `1U` fold.
+    #[cfg(feature = "midi-io")]
+    fn reconcile_external_lease_follow(&mut self, cx: &mut Context<Self>) {
+        let now_held = self.gear_snap.gears.iter().any(|g| {
+            g.held_by_us && detect_inspect_rack_variant(&g.gear_id, &g.profile_id).is_some()
+        });
+        let pending_for_us = self.gear_snap.gears.iter().any(|g| {
+            g.present
+                && g.assigned_to_us
+                && !g.peer_occupied
+                && detect_inspect_rack_variant(&g.gear_id, &g.profile_id).is_some()
+        });
+        match self.external_lease_follow.reconcile(
+            now_held,
+            pending_for_us,
+            self.is_ui_otherwise_live(),
+        ) {
+            ExternalLeaseAction::None => {}
+            ExternalLeaseAction::FollowLiveOn => {
+                if let Some(sid) = self.active_surface_id() {
+                    self.set_surface_live_mode(&sid, true, None, cx);
+                } else {
+                    self.sync_live_edge_from_state();
+                    self.push_hardware_projection();
+                }
+            }
+            ExternalLeaseAction::FollowLiveOff => {
+                self.standby_live = false;
+                if self.theme_designer.active && self.theme_designer.live_preview {
+                    self.clear_theme_live_preview(cx);
+                }
+                let live_sids: Vec<String> = self
+                    .hub_snap
+                    .surfaces
+                    .iter()
+                    .filter(|s| s.mode == EditorMode::On)
+                    .map(|s| s.surface.clone())
+                    .collect();
+                for sid in live_sids {
+                    self.set_surface_live_mode(&sid, false, None, cx);
+                }
+                self.sync_live_edge_from_state();
+            }
+        }
     }
 
     fn clear_causal_highlights(&mut self) {
@@ -1029,6 +1210,7 @@ impl InspectorPane {
                     .update(cx, |pane, cx| {
                         pane.gear_snap = snap;
                         pane.sync_rack_variant_from_gear();
+                        pane.reconcile_external_lease_follow(cx);
                         pane.push_hardware_projection();
                         cx.notify();
                     })
@@ -1075,6 +1257,7 @@ impl InspectorPane {
         self.gear = Some(gear);
         self.pending_auto_hardware_enable = false;
         self.sync_rack_variant_from_gear();
+        self.reconcile_external_lease_follow(cx);
         self.sync_live_gear_state(self.is_live_sync_active());
         cx.notify();
     }
@@ -1092,6 +1275,7 @@ impl InspectorPane {
         self.gear_state_task = None;
         self.gear_event_task = None;
         self.gear_snap = GearBridgeSnapshot::default();
+        self.external_lease_follow = ExternalLeaseFollow::default();
         self.gear.take()
     }
 
@@ -1114,11 +1298,16 @@ impl InspectorPane {
                 if let Some(s) = self.current_surface() {
                     let next_live = s.mode != EditorMode::On;
                     self.set_surface_live_mode(&s.surface, next_live, None, cx);
+                } else {
+                    let next_live = !self.is_live_sync_active();
+                    self.set_standby_live_mode(next_live, None, cx);
                 }
             }
             InspectorAction::SetMode(mode) => {
                 if let Some(s) = self.current_surface() {
                     self.set_surface_live_mode(&s.surface, mode == EditorMode::On, None, cx);
+                } else {
+                    self.set_standby_live_mode(mode == EditorMode::On, None, cx);
                 }
             }
             InspectorAction::TogglePick => {
@@ -1330,6 +1519,16 @@ impl InspectorPane {
             }
         }
         self.known_surfaces = live_ids;
+
+        // If standby Live or an external LNX Inspect-gear lease is already active when the first
+        // target surface connects, promote the active surface to `EditorMode::On` automatically.
+        if (self.standby_live || self.external_lease_follow.is_lease_driven_live())
+            && !self.is_any_surface_live()
+            && let Some(sid) = self.active_surface_id()
+        {
+            self.standby_live = false;
+            self.set_surface_live_mode(&sid, true, None, cx);
+        }
 
         if self.hub_snap.last_review_status != self.consumed_hub_review_status {
             self.consumed_hub_review_status = self.hub_snap.last_review_status.clone();
@@ -3208,12 +3407,15 @@ impl InspectorPane {
                         CreoButton::new("lnx-selected-lease-toggle", btn_label)
                             .variant(CreoButtonVariant::Secondary)
                             .size(CreoButtonSize::S)
-                            .on_click(move |_ev, _win, _cx| {
+                            .on_click(cx.listener(move |this, _ev, _win, _cx| {
+                                if !next_enable {
+                                    this.external_lease_follow.suppress_next_release();
+                                }
                                 let _ = tx_btn.send(GearUiCommand::SetGearEnabled {
                                     gear_id: toggle_gid.clone(),
                                     enabled: next_enable,
                                 });
-                            }),
+                            })),
                     );
                 }
 
@@ -5193,7 +5395,8 @@ impl InspectorPane {
                 };
                 (
                     raw_surf.app.clone(),
-                    raw_surf.mode == EditorMode::On,
+                    raw_surf.mode == EditorMode::On
+                        || self.external_lease_follow.is_lease_driven_live(),
                     scope,
                     changes,
                     b_idx,
@@ -5201,15 +5404,20 @@ impl InspectorPane {
                     Some(raw_surf),
                 )
             } else {
+                let waiting_live = (theme_active && self.theme_designer.live_preview)
+                    || self.standby_live
+                    || self.external_lease_follow.is_lease_driven_live();
                 (
                     if theme_active {
                         "ThemeDesigner".to_string()
                     } else {
                         "待機中".to_string()
                     },
-                    theme_active && self.theme_designer.live_preview,
+                    waiting_live,
                     if theme_active {
                         self.theme_designer.mode.label().to_string()
+                    } else if waiting_live {
+                        "Live".to_string()
                     } else {
                         "Standby".to_string()
                     },
@@ -5656,10 +5864,20 @@ impl Render for InspectorPane {
                     self.inspect_rack_variant,
                     std::iter::empty(),
                 )
+                .columns(self.inspect_rack_columns)
                 .role_label(self.inspect_rack_role_label.clone())
                 .link_state(link_state)
-                .folded(true)
+                .folded(self.inspect_rack_folded)
                 .settings_open(self.latent_drawer_open)
+                .live_toggle(
+                    self.is_live_sync_active(),
+                    cx.listener(|this, next_live: &bool, win, cx| {
+                        this.set_standby_live_mode(*next_live, Some(win), cx);
+                    }),
+                )
+                .on_toggle_fold(cx.listener(|this, folded: &bool, _win, cx| {
+                    this.set_inspect_rack_folded(*folded, cx);
+                }))
                 .on_toggle_settings(cx.listener(|this, open: &bool, _win, cx| {
                     this.set_rack_settings_open(*open, cx);
                 }))
@@ -5960,7 +6178,8 @@ impl Render for InspectorPane {
         //   3. Scrollable parameter strips below (`CreoScrollList`)
         // ──────────────────────────────────────────────────────────────────────
         let browsing_tree = self.tabs_core.state_mut(&surf_id).browsing_tree;
-        let is_live = surf.mode == EditorMode::On;
+        let is_live =
+            surf.mode == EditorMode::On || self.external_lease_follow.is_lease_driven_live();
         let effective_sel = if current_scope == InspectorTab::Component && !browsing_tree {
             surf.selection.as_ref()
         } else {
@@ -7202,6 +7421,72 @@ mod tests {
         assert_eq!(
             binder.take_for_new_surface_at("any#2", "AnyApp", t0 + Duration::from_secs(61)),
             None
+        );
+    }
+
+    #[test]
+    fn external_lease_follow_tracks_lnx_grant_and_revoke_without_feedback_loops() {
+        let mut follow = ExternalLeaseFollow::default();
+
+        // 1. External LNX (`LnxCreare` / `lnx` CLI/MCP) grants Inspect gear while UI is Standby -> FollowLiveOn
+        assert_eq!(
+            follow.reconcile(true, true, false),
+            ExternalLeaseAction::FollowLiveOn
+        );
+        assert!(follow.is_lease_driven_live());
+        // Steady-state snapshot while still held emits None
+        assert_eq!(
+            follow.reconcile(true, true, true),
+            ExternalLeaseAction::None
+        );
+
+        // 2. Transient ROTO <-> LPD8 handover assigned to us (`now_held == false, pending_for_us == true`) does NOT drop Live
+        assert_eq!(
+            follow.reconcile(false, true, true),
+            ExternalLeaseAction::None
+        );
+        assert_eq!(
+            follow.reconcile(true, true, true),
+            ExternalLeaseAction::None
+        );
+
+        // 3. External LNX revokes lease (`now_held == false, pending_for_us == false`) -> FollowLiveOff
+        assert_eq!(
+            follow.reconcile(false, false, true),
+            ExternalLeaseAction::FollowLiveOff
+        );
+        assert!(!follow.is_lease_driven_live());
+
+        // 4. App-initiated `[● Live]` ON -> LNX lease acquired -> App-initiated `[● Live]` OFF does NOT echo FollowLiveOff
+        assert_eq!(
+            follow.reconcile(true, true, true),
+            ExternalLeaseAction::None
+        );
+        follow.note_ui_live_change(false);
+        assert_eq!(
+            follow.reconcile(false, false, false),
+            ExternalLeaseAction::None
+        );
+
+        // 5. App-initiated `[● Live]` ON -> LNX lease acquired -> External LNX revokes lease -> FollowLiveOff
+        assert_eq!(
+            follow.reconcile(true, true, true),
+            ExternalLeaseAction::None
+        );
+        assert_eq!(
+            follow.reconcile(false, false, true),
+            ExternalLeaseAction::FollowLiveOff
+        );
+
+        // 6. Explicit hardware disconnect `[解除]` inside Inspector `⚙` panel keeps Virtual Rack Live
+        assert_eq!(
+            follow.reconcile(true, true, true),
+            ExternalLeaseAction::None
+        );
+        follow.suppress_next_release();
+        assert_eq!(
+            follow.reconcile(false, false, true),
+            ExternalLeaseAction::None
         );
     }
 }

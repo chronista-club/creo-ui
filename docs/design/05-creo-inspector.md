@@ -17,9 +17,9 @@ flowchart LR
         WRY["Wry WebView<br/>(VP / GFP)"]
     end
 
-    subgraph HubLayer["Editor Link Hub (:32000/link)"]
-        VPHUB["vp-daemon LinkHub<br/>(起動中は Controller Peer 相乗り + wire 配送)"]
-        EMBHUB["creo-inspector 内蔵 Hub<br/>(単体起動時は自ら :32000 を listen)"]
+    subgraph HubLayer["Editor Link Hub (:32000 VP / :32010 単体分離)"]
+        VPHUB["vp-daemon LinkHub (:32000 専用)<br/>(起動中は Controller Peer 相乗り + wire 配送)"]
+        EMBHUB["creo-inspector 内蔵 Hub (:32010 専用)<br/>(:32000 は一切 bind せず 3s 周期で VP 合流監視)"]
     end
 
     subgraph Inspector["creo-inspector (packages/inspector · 1-Window GPUI 0.3)"]
@@ -51,10 +51,11 @@ flowchart LR
 
 ### 主要な設計判断
 
-1. **ハイブリッド接続トポロジー（`hub.rs` — Peer-First Dual-Stack 探索）**:
-   - macOS（BSD ソケット）では `vp-daemon` が IPv6 `*:32000`（`[::]:32000`）を LISTEN 中でも別プロセスの IPv4 `127.0.0.1:32000` bind が `AddrInUse` にならず通ってしまうため、起動時は **先に `ws://[::1]:32000/link` → `ws://127.0.0.1:32000/link` へ `{ t: "hello", v: 1, role: "controller" }` での Peer 接続を試行**する。
-   - `vp-daemon`（`v0.104.0+`）が応答した場合は `VP Hub :32000` として合流し、VP `LinkHub` 上の全 Surface と稼働中 Lane 一覧（`lanes` / `activeLane`）を購読する。
-   - `:32000` に誰も LISTEN していない場合のみ、`creo-inspector` 自身が内蔵 `EmbeddedHub`（IPv4 `127.0.0.1:32000` + IPv6 `[::1]:32000` dual-stack）を bind して単体完結する。非対応プロセスが `:32000` を占有中の場合は `:32010` でフォールバック待機しつつ 3 秒周期で再試行する。
+1. **ハイブリッド接続トポロジーとポート完全分離（`hub.rs` — `:32000` VP 専用 × `:32010` 単体 Hub + 自動合流、`mem_1ChzvRXdc5qSWgbw5JhitX` / `mem_1CiN6wLMnKxQidWk7YWDSB`）**:
+   - `:32000`（`DEFAULT_LINK_PORT`）は **`vp-daemon`（`LinkHub` + `/api/health`）専用ポート** とし、単体 `creo-inspector` が先行起動しても `:32000` を自ら bind して `vp-daemon` のループバック応答を横取りすることは一切しない。
+   - 起動時は先に `ws://[::1]:32000/link` → `ws://127.0.0.1:32000/link` へ `{ t: "hello", v: 1, role: "controller" }` での Peer 接続を試行し、`vp-daemon` が応答した場合は `VP Hub :32000`（`VpControllerPeer`）として合流する。
+   - `:32000` が未起動の場合は、単体内蔵 `EmbeddedHub` を **`:32010`（`FALLBACK_LINK_PORT`、IPv4 `127.0.0.1:32010` + IPv6 `[::1]:32010` dual-stack）** で待ち受けつつ、バックグラウンドで 3 秒周期に `:32000` を再プローブする。後から `vp-daemon` が起動した瞬間に `:32010` の単体 Hub を自動停止し、シームレスに `VpControllerPeer { port: 32000 }` へ合流する。
+   - Surface 側（Web `@chronista-club/creo-ui-editor-host` の `installLink` / `wsLink` および GPUI `creo-ui-gpui` の `EditorLinkClient`）も既定で `ws://127.0.0.1:32000/link` → `ws://127.0.0.1:32010/link`（`FALLBACK_LINK_URL` / `FALLBACK_EDITOR_LINK_URL`）の順に接続を試行し、`:32000` 未起動時はバックオフ遅延ゼロで即座に `:32010` へフォールバックする（再接続時は再び `:32000` 最優先から試行）。
 2. **ROTO-CONTROL は「MIDI モード `SETUP 10 ("CREO")`（内部 index `9`）＋ `roto.luau`」の 2 層ハイブリッド（`bank.rs`, `gear_bridge.rs`, `builtin/roto.luau`）**:
    - Ladyland（`SETUP 01–04` = `0..3`）・VP（`SETUP 09` = `8`）と同じ LNX の流儀に揃え、`SetGearSetups([9])` で空き枠 `SETUP 10 ("CREO")` を確保する（lease 解放時は `lnx-server` が元のアプリの Setup へ自動復帰）。
    - **ハードウェア配線・液晶・モーター層 & 共通キー規約（`ROTO トラック LCD === Edit UI の地`, `bank.rs`）**: 1 Setup 内の全 32 ノブ席（4 ページ × 8 ノブ、Channel 15 **14-bit `ControlMode::Cc14`** `0..=16383` = 16,384 分割: MSB `CC 0..31` + LSB `CC 32..63`）と 8 アクションスイッチ（全 4 ページ共通、Channel 15 `CC 64..71`）をデバウンス差分 `ApplyGearSetup` で同期する。単一導出関数 `roto_field_label`（`field.short` 最優先 → ASCII `field.label` → `camelCase` / `snake_case` / `kebab-case` 単語分割大文字短縮、例 `pointIntensity` → `"PT INTENSITY"`, `waveCycleSec` → `"WAVE CYCLE"`）から 12 文字以内の印字可能 ASCII 名を生成し、**ROTO のトラック LCD と Inspector 各ストリップの地（Ground: `10px` 等幅 `text_tertiary`）に 100% 同一の文字列を表示する**。また `field.accent`（`#RRGGBB`）指定時は `roto_palette::closest_index` で ROTO 83 色パレットへ反映し、`select` / `boolean` は段付きロータリークリック（`Steps`）、双極 `number` は `CentreIndent` を付与する。値の変更中は Serial 書き込みを一切行わず、14-bit CC モーター追従 `RotoMidiSync`（MSB+LSB ペア送信・手回し受信から `0.3s` の逆駆動抑止ホールドつき）のみで滑らかに追従する。
@@ -63,6 +64,7 @@ flowchart LR
      - **`ROTO` / `LPD8` ＝ Inspect 専用、`nanoKONTROL2` ＝ Lane 専用** に役割を分離し、`InspectorPane` の `Live` ボタン（`set_surface_live_mode` / `GearUiCommand::SetLiveSync`）一発で LNX Lease と `InspectRack` の展開状態を整える。
      - **`Live` ON**: 物理接続中（`present == true`）の Inspect 専用機材（**ROTO-CONTROL** 優先 0、次点 **AKAI LPD8** 優先 1）のうち未占有・待機中機材を自動 Lease して `LINKED` 状態へ移し、`InspectRack` を自動展開して物理モーター・8 ミニ LCD・下部 RGB ボタンを一斉同期する。他アプリ（VP / `ladyland` 等）が Active lease または `expected == true` で占有中の場合は自動強奪せず、ラック直下に 1 クリック Takeover 導線（`find_peer_held_inspect_gear` → `[引き継ぐ]`）を表示する。USB 未接続時はそのまま `VIRTUAL` で画面操作可能。
      - **`Live` OFF**: `creo-inspector` が保持中の Inspect 専用機材の LNX Lease を即時 `SetEnabled(false)` で解放（`ladyland` 等他アプリへ即座に譲れる 0 Idle CPU 状態）し、`InspectRack` を `1U` へ折りたたむ。
+     - **外部 LNX パッチベイ双方向追従 (`ExternalLeaseFollow`, `mem_1CiN6wLMnKxQidWk7YWDSB`)**: アプリ（`InspectorPane`）側の `[● Live]` 操作だけでなく、外部 LNX 側（`lnx` CLI/MCP や `LnxCreare`、他アプリの Takeover `Event::Quiesce`）から Inspect 専用機材（`ROTO` / `LPD8`）の Lease を付与・解除された際にも、`InspectorPane` の `[● Live]`（接続中 Surface の `EditorMode`、未接続待機時は Standby Live）と `InspectRack` の展開／`1U` 折畳みがフィードバックループ無しで自動 ON/OFF 追従する（`⚙` パネル内の明示 `[解除]` クリック時のみ Virtual Rack 操作のため Live を維持）。
      - ウィンドウ終了時および親プロセスからの `SIGTERM` / `SIGINT` 受信時も安全に `SetEnabled(false)` + `client.close()` を完遂する。
 3. **nanoKONTROL2 等はサンドボックス化 Luau + Pickup + `LedReconciler`（`luau.rs`）**:
    - `mlua 0.12`（`sandbox(true)`、メモリ上限 `4 MiB`、1 呼び出し `100,000` interrupt 回数上限、入力テーブル `readonly`）。
@@ -127,3 +129,4 @@ flowchart LR
 - 2026-12-18: `mem_1Ci8Tax2ByrSrUe5JfqWuP` として、`InspectorPane` の `Live` より上の前座パネルおよび独立 `Inspector テーマ` 切替を廃止し、`CreoRack`（`ROTO-CONTROL` / `AKAI LPD8`）を最上部 ROOT 固定へ移設して `[● Live]` と `[⚙]`（LNX / VP Hub / Deck 構成 KDL×Luau 書き出し）を Rack 自身へ統合。Rack 直下にカテゴリタブ＋`[◎][🔍]` を配置し、`resolve_auto_inspect_rack_variant` により LPD8 のみ接続環境（mitomac 等）でも完全に同等の最上部固定 `LPD8 Rack` 体験を担保。複数ページ KDL Deck（`ProjectedSurface::global_pages`）がある場合は下部タブバーへ各 Deck ページを 1:1 表示（末尾 `Theme`）し、タブクリック ⇄ 画面 Rack `< B1/4 >` ⇄ 物理 ROTO 4 バンク / 32 席操作が双方向 1:1:1 連動するように統合。
 - 2026-12-18: `mem_1Ci8ceySBRJGSw9iVxKs8A` として、`ReviewTargetCandidate` / `InspectorPane::set_review_targets` を追加し、Review Dock の送信先ピッカーを `(<group>) <short_label>` 表記＋稼働中 Repo グループ／折りたたみ待機中（`待機中 (N)`）の 2 層スクロールピッカーへ刷新。既定はホストの `focused == true` セッションへ自動追従し、別セッションへ手動送信した場合は送信完了後に手動上書きを自動クリアして現在フォーカス中セッションへ復帰する（誤爆防止・`targets` 空時は従来の `default_review_lane` 互換を維持）。あわせて複数ページ KDL Deck 時は下部テキストタブを厳密に **1 タブ = 1 バンク**（Deck ページのみ）とし、`Theme` を右端 `[◎ Pick]` `[🔍 Search]` の隣の単色 Phosphor パレットアイコン（`CreoIconName::Palette`）へ移設。
 - 2026-12-18: `lnx-client` / `lnx-gear` を `f81ad29b`（`SelectGearPage` RPC 対応）へ更新し、下部 Deck タブクリック・`< B1/4 >`・`StepEditorBank` から `GearUiCommand::SelectRotoPage { page }` → `client.select_gear_page` で物理 ROTO-CONTROL の Page 1〜4 を自動切替するように統合（`RotoPageSync` により `SetRotoKnob` 追従時のループ送信抑止・同一ページ重複抑止・新規 lease / setup 完了後の現在ページ揃え込みを保証）。
+- 2026-12-26: `mem_1ChzvRXdc5qSWgbw5JhitX` / `mem_1CiN6wLMnKxQidWk7YWDSB` として、`:32000` を `vp daemon` 専用に完全分離し、単体 `creo-inspector` の内蔵 `EmbeddedHub` を `:32010`（`FALLBACK_LINK_PORT`）専用化＋3 秒周期の `:32000` 自動合流へ刷新（Web `@chronista-club/creo-ui-editor-host` の `installLink` / `wsLink` と GPUI `creo-ui-gpui` の `EditorLinkClient` も `:32000 → :32010` ゼロ遅延自動フォールバックに対応）。あわせて `ExternalLeaseFollow` を実装し、外部 LNX（`lnx` CLI/MCP・`LnxCreare`・他アプリ `Quiesce`）からの Inspect 機材 Lease 付与・解除に対して `[● Live]` と `InspectRack` 展開／`1U` 折畳みが双方向に自動追従するように統合。

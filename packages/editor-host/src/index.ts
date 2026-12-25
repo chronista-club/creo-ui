@@ -46,6 +46,7 @@ export { detectLocale, LocaleProvider, messages, translate, useLocale, useT } fr
 export { EditorLayer, type EditorLayerProps, type EditorSection } from './layer'
 export {
   DEFAULT_LINK_URL,
+  FALLBACK_LINK_URL,
   installLink,
   LINK_VERSION,
   type LinkControllerHello,
@@ -115,3 +116,4 @@ export {
   shareUrl,
   type UrlSyncOptions,
 } from './url-sync'
+export { type WsLinkOptions, wsLink } from './ws-link'
