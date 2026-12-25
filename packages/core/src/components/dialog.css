@@ -65,6 +65,38 @@
   color: var(--color-semantic-error);
 }
 
+.creo-dialog-close {
+  flex-shrink: 0;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--layout-target-focus);
+  height: var(--layout-target-focus);
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-s);
+  color: var(--color-text-tertiary);
+  font-size: var(--typography-size-m);
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing),
+    color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing);
+}
+
+.creo-dialog-close:hover {
+  color: var(--color-text-primary);
+  background-color: var(--surface-veil-1);
+}
+
+.creo-dialog-close:active {
+  color: var(--color-text-primary);
+  background-color: var(--surface-veil-2);
+  transition-duration: var(--motion-mapping-press-duration);
+}
+
 .creo-dialog-body {
   padding: calc(var(--_dialog-body__pad, var(--spacing-m)) * var(--density-padding-scale, 1));
   overflow-y: auto;
@@ -105,5 +137,8 @@
   .creo-dialog,
   .creo-dialog.is-closing {
     animation: none;
+  }
+  .creo-dialog-close {
+    transition: none;
   }
 }
