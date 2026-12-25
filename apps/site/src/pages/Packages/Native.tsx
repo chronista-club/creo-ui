@@ -9,19 +9,19 @@ const NATIVE_PACKAGES = [
     badge: 'Apple',
     points: [
       'macOS 14+ / iOS 17+ / watchOS 10+ / tvOS 17+ 向け Swift Package',
-      'protocol/themes/*.kdl から生成された全 8 テーマ（CreoTheme / CreoThemeFamily）',
+      'protocol/themes/*.kdl から生成された全 12 テーマ（CreoTheme / CreoThemeFamily）',
       'Principal Shells（CUEdgeShell / CURail 0秒ホバーピル / CUStageLens）',
       'CUPinnableTabBar / CUPinnableTabState（ピン留め × N + 追従プレビュー × 1）',
       'CreoRhythm・共有 70 アイコン（CreoIconName）を本体同梱',
     ],
   },
   {
-    name: 'creo-ui (Rust / crates.io v0.12.0)',
+    name: 'creo-ui (Rust / crates.io v0.15.0)',
     path: 'packages/rust',
     badge: 'Rust',
     points: [
       '既定 zero-dep。定数モジュールは creo_ui::tokens::*',
-      '全 8 テーマの CreoTheme / CreoThemeId / CreoThemeFamily を同梱',
+      '全 12 テーマの CreoTheme / CreoThemeId / CreoThemeFamily を同梱',
       'feature flag: kdl（KDL テーマパーサー、opt-in）',
       'Rust ツールチェーン 1.100.1 統一',
     ],
@@ -56,8 +56,8 @@ export default function NativePackagesPage() {
         <h1>Apple · Rust · GPUI · Inspector</h1>
         <p class="docs-page-lead">
           Web と同じ <code>protocol/themes/*.kdl</code>・<code>{'tokens/**/*.json'}</code>・
-          <code>icons/catalog.json</code> を単一ソースとして、SwiftUI・Rust（TUI / egui / GPUI
-          0.3）・ 単体 Inspector へ一貫したトークンと部品を配布しています。
+          <code>icons/catalog.json</code> を単一ソースとして、SwiftUI・Rust（トークン / GPUI 0.3）・
+          単体 Inspector へ一貫したトークンと部品を配布しています。
         </p>
       </header>
 
@@ -91,7 +91,7 @@ export default function NativePackagesPage() {
 import CreoUI
 Text("Hello").foregroundColor(theme.brandPrimary).padding(CreoUITokens.spacingM)
 
-// Rust (Cargo.toml: creo-ui = "0.14.0")
+// Rust (Cargo.toml: creo-ui = "0.15.0")
 use creo_ui::tokens;
 use creo_ui::themes::CreoThemeId;
 let pad = tokens::SPACING_M;`}

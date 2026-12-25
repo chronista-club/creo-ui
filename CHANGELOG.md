@@ -5,6 +5,20 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## 空間・文字スケール改定・`--radius-scale`・Foundations 全13ページ刷新 (2026-12-25) — web v0.38.0 / editor-host v0.16.0 / rust v0.15.0
+
+> **web `0.38.0`** / **editor-host `0.16.0`** / **rust `0.15.0`** を release。`icons` (`0.2.0`) / `layout` (`0.4.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) は変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`) も新トークン生成値を反映して `main` へ昇格。
+
+- **DTCG トークン SSOT 改定 & `--radius-scale` 拡張 (`web` 0.38.0 / `Swift` `CreoUI` / `rust` 0.15.0)**:
+  - **視覚・寸法変更**: `spacing` を `4 / 8 / 16 / 24 / 32px`（`m: 18px → 16px`）、`margin` を `8 / 12 / 16 / 40 / 64px`（`s: 16px → 12px`, `m: 18px → 16px`、`m=16px` で `spacing` と結節）へ改定 (#283)。
+  - **視覚・寸法変更**: `radius` を `none / 4 / 8 / 12 / 20 / 28px / full` へ整理し、Web CSS 出力で `xs..xl` に `calc(<rem> * var(--radius-scale, 1))` を導入（`none` / `full` は非スケール維持）(#283)。
+  - **視覚・寸法変更**: `typography.size` を 2px 等間隔の `12 / 14 / 16 / 18 / 20px`（旧 `13 / 15 / 17 / 18.5 / 20.5px`）へ改定 (#283)。
+- **editor-host (`@chronista-club/creo-ui-editor-host` 0.16.0)**:
+  - Global ノブに `radius.scale`（`0–1.5`）と `radius.{xs..xl}`（`4/8/12/20/28px`）を追加し、`SIZE_LADDER`（`12..20px`）・`layout.gap.sibling` 既定値（`16px`）を新 SSOT と同期 (#283)。
+  - `THEME_INFO` / `THEME_IDS` に `tale-{dark,light}`・`ichimi-{dark,light}` を追加し全 12 テーマへ同期。
+- **docs サイト (`apps/site`)**:
+  - `Foundations` 全 13 ページ（`Principles` / `Color & Protocol` / `Theming` / `Spacing & Margin` / `Radius` / `Concentric corner` / `Density mode` / `Typography` / `Iconography` / `Kinetic typography` / `Shadow` / `Focus Ring` / `Motion`）の文章・図解・インタラクティブデモを全面刷新し、`token-values.ts` による DTCG JSON 実値参照へ統一 (#283)。
+
 ## Ichimi テーマ追加・ThemeSwitcher ワンライナー化＆永続化・3D アーキテクチャ図 (2026-12-24) — web v0.37.0 / rust v0.14.0
 
 > **web `0.37.0`** / **rust `0.14.0`** を release。`icons` (`0.2.0`) / `editor-host` (`0.15.0`) / `layout` (`0.4.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) は変更なしで据え置き。`packages/swift` (`CreoUI`) も `Ichimi` テーマ生成反映を含め `main` へ昇格。
