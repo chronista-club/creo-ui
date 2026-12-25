@@ -4,7 +4,7 @@
 
 Creo Design System の純 Rust ネイティブ GUI コンポーネント層（バックエンド: [GPUI 0.3](https://gpui.rs)、`Apache-2.0`）。
 
-WebView を使わず、macOS (**Metal + CoreText**) と Windows (**DirectX 11 + DirectWrite**) の双方で単一の W3C Design Tokens (DTCG) SSOT（8 テーマ・5-tier 論理 px トークン・70 種の共有 Phosphor アイコン）から一貫したネイティブ UI を描画します。
+WebView を使わず、macOS (**Metal + CoreText**) と Windows (**DirectX 11 + DirectWrite**) の双方で単一の W3C Design Tokens (DTCG) SSOT（12 テーマ・5-tier 論理 px トークン・70 種の共有 Phosphor アイコン）から一貫したネイティブ UI を描画します。
 
 ## 要件・不変条件
 
@@ -31,7 +31,7 @@ use gpui_platform::application;
 
 fn main() {
     application().run(|cx: &mut App| {
-        cx.init_creo_ui(); // 8 テーマ初期化 + OS Reduced Motion 同期 + 入力キーバインド登録
+        cx.init_creo_ui(); // 12 テーマ初期化 + OS Reduced Motion 同期 + 入力キーバインド登録
         cx.set_creo_theme_id(CreoThemeId::MintDark);
     });
 }
@@ -63,6 +63,6 @@ fn main() {
 ```bash
 cd packages/gpui
 cargo deny check licenses                  # Mac / Win 両 target のライセンス純度検査
-cargo test --lib                           # 単体テスト（IME / 8 テーマ / 70 アイコン resvg / Rack / Controls）
-cargo run --example lobby_spike            # 8 テーマ切替 + 実機デモウィンドウ
+cargo test --lib                           # 単体テスト（IME / 12 テーマ / 70 アイコン resvg / Rack / Controls）
+cargo run --example lobby_spike            # 12 テーマ切替 + 実機デモウィンドウ
 ```

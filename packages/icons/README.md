@@ -39,7 +39,7 @@ import { CreoIcon, SYSTEM } from '@chronista-club/creo-ui-icons'
 
 // 直接 Iconify 名で
 <CreoIcon name="ph:book-open" size={20} />
-<CreoIcon name="ph:book-open-fill" size={20} color="var(--color-accent)" />
+<CreoIcon name="ph:book-open-fill" size={20} color="var(--color-brand-primary)" />
 
 // semantic alias 経由 (推奨)
 <CreoIcon name={SYSTEM.settings} size={16} />

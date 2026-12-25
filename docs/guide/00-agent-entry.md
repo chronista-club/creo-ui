@@ -12,7 +12,7 @@
    - **図（Figure）**: 選択状態・変更差分・警告・いま操作中の対象だけにブランド色や強いコントラストを与えます。
    - **裏（Latent）**: 設定や接続診断は普段は折り畳み（例: `CreoRack` 内 `[⚙]`）、必要な瞬間だけ引き出します。
 2. **Token SSOT（ハードコード色・マジックナンバー禁止）**:
-   - 色はすべて `protocol/themes/*.kdl`（4 ファミリー × Light/Dark = 8 テーマ、5 色パレット `c1..c5` + セマンティックロール）と `tokens/**/*.json` から生成されます。
+   - 色はすべて `protocol/themes/*.kdl`（6 ファミリー × Light/Dark = 12 テーマ、5 色パレット `c1..c5` + セマンティックロール）と `tokens/**/*.json` から生成されます。
    - UI コードに生の `#RRGGBB` や `rgb(...)` を直書きしません。必ずテーマトークン（Web: `--color-*` / Swift: `CreoTheme` / Rust GPUI: `cx.creo_theme_for_window(window)`）を使います。
 3. **5-tier 尺度統一（`xs / s / m / l / xl`）**:
    - 余白・角丸・タイポグラフィ・アイコンサイズ・モーション時間はすべて `xs / s / m / l / xl` です（Tailwind 流の `sm / md / lg` は廃止済みです）。
@@ -26,7 +26,7 @@
 ### Web（SolidJS 2.0 + CSS）
 | やりたいこと | パッケージ | 入口 README |
 |---|---|---|
-| 色・余白・タイポグラフィ・28 基本部品 CSS・Solid Shells | `@chronista-club/creo-ui` (`packages/core`) | [`packages/core/README.md`](../../packages/core/README.md) |
+| 色・余白・タイポグラフィ・35+ 基本部品 CSS・Solid Shells & Controls | `@chronista-club/creo-ui` (`packages/core`) | [`packages/core/README.md`](../../packages/core/README.md) |
 | アプリへ Editor Mode（Pick 青枠・ライブ変数同期・Deck 配信）を載せる | `@chronista-club/creo-ui-editor-host` (`packages/editor-host`) | [`packages/editor-host/README.md`](../../packages/editor-host/README.md) |
 | 2D ペイン分割・attention 連続場・`PaneStage` | `@chronista-club/creo-ui-layout` (`packages/layout`) | [`packages/layout/README.md`](../../packages/layout/README.md) |
 | 共通 Phosphor 70 アイコン（Web / Swift / GPUI 同一意味名） | `@chronista-club/creo-ui-icons` (`packages/icons`) | [`packages/icons/README.md`](../../packages/icons/README.md) |
@@ -35,15 +35,15 @@
 | `CreoPersona` v1 キャラクター再現（直交感情/存在/注意軸・Three.js/SVG・Solid 編集 UI） | `@chronista-club/creo-character` (`packages/character`) | [`packages/character/README.md`](../../packages/character/README.md) |
 | オンデバイス Vision 入力（MediaPipe + One-Euro Filter） | `creo-ui-vision` (`packages/vision`, 未公開) | [`packages/vision/README.md`](../../packages/vision/README.md) |
 
-### Apple（SwiftUI — iOS 17+ / macOS 14+）
+### Apple（SwiftUI — iOS 17+ / macOS 14+ / tvOS 17+ / watchOS 10+）
 | やりたいこと | パッケージ | 入口 README |
 |---|---|---|
-| 8 テーマ・トークン・Principal Shells (`CUEdgeShell` / `CURail` / `CUStageLens`)・70 アイコン (`CreoIconName`)・入力用 rhythm | `CreoUI` (`packages/swift`, root `Package.swift`) | [`packages/swift/README.md`](../../packages/swift/README.md) |
+| 12 テーマ・トークン・Principal Shells (`CUEdgeShell` / `CURail` / `CUStageLens`)・`CUPinnableTabBar`・70 アイコン (`CreoIconName`)・入力用 rhythm | `CreoUI` (`packages/swift`, root `Package.swift`) | [`packages/swift/README.md`](../../packages/swift/README.md) |
 
 ### Rust（TUI / egui / GPUI 0.3 ネイティブ GUI / Inspector）
 | やりたいこと | パッケージ | 入口 README |
 |---|---|---|
-| ゼロ依存トークン定数・8 `CreoTheme`・OKLCH `designer`・`ratatui` / `egui` | `creo-ui` (`packages/rust`, crates.io) | [`packages/rust/README.md`](../../packages/rust/README.md) |
+| ゼロ依存トークン定数・12 `CreoTheme`・OKLCH `designer`・`ratatui` / `egui` | `creo-ui` (`packages/rust`, crates.io) | [`packages/rust/README.md`](../../packages/rust/README.md) |
 | 純 Rust デスクトップ GUI（Metal / DX11・`CreoEdgeShell` / `CreoTitlebar` / `CreoRack` / 15+ プリミティブ / `.controls()` / `CreoEditorHost`） | `creo-ui-gpui` (`packages/gpui`) | [`packages/gpui/README.md`](../../packages/gpui/README.md) |
 | 埋め込み共通 `InspectorPane` / 単体 `creo-inspector` / KDL×Luau Deck / LNX (ROTO・LPD8・nK2) / Review 2 層ピッカー | `creo-ui-inspector` (`packages/inspector`) | [`packages/inspector/README.md`](../../packages/inspector/README.md) |
 
@@ -84,7 +84,7 @@ Layer 3: InspectorPane & 物理機材 (creo-ui-inspector + LNX)
 
 ## 5. Consumer Agent がやりがちな NG（回避チェックリスト）
 
-- **生の hex / rgb を UI に直書きする**: 必ずテーマトークンを使います（ダーク／ライト・8 テーマ切替が壊れます）。
+- **生の hex / rgb を UI に直書きする**: 必ずテーマトークンを使います（ダーク／ライト・12 テーマ切替が壊れます）。
 - **既存の `Creo*` プリミティブ・Shell を無視して素の要素から組み直す**: まず対象プラットフォームの README と `docs/design/04-gpui-native-layer.md` / `apps/site/src/pages/` を確認します。
 - **Web の `tokens.css` や Rust/Swift の `Generated/` を手編集する**: すべて `protocol/themes/*.kdl` と `tokens/**/*.json` から自動生成されます。
 - **GPUI で `cx.creo_theme()` だけを決め打ちする**: Window 単位テーマに対応するため、描画時は `cx.creo_theme_for_window(window)` を使います。

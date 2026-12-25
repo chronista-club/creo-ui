@@ -1,4 +1,5 @@
-// Site (apps/site) 内の specifier / .creo-* class / CSS custom property / data-* 属性=値 を実定義と照合する (`packages/core/dist/` build 済み前提)
+// Site (apps/site) および公開ドキュメント (README.md / docs/guide/*.md / packages/*/README.md) 内の
+// specifier / .creo-*・.cu-* class / CSS custom property / data-* 属性=値 を実定義と照合する (`packages/core/dist/` build 済み前提)
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -20,6 +21,7 @@ const walk = (dir: string): string[] =>
   })
 
 const validSpecifiers = new Set<string>()
+const validPackages = new Set<string>()
 for (const dir of readdirSync(path.join(ROOT, 'packages'), { withFileTypes: true })) {
   if (!dir.isDirectory()) continue
   const pkgPath = path.join(ROOT, 'packages', dir.name, 'package.json')
@@ -29,6 +31,7 @@ for (const dir of readdirSync(path.join(ROOT, 'packages'), { withFileTypes: true
     exports?: Record<string, unknown>
   }
   if (!pkg.name) continue
+  validPackages.add(pkg.name)
   validSpecifiers.add(pkg.name)
   for (const key of Object.keys(pkg.exports ?? {})) {
     if (key !== '.') validSpecifiers.add(path.posix.join(pkg.name, key.replace(/^\.\//, '')))
@@ -40,14 +43,20 @@ const componentCss = readdirSync(componentCssDir)
   .filter((f) => f.endsWith('.css'))
   .map((f) => readFileSync(path.join(componentCssDir, f), 'utf-8'))
   .join('\n')
+const utilitiesCss = readFileSync(path.join(ROOT, 'packages/core/src/utilities.css'), 'utf-8')
+const characterCssPath = path.join(ROOT, 'packages/character/src/styles.css')
+const characterCss = existsSync(characterCssPath) ? readFileSync(characterCssPath, 'utf-8') : ''
+
 const allCss = [
   componentCss,
   readFileSync(distCss, 'utf-8'),
-  readFileSync(path.join(ROOT, 'packages/core/src/utilities.css'), 'utf-8'),
+  utilitiesCss,
+  characterCss,
   readFileSync(path.join(ROOT, 'apps/site/src/styles/docs.css'), 'utf-8'),
 ].join('\n')
 
 const definedClasses = new Set([...allCss.matchAll(/\.(creo-[a-z0-9-]+)/g)].map((m) => m[1]))
+const definedCuClasses = new Set([...utilitiesCss.matchAll(/\.(cu-[a-z0-9-]+)/g)].map((m) => m[1]))
 const definedVars = new Set([...allCss.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
 
 const cssDataAttrs = new Set([...componentCss.matchAll(/\[data-([a-z0-9-]+)/g)].map((m) => m[1]))
@@ -60,9 +69,9 @@ const bareAttr = (attr: string): boolean =>
 const ATTR_IGNORE = new Set(['editor-fields', 'editor-mode', 'theme', 'delay', 'testid'])
 
 const findings: string[] = []
-const files = walk(path.join(ROOT, 'apps/site/src')).filter((f) => /\.tsx?$/.test(f))
+const siteFiles = walk(path.join(ROOT, 'apps/site/src')).filter((f) => /\.tsx?$/.test(f))
 
-for (const file of files) {
+for (const file of siteFiles) {
   const src = readFileSync(file, 'utf-8')
   const lines = src.split('\n')
 
@@ -73,10 +82,12 @@ for (const file of files) {
       if (!validSpecifiers.has(m[1])) findings.push(`${at}  存在しない specifier: ${m[1]}`)
     }
 
-    for (const m of line.matchAll(/class(?:Name)?=["'`]([^"'`]*creo-[^"'`]*)["'`]/g)) {
+    for (const m of line.matchAll(/class(?:Name)?=["'`]([^"'`]*(?:creo-|cu-)[^"'`]*)["'`]/g)) {
       for (const cls of m[1].split(/\s+/)) {
         if (cls.startsWith('creo-') && !definedClasses.has(cls))
           findings.push(`${at}  未定義 class: .${cls}`)
+        if (cls.startsWith('cu-') && !definedCuClasses.has(cls))
+          findings.push(`${at}  未定義 utility class: .${cls}`)
       }
     }
 
@@ -105,9 +116,64 @@ for (const file of files) {
   })
 }
 
+// Markdown 公開文書 (README.md / docs/guide/*.md / packages/*/README.md) のコードブロック検査
+const docFiles = [
+  path.join(ROOT, 'README.md'),
+  ...walk(path.join(ROOT, 'docs/guide')).filter((f) => f.endsWith('.md')),
+  ...readdirSync(path.join(ROOT, 'packages'))
+    .map((d) => path.join(ROOT, 'packages', d, 'README.md'))
+    .filter((f) => existsSync(f)),
+]
+
+for (const file of docFiles) {
+  const lines = readFileSync(file, 'utf-8').split('\n')
+  let inFence = false
+
+  lines.forEach((line, i) => {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence
+      return
+    }
+    if (!inFence) return
+
+    const at = `${rel(file)}:${i + 1}`
+
+    for (const m of line.matchAll(/(?:from|import)\s+['"](@chronista-club\/[^'"]+)['"]/g)) {
+      const spec = m[1]
+      if (spec.includes('*') || spec.includes('<') || spec.includes('{')) continue
+      if (!validSpecifiers.has(spec)) findings.push(`${at}  存在しない import specifier: ${spec}`)
+    }
+
+    for (const m of line.matchAll(
+      /\b(?:bun add|npm install|npm i|pnpm add|yarn add)\b([^\n#]*)/g,
+    )) {
+      for (const pkgMatch of m[1].matchAll(/@chronista-club\/[a-z0-9-]+/g)) {
+        const pkgName = pkgMatch[0]
+        if (!validPackages.has(pkgName)) findings.push(`${at}  存在しないパッケージ名: ${pkgName}`)
+      }
+    }
+
+    for (const m of line.matchAll(/class(?:Name)?=["']([^"']*(?:creo-|cu-)[^"']*)["']/g)) {
+      for (const cls of m[1].split(/\s+/)) {
+        if (cls.includes('*') || cls.includes('{') || cls.includes('<')) continue
+        if (cls.startsWith('creo-') && !definedClasses.has(cls))
+          findings.push(`${at}  未定義 class: .${cls}`)
+        if (cls.startsWith('cu-') && !definedCuClasses.has(cls))
+          findings.push(`${at}  未定義 utility class: .${cls}`)
+      }
+    }
+
+    for (const m of line.matchAll(/var\((--[a-z0-9-]*[a-z0-9])(?=[),\s])/g)) {
+      const v = m[1]
+      if (v.startsWith('--_') || v.startsWith('--demo-') || v.startsWith('--my-')) continue
+      if (!definedVars.has(v)) findings.push(`${at}  未定義 custom property: ${v}`)
+    }
+  })
+}
+
 if (findings.length === 0) {
   console.log(
-    `✓ docs drift なし (${files.length} files / class ${definedClasses.size} / var ${definedVars.size} / data 属性 ${cssDataAttrs.size})`,
+    `✓ docs drift なし (site ${siteFiles.length} + docs ${docFiles.length} files / class ${definedClasses.size} + utility ${definedCuClasses.size} / var ${definedVars.size} / data 属性 ${cssDataAttrs.size})`,
   )
   process.exit(0)
 }

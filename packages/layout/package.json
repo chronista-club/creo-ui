@@ -49,6 +49,14 @@
     "@solidjs/web": "^2.0.0",
     "solid-js": "^2.0.0"
   },
+  "peerDependenciesMeta": {
+    "@solidjs/web": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@solidjs/vite-plugin": "^3.0.1",
     "@solidjs/web": "^2.0.4",
