@@ -34,6 +34,7 @@ export type {
   HeadPose,
   Point3D,
   VisionConfig,
+  VisionErrorKind,
   VisionState,
 } from './types'
 export {

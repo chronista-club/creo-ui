@@ -43,9 +43,13 @@ depends = ["build:protocol"]
 run = "bun --bun x style-dictionary build --config transforms/config.rust.ts"
 
 [tasks."ci:swift"]
-description = "Swift の CI 相当 (build + test)。macOS runner は高いので GitHub Actions では回さず、手元で回す"
+description = "Swift の CI 相当 (build + test + iOS/tvOS/watchOS SDK 型検査)。macOS runner は高いので GitHub Actions では回さず、手元で回す"
 dir = "packages/swift"
-run = ["swift build", "swift test"]
+run = [
+  "swift build",
+  "swift test",
+  "for spec in iphoneos:arm64-apple-ios17.0 appletvos:arm64-apple-tvos17.0 watchos:arm64-apple-watchos10.0; do sdk=${spec%%:*}; target=${spec#*:}; if xcrun --sdk \"$sdk\" --show-sdk-path >/dev/null 2>&1; then xcrun --sdk \"$sdk\" swiftc -typecheck -target \"$target\" $(find Sources/CreoUI -name '*.swift'); fi; done",
+]
 
 [tasks.dev]
 description = "Run the creo-ui site dev server (apps/site)"
