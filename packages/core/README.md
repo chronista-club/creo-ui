@@ -140,12 +140,15 @@ CSS クラスだけでは完結しない WAI-ARIA ID 自動結線・roving `tabi
 ```tsx
 import {
   CUButton,
+  CUDialog,
   CUTabs,
   CUTabList,
   CUTab,
   CUTabPanel,
   CUPinnableTabBar,
+  CUToastRegion,
   createPinnableTabState,
+  createToaster,
 } from '@chronista-club/creo-ui/controls'
 
 // 1. CUButton — polymorphic (as / href / button) + disabled/loading 発火ガード
@@ -171,6 +174,21 @@ const tabs = createPinnableTabState({ pinnedIDs: ['a.ts'], previewID: 'b.ts' })
   onPin={tabs.pin}
   onClose={tabs.close}
 />
+
+// 4. CUDialog — native <dialog> showModal() 同期・トリガーへのフォーカス復帰・ARIA 自動結線
+<CUDialog
+  open={confirmOpen()}
+  onOpenChange={setConfirmOpen}
+  variant="destructive"
+  title="削除の確認"
+  description="この操作は取り消せません。"
+  footer={<CUButton variant="secondary" onClick={() => setConfirmOpen(false)}>キャンセル</CUButton>}
+/>
+
+// 5. CUToastRegion + createToaster — Portal 描画・severity 別 role・ホバー中タイマー一時停止
+const toaster = createToaster()
+<CUToastRegion toaster={toaster} placement="bottom-right" />
+toaster.success('保存しました', { title: 'Saved' })
 ```
 
 > **note**: v0.18 で `data-size` / `data-padding` / `data-elevation` attribute も 5 tier 統一 (`s/m/l`)。 token と attribute の **convention drift は完全解消**。
