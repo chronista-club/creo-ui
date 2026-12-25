@@ -1,4 +1,4 @@
-import { type Accessor, createMemo, createSignal } from 'solid-js'
+import { type Accessor, createSignal } from 'solid-js'
 
 /**
  * ピン留めタブ × N ＋ 未ピン追従プレビュー × 1 の不変スナップショット。
@@ -214,27 +214,36 @@ export interface CUPinnableTabController<ID = string> {
 export function createPinnableTabState<ID = string>(
   initial?: CUPinnableTabInit<ID>,
 ): CUPinnableTabController<ID> {
-  const [state, setState] = createSignal<CUPinnableTabSnapshot<ID>>(
-    createPinnableTabSnapshot(initial),
-  )
-  const orderedIDs = createMemo<readonly ID[]>(() => orderedPinnableTabIDs(state()))
-  const pinnedIDs = createMemo<readonly ID[]>(() => state().pinnedIDs)
-  const previewID = createMemo<ID | null>(() => state().previewID)
-  const activeID = createMemo<ID | null>(() => state().activeID)
+  let currentState = createPinnableTabSnapshot(initial)
+  const [stateSig, setStateSig] = createSignal<CUPinnableTabSnapshot<ID>>(currentState, {
+    ownedWrite: true,
+  })
+  const state = (): CUPinnableTabSnapshot<ID> => {
+    stateSig()
+    return currentState
+  }
+  const commit = (
+    updater:
+      | CUPinnableTabSnapshot<ID>
+      | ((prev: CUPinnableTabSnapshot<ID>) => CUPinnableTabSnapshot<ID>),
+  ): void => {
+    currentState = typeof updater === 'function' ? updater(currentState) : updater
+    setStateSig(currentState)
+  }
 
   return {
     state,
-    orderedIDs,
-    pinnedIDs,
-    previewID,
-    activeID,
+    orderedIDs: () => orderedPinnableTabIDs(state()),
+    pinnedIDs: () => state().pinnedIDs,
+    previewID: () => state().previewID,
+    activeID: () => state().activeID,
     isPinned: (id) => isPinnableTabPinned(state(), id),
-    focus: (id) => setState((prev) => focusPinnableTab(prev, id)),
-    pin: (id) => setState((prev) => pinPinnableTab(prev, id)),
-    unpin: (id) => setState((prev) => unpinPinnableTab(prev, id)),
-    togglePin: (id) => setState((prev) => togglePinnableTab(prev, id)),
-    close: (id) => setState((prev) => closePinnableTab(prev, id)),
-    prune: (validIDs) => setState((prev) => prunePinnableTabs(prev, validIDs)),
-    reset: (next) => setState(createPinnableTabSnapshot(next)),
+    focus: (id) => commit((prev) => focusPinnableTab(prev, id)),
+    pin: (id) => commit((prev) => pinPinnableTab(prev, id)),
+    unpin: (id) => commit((prev) => unpinPinnableTab(prev, id)),
+    togglePin: (id) => commit((prev) => togglePinnableTab(prev, id)),
+    close: (id) => commit((prev) => closePinnableTab(prev, id)),
+    prune: (validIDs) => commit((prev) => prunePinnableTabs(prev, validIDs)),
+    reset: (next) => commit(createPinnableTabSnapshot(next)),
   }
 }

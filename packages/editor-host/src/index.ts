@@ -74,7 +74,7 @@ export {
   useEditorPicking,
 } from './provider'
 export { installSelectionHandlers, type SelectionHandlersOptions } from './selection'
-export type { Target } from './target'
+export type { LocalStorageTargetOptions, Target } from './target'
 export {
   cssVarNumberTarget,
   cssVarTarget,
@@ -99,11 +99,14 @@ export type {
   EditorHost,
   EditorHostConfig,
   EditorHostMcpApi,
+  EditorIssue,
+  EditorIssueKind,
   EditorMode,
   EditorPersistence,
   EditorRole,
   EditorSemantic,
   EditorShortcut,
+  EditorWriteResult,
   SelectionInfo,
 } from './types'
 export {

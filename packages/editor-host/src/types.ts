@@ -21,6 +21,32 @@ export type EditorFieldType =
 /** Wire-level physical control shape contract (`Knob` / `Fader` / `Toggle` / `Trigger`). */
 export type ControlShape = 'knob' | 'fader' | 'toggle' | 'trigger'
 
+export type EditorIssueKind =
+  | 'invalid-value'
+  | 'clamped-value'
+  | 'restore-failed'
+  | 'persist-failed'
+  | 'target-read-failed'
+  | 'target-write-failed'
+
+export interface EditorIssue {
+  readonly kind: EditorIssueKind
+  readonly fieldId: string
+  readonly message: string
+  readonly rawValue?: unknown
+  readonly resolvedValue?: unknown
+  readonly cause?: unknown
+}
+
+export interface EditorWriteResult<T = unknown> {
+  readonly ok: boolean
+  readonly applied: boolean
+  readonly clamped?: boolean
+  readonly persisted?: boolean
+  readonly value: T | undefined
+  readonly error?: EditorIssue
+}
+
 export interface EditorFieldConstraints {
   min?: number
   max?: number
@@ -107,13 +133,15 @@ export interface EditorHostConfig {
   crossTabChannel?: string
   /** Sync host state over WebSocket Editor Link (`DEFAULT_LINK_URL` when `true`; default: false). */
   link?: boolean | LinkOptions
+  /** Optional observer for validation, clamping, persistence, or target read/write issues. */
+  onIssue?: (issue: EditorIssue) => void
 }
 
 /** Minimal programmatic API exposed at `EditorHost.mcp` for agents and MCP tools. */
 export interface EditorHostMcpApi {
   listFields(filter?: { semantic?: EditorSemantic; role?: EditorRole }): EditorField[]
   getValue<T>(id: string): T | undefined
-  setValue<T>(id: string, value: T): void
+  setValue<T>(id: string, value: T): EditorWriteResult<T>
   mode(): EditorMode
   enable(): void
   disable(): void
@@ -127,16 +155,19 @@ export interface EditorHost {
   toggle(): void
   /** Key prefix used for localStorage persistence. */
   readonly namespace: string
-  /** Registers fields and returns an unregister cleanup function. */
+  /** Registers fields and returns an idempotent, owner-scoped unregister cleanup function. */
   register(fields: EditorField[]): () => void
   getField(id: string): EditorField | undefined
   readonly fields: Accessor<EditorField[]>
   getValue<T>(id: string): T | undefined
-  /** Updates a field value (`silent: true` skips subscriber/anyChange notifications to avoid sync loops). */
-  setValue<T>(id: string, value: T, options?: { silent?: boolean }): void
+  /** Validates, clamps, and updates a field value (`silent: true` skips subscriber/anyChange notifications). */
+  setValue<T>(id: string, value: T, options?: { silent?: boolean }): EditorWriteResult<T>
   readonly values: Accessor<Record<string, unknown>>
   subscribe<T>(id: string, listener: (value: T) => void): () => void
   onAnyChange(listener: (id: string, value: unknown) => void): () => void
+  readonly lastIssue: Accessor<EditorIssue | null>
+  onIssue(listener: (issue: EditorIssue) => void): () => void
+  reportIssue(issue: EditorIssue): void
   readonly selection: Accessor<SelectionInfo | null>
   readonly hover: Accessor<SelectionInfo | null>
   select(info: SelectionInfo | null): void
