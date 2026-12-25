@@ -3938,11 +3938,6 @@ kbd {
   color: var(--color-text-tertiary);
 }
 
-/* packages/core utilities.css 未定義の .cu-wrap をサイト側で補う */
-.cu-wrap {
-  flex-wrap: wrap;
-}
-
 .docs-hero-float--actions {
   display: flex;
   flex-wrap: wrap;

@@ -381,7 +381,7 @@ Accessor として読み、`.set()` で書き、`.selectable()` で selection re
 
 ### Theme meta
 
-8 theme (4 family × light/dark) の公式 meta は `creo-ui@0.1.0` に同梱。consumer は `THEME_INFO[themeId]` で取得。
+12 theme (6 family × light/dark) の公式 meta を同梱。consumer は `THEME_INFO[themeId]` で取得。
 
 ```tsx
 import { THEME_INFO, THEME_IDS, DEFAULT_THEME_ID, SWATCH_ROWS } from '@chronista-club/creo-ui-editor-host'
@@ -410,7 +410,7 @@ src/
 ├── binder.ts             ⭐ bind() conductor
 ├── link.ts               ⭐ Editor Link wire (Surface ⇄ Hub / Controller ⇄ Hub)
 ├── ws-link.ts            WebSocket auto-reconnect transport
-├── theme-info.ts         8 theme meta + SWATCH_ROWS
+├── theme-info.ts         12 theme meta + SWATCH_ROWS
 └── layer.tsx             <EditorLayer> headless 2px selection/hover outline overlay
 ```
 

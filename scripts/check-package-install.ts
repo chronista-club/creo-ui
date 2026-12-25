@@ -156,6 +156,59 @@ assert.equal(digest(join(locked, 'package-lock.json')), lockHash, 'npm ci change
 run('npm', ['run', 'typecheck'], locked)
 run('npm', ['run', 'build'], locked)
 run('node', ['--input-type=module', '-e', checkRegistry], locked)
+
+// Layout core-only consumer (R16): solid-js / @solidjs/web 無しで純計算 core の導入・型検査・実行を保証
+const layoutDep = dependencies['@chronista-club/creo-ui-layout']
+assert.ok(layoutDep, 'Missing @chronista-club/creo-ui-layout packed dependency')
+const layoutCoreOnly = join(scratch, 'layout-core-only')
+mkdirSync(layoutCoreOnly)
+writeJson(join(layoutCoreOnly, 'package.json'), {
+  name: 'creo-layout-core-only-consumer',
+  private: true,
+  type: 'module',
+  dependencies: {
+    '@chronista-club/creo-ui-layout': layoutDep,
+    typescript: dependencies.typescript,
+  },
+  scripts: { typecheck: 'tsc --noEmit' },
+})
+writeJson(join(layoutCoreOnly, 'tsconfig.json'), {
+  compilerOptions: {
+    target: 'ES2022',
+    module: 'ESNext',
+    moduleResolution: 'Bundler',
+    strict: true,
+    skipLibCheck: false,
+    lib: ['ES2022'],
+  },
+  include: ['core-only.ts'],
+})
+writeFileSync(
+  join(layoutCoreOnly, 'core-only.ts'),
+  `import { EMPTY_LAYOUT, parseNotation, resolve } from '@chronista-club/creo-ui-layout'
+const parsed = parseNotation('left | right')
+const resolved = resolve({ structure: parsed.structure, attention: { left: 1, right: 1 } })
+if (!resolved.left || !resolved.right || !EMPTY_LAYOUT) {
+  throw new Error('Layout core resolve failed')
+}
+`,
+)
+run(
+  'npm',
+  ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--omit=peer'],
+  layoutCoreOnly,
+)
+run('npm', ['run', 'typecheck'], layoutCoreOnly)
+run(
+  'node',
+  [
+    '--input-type=module',
+    '-e',
+    "import { parseNotation, resolve } from '@chronista-club/creo-ui-layout'; const r = resolve({ structure: parseNotation('a | b').structure, attention: { a: 1, b: 1 } }); if (r.a.rect.w <= 0 || r.b.rect.w <= 0) throw new Error('bad rect');",
+  ],
+  layoutCoreOnly,
+)
+
 console.log(
-  `PASS: ${exportsChecked} packed exports; fresh install and locked reinstall both typecheck and build`,
+  `PASS: ${exportsChecked} packed exports; fresh install, locked reinstall, and Solid-free layout core consumer all pass`,
 )

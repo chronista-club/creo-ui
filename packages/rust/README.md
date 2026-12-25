@@ -2,17 +2,17 @@
 
 creo-ui Design System tokens for Rust consumers.
 
-単一の W3C Design Tokens (DTCG) から生成された `pub const` 定義 (色 / 余白 / typography / radius / shadow) を `creo_ui::tokens` モジュールとして、また 8 テーマ一式 (`mint-dark` / `oldschool-dark` 等) を `creo_ui::themes` (`CreoTheme` / `CreoThemeId` / `CreoThemeFamily`) として提供する。
+単一の W3C Design Tokens (DTCG) から生成された `pub const` 定義 (色 / 余白 / typography / radius / shadow) を `creo_ui::tokens` モジュールとして、また 12 テーマ一式 (`mint-dark` / `sora-*` / `contrast-*` / `oldschool-*` / `tale-*` / `ichimi-*`) を `creo_ui::themes` (`CreoTheme` / `CreoThemeId` / `CreoThemeFamily`) として提供する。
 純 Rust ネイティブデスクトップ GUI 向けの GPUI コンポーネント層は隣接の [`packages/gpui` (`creo-ui-gpui`)](../gpui/README.md) を参照。
 
 ## インストール
 
-[crates.io (`creo-ui`)](https://crates.io/crates/creo-ui) に公開済み（現行 `0.12.0`）。ローカル開発時は path dependency または git dependency でも参照できる:
+[crates.io (`creo-ui`)](https://crates.io/crates/creo-ui) に公開済み（現行 `0.15.0`）。ローカル開発時は path dependency または git dependency でも参照できる:
 
 ```toml
 # Cargo.toml (crates.io)
 [dependencies]
-creo-ui = "0.12.0"
+creo-ui = "0.15"
 
 # Cargo.toml (git 参照の例)
 [dependencies]

@@ -24,13 +24,23 @@ pnpm add @chronista-club/creo-ui
 ## Quick start (3 行)
 
 ```ts
-import '@chronista-club/creo-ui/tokens.css'      // CSS variable + 8 theme + reduced-motion guard
-import '@chronista-club/creo-ui/components.css'  // 28 component (button / input / dialog / drawer 等)
+import '@chronista-club/creo-ui/tokens.css'      // CSS variable + 12 theme + reduced-motion guard
+import '@chronista-club/creo-ui/components.css'  // 35+ component (button / input / tabs / dialog / toast 等)
 
 document.documentElement.dataset.theme = 'mint-dark'  // optional、 default は mint-dark
 ```
 
-これで `:root` に **350+ CSS 変数** + 28 component class が usable に。
+これで `:root` に **350+ CSS 変数** + 35+ component class が usable に。
+
+### 公開サブパス (`exports`)
+
+`@chronista-club/creo-ui` はルート `.` ではなく明示サブパスを公開しています:
+- `./tokens.css` — 必須トークン変数 + 12 テーマ
+- `./components.css` — 35+ コンポーネント CSS（Tier 1 / Tier 2 共通 public API）
+- `./utilities.css` — 並び調整ユーティリティ（`.cu-row` / `.cu-col` / `.cu-wrap` / `.cu-center` / `.cu-between` / `.cu-gap-{xs..xl}`）
+- `./token-shim.css` — 下流移行互換変数（現役 47 変数）
+- `./shells` + `./shells/index.css` — SolidJS 2.0 Principal Layout Shells (`CUEdgeShell` / `CURail` / `CUPageShell` / `CUFacetGrid`)
+- `./controls` — SolidJS 2.0 Controls (`CUButton` / `CUTabs` / `CUPinnableTabBar` / `CUDialog` / `CUToast` / `CUToastRegion` / `createToaster`)
 
 ## 安定性 (public API)
 
@@ -61,7 +71,7 @@ document.documentElement.dataset.theme = 'mint-dark'  // optional、 default は
 | `layout.gap.*` | `tight / sibling / section / page` (semantic alias) | gap between elements |
 | `layout.target.*` | `tap / focus / hit` (44/32/24 px) | a11y minimum size |
 
-### Color (8 theme + semantic)
+### Color (12 theme + semantic)
 
 | Token | Keys |
 |---|---|
@@ -69,7 +79,7 @@ document.documentElement.dataset.theme = 'mint-dark'  // optional、 default は
 | `color.semantic.*` | `success / warning / error / info`（各 `-hover / -active / -subtle / -text` あり） |
 | `color.surface.*` | `bg-base / bg-subtle / bg-emphasis / surface / border / border-subtle / scrim / scrim-modal` |
 | `color.text.*` | `primary / secondary / tertiary / disabled / inverse` |
-| `color.themes.*` | 8 theme palettes (`mint-light` / `mint-dark` / `sora-*` / `contrast-*` / `oldschool-*`) |
+| `color.themes.*` | 12 theme palettes (`mint-*` / `sora-*` / `contrast-*` / `oldschool-*` / `tale-*` / `ichimi-*`) |
 
 theme 切替は `[data-theme="<id>"]` attribute で。 詳細は [`docs/design/theme-system.md`](https://github.com/chronista-club/creo-ui/blob/main/docs/design/theme-system.md)。
 

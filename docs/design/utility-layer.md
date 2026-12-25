@@ -152,6 +152,7 @@ CSS に切り出すと class を新設し続けることになる。ここだけ
 .cu-col      { display: flex; flex-direction: column; }
 .cu-center   { align-items: center; }
 .cu-between  { justify-content: space-between; }
+.cu-wrap     { flex-wrap: wrap; }
 .cu-gap-{xs,s,m,l,xl}  { gap: var(--spacing-{xs,s,m,l,xl}); }
 ```
 
@@ -224,6 +225,7 @@ trial のため**独立 import**。使わない consumer には影響しない�
 | `.cu-col` | `display: flex; flex-direction: column` |
 | `.cu-center` | `align-items: center` (交差軸) |
 | `.cu-between` | `justify-content: space-between` (主軸) |
+| `.cu-wrap` | `flex-wrap: wrap` (折り返し) |
 | `.cu-gap-{xs,s,m,l,xl}` | `gap: var(--spacing-*)` |
 
 ### utility が持たないものは CSS で書く
@@ -294,10 +296,9 @@ consumer での使用実績が出てから決める。
 `border-radius` が `.creo-card` と完全一致 = **component の使い漏れ**。utility を当てようと
 して component 化の候補が見つかった形で、別途扱う。
 
-### trial の評価軸
+### trial の評価軸と 2026-12-25 追補裁定 (R21)
 
-定着したら `components.css` への同梱 (= 既定で使える) を検討する。判断材料:
-
-- site / consumer で実際に使われたか (使われない utility は削る)
-- 7 種で足りたか、足りないなら**何が足りなかったか** (安易に増やさず、都度 SPEC に戻る)
-- 「余白を持たない」判断が実運用で妥当だったか
+- **`.cu-wrap` (`flex-wrap: wrap`) の正式昇格**: Foundations / Packages 全面改訂後の実測で `.cu-row.cu-wrap.cu-gap-*` が 16 箇所で使われ、`docs.css` 側に暫定補完されていたため `@chronista-club/creo-ui/utilities.css` の正式語彙（計 10 class）へ昇格し `docs.css` のパッチを撤去した。
+- **`.cu-gap-l` / `.cu-gap-xl` の継続保持**: site 単体での出現頻度だけで 5-tier (`xs..xl`) を途中で欠落させるとトークン語彙の対称性が崩れるため、引き続き保持する。
+- **独立 import (`./utilities.css`) の継続**: component 層（`.creo-*`）と並び調整層（`.cu-*`）の責務境界が明快に機能しているため、当面は独立サブパス配布を維持する。
+- **Drift 検査の拡大**: `scripts/check-docs-drift.ts` で `.creo-*` に加え `.cu-*`（`utilities.css` 正本）および `README.md` / `docs/guide/*.md` / `packages/*/README.md` のコードブロック内 import・class・CSS 変数も静的照合対象に統合した。
