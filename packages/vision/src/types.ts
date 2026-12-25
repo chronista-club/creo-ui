@@ -52,12 +52,16 @@ export interface GestureEvent {
   confidence: number
 }
 
+/** Vision 開始・実行エラーの分類 */
+export type VisionErrorKind = 'permission' | 'unavailable' | 'runtime'
+
 /** Vision システム全体の稼働・権限状態 */
 export interface VisionState {
   ready: boolean
   enabled: boolean
   permission: 'unknown' | 'granted' | 'denied' | 'pending'
   error?: string
+  errorKind?: VisionErrorKind
 }
 
 /** Vision 設定 */

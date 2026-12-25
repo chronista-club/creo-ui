@@ -36,6 +36,7 @@ public struct CreoMenuItem: View {
     }
 }
 
+#if !os(watchOS)
 public struct CreoMenu<Label: View, Content: View>: View {
     let label: Label
     let content: Content
@@ -75,3 +76,4 @@ public extension CreoMenu where Label == HStack<TupleView<(Text, Image)>> {
         )
     }
 }
+#endif

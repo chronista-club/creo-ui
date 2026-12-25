@@ -3,10 +3,10 @@
 > Webcam motion capture for creo-ui — MediaPipe Tasks wrapper exposed as SolidJS signals。
 > docs/design/vision-input.md の reference 実装。
 
-## Status (2026-05-03)
+## Status
 
-**Phase 4 (skeleton) + Phase 4.5 (MediaPipe 実 source)** ship 済。
-mock 動作確認 → 実 webcam 統合まで完成。
+**Phase 4 (skeleton) + Phase 4.5 (MediaPipe 実 source)** 実装済（現在はリポジトリ内部の Vision Lab / 実験用パッケージとして管理し、npm 未公開）。
+mock 動作確認 → 実 webcam 統合・非同期 `start`/`stop`/unmount 競合保護・エラー分類（`errorKind: 'permission' | 'unavailable' | 'runtime'`）まで整備済。
 
 | Surface | Status |
 |---|---|
