@@ -59,7 +59,7 @@ jobs:
         run: bun run lint
 
       - name: Run editor-host tests
-        run: bun test packages/editor-host/src/
+        run: bun test --conditions browser packages/editor-host/src/
 
       - name: Build editor-host (vite lib)
         working-directory: creo-ui/packages/editor-host
