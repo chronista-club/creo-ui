@@ -103,7 +103,7 @@ function Demo() {
 
       <section>
         <h2 class="docs-section-title">
-          Live design surface 機能 (@chronista-club/creo-ui-editor-host v0.15.0)
+          Live design surface 機能 (@chronista-club/creo-ui-editor-host v0.16.0)
         </h2>
         <ul class="docs-bullet-list">
           <li>

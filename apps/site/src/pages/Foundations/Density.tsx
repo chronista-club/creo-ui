@@ -1,239 +1,250 @@
-import { For } from 'solid-js'
+import { createSignal, For } from 'solid-js'
 import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
 
-type AxisRow = {
-  readonly density: string
-  readonly paddingScale: string
-  readonly target: string
-  readonly useCase: string
-}
-
-const OPERATIONAL: readonly AxisRow[] = [
+const DENSITIES = [
   {
-    density: 'comfortable',
-    paddingScale: '1.25 (base × 1.25)',
-    target: '1.1 (target × 1.1)',
-    useCase: 'reading mode / hero / onboarding / 短時間 burst で集中、高 contrast 許容',
+    id: 'comfortable',
+    label: 'Comfortable',
+    padding: '1.25×',
+    gap: '1.25×',
+    minH: '1.10×',
+    useCase: '長文リーディング・オンボーディング・ゆったりした導入画面',
   },
   {
-    density: 'default',
-    paddingScale: '1 (base そのまま)',
-    target: '1 (base)',
-    useCase: '一般的な app surface (memory view / canvas / dashboard 標準)',
+    id: 'default',
+    label: 'Default',
+    padding: '1.00×',
+    gap: '1.00×',
+    minH: '1.00×',
+    useCase: '標準のアプリ画面（属性未指定時の既定動作）',
   },
   {
-    density: 'compact',
-    paddingScale: '0.85 (base × 0.85)',
-    target: '0.95 (target × 0.95)',
-    useCase: 'data table / dashboard / dev tool — 情報密度優先、tap >= 44 維持',
+    id: 'compact',
+    label: 'Compact',
+    padding: '0.85×',
+    gap: '0.85×',
+    minH: '0.95×',
+    useCase: 'ダッシュボード・表組み・設定パネルなど情報量重視の画面',
   },
   {
-    density: 'cozy',
-    paddingScale: '0.7 (base × 0.7)',
-    target: '0.85 (target × 0.85)',
-    useCase: 'terminal mode / log viewer / VP terminal — max info-density、keyboard-first',
-  },
-] as const
-
-type RubricItem = {
-  readonly category: string
-  readonly criteria: readonly string[]
-}
-
-const RUBRIC: readonly RubricItem[] = [
-  {
-    category: 'Typography と直交 (orthogonal)',
-    criteria: [
-      'Typography は単一 root font stack (--typography-family-sans) と size / role 軸で一本化',
-      'Density (comfortable / default / compact / cozy) は spacing scale 軸',
-      'font family や font-size を変えずに、同じ画面の余白密度だけを切替可能',
-      'theme 切替や component variant とも独立して組合せ可能',
-    ],
-  },
-  {
-    category: 'Cascade / nesting',
-    criteria: [
-      '`data-density` は ancestor (body / region / container) に articulate',
-      'CSS variable の inherit で内部 component が自動 sync',
-      'nested で子 [data-density] が override 可能 (孫 component に伝播)',
-      'default scale 1 で attribute 無しの component に変化なし (backward compat)',
-    ],
-  },
-  {
-    category: 'Component 適用 articulate',
-    criteria: [
-      'spacing 系 (padding / gap / min-height) を `calc(base * scale)` で articulate',
-      'tap target >= 44px は cozy でも維持 (44 × 0.85 = 37.4 だが、内部 hard min 44px 推奨)',
-      'a11y minimum (focus 24px) を超えるよう scale 設計 (default の 32 × 0.85 = 27 で OK)',
-      'font-size は density 影響なし (typography axis は density と独立)',
-    ],
-  },
-  {
-    category: 'Use-case mapping (density 別の適用例)',
-    criteria: [
-      'comfortable — long-form reading (memory view、chat、markdown render、onboarding)',
-      'default — 標準 chrome (sidebar / header / button、一般的な app surface)',
-      'compact — dashboard / data table (情報密度優先、tap >= 44px 維持)',
-      'cozy — log viewer / VP terminal (max density、keyboard-first 操作)',
-    ],
+    id: 'cozy',
+    label: 'Cozy',
+    padding: '0.70×',
+    gap: '0.70×',
+    minH: '0.85×',
+    useCase: 'ログビューア・ターミナル周辺・キーボード主体の高密度ツール',
   },
 ] as const
 
-const DENSITIES = ['comfortable', 'default', 'compact', 'cozy'] as const
+type DensityId = (typeof DENSITIES)[number]['id']
+
+const SCALE_AXES = [
+  {
+    name: '1. 余白の密度',
+    control: 'data-density="..."',
+    vars: '--density-padding-scale / --density-gap-scale / --density-min-height-scale',
+    note: '文字の大きさや角丸を変えずに、詰まり具合だけを一括で伸縮します。',
+    href: '/foundations/spacing',
+    link: 'Spacing & Margin',
+  },
+  {
+    name: '2. 文字サイズ',
+    control: '--typography-scale',
+    vars: 'size / display / icon に乗算（既定 1）',
+    note: '余白密度や角丸に影響せず、読みやすさだけを独立して調整できます。',
+    href: '/foundations/typography',
+    link: 'Typography',
+  },
+  {
+    name: '3. 角丸の柔らかさ',
+    control: '--radius-scale',
+    vars: 'radius.xs〜xl に乗算（既定 1 / none・full 除外）',
+    note: 'シャープ寄り〜柔らかめまで、部品の寸法を保ったまま印象を変えられます。',
+    href: '/foundations/radius',
+    link: 'Radius',
+  },
+] as const
 
 export default function Density() {
+  const [selected, setSelected] = createSignal<DensityId>('default')
+
   return (
     <>
       <header class="docs-page-header">
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Density mode</h1>
         <p class="docs-page-lead">
-          <strong>Typography と直交する spacing scale 軸</strong>です。{' '}
-          <code>data-density="comfortable|default|compact|cozy"</code> を ancestor に articulate
-          すると、内部 component の spacing scale (padding / gap / min-height) を一括で control
-          できます。font family は単一 root font stack (<code>--typography-family-sans</code>)
-          に一本化されており、dense interface 復権 trend (Stripe / Linear 2026)
-          を余白密度の軸だけで吸収します。詳細は <A href="/foundations/typography">Typography</A>{' '}
-          も参照してください。
+          <code>data-density</code>{' '}
+          属性を親要素に付けるだけで、内部にある全コンポーネントの余白・隙間・最小高さを一括で伸縮する仕組みです。文字サイズ（
+          <code>--typography-scale</code>）や角丸（<code>--radius-scale</code>
+          ）とは独立しているため、同じ画面構造のまま用途に合わせて情報密度だけを切り替えられます。
         </p>
       </header>
 
       <section>
-        <h2 class="docs-section-title">Density operational definition — 4 axis</h2>
+        <h2 class="docs-section-title">3 つの独立スケール軸（直交設計）</h2>
         <p class="docs-page-helper">
-          各 density を <strong>Density (名前)</strong> × <strong>Padding scale (× base)</strong> ×{' '}
-          <strong>Target scale (a11y 維持)</strong> × <strong>Use-case (適用文脈)</strong> で
-          articulate しています。単一 root font stack や各 component variant と独立した直交 axis
-          として、同じ UI 構造のまま spacing の疎密だけを切り替えられる設計です。
+          <code>creo-ui</code> では「全体の見え方」を 3
+          つの独立した軸に分けており、互いに干渉せず自由に組み合わせられます。
         </p>
+        <div class="docs-sdiag-overrides">
+          <For each={SCALE_AXES}>
+            {(axis) => (
+              <div class="docs-sdiag-override-card">
+                <strong>{axis.name}</strong>
+                <code>{axis.control}</code>
+                <p>{axis.note}</p>
+                <small class="docs-ddiag-vars">{axis.vars}</small>
+                <A href={axis.href} class="docs-sdiag-override-link">
+                  {axis.link} →
+                </A>
+              </div>
+            )}
+          </For>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">4 段階のライブ比較</h2>
+        <p class="docs-page-helper">
+          下のカードは固定のインライン余白を使わず、実際の <code>.creo-card</code>・
+          <code>.creo-btn</code>・<code>.creo-input</code> をそのまま <code>data-density</code>{' '}
+          配下に置いて伸縮させています。
+        </p>
+        <div class="docs-pdiag">
+          <div class="docs-rdiag-controls">
+            <div class="cu-row cu-wrap cu-gap-xs">
+              <For each={DENSITIES}>
+                {(d) => (
+                  <button
+                    type="button"
+                    class="creo-btn"
+                    data-variant={selected() === d.id ? 'primary' : 'secondary'}
+                    data-size="s"
+                    aria-pressed={selected() === d.id ? 'true' : 'false'}
+                    onClick={() => setSelected(d.id)}
+                  >
+                    {`${d.id} (${d.padding})`}
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+
+          <div class="docs-ddiag-focus" data-density={selected()}>
+            <article class="creo-card">
+              <div class="creo-stack" data-gap="s">
+                <div
+                  class="cu-row cu-wrap cu-gap-xs"
+                  style={{ 'justify-content': 'space-between' }}
+                >
+                  <strong>プレビュー：{selected()}</strong>
+                  <span class="creo-badge" data-variant="primary">
+                    {`padding ${DENSITIES.find((d) => d.id === selected())?.padding}`}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  class="creo-input"
+                  placeholder="入力欄の高さ・内側余白が連動します"
+                />
+                <div class="cu-row cu-wrap cu-gap-xs">
+                  <button type="button" class="creo-btn" data-variant="primary">
+                    保存する
+                  </button>
+                  <button type="button" class="creo-btn" data-variant="secondary">
+                    キャンセル
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="docs-ddiag-grid">
+            <For each={DENSITIES}>
+              {(d) => (
+                <article
+                  class="creo-card docs-ddiag-mini"
+                  data-density={d.id}
+                  data-active={selected() === d.id ? 'true' : undefined}
+                >
+                  <div class="creo-stack" data-gap="s">
+                    <code>{`data-density="${d.id}"`}</code>
+                    <input type="text" class="creo-input" placeholder="Input" />
+                    <button type="button" class="creo-btn" data-variant="primary">
+                      Button ({d.padding})
+                    </button>
+                  </div>
+                </article>
+              )}
+            </For>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">倍率一覧と使い分け</h2>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
             <thead class="creo-table-head">
               <tr class="creo-table-row">
-                <th class="creo-table-cell">Density</th>
-                <th class="creo-table-cell">Padding scale</th>
-                <th class="creo-table-cell">Target scale</th>
-                <th class="creo-table-cell">Use-case</th>
+                <th class="creo-table-cell">値</th>
+                <th class="creo-table-cell">padding 倍率</th>
+                <th class="creo-table-cell">gap 倍率</th>
+                <th class="creo-table-cell">min-height 倍率</th>
+                <th class="creo-table-cell">向いている画面</th>
               </tr>
             </thead>
             <tbody class="creo-table-body">
-              <For each={OPERATIONAL}>
-                {(row) => (
+              <For each={DENSITIES}>
+                {(d) => (
                   <tr class="creo-table-row">
                     <th class="creo-table-cell">
-                      <code>{row.density}</code>
+                      <code>{d.id}</code>
                     </th>
-                    <td class="creo-table-cell">{row.paddingScale}</td>
-                    <td class="creo-table-cell">{row.target}</td>
-                    <td class="creo-table-cell">{row.useCase}</td>
+                    <td class="creo-table-cell">
+                      <code>{d.padding}</code>
+                    </td>
+                    <td class="creo-table-cell">
+                      <code>{d.gap}</code>
+                    </td>
+                    <td class="creo-table-cell">
+                      <code>{d.minH}</code>
+                    </td>
+                    <td class="creo-table-cell">{d.useCase}</td>
                   </tr>
                 )}
               </For>
             </tbody>
           </table>
         </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
         <p class="docs-page-helper">
-          直交 articulate / cascade / component 適用 / use-case mapping の 4 軸で rubric を
-          articulate しています。PR review で density に影響のある component
-          はこの基準と照合します。
+          ※ タッチ端末での操作性を保つため、<code>compact</code> / <code>cozy</code>{' '}
+          を使う際はデスクトップ・ポインター操作中心の領域（表組み・サイドバー・ツールバーなど）に限定して指定することを推奨します。
         </p>
-        <dl class="docs-rubric">
-          <For each={RUBRIC}>
-            {(item) => (
-              <>
-                <dt>
-                  <code>{item.category}</code>
-                </dt>
-                <dd>
-                  <ul>
-                    <For each={item.criteria}>{(c) => <li>{c}</li>}</For>
-                  </ul>
-                </dd>
-              </>
-            )}
-          </For>
-        </dl>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Live demo — 4 density × button / input / card</h2>
-        <p class="docs-page-helper">
-          各 density で button / input / card がどう scale するかを視認確認できます。ancestor に{' '}
-          <code>data-density</code> を付けるだけで内部 component が一括追従します。
-        </p>
-        <div
-          style={{
-            display: 'grid',
-            'grid-template-columns': 'repeat(2, 1fr)',
-            gap: 'var(--spacing-l)',
-          }}
-        >
-          <For each={DENSITIES}>
-            {(density) => (
-              <article
-                class="creo-card"
-                data-density={density}
-                style={{
-                  padding: 'var(--spacing-l)',
-                  display: 'flex',
-                  'flex-direction': 'column',
-                  gap: 'var(--spacing-m)',
-                }}
-              >
-                <code style={{ 'font-size': 'var(--typography-body-helper)' }}>
-                  data-density="{density}"
-                </code>
-                <button type="button" class="creo-btn" data-variant="primary">
-                  Primary button
-                </button>
-                <input type="text" class="creo-input" placeholder="Input field" />
-                <article class="creo-card" style={{ background: 'var(--color-surface-bg-subtle)' }}>
-                  <p style={{ margin: 0, 'font-size': 'var(--typography-body-default)' }}>
-                    Nested card with body text
-                  </p>
-                </article>
-              </article>
-            )}
-          </For>
-        </div>
       </section>
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
         <CodeBlock
-          code={`<!-- HTML — ancestor に data-density を付ける -->
-<body data-density="compact">  <!-- 全 page を dense に -->
-  <main>
-    <button class="creo-btn">Compact button</button>
-  </main>
+          code={`<!-- 画面全体を一括でコンパクトにする -->
+<body data-density="compact">
+  <main>...</main>
 </body>
 
-<!-- Section ごとに切替も可 -->
+<!-- 領域ごとに密度を入れ子で変える -->
 <body data-density="default">
-  <article data-density="comfortable">  <!-- reading section -->
-    <h2>Article title</h2>
-    <p>Long-form content...</p>
-  </article>
-  <aside data-density="compact">  <!-- dense sidebar -->
-    <ul>...</ul>
-  </aside>
+  <article data-density="comfortable">長文リーディング領域</article>
+  <aside data-density="compact">サイドバー・一覧領域</aside>
 </body>
 
-/* CSS — component で density scale を articulate */
-.creo-btn {
-  padding:
-    calc(var(--spacing-s) * var(--density-padding-scale, 1))
-    calc(var(--spacing-m) * var(--density-padding-scale, 1));
-  min-height: calc(var(--layout-target-tap) * var(--density-min-height-scale, 1));
-  gap: calc(var(--layout-gap-tight) * var(--density-gap-scale, 1));
-}
-
-/* default scale 1 で attribute 無しの component に変化なし (backward compat) */`}
+/* 独自コンポーネントを密度に連動させる書き方 */
+.my-panel {
+  padding: calc(var(--spacing-m) * var(--density-padding-scale, 1));
+  gap: calc(var(--spacing-s) * var(--density-gap-scale, 1));
+  min-height: calc(var(--layout-target-focus) * var(--density-min-height-scale, 1));
+}`}
         />
       </section>
     </>

@@ -1,229 +1,295 @@
-import { For } from 'solid-js'
+import { createMemo, For } from 'solid-js'
+import { useDocsTheme } from '../../layout/theme-store'
 import CodeBlock from '../../ui/CodeBlock'
 import { A } from '../../ui/RouterLink'
+import { FOCUS_RING_VAL } from '../../ui/token-values'
 
-type AxisRow = {
-  readonly token: string
-  readonly aesthetic: string
-  readonly visibility: string
-  readonly behavior: string
-  readonly themeIntegration: string
-}
-
-const OPERATIONAL: readonly AxisRow[] = [
+const FAMILY_HUES = [
   {
-    token: 'focus-ring.width',
-    aesthetic: '2px solid — 細すぎず厚すぎず',
-    visibility: 'WCAG 2.4.11 minimum 2 CSS px (perimeter)',
-    behavior: 'theme 非依存 fixed value、8 theme 共通',
-    themeIntegration: 'scaffold (theme 不変) — :root に 1 set',
+    family: 'Creo (Mint)',
+    hue: '160°',
+    light: 'L 0.45 / C 0.16',
+    dark: 'L 0.85 / C 0.14',
+    halo: '0.18',
+  },
+  { family: 'Sora', hue: '230°', light: 'L 0.42 / C 0.16', dark: 'L 0.82 / C 0.13', halo: '0.18' },
+  {
+    family: 'Contrast',
+    hue: '270°',
+    light: 'L 0.40 / C 0.22',
+    dark: 'L 0.78 / C 0.20',
+    halo: '0.20',
   },
   {
-    token: 'focus-ring.offset',
-    aesthetic: '2px 要素境界から離れて呼吸',
-    visibility: '要素を遮らない (inset = anti-pattern)',
-    behavior: 'outline-offset で element を覆わずに ring',
-    themeIntegration: 'scaffold (theme 不変)',
+    family: 'Old School',
+    hue: '145°',
+    light: 'L 0.38 / C 0.16',
+    dark: 'L 0.82 / C 0.14',
+    halo: '0.18',
   },
   {
-    token: 'focus-ring.halo-width',
-    aesthetic: '4px subtle bg tint で ring を「包む glow」',
-    visibility: 'box-shadow で実装 (outline 外側の layer)',
-    behavior: 'alpha 0.18 (or contrast theme 0.20) で控えめ',
-    themeIntegration: 'scaffold (theme 不変、color は theme 別)',
+    family: 'Tale',
+    hue: '183.1°',
+    light: 'L 0.45 / C 0.116',
+    dark: 'L 0.85 / C 0.096',
+    halo: '0.18',
   },
   {
-    token: 'color.focus-ring.color',
-    aesthetic: 'family hue + luminance 調整 (dark UP / light DOWN)',
-    visibility: 'WCAG AAA (7:1+) を 8 theme 全部で確保',
-    behavior: 'brand と整合した identity を articulate',
-    themeIntegration: 'theme 別、 family hue を保持',
-  },
-  {
-    token: 'color.focus-ring.halo',
-    aesthetic: 'focus-ring color と同 hue + alpha',
-    visibility: 'subtle bg tint、ring を補完する layer',
-    behavior: '0.18 (mint/sora/oldschool) / 0.20 (contrast) で more assertive',
-    themeIntegration: 'theme 別、alpha は family identity で articulate',
+    family: 'Ichimi',
+    hue: '351.5°',
+    light: 'L 0.45 / C 0.232',
+    dark: 'L 0.85 / C 0.212',
+    halo: '0.18',
   },
 ] as const
 
-type RubricItem = {
-  readonly category: string
-  readonly criteria: readonly string[]
-}
-
-const RUBRIC: readonly RubricItem[] = [
+const TRIGGERS = [
+  { input: 'キーボード Tab / Shift+Tab', visible: true, note: '外周リング + ハローを表示' },
+  { input: 'プログラム的フォーカス', visible: true, note: 'キーボード操作相当として表示' },
   {
-    category: 'WCAG 2.4 compliance',
-    criteria: [
-      '2.4.7 Focus Visible (Level AA) — keyboard focus indicator が visible',
-      '2.4.11 Focus Appearance (Level AAA) — 2 CSS px perimeter + 3:1 contrast',
-      '8 theme 全部で focus-ring color が bg-base に対し WCAG AAA (7:1+) 達成',
-      'reduced-motion 環境でも ring 自体は表示 (transition のみ無効化)',
-    ],
+    input: 'マウスクリック（ボタン・リンク）',
+    visible: false,
+    note: ':focus-visible のため非表示',
   },
   {
-    category: ':focus-visible policy (keyboard-only)',
-    criteria: [
-      ':focus ではなく :focus-visible — mouse click で ring 出さない (Radix-pattern)',
-      'keyboard tab / tabindex / programmatic focus の場合のみ ring 表示',
-      ':where() で specificity 0 — consumer が override 容易',
-      'component-agnostic な _focus.css に articulate (cascade order 最優先)',
-    ],
-  },
-  {
-    category: 'Aesthetic — Sophisticated layered',
-    criteria: [
-      'outer ring (outline 2px solid) + inner halo (box-shadow 4px subtle alpha) の dual-layer',
-      'Apple HIG visionOS 26 の concentric layer + Linear "気付かれない polish" の hybrid',
-      'pure monochromatic (Geist 路線) ではなく family hue identity を articulate',
-      'maximalist (full saturation flash) ではなく "assertive but calm"',
-    ],
-  },
-  {
-    category: 'Theme integration',
-    criteria: [
-      'family hue (mint=160 / sora=230 / contrast=270 / oldschool=145) を保持',
-      'dark theme: brand luminance + 0.07〜0.13 で contrast 確保 (例: mint brand 0.75 → focus 0.85)',
-      'light theme: brand luminance - 0.10〜0.40 で contrast 確保 (例: mint brand 0.85 → focus 0.45)',
-      'contrast theme は chroma も + 0.04 で paradox identity assertive',
-    ],
-  },
-  {
-    category: 'Component override 規約',
-    criteria: [
-      '原則: 個別 component CSS で :focus-visible を override しない (a11y consistency)',
-      '例外 1: switch (track sibling 経由) — selector が `~` で policy で cover 不可',
-      '例外 2: table sortable cell — cell 内側に ring 巻く特殊 layout',
-      '例外時は新 token (--focus-ring-* / --color-focus-ring-*) を使い、hardcode 値禁止',
-    ],
+    input: 'マウスクリック（テキスト入力欄）',
+    visible: false,
+    note: '境界色で編集状態を示しリングは出さない',
   },
 ] as const
 
-type FocusToken = {
-  readonly name: string
-  readonly cssVar: string
-  readonly hint: string
-}
-
-const SCAFFOLD_TOKENS: readonly FocusToken[] = [
+const SCAFFOLD_TOKENS = [
   {
     name: 'focus-ring.width',
     cssVar: '--focus-ring-width',
-    hint: 'Outer ring width — 2px (WCAG 2.4.11 minimum)',
+    value: FOCUS_RING_VAL.width,
+    hint: '外周リングの太さ（WCAG 2.4.11 の下限 2 CSS px を確保）',
   },
   {
     name: 'focus-ring.offset',
     cssVar: '--focus-ring-offset',
-    hint: 'Outline offset — 2px (要素境界から離す)',
+    value: FOCUS_RING_VAL.offset,
+    hint: '要素の外周から離す余白（要素自体を隠さず呼吸させる）',
   },
   {
     name: 'focus-ring.halo-width',
     cssVar: '--focus-ring-halo-width',
-    hint: 'Inner halo width — 4px (subtle bg tint glow)',
+    value: FOCUS_RING_VAL.haloWidth,
+    hint: 'リングの外側に重ねる柔らかなハローの幅',
   },
   {
     name: 'focus-ring.style',
     cssVar: '--focus-ring-style',
-    hint: 'Outline style — solid のみ採用',
+    value: FOCUS_RING_VAL.style,
+    hint: '線の種類（視認性の安定した実線のみを採用）',
   },
 ] as const
 
-const COLOR_TOKENS: readonly FocusToken[] = [
+const COLOR_TOKENS = [
   {
     name: 'color.focus-ring.color',
     cssVar: '--color-focus-ring-color',
-    hint: 'Focus ring color (theme 別、 family hue + luminance 調整)',
+    hint: 'テーマ別のリング色（ファミリー色相を保持し、明暗で輝度を反転）',
   },
   {
     name: 'color.focus-ring.halo',
     cssVar: '--color-focus-ring-halo',
-    hint: 'Focus halo (theme 別、 alpha 0.18-0.20 で subtle)',
+    hint: '同色相・低透明度のハロー色（通常 0.18、Contrast のみ 0.20）',
   },
 ] as const
 
+type RuleItem = {
+  readonly category: string
+  readonly criteria: readonly string[]
+}
+
+const RULES: readonly RuleItem[] = [
+  {
+    category: 'WCAG 2.4 への適合',
+    criteria: [
+      '2.4.7 Focus Visible（Level AA）: キーボードフォーカス位置が必ず視認できます。',
+      '2.4.11 Focus Appearance（Level AAA）: 2 CSS px の輪郭幅と背景に対する十分なコントラストを満たします。',
+      '全 12 テーマ（6 ファミリー × Light / Dark）で各ファミリーの色相を保ったまま輝度を調整しています。',
+    ],
+  },
+  {
+    category: ':focus-visible の共通適用',
+    criteria: [
+      '個別コンポーネントではなく共通ファイル（_focus.css）に一括定義しています。',
+      ':where() で詳細度を 0 に保ち、アプリ側からの調整を妨げないようにしています。',
+      'マウス操作では出さずキーボード操作時のみ表示する方針です。',
+    ],
+  },
+  {
+    category: '個別上書きが許される例外',
+    criteria: [
+      '原則として各コンポーネント CSS で :focus-visible を上書きしません。',
+      'Switch のように兄弟セレクタ（~）でトラックにリングを描く特殊な構造のみ個別指定を認めます。',
+      '例外時も数値を直書きせず、必ず --focus-ring-* と --color-focus-ring-* を参照します。',
+    ],
+  },
+] as const
+
+function readCssVar(name: string): string {
+  if (typeof window === 'undefined') return '—'
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '—'
+}
+
 export default function FocusRing() {
+  const { theme } = useDocsTheme()
+  const resolvedColors = createMemo(() => {
+    theme()
+    return COLOR_TOKENS.map((t) => ({
+      ...t,
+      resolved: readCssVar(t.cssVar),
+    }))
+  })
+
   return (
     <>
       <header class="docs-page-header">
         <p class="docs-page-eyebrow">Foundations</p>
         <h1>Focus Ring</h1>
         <p class="docs-page-lead">
-          a11y baseline (WCAG 2.4.7 Focus Visible / 2.4.11 Focus Appearance) を満たす{' '}
-          <strong>Sophisticated layered</strong> な focus ring です。outer 2px solid brand ring +
-          inner 4px halo の dual-layer で「assertive but calm」を articulate し、8 theme で family
-          hue と整合させます。keyboard-only 表示 (Radix-pattern の <code>:focus-visible</code>)
-          により、mouse 操作時は ring を出しません。
+          外周{' '}
+          <strong>
+            {FOCUS_RING_VAL.width} {FOCUS_RING_VAL.style}
+          </strong>{' '}
+          のリングと <strong>{FOCUS_RING_VAL.haloWidth}</strong> の柔らかなハローを{' '}
+          <strong>{FOCUS_RING_VAL.offset}</strong> 離して描く二重構造のフォーカスリングです。
+          <strong>全 12 テーマ（6 ファミリー × Light / Dark）</strong>{' '}
+          で各テーマの色相を保ったまま高い視認性を確保し、<code>:focus-visible</code>{' '}
+          によってキーボード操作時にのみ表示します。
         </p>
       </header>
 
       <section>
-        <h2 class="docs-section-title">Live preview — keyboard で Tab を試す</h2>
-        <p class="docs-page-helper">
-          以下の interactive element に Tab key で focus すると ring が現れます。Header の theme
-          switcher で family を切り替えると、ring 色も brand と整合した hue に追従します。
-        </p>
-        <div
-          class="docs-component-preview"
-          style={{
-            display: 'flex',
-            'flex-wrap': 'wrap',
-            gap: 'var(--spacing-m)',
-            'align-items': 'center',
-          }}
-        >
-          <button type="button" class="creo-btn" data-variant="primary">
-            Primary button
-          </button>
-          <button type="button" class="creo-btn" data-variant="secondary">
-            Secondary
-          </button>
-          <button type="button" class="creo-btn" data-variant="ghost">
-            Ghost
-          </button>
-          <input
-            type="text"
-            class="creo-input"
-            placeholder="Tab to focus"
-            style={{ 'max-width': '200px' }}
-          />
-          <a href="#focus-demo" id="focus-demo">
-            Focus link
-          </a>
+        <h2 class="docs-section-title">拡大断面図と表示条件</h2>
+        <div class="docs-frdiag-grid">
+          <div class="docs-frdiag-anatomy">
+            <div class="docs-frdiag-halo">
+              <div class="docs-frdiag-ring">
+                <div class="docs-frdiag-element">Button</div>
+              </div>
+            </div>
+            <div class="docs-frdiag-legend">
+              <span>
+                <i class="docs-frdiag-dot is-halo" />
+                ハロー <code>{FOCUS_RING_VAL.haloWidth}</code>（<code>--color-focus-ring-halo</code>
+                ）
+              </span>
+              <span>
+                <i class="docs-frdiag-dot is-ring" />
+                外周リング{' '}
+                <code>
+                  {FOCUS_RING_VAL.width} {FOCUS_RING_VAL.style}
+                </code>
+                （<code>--color-focus-ring-color</code>）
+              </span>
+              <span>
+                <i class="docs-frdiag-dot is-offset" />
+                余白オフセット <code>{FOCUS_RING_VAL.offset}</code>（要素を覆わない）
+              </span>
+            </div>
+          </div>
+
+          <div class="docs-frdiag-triggers">
+            <For each={TRIGGERS}>
+              {(item) => (
+                <div class="docs-frdiag-trigger-row">
+                  <span class="docs-frdiag-pill" data-show={item.visible ? 'true' : 'false'}>
+                    {item.visible ? '表示' : '非表示'}
+                  </span>
+                  <div>
+                    <strong>{item.input}</strong>
+                    <small>{item.note}</small>
+                  </div>
+                </div>
+              )}
+            </For>
+          </div>
         </div>
       </section>
 
       <section>
-        <h2 class="docs-section-title">Focus ring operational definition — 4 axis</h2>
+        <h2 class="docs-section-title">ライブプレビュー — 常時表示サンプルと Tab 操作</h2>
         <p class="docs-page-helper">
-          各 token を <strong>Aesthetic (見た目)</strong> × <strong>Visibility (見える条件)</strong>{' '}
-          × <strong>Behavior (反応)</strong> × <strong>Theme integration (theme 追従)</strong> で
-          articulate します。a11y baseline (WCAG) を measurable な基準で記述し、design intent
-          (Sophisticated layered) と分けて articulate しています。
+          左のボタンは現在のテーマのフォーカスリングを常時再現しています。右の各要素は実際に{' '}
+          <kbd>Tab</kbd> キーでフォーカスして確認でき、ヘッダーのテーマ切替に即座に追従します。
+        </p>
+        <div class="docs-component-preview docs-frdiag-preview">
+          <div class="docs-frdiag-static-wrap">
+            <span class="docs-frdiag-static-label">常時表示サンプル</span>
+            <button type="button" class="creo-btn docs-frdiag-demo-btn" data-variant="primary">
+              Focused state
+            </button>
+          </div>
+          <div class="docs-frdiag-live-group">
+            <button type="button" class="creo-btn" data-variant="primary">
+              Primary
+            </button>
+            <button type="button" class="creo-btn" data-variant="secondary">
+              Secondary
+            </button>
+            <button type="button" class="creo-btn" data-variant="ghost">
+              Ghost
+            </button>
+            <input
+              type="text"
+              class="creo-input"
+              placeholder="Tab to focus"
+              style={{ 'max-width': '180px' }}
+            />
+            <a href="#focus-demo" id="focus-demo">
+              Focus link
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">トークン一覧（共通寸法・テーマ色）</h2>
+        <p class="docs-page-helper">
+          寸法トークンは全 12 テーマで共通です。色トークンは現在のテーマ（
+          <code>{theme()}</code>）での実際の値を表示しています。詳細は{' '}
+          <A href="/foundations/theming">Theming</A> を参照してください。
         </p>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
             <thead class="creo-table-head">
               <tr class="creo-table-row">
-                <th class="creo-table-cell">Token</th>
-                <th class="creo-table-cell">Aesthetic</th>
-                <th class="creo-table-cell">Visibility</th>
-                <th class="creo-table-cell">Behavior</th>
-                <th class="creo-table-cell">Theme integration</th>
+                <th class="creo-table-cell">トークン</th>
+                <th class="creo-table-cell">値</th>
+                <th class="creo-table-cell">役割</th>
               </tr>
             </thead>
             <tbody class="creo-table-body">
-              <For each={OPERATIONAL}>
-                {(row) => (
+              <For each={SCAFFOLD_TOKENS}>
+                {(t) => (
                   <tr class="creo-table-row">
-                    <th class="creo-table-cell">
-                      <code>{row.token}</code>
-                    </th>
-                    <td class="creo-table-cell">{row.aesthetic}</td>
-                    <td class="creo-table-cell">{row.visibility}</td>
-                    <td class="creo-table-cell">{row.behavior}</td>
-                    <td class="creo-table-cell">{row.themeIntegration}</td>
+                    <td class="creo-table-cell">
+                      <code>{t.name}</code>
+                    </td>
+                    <td class="creo-table-cell">
+                      <code>{t.value}</code>
+                    </td>
+                    <td class="creo-table-cell">{t.hint}</td>
+                  </tr>
+                )}
+              </For>
+              <For each={resolvedColors()}>
+                {(t) => (
+                  <tr class="creo-table-row">
+                    <td class="creo-table-cell">
+                      <code>{t.name}</code>
+                    </td>
+                    <td class="creo-table-cell">
+                      <span class="docs-frdiag-swatch-inline">
+                        <i style={{ background: `var(${t.cssVar})` }} />
+                        <code>{t.resolved}</code>
+                      </span>
+                    </td>
+                    <td class="creo-table-cell">{t.hint}</td>
                   </tr>
                 )}
               </For>
@@ -233,18 +299,54 @@ export default function FocusRing() {
       </section>
 
       <section>
-        <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
+        <h2 class="docs-section-title">6 ファミリーの色相と輝度調整</h2>
         <p class="docs-page-helper">
-          a11y compliance / :focus-visible policy / aesthetic / theme integration / component
-          override 規約の 5 軸で rubric を articulate しています。PR review でこの基準と照合します。
+          各ファミリーの基本色相を保ちながら、Dark では明るく、Light
+          では暗くして背景とのコントラストを確保しています。
         </p>
+        <div class="docs-table-scroll">
+          <table class="creo-table" data-size="s">
+            <thead class="creo-table-head">
+              <tr class="creo-table-row">
+                <th class="creo-table-cell">ファミリー</th>
+                <th class="creo-table-cell">色相 (H)</th>
+                <th class="creo-table-cell">Light</th>
+                <th class="creo-table-cell">Dark</th>
+                <th class="creo-table-cell">Halo alpha</th>
+              </tr>
+            </thead>
+            <tbody class="creo-table-body">
+              <For each={FAMILY_HUES}>
+                {(row) => (
+                  <tr class="creo-table-row">
+                    <th class="creo-table-cell">{row.family}</th>
+                    <td class="creo-table-cell">
+                      <code>{row.hue}</code>
+                    </td>
+                    <td class="creo-table-cell">
+                      <code>{row.light}</code>
+                    </td>
+                    <td class="creo-table-cell">
+                      <code>{row.dark}</code>
+                    </td>
+                    <td class="creo-table-cell">
+                      <code>{row.halo}</code>
+                    </td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">設計ルール</h2>
         <dl class="docs-rubric">
-          <For each={RUBRIC}>
+          <For each={RULES}>
             {(item) => (
               <>
-                <dt>
-                  <code>{item.category}</code>
-                </dt>
+                <dt>{item.category}</dt>
                 <dd>
                   <ul>
                     <For each={item.criteria}>{(c) => <li>{c}</li>}</For>
@@ -257,95 +359,21 @@ export default function FocusRing() {
       </section>
 
       <section>
-        <h2 class="docs-section-title">Scaffold tokens (theme 非依存)</h2>
-        <p class="docs-page-helper">
-          width / offset / halo-width / style は 8 theme 共通の固定値です。
-        </p>
-        <div class="docs-table-scroll">
-          <table class="creo-table" data-size="s">
-            <tbody class="creo-table-body">
-              <For each={SCAFFOLD_TOKENS}>
-                {(t) => (
-                  <tr class="creo-table-row">
-                    <td class="creo-table-cell">
-                      <code>{t.name}</code>
-                    </td>
-                    <td class="creo-table-cell">
-                      <code>
-                        {(() => {
-                          const val =
-                            typeof window === 'undefined'
-                              ? ''
-                              : getComputedStyle(document.documentElement)
-                                  .getPropertyValue(t.cssVar)
-                                  .trim()
-                          return val || '—'
-                        })()}
-                      </code>
-                    </td>
-                    <td class="creo-table-cell">{t.hint}</td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">Color tokens (theme 別)</h2>
-        <p class="docs-page-helper">
-          Header の theme switcher で family / light-dark を切り替えると、値が動的に変化します。
-          詳細は <A href="/foundations/theming">Theming</A> page を参照してください。
-        </p>
-        <div class="docs-table-scroll">
-          <table class="creo-table" data-size="s">
-            <tbody class="creo-table-body">
-              <For each={COLOR_TOKENS}>
-                {(t) => (
-                  <tr class="creo-table-row">
-                    <td class="creo-table-cell">
-                      <code>{t.name}</code>
-                    </td>
-                    <td class="creo-table-cell">
-                      <code>
-                        {(() => {
-                          const val =
-                            typeof window === 'undefined'
-                              ? ''
-                              : getComputedStyle(document.documentElement)
-                                  .getPropertyValue(t.cssVar)
-                                  .trim()
-                          return val || '—'
-                        })()}
-                      </code>
-                    </td>
-                    <td class="creo-table-cell">{t.hint}</td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section>
         <h2 class="docs-section-title">使い方</h2>
         <CodeBlock
-          code={`/* 通常: _focus.css の policy が自動適用 (.creo-* class を持つ
-   interactive element に :focus-visible で ring が出る)。 */
+          code={`/* 通常は _focus.css が .creo-* の操作要素へ自動適用します */
 
-/* 例外: switch 等 sibling selector の場合は個別 articulate */
+/* 例外: Switch など兄弟セレクタでトラックにリングを描く場合 */
 .creo-switch-input:focus-visible ~ .creo-switch-track {
   outline: var(--focus-ring-width) var(--focus-ring-style) var(--color-focus-ring-color);
   outline-offset: var(--focus-ring-offset);
   box-shadow: 0 0 0 var(--focus-ring-halo-width) var(--color-focus-ring-halo);
 }
 
-/* :focus (keyboard + mouse 両方) で active feedback を出したい場合 (input 等) */
+/* マウス操作時も枠線だけ反応させたい入力欄 */
 .creo-input:focus {
   border-color: var(--color-focus-ring-color);
-  /* outline + halo は :focus-visible policy が担当 (keyboard-only) */
+  /* outline と halo は :focus-visible がキーボード時のみ担当 */
 }`}
         />
       </section>

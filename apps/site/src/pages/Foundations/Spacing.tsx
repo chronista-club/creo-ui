@@ -1,132 +1,73 @@
 import { For } from 'solid-js'
 import CodeBlock from '../../ui/CodeBlock'
+import { SpacingMarginDiagram, TokenAliasDiagram } from '../../ui/PrincipleDiagrams'
 import { A } from '../../ui/RouterLink'
 import { DimensionScale, type DimensionToken } from '../../ui/TokenList'
-
-type AxisRow = {
-  readonly category: string
-  readonly distance: string
-  readonly role: string
-  readonly psychGap: string
-  readonly surface: string
-}
-
-const OPERATIONAL: readonly AxisRow[] = [
-  {
-    category: 'spacing.*',
-    distance: '4-32 px (5 tier、xs/s/m/l/xl)',
-    role: '要素「間」 — sibling rhythm',
-    psychGap: '密 (密着 / 隣接 / 関連) — 同じかたまりの中の breath',
-    surface: 'card 内側 padding / form field 縦間隔 / list item 間 / icon-label inline',
-  },
-  {
-    category: 'margin.*',
-    distance: '8-64 px (5 tier、端で発散 — l=40 / xl=64)',
-    role: 'block「外」 — block break',
-    psychGap: '疎 (区切り / 呼吸 / 分離) — 異なるかたまりの境界',
-    surface: 'section divider / hero と footer の major break / page-level breathing',
-  },
-  {
-    category: 'layout.gap.*',
-    distance: 'tight (4) / sibling (18) / section (40) / page (64) — semantic alias',
-    role: 'consumer 視点の意図 — base token を意味で参照',
-    psychGap: 'tight (詰まる) → sibling (流れる) → section (区切る) → page (隔てる)',
-    surface: 'flexbox / grid gap、base 変えれば全 alias 同期 (原則 3 dogfood)',
-  },
-  {
-    category: 'layout.target.*',
-    distance: '24-44 px (a11y 確保、5 tier 外 special)',
-    role: 'input control の最小 hit 領域 — accessibility 要件',
-    psychGap: 'tap (touch、大) → focus (pointer、中) → hit (dense、小)',
-    surface: 'button height / link inline tap area / icon button / form control',
-  },
-] as const
-
-type RubricItem = {
-  readonly category: string
-  readonly criteria: readonly string[]
-}
-
-const RUBRIC: readonly RubricItem[] = [
-  {
-    category: '5 tier discipline (原則 1)',
-    criteria: [
-      'xs / s / m / l / xl の 5 tier convention strict (sm/md/lg 命名禁止)',
-      '中央 m が default、端で発散 (Miller 7±2 法則 — 認知負荷の下限)',
-      '新 step 追加禁止 (5 tier 外の hue を作らない)',
-      'Component の size variant は s/m/l の 3 段階 = 5 tier から中央 3 段抜粋',
-    ],
-  },
-  {
-    category: 'Spacing vs Margin (原則 2)',
-    criteria: [
-      'spacing.* = 要素「間」 (sibling、密)',
-      'margin.* = block「外」 (section、疎)',
-      '中央 m=18px で結節 (両 scale が一致する hub)、端 (l/xl) で発散',
-      'spacing.l=24 / margin.l=40 (1.67 倍)、spacing.xl=32 / margin.xl=64 (2 倍)',
-      'form field 縦間隔は spacing.s、hero と footer の間は margin.xl',
-    ],
-  },
-  {
-    category: 'Token vs Alias 二層 (原則 3)',
-    criteria: [
-      'consumer は layout.gap.* alias を使う (意図表現 = sibling / section / page)',
-      'maintainer は base token (spacing / margin) を tune',
-      'base を変えれば全 alias の値が DTCG token reference 機構で自動追従',
-      '単層 (alias 無し) だと意図表現が弱い、単層 (atomic 無し) だと再利用性破綻',
-    ],
-  },
-  {
-    category: 'Accessibility target',
-    criteria: [
-      'tap target ≥ 44px (Apple HIG accessibility requirement、touch device)',
-      'focus target ≥ 32px (pointer-friendly desktop)',
-      'hit target ≥ 24px (dense UI、hover affordance を伴う場合のみ)',
-      '5 tier 外の special semantic (a11y 用途固定) として articulate',
-    ],
-  },
-] as const
+import {
+  CONTAINER_VAL,
+  GRID_COL_MIN_VAL,
+  MARGIN_PX,
+  MARGIN_VAL,
+  SPACING_PX,
+  SPACING_VAL,
+  TARGET_VAL,
+} from '../../ui/token-values'
 
 const SPACING: readonly DimensionToken[] = [
-  { name: 'spacing.xs', cssVar: '--spacing-xs', value: '4px' },
-  { name: 'spacing.s', cssVar: '--spacing-s', value: '8px' },
-  { name: 'spacing.m', cssVar: '--spacing-m', value: '18px', hint: '5 tier convention の中央' },
-  { name: 'spacing.l', cssVar: '--spacing-l', value: '24px' },
-  { name: 'spacing.xl', cssVar: '--spacing-xl', value: '32px' },
+  { name: 'spacing.xs', cssVar: '--spacing-xs', value: SPACING_VAL.xs, hint: 'アイコン・文字間' },
+  { name: 'spacing.s', cssVar: '--spacing-s', value: SPACING_VAL.s, hint: '密な内側余白・小要素' },
+  {
+    name: 'spacing.m',
+    cssVar: '--spacing-m',
+    value: SPACING_VAL.m,
+    hint: '標準（margin.m と結節）',
+  },
+  { name: 'spacing.l', cssVar: '--spacing-l', value: SPACING_VAL.l, hint: '広めのカード内余白' },
+  { name: 'spacing.xl', cssVar: '--spacing-xl', value: SPACING_VAL.xl, hint: '大きな要素グループ' },
 ]
 
 const MARGIN: readonly DimensionToken[] = [
-  { name: 'margin.xs', cssVar: '--margin-xs', value: '8px' },
-  { name: 'margin.s', cssVar: '--margin-s', value: '16px' },
-  { name: 'margin.m', cssVar: '--margin-m', value: '18px', hint: 'spacing.m と揃える' },
-  { name: 'margin.l', cssVar: '--margin-l', value: '40px' },
-  { name: 'margin.xl', cssVar: '--margin-xl', value: '64px' },
+  { name: 'margin.xs', cssVar: '--margin-xs', value: MARGIN_VAL.xs, hint: '段落・小ブロック間' },
+  { name: 'margin.s', cssVar: '--margin-s', value: MARGIN_VAL.s, hint: 'コンパクトな段落区切り' },
+  {
+    name: 'margin.m',
+    cssVar: '--margin-m',
+    value: MARGIN_VAL.m,
+    hint: '標準（spacing.m と結節）',
+  },
+  { name: 'margin.l', cssVar: '--margin-l', value: MARGIN_VAL.l, hint: 'セクション同士の区切り' },
+  {
+    name: 'margin.xl',
+    cssVar: '--margin-xl',
+    value: MARGIN_VAL.xl,
+    hint: 'ヒーロー・ページ大区切り',
+  },
 ]
 
 const GAPS: readonly DimensionToken[] = [
   {
     name: 'layout.gap.tight',
     cssVar: '--layout-gap-tight',
-    value: '4px',
-    hint: '→ {spacing.xs} (icon+label inline / chip)',
+    value: SPACING_VAL.xs,
+    hint: '→ {spacing.xs}（アイコン＋文字、チップ列）',
   },
   {
     name: 'layout.gap.sibling',
     cssVar: '--layout-gap-sibling',
-    value: '18px',
-    hint: '→ {spacing.m} (form field 縦間隔 / list item 間)',
+    value: SPACING_VAL.m,
+    hint: '→ {spacing.m}（フォーム縦並び、カード一覧）',
   },
   {
     name: 'layout.gap.section',
     cssVar: '--layout-gap-section',
-    value: '40px',
-    hint: '→ {margin.l} (section to section)',
+    value: MARGIN_VAL.l,
+    hint: '→ {margin.l}（セクション間の区切り）',
   },
   {
     name: 'layout.gap.page',
     cssVar: '--layout-gap-page',
-    value: '64px',
-    hint: '→ {margin.xl} (hero / footer の major break)',
+    value: MARGIN_VAL.xl,
+    hint: '→ {margin.xl}（ヒーローやフッターの大区切り）',
   },
 ]
 
@@ -134,20 +75,81 @@ const TARGETS: readonly DimensionToken[] = [
   {
     name: 'layout.target.tap',
     cssVar: '--layout-target-tap',
-    value: '44px',
-    hint: 'Apple HIG min tap (touch)',
+    value: TARGET_VAL.tap,
+    hint: 'タッチ操作の最小領域（Apple HIG 推奨）',
   },
   {
     name: 'layout.target.focus',
     cssVar: '--layout-target-focus',
-    value: '32px',
-    hint: 'Pointer-friendly',
+    value: TARGET_VAL.focus,
+    hint: 'デスクトップ・ポインター操作向け',
   },
   {
     name: 'layout.target.hit',
     cssVar: '--layout-target-hit',
-    value: '24px',
-    hint: 'Dense UI w/ hover affordance',
+    value: TARGET_VAL.hit,
+    hint: '高密度ツールバー（ホバー補助あり）',
+  },
+]
+
+const CONTAINERS = [
+  { key: 'xs', val: CONTAINER_VAL.xs, pct: 37.5, note: '単独フォーム・小ダイアログ' },
+  { key: 's', val: CONTAINER_VAL.s, pct: 50, note: '短い設定パネル・コンパクト閲覧' },
+  { key: 'm', val: CONTAINER_VAL.m, pct: 60, note: '長文リーディング標準（60〜80文字行）' },
+  { key: 'l', val: CONTAINER_VAL.l, pct: 80, note: 'ダッシュボード・表組み中心' },
+  { key: 'xl', val: CONTAINER_VAL.xl, pct: 100, note: 'ワイド画面・ランディング全体' },
+] as const
+
+const ROLES = [
+  {
+    cat: 'spacing.*',
+    range: `${SPACING_PX.xs}〜${SPACING_PX.xl}px（5 段階）`,
+    role: '同じかたまり内部の隙間（密）',
+    example: 'カード内 padding、フォーム項目間、ボタン内のアイコンと文字',
+  },
+  {
+    cat: 'margin.*',
+    range: `${MARGIN_PX.xs}〜${MARGIN_PX.xl}px（5 段階）`,
+    role: '異なるブロック同士の区切り（疎）',
+    example: 'セクション間、見出しブロック前後、ヒーローと本文の境界',
+  },
+  {
+    cat: 'layout.gap.*',
+    range: `${SPACING_PX.xs} / ${SPACING_PX.m} / ${MARGIN_PX.l} / ${MARGIN_PX.xl}px`,
+    role: '用途名で参照する意味エイリアス',
+    example: 'flexbox / grid の gap 指定（基本トークン変更に自動追従）',
+  },
+  {
+    cat: 'layout.target.*',
+    range: `${TARGET_VAL.hit} / ${TARGET_VAL.focus} / ${TARGET_VAL.tap}`,
+    role: '操作しやすい最小ヒット領域（5 段階外）',
+    example: 'ボタン高さ、アイコンボタン、インライン操作の当たり判定',
+  },
+] as const
+
+const OVERRIDE_LAYERS: readonly {
+  readonly step: string
+  readonly code: string
+  readonly effect: string
+  readonly href?: string
+  readonly linkLabel?: string
+}[] = [
+  {
+    step: '1. スコープ密度スケール',
+    code: 'data-density="compact"',
+    effect: '要素の余白・隙間・最小高さを倍率（0.7×〜1.25×）で一括伸縮',
+    href: '/foundations/density',
+    linkLabel: 'Density mode を見る',
+  },
+  {
+    step: '2. 基準トークンの上書き',
+    code: ':root { --spacing-m: 20px; }',
+    effect: 'var() 参照のままなので layout.gap.sibling など依存先も自動追従',
+  },
+  {
+    step: '3. 部品単位の局所フック',
+    code: '.my-card { --_card__pad: var(--spacing-l); }',
+    effect: '他コンポーネントや密度計算を壊さず、特定の部品だけ調整',
   },
 ]
 
@@ -156,46 +158,142 @@ export default function Spacing() {
     <>
       <header class="docs-page-header">
         <p class="docs-page-eyebrow">Foundations</p>
-        <h1>Spacing & Margin</h1>
+        <h1>Spacing &amp; Margin</h1>
         <p class="docs-page-lead">
-          5 tier convention に基づく <strong>4 token category</strong> (spacing / margin /
-          layout.gap / layout.target) を <strong>4 axis</strong> (距離 × 役割 × 心理的距離 × 適用
-          surface) で articulate しています。spacing.* = 要素「間」 (sibling)、margin.* =
-          block「外」 (section) を表し、同 m=18px で結節して l/xl で発散します。詳細は{' '}
-          <A href="/foundations/principles">Principles</A> 原則 1-3 を参照してください。
+          4px / 8px グリッドを土台に、<strong>要素同士のまとまり（spacing）</strong> と{' '}
+          <strong>セクション間の呼吸（margin）</strong> を 2 系統に分けて管理します。どちらも中央の{' '}
+          <code>{`m = ${SPACING_VAL.m}`}</code> で結節し、大きい段階（<code>l / xl</code>）では{' '}
+          <code>margin</code> が大きく開きます（<A href="/foundations/principles">原則 02</A>
+          ）。Web では <code>rem</code>{' '}
+          で出力されるため、ブラウザの文字サイズ設定にも自然に追従します。
         </p>
       </header>
 
       <section>
-        <h2 class="docs-section-title">Spacing operational definition — 4 axis</h2>
+        <h2 class="docs-section-title">スケールの結節と画面内での役割</h2>
+        <SpacingMarginDiagram />
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">意味エイリアス（layout.gap.*）とのつながり</h2>
         <p class="docs-page-helper">
-          各 token category を <strong>距離 (Distance scale)</strong> × <strong>役割 (Role)</strong>{' '}
-          × <strong>心理的距離 (Psychological gap)</strong> × <strong>適用 surface</strong> で
-          articulate しています。「間隔を取る」という単純な操作ではなく、「sibling か section か」
-          「密か疎か」を意識した judge path へ shift します。
+          実装コードでは数値の大小ではなく役割で選べる <code>layout.gap.*</code>{' '}
+          の利用を推奨しています。基本トークンを 1
+          箇所変えるだけで、参照先のギャップがすべて揃って追従します。
         </p>
+        <TokenAliasDiagram />
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">操作領域（layout.target.*）とコンテナ幅</h2>
+        <div class="docs-pdiag docs-pdiag-2col">
+          <div class="docs-pdiag-panel">
+            <div class="docs-pdiag-panel-head">
+              <span>入れ子で見る最小ヒット領域</span>
+            </div>
+            <div class="docs-sdiag-targets">
+              <div class="docs-sdiag-target-box is-tap">
+                <span class="docs-sdiag-target-label">
+                  <code>tap</code> {TARGET_VAL.tap}
+                </span>
+                <div class="docs-sdiag-target-box is-focus">
+                  <span class="docs-sdiag-target-label">
+                    <code>focus</code> {TARGET_VAL.focus}
+                  </span>
+                  <div class="docs-sdiag-target-box is-hit">
+                    <span>
+                      <code>hit</code> {TARGET_VAL.hit}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <ul class="docs-sdiag-target-notes">
+                <li>
+                  <strong>tap（{TARGET_VAL.tap}）</strong>: タッチ端末や主要ボタンの標準最小高さ
+                </li>
+                <li>
+                  <strong>focus（{TARGET_VAL.focus}）</strong>: デスクトップ向け操作コントロール
+                </li>
+                <li>
+                  <strong>hit（{TARGET_VAL.hit}）</strong>: 高密度ツールバーの補助アイコン
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="docs-pdiag-panel">
+            <div class="docs-pdiag-panel-head">
+              <span>コンテナ幅（layout.container.*）</span>
+              <code>
+                col-min: {GRID_COL_MIN_VAL.xs}〜{GRID_COL_MIN_VAL.xl}
+              </code>
+            </div>
+            <div class="docs-sdiag-containers">
+              <For each={CONTAINERS}>
+                {(c) => (
+                  <div class="docs-sdiag-cont-row">
+                    <code>{c.key}</code>
+                    <div class="docs-sdiag-cont-track">
+                      <div class="docs-sdiag-cont-fill" style={{ width: `${c.pct}%` }} />
+                    </div>
+                    <span>{c.val}</span>
+                    <small>{c.note}</small>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">基準値の上書きとスケール変更（3 段階）</h2>
+        <p class="docs-page-helper">
+          <code>spacing</code> と <code>margin</code> の基準値は、用途に合わせて次の 3
+          つの階層で柔軟に調整できます。
+        </p>
+        <div class="docs-sdiag-overrides">
+          <For each={OVERRIDE_LAYERS}>
+            {(layer) => (
+              <div class="docs-sdiag-override-card">
+                <strong>{layer.step}</strong>
+                <code>{layer.code}</code>
+                <p>{layer.effect}</p>
+                {layer.href && (
+                  <A href={layer.href} class="docs-sdiag-override-link">
+                    {layer.linkLabel} →
+                  </A>
+                )}
+              </div>
+            )}
+          </For>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="docs-section-title">カテゴリ別の役割一覧</h2>
         <div class="docs-table-scroll">
           <table class="creo-table" data-size="s">
             <thead class="creo-table-head">
               <tr class="creo-table-row">
-                <th class="creo-table-cell">Category</th>
-                <th class="creo-table-cell">距離 (Distance)</th>
-                <th class="creo-table-cell">役割 (Role)</th>
-                <th class="creo-table-cell">心理的距離</th>
-                <th class="creo-table-cell">適用 surface</th>
+                <th class="creo-table-cell">カテゴリ</th>
+                <th class="creo-table-cell">値の範囲</th>
+                <th class="creo-table-cell">役割</th>
+                <th class="creo-table-cell">主な使いどころ</th>
               </tr>
             </thead>
             <tbody class="creo-table-body">
-              <For each={OPERATIONAL}>
+              <For each={ROLES}>
                 {(row) => (
                   <tr class="creo-table-row">
                     <th class="creo-table-cell">
-                      <code>{row.category}</code>
+                      <code>{row.cat}</code>
                     </th>
-                    <td class="creo-table-cell">{row.distance}</td>
+                    <td class="creo-table-cell">
+                      <code>{row.range}</code>
+                    </td>
                     <td class="creo-table-cell">{row.role}</td>
-                    <td class="creo-table-cell">{row.psychGap}</td>
-                    <td class="creo-table-cell">{row.surface}</td>
+                    <td class="creo-table-cell">{row.example}</td>
                   </tr>
                 )}
               </For>
@@ -205,90 +303,43 @@ export default function Spacing() {
       </section>
 
       <section>
-        <h2 class="docs-section-title">派生要件 — operational から rubric へ</h2>
-        <p class="docs-page-helper">
-          token 増設 / consumer の token 選定 / a11y 要件の判断 rubric です。PR review
-          で照合します。
-        </p>
-        <dl class="docs-rubric">
-          <For each={RUBRIC}>
-            {(item) => (
-              <>
-                <dt>
-                  <code>{item.category}</code>
-                </dt>
-                <dd>
-                  <ul>
-                    <For each={item.criteria}>{(c) => <li>{c}</li>}</For>
-                  </ul>
-                </dd>
-              </>
-            )}
-          </For>
-        </dl>
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">spacing.* — sibling 間</h2>
-        <p class="docs-page-helper">
-          要素同士の <strong>密な</strong> gap です。form field の縦間隔、list item 間、icon と
-          label の inline、card 内側の padding 等に使います。
-        </p>
-        <DimensionScale tokens={SPACING} type="spacing" />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">margin.* — block 外</h2>
-        <p class="docs-page-helper">
-          block 同士の <strong>呼吸する</strong> rhythm です。section 間や hero / footer の major
-          break に使います。spacing より大きくなる方向 (l/xl) で発散して呼吸量を増やします。
-        </p>
-        <DimensionScale tokens={MARGIN} type="spacing" />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">layout.gap.* — semantic alias</h2>
-        <p class="docs-page-helper">
-          意図を表現する semantic alias です。base token (spacing / margin) を参照しているため、
-          base を変えれば全 alias が同期します。consumer は alias を使い、maintainer は base を tune
-          します。
-        </p>
-        <DimensionScale tokens={GAPS} type="spacing" />
-      </section>
-
-      <section>
-        <h2 class="docs-section-title">layout.target.* — accessibility</h2>
-        <p class="docs-page-helper">
-          input control の最小サイズ (button, link, etc.) です。device / context に応じて 3
-          段階で使い分けます。
-        </p>
-        <DimensionScale tokens={TARGETS} type="spacing" />
+        <h2 class="docs-section-title">ライブトークン一覧</h2>
+        <h3 class="docs-subsection-title">spacing（要素同士の隙間・内側余白）</h3>
+        <DimensionScale tokens={SPACING} type="spacing" card />
+        <h3 class="docs-subsection-title">margin（ブロック同士の区切り）</h3>
+        <DimensionScale tokens={MARGIN} type="spacing" card />
+        <h3 class="docs-subsection-title">layout.gap（意味エイリアス）</h3>
+        <DimensionScale tokens={GAPS} type="spacing" card />
+        <h3 class="docs-subsection-title">layout.target（操作領域）</h3>
+        <DimensionScale tokens={TARGETS} type="spacing" card />
       </section>
 
       <section>
         <h2 class="docs-section-title">使い方</h2>
         <CodeBlock
-          code={`/* CSS */
+          code={`/* CSS — 役割エイリアスと基本トークン */
 .card {
-  padding: var(--spacing-m);            /* 内側 — sibling scale */
-  gap: var(--layout-gap-sibling);        /* alias 推奨 */
+  padding: var(--spacing-m);            /* ${SPACING_VAL.m}（標準内側余白） */
+  gap: var(--layout-gap-sibling);       /* → var(--spacing-m) */
 }
 section + section {
-  margin-top: var(--layout-gap-section); /* → margin.l = 40px */
+  margin-top: var(--layout-gap-section); /* → var(--margin-l) = ${MARGIN_VAL.l} */
 }
 
-/* a11y target */
-.button {
-  min-height: var(--layout-target-tap);  /* 44px (Apple HIG) */
+/* 基準値の上書き（依存エイリアスも自動追従） */
+:root {
+  --spacing-m: 20px;
 }
 
-/* Swift */
-.padding(CreoUITokens.spacingM)         // Component 内側
-.padding(.top, CreoUITokens.marginL)    // Section 間
+/* スコープ単位の密度変更・部品フック */
+.toolbar { --_btn__pad-x: var(--spacing-s); }
 
-/* Rust (token const) */
-creo_ui::tokens::SPACING_M   // → 18.0 (f32 px、 ratatui consumer は cell 換算で適用)
-creo_ui::tokens::MARGIN_L    // → 40.0`}
+/* SwiftUI */
+.padding(CreoUITokens.spacingM)         // 16pt（内側余白）
+.padding(.top, CreoUITokens.marginL)    // 40pt（セクション間）
+
+/* Rust（生描画は Scale で物理 px 化） */
+let pad = scale.px(creo_ui::tokens::SPACING_M); // 16.0 × scale_factor`}
         />
       </section>
     </>

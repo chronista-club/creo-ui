@@ -6,29 +6,29 @@
       "$description": "No rounding — explicit reset (special, outside 5 tier rule)"
     },
     "xs": {
-      "$value": "3.5px",
-      "$type": "dimension",
-      "$description": "Extra-small radius — minimal rounding (chips, tags)"
-    },
-    "s": {
       "$value": "4px",
       "$type": "dimension",
-      "$description": "Small radius — subtle rounding (inputs, small surfaces)"
+      "$description": "Extra-small radius — 4px (chips, tags, concentric inner)"
     },
-    "m": {
+    "s": {
       "$value": "8px",
       "$type": "dimension",
-      "$description": "Medium radius — cards, popovers (soft friendly feel)"
+      "$description": "Small radius — 8px (buttons, inputs, controls)"
+    },
+    "m": {
+      "$value": "12px",
+      "$type": "dimension",
+      "$description": "Medium radius — 12px (cards, popovers, default container)"
     },
     "l": {
-      "$value": "17.5px",
+      "$value": "20px",
       "$type": "dimension",
-      "$description": "Large radius — modals, larger surfaces"
+      "$description": "Large radius — 20px (modals, drawers, elevated sheets)"
     },
     "xl": {
-      "$value": "21.5px",
+      "$value": "28px",
       "$type": "dimension",
-      "$description": "Extra-large radius — hero surfaces"
+      "$description": "Extra-large radius — 28px (hero surfaces, stage containers)"
     },
     "full": {
       "$value": "9999px",
