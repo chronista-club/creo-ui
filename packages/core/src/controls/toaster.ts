@@ -90,7 +90,22 @@ export function createToaster(options?: CUToasterOptions): CUToaster {
   const defaultDuration = options?.defaultDuration === undefined ? 4000 : options.defaultDuration
   const maxToasts = Math.max(1, options?.maxToasts ?? 5)
 
-  const [toasts, setToasts] = createSignal<readonly CUToastRecord[]>([])
+  let currentToasts: readonly CUToastRecord[] = []
+  const [toastsSig, setToastsSig] = createSignal<readonly CUToastRecord[]>(currentToasts, {
+    ownedWrite: true,
+  })
+  const toasts = (): readonly CUToastRecord[] => {
+    toastsSig()
+    return currentToasts
+  }
+  const updateToasts = (
+    updater:
+      | readonly CUToastRecord[]
+      | ((prev: readonly CUToastRecord[]) => readonly CUToastRecord[]),
+  ): void => {
+    currentToasts = typeof updater === 'function' ? updater(currentToasts) : updater
+    setToastsSig(currentToasts)
+  }
   const timers = new Map<string, TimerState>()
   let seq = 0
 
@@ -122,7 +137,7 @@ export function createToaster(options?: CUToasterOptions): CUToaster {
   const dismiss = (id: string): void => {
     clearTimer(id)
     let removed: CUToastRecord | undefined
-    setToasts((prev) => {
+    updateToasts((prev) => {
       const target = prev.find((t) => t.id === id)
       if (!target) return prev
       removed = target
@@ -153,7 +168,7 @@ export function createToaster(options?: CUToasterOptions): CUToaster {
     }
 
     const evicted: CUToastRecord[] = []
-    setToasts((prev) => {
+    updateToasts((prev) => {
       const existingIdx = prev.findIndex((t) => t.id === id)
       if (existingIdx >= 0) {
         const next = prev.slice()
@@ -207,8 +222,8 @@ export function createToaster(options?: CUToasterOptions): CUToaster {
     for (const id of Array.from(timers.keys())) {
       clearTimer(id)
     }
-    const snapshot = toasts()
-    setToasts([])
+    const snapshot = currentToasts
+    updateToasts([])
     for (const item of snapshot) {
       item.onDismiss?.(item.id)
     }

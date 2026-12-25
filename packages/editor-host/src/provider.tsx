@@ -91,8 +91,13 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
     return wasPicking
   }
 
+  const activePicking = (): boolean => {
+    picking()
+    return isPicking
+  }
+
   const pickingContext = {
-    active: picking,
+    active: activePicking,
     cancel: cancelPicking,
     toggle: () => applyPicking(!isPicking),
   }
@@ -350,7 +355,7 @@ export function EditorHostProvider(props: ParentProps<EditorHostProviderProps>):
         installLink(host, {
           ...baseOptions,
           picking: baseOptions.picking ?? {
-            active: picking,
+            active: activePicking,
             set: applyPicking,
             subscribe: (cb) => {
               pickingListeners.add(cb)

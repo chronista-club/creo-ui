@@ -70,17 +70,27 @@ export function bind<T>(opts: BindOptions<T>): Binder<T> {
   const initialValue = ((): T => {
     try {
       return target.get()
-    } catch {
+    } catch (err) {
+      host.reportIssue({
+        kind: 'target-read-failed',
+        fieldId: target.id,
+        message: err instanceof Error ? err.message : String(err),
+        resolvedValue: target.initial,
+        cause: err,
+      })
       return target.initial
     }
   })()
 
+  let currentVal: T = initialValue
   const [sig, setSig] = createSignal<T>(() => initialValue, { ownedWrite: true })
-
-  let unsubTarget: (() => void) | undefined
-  if (target.subscribe) {
-    unsubTarget = target.subscribe((v) => setSig(() => v))
+  const updateSig = (v: T): void => {
+    currentVal = v
+    setSig(() => v)
   }
+
+  let syncingFromHost = false
+  let syncingFromTarget = false
 
   const field: EditorField<T> = {
     id: target.id,
@@ -95,24 +105,59 @@ export function bind<T>(opts: BindOptions<T>): Binder<T> {
     initial: initialValue,
     constraints: controlToConstraints(control),
     apply: (v: T) => {
-      try {
-        target.set(v)
-      } catch {
-        // ignore
+      if (!syncingFromTarget) {
+        syncingFromHost = true
+        try {
+          target.set(v)
+        } finally {
+          syncingFromHost = false
+        }
       }
-      setSig(() => v)
+      updateSig(v)
     },
   }
 
   const unregister = host.register([field])
 
+  let unsubTarget: (() => void) | undefined
+  if (target.subscribe) {
+    unsubTarget = target.subscribe((incoming) => {
+      if (syncingFromHost) return
+      if (Object.is(incoming, host.getValue<T>(target.id))) {
+        updateSig(incoming)
+        return
+      }
+      syncingFromTarget = true
+      try {
+        const res = host.setValue<T>(target.id, incoming)
+        if (res.ok && res.value !== undefined && !Object.is(res.value, incoming)) {
+          // Host clamped the app-originated value; sync clamped value back to target without echo.
+          syncingFromHost = true
+          try {
+            target.set(res.value)
+          } catch {
+            // ignore secondary clamp write-back error
+          } finally {
+            syncingFromHost = false
+          }
+        } else if (!res.ok && res.value !== undefined) {
+          updateSig(res.value as T)
+        }
+      } finally {
+        syncingFromTarget = false
+      }
+    })
+  }
+
   onCleanup(() => {
-    unregister()
     unsubTarget?.()
+    unregister()
   })
 
-  const binder = ((...args: unknown[]) =>
-    (sig as (...a: unknown[]) => T)(...args)) as unknown as Binder<T>
+  const binder = (() => {
+    sig()
+    return currentVal
+  }) as unknown as Binder<T>
   binder.set = (v: T): void => {
     host.setValue<T>(target.id, v)
   }
