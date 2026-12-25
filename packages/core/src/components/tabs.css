@@ -2,6 +2,12 @@
   display: block;
 }
 
+.creo-tabs[data-orientation="vertical"] {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--spacing-m) * var(--density-gap-scale, 1));
+}
+
 .creo-tabs-list {
   display: flex;
   gap: calc(var(--spacing-xs) * var(--density-gap-scale, 1));
@@ -9,8 +15,18 @@
   overflow-x: auto;
 }
 
+.creo-tabs[data-orientation="vertical"] .creo-tabs-list {
+  flex-direction: column;
+  border-bottom: none;
+  border-right: 1px solid var(--color-surface-border);
+  overflow-x: visible;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
 .creo-tabs[data-variant="pill"] .creo-tabs-list {
   border-bottom: none;
+  border-right: none;
   padding: calc(var(--spacing-xs) * var(--density-padding-scale, 1));
   background-color: var(--surface-veil-1);
   border-radius: var(--radius-m);
@@ -20,6 +36,10 @@
 /* 既定値は var() fallback で与え :root token override の要素スコープ遮蔽を防ぐ */
 .creo-tabs-tab {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--layout-gap-tight) * var(--density-gap-scale, 1));
   background: transparent;
   border: none;
   padding: calc(var(--_tabs-tab__pad-y, var(--spacing-s)) * var(--density-padding-scale, 1))
@@ -43,18 +63,31 @@
     background-color var(--motion-mapping-toggle-duration) var(--motion-mapping-toggle-easing);
 }
 
-.creo-tabs-tab:hover:not(:disabled) {
+.creo-tabs[data-orientation="vertical"] .creo-tabs-tab {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.creo-tabs-tab-icon,
+.creo-tabs-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.creo-tabs-tab:hover:not(:disabled):not([aria-disabled="true"]) {
   color: var(--color-text-primary);
 }
 
 /* touch 環境では :hover を経ず :active になるため color も併記 */
-.creo-tabs-tab:active:not(:disabled) {
+.creo-tabs-tab:active:not(:disabled):not([aria-disabled="true"]) {
   color: var(--color-text-primary);
   background-color: var(--surface-veil-2);
   transition-duration: var(--motion-mapping-press-duration);
 }
 
-.creo-tabs-tab:disabled {
+.creo-tabs-tab:disabled,
+.creo-tabs-tab[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -73,6 +106,18 @@
   height: 2px;
   background-color: var(--fill-brand);
   border-radius: var(--radius-xs);
+}
+
+.creo-tabs[data-orientation="vertical"][data-variant="underline"]
+  .creo-tabs-tab[aria-selected="true"]::after,
+.creo-tabs[data-orientation="vertical"]:not([data-variant])
+  .creo-tabs-tab[aria-selected="true"]::after {
+  top: var(--spacing-xs);
+  bottom: var(--spacing-xs);
+  left: auto;
+  right: -1px;
+  width: 2px;
+  height: auto;
 }
 
 .creo-tabs[data-variant="pill"] .creo-tabs-tab {
@@ -102,6 +147,11 @@
 
 .creo-tabs-panel {
   padding: var(--spacing-m) 0;
+}
+.creo-tabs[data-orientation="vertical"] .creo-tabs-panel {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
 }
 .creo-tabs-panel[hidden] {
   display: none;

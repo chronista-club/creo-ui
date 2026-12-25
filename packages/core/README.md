@@ -133,6 +133,46 @@ theme 切替は `[data-theme="<id>"]` attribute で。 詳細は [`docs/design/t
 
 全 component の live catalog と Props / Token reference は公式 site（[`apps/site/src/pages/Components/`](../../apps/site/src/pages/Components/)）を参照。
 
+### SolidJS Controls (`@chronista-club/creo-ui/controls`)
+
+CSS クラスだけでは完結しない WAI-ARIA ID 自動結線・roving `tabindex`・状態不変条件を内包した SolidJS 2.0 プリミティブ群です。
+
+```tsx
+import {
+  CUButton,
+  CUTabs,
+  CUTabList,
+  CUTab,
+  CUTabPanel,
+  CUPinnableTabBar,
+  createPinnableTabState,
+} from '@chronista-club/creo-ui/controls'
+
+// 1. CUButton — polymorphic (as / href / button) + disabled/loading 発火ガード
+<CUButton variant="primary" loading={saving()} onClick={save}>保存</CUButton>
+
+// 2. CUTabs — Compound / items 両対応・横/縦 orientation・keep-mounted / lazy / unmount
+<CUTabs defaultValue="general" variant="underline">
+  <CUTabList aria-label="設定">
+    <CUTab value="general">General</CUTab>
+    <CUTab value="tokens">Tokens</CUTab>
+  </CUTabList>
+  <CUTabPanel value="general">...</CUTabPanel>
+  <CUTabPanel value="tokens" mountMode="lazy">...</CUTabPanel>
+</CUTabs>
+
+// 3. CUPinnableTabBar — ピン留め × N + 未ピン追従プレビュー × 1 + 閉じる（Swift 版と同型）
+const tabs = createPinnableTabState({ pinnedIDs: ['a.ts'], previewID: 'b.ts' })
+<CUPinnableTabBar
+  items={tabs.orderedIDs().map((id) => ({ id, title: id, isPinned: tabs.isPinned(id) }))}
+  activeID={tabs.activeID()}
+  onSelect={tabs.focus}
+  onTogglePin={tabs.togglePin}
+  onPin={tabs.pin}
+  onClose={tabs.close}
+/>
+```
+
 > **note**: v0.18 で `data-size` / `data-padding` / `data-elevation` attribute も 5 tier 統一 (`s/m/l`)。 token と attribute の **convention drift は完全解消**。
 
 ## A11y — `prefers-reduced-motion` 完全対応 (v0.15+)
