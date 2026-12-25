@@ -14,8 +14,11 @@ import type {
 } from './types'
 import { wsLink } from './ws-link'
 
-/** Default WebSocket endpoint for Editor Link. */
+/** Default WebSocket endpoint for Editor Link (`vp daemon` sacred port `:32000`). */
 export const DEFAULT_LINK_URL = 'ws://127.0.0.1:32000/link'
+
+/** Dedicated standalone `creo-inspector` EmbeddedHub endpoint (`:32010`). */
+export const FALLBACK_LINK_URL = 'ws://127.0.0.1:32010/link'
 
 /** Wire protocol version sent in `hello`. */
 export const LINK_VERSION = 1
@@ -179,7 +182,7 @@ export interface LinkOptions {
   app?: string
   surface?: string
   transport?: LinkTransport
-  url?: string
+  url?: string | readonly string[]
   picking?: LinkPickingBridge
   tree?: LinkTreeBridge
   themeTarget?: LinkThemeStyleTarget
@@ -286,7 +289,7 @@ function generateSurfaceId(): string {
 
 /** Connects host state to a LinkTransport (returns cleanup). Inbound set/mode are applied without echoing back. */
 export function installLink(host: EditorHost, opts: LinkOptions = {}): () => void {
-  const transport = opts.transport ?? wsLink(opts.url ?? DEFAULT_LINK_URL)
+  const transport = opts.transport ?? wsLink(opts.url ?? [DEFAULT_LINK_URL, FALLBACK_LINK_URL])
   const app = opts.app ?? defaultAppName()
   const surface = opts.surface ?? generateSurfaceId()
 

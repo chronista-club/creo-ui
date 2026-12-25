@@ -29,7 +29,7 @@ pub use deck::{
     derive_default_deck_kdl, derive_default_deck_spec, resolve_deck_accent_hex, sanitize_deck_stem,
 };
 pub use ui::{
-    ExternalLaneBinder, ExternalTargetCandidate, ExternalTargetKind, ExternalTargetSelectCallback,
-    HardwareToggleCallback, InspectorPane, InspectorPaneConfig, InspectorView,
-    can_open_target_picker,
+    ExternalLaneBinder, ExternalLeaseAction, ExternalLeaseFollow, ExternalTargetCandidate,
+    ExternalTargetKind, ExternalTargetSelectCallback, HardwareToggleCallback, InspectorPane,
+    InspectorPaneConfig, InspectorView, can_open_target_picker,
 };
