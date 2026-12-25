@@ -1,6 +1,6 @@
 {
   "name": "@chronista-club/creo-ui-icons",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "creo-ui — Iconify-based icon adapter for SolidJS web apps. Universal semantic registry with curated 9-set Iconify lineup (mingcute/iconoir/ph/svg-spinners/codicon/simple-icons/flagpack/noto/bi).",
   "type": "module",
   "main": "./dist/index.js",

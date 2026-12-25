@@ -5,6 +5,34 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## Solid Controls 拡充・editor-host 契約補強・Inspector `:32010` 分離 & LNX 双方向追従 (2026-12-26) — web v0.39.0 / editor-host v0.17.0 / layout v0.5.0 / icons v0.3.0
+
+> **web `0.39.0`** / **editor-host `0.17.0`** / **layout `0.5.0`** / **icons `0.3.0`** を release。`rust` (`0.15.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) はコード・生成値の変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`)・`packages/vision` も全 4 マイルストーンの変更を含め `main` へ昇格。
+
+- **web (`@chronista-club/creo-ui` 0.39.0)**:
+  - **`@chronista-club/creo-ui/controls` 拡充 (R11)**:
+    - **`CUTabs`**（Compound + `items` 両対応・横/縦 `orientation`・`keep-mounted` / `lazy` / `unmount` `mountMode`・`automatic` / `manual` `activationMode`・WAI-ARIA 自動結線・roving `tabindex`）を追加 (#287)。
+    - **`CUPinnableTabBar` + `createPinnableTabState`**（Swift `CUPinnableTabBar` 同型の 3 不変条件・ダブルクリックによるピン昇格・中クリック閉じる・兄弟 `<button>` DOM 構造）を追加 (#287)。
+    - **`CUDialog`**（native `<dialog>` `showModal()` 同期・トリガーへの自動フォーカス復帰 `restoreFocus`・Controlled `Esc` 保護・backdrop 座標ガード・ARIA 自動結線）を追加 (#288)。
+    - **`CUToast` + `CUToastRegion` + `createToaster`**（Portal 描画・severity 別 `role="status" | "alert"`・ホバー／フォーカス中タイマー一時停止＆残り時間再開・同一 ID in-place 更新・`maxToasts` 退避）を追加 (#288)。
+  - **`<CUButton>` 補強 (R08)**: `as` / `href` / `<button>` のポリモーフィック型推論と、`disabled` / `loading` 時の click・`Enter` / `Space` 発火抑止ガードを強化 (#286)。
+  - `.cu-wrap` を `packages/core/src/utilities.css` へ正式収録し、12 テーマ・全 12 パッケージ公開台帳を同期 (#289)。
+- **editor-host (`@chronista-club/creo-ui-editor-host` 0.17.0)**:
+  - **複数 owner 所有権管理 (R03)**: 互換な共有 field ID へのトークン参照カウント、世代安全な冪等 `release()`、`undefined` を含む retain 値復元、および非互換メタデータの atomic `throw` 拒否を実装 (#290)。
+  - **`signalTarget` 双方向リアクティブ同期 (R05)**: `App Signal ⇄ Binder ⇄ EditorHost ⇄ Editor Link / exportSnapshot` を二重通知・無限ループ無しに単方向データフローとして統合 (#290)。
+  - **値クランプ・検証・例外観測 (R06)**: `setValue` および `localStorage` 復元時の `min..max` クランプ・`select` 選択肢／型検証、`Target.set` 例外発生時の rollback（嘘の mirror 防止）、および `EditorWriteResult` / `host.onIssue` (`EditorIssue`) 観測 API を追加 (#290)。
+  - **Editor Link `:32000 → :32010` ゼロ遅延自動フォールバック**: `FALLBACK_LINK_URL` (`ws://127.0.0.1:32010/link`) と `wsLink(url | urls, opts)` 候補フォールバックを公開し、`vp daemon` (`:32000`) 未起動時は単体 `creo-inspector` (`:32010`) へ遅延ゼロで接続・再接続時は `:32000` 最優先へ自動復帰するように改善 (#291)。
+- **layout (`@chronista-club/creo-ui-layout` 0.5.0)**:
+  - **`<PaneStage>` 補強 (R10)**: `pane.id` キー固定によるレイアウト変形時の DOM / input state 維持、非表示ペインの `inert` + フォーカス退避、float ドラッグ時のフォーム部品誤発火防止（`[data-pane-drag-handle]` / `[data-pane-no-drag]`）、および `pointercancel` / `blur` 解放を追加 (#286)。
+  - `solid-js` / `@solidjs/web` の `peerDependenciesMeta` を optional 化し、Solid 非依存環境での純計算レイアウトコア単独利用を保証 (#289)。
+- **icons (`@chronista-club/creo-ui-icons` 0.3.0)**:
+  - **`<CreoIcon>` 属性透過 (R19)**: 標準 HTML / ARIA / イベント属性および `ref` の透過転送と、装飾アイコン既定（`aria-hidden="true"`）・意味付きアイコン（`aria-label` 等指定時の `role="img"`）自動切替を実装 (#286)。
+- **Inspector / GPUI / Swift / Vision / CI 基盤**:
+  - **単体 `creo-inspector` ポート完全分離 & 外部 LNX Lease 双方向追従 (`packages/inspector`, `packages/gpui`)**: `:32000` を `vp daemon` 専用聖域として空け、単体 `EmbeddedHub` を `:32010` 専用化＋3 秒周期の `:32000` 自動合流へ刷新。`ExternalLeaseFollow` により外部 LNX（`lnx` CLI/MCP・`LnxCreare`・他アプリ `Quiesce`）からの Inspect 機材 Lease 付与・解除に `[● Live]` と `InspectRack` 展開／`1U` 折畳みが双方向自動追従 (#291)。
+  - **Swift `CreoUI` watchOS 対応維持 (`packages/swift`)**: `CreoMenu.swift` の `#if !os(watchOS)` ガードと 4 SDK（`macOS` / `iOS` / `tvOS` / `watchOS`）`ci:swift` 型検査を追加 (#286)。
+  - **`packages/vision` 競合保護 (R17)**: 非同期 `start()` 中の `stop()` / `unmount` カメラストリーム確実解放と `VisionErrorKind` (`'permission' | 'unavailable' | 'runtime'`) 分離を実装 (#286)。
+  - **`check-docs-drift.ts` 検査拡大 (R21)**: `README.md` / `docs/guide/*.md` / `packages/*/README.md` のコードブロック内 `.cu-*` / `--color-*` トークン検査を追加 (#289)。
+
 ## 空間・文字スケール改定・`--radius-scale`・Foundations 全13ページ刷新 (2026-12-25) — web v0.38.0 / editor-host v0.16.0 / rust v0.15.0
 
 > **web `0.38.0`** / **editor-host `0.16.0`** / **rust `0.15.0`** を release。`icons` (`0.2.0`) / `layout` (`0.4.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) は変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`) も新トークン生成値を反映して `main` へ昇格。
