@@ -19,7 +19,7 @@
      1. ローカル上書き: `~/.config/creo/decks/<app>.kdl`（＋任意 `<app>.luau`）— 保存すると即座に反映され、構文エラー時は直前の正常 Deck を維持してエラーを表示します。
      2. App 同梱 Deck: `SurfaceOutbound::Deck` / `InspectorPane::set_bundled_deck(...)`（各 256 KiB 上限）を使用します。
      3. 自動構成（`AutoDerived`）: 未定義アプリも `.controls()` からそのまま動作します。Rack 内 `[⚙]` → **`KDL を書き出す`** で 1 クリック雛形生成（Eject）ができます。
-   - **8 スロット境界パディング**: KDL の各 `page` は 8 スロット（`BANK_SIZE = 8`）境界に自動整列され、Page 1 の空き席に Page 2 が混ざりません。
+   - **8 スロット境界パディング & 無制限ページ (`page ... lcd="..." accent="..."`)**: KDL の各 `page` は 8 スロット（`BANK_SIZE = 8`）境界に自動整列され、UI 表示用 `label` と実機 ROTO 12 文字 ASCII 用 `lcd`・状態色 `accent` を分離して 5〜32+ ページまで無制限に定義できます。
    - **サンドボックス Luau**: `apply(control_id, val, app)` で 1 つの仮想マクロノブから複数の実 App フィールドを駆動可能です。Review 差分は常に実 App フィールドの変更差分から算出されます。
 3. **Layer 3 — `InspectorPane` & 物理機材（LNX 経由）**
    - **最上部 ROOT 固定**: `CreoRack`（`InspectRack`: `ROTO-CONTROL` ⇄ `AKAI LPD8`）が `InspectorPane` の `up_stack` 最上部に固定され、タブ切替やスクロールでも流れません。
@@ -27,10 +27,9 @@
      - **`[● Live / ○ Idle]`（One-Tap Live Sync & LNX 双方向パッチベイ追従）**: ON で `EditorMode::On`＋未起動の `GearBridge` を全経路自動起動（`hardware_toggle_handler(true)`）し、`ROTO` 優先・次点 `LPD8` の自動 Lease と Rack 自動展開を行います。他アプリ占有時は 1 クリックの **`[引き継ぐ]`** 導線を表示します。OFF で Lease を即時解放して `1U` 折畳みへ戻ります。逆に外部 LNX（`lnx` CLI/MCP や `LnxCreare`）側から Inspect 専用機材の Lease を付与・解除された際にも、`[● Live]` と Rack の展開／折畳みが自動で ON/OFF に追従します。
      - **`[⚙]`（モノクロ Phosphor 設定トグル）**: Rack 筐体内にインライン設定パネルを展開します（VP Hub / LNX ステータス、1 ライナー LNX `CreoSelect::dropdown`、Deck 構成表示 & **`[KDL を書き出す]`**）。独立 `Inspector テーマ` 切替は廃止され、常にホスト Window の `CreoTheme` へ追従します。
      - **`< B1/4 >` & `^`（1U 折畳み）**: バンク移動および 1U 折畳みを行います。0-surface 待機時も `1U` Rack + `[⚙]` が常駐します。
-   - **Rack 直下 1 行タブバー（厳密 1 タブ = 1 バンク）**:
-     - 複数ページ KDL Deck 時は **Deck の各 `page` だけ** がテキストタブとして並び（例: 4 ページ = 4 タブ）、右端に `[🎨 Theme]`（`CreoIconName::Palette`）・`[◎ Pick]`・`[🔍 Search]` を配置します。
-     - 下部タブクリック ⇄ 画面 Rack `< B1/4 >` ⇄ 物理 ROTO 4 バンク / 32 席ノブ操作が **双方向 1:1:1 同期** します（検索・変更済みフィルタ中は全ページ横断を維持します）。
-     - Deck 無し／1 ページのみの場合は従来の `Global | Theme | <components>` タブ構成を維持します。
+   - **GUI 2-Card 構成（`RotoKnobDeck` + `RotoPadStrip`）**:
+     - **UPPER (`RotoKnobDeck`)**: `1U` Faceplate（`[● Live]`・`[⚙]`・`1U` 折畳み）＋ コンテナ幅に応じた可変グリッド（`InspectRackColumns::Auto`: `4×2` / `2×4` / `1×8`）で上部 LCD とロータリーノブ 8 基を表示します。
+     - **LOWER (`RotoPadStrip`)**: **常に横並び 1 行（状態色 LED バー ＋ ページタブ × 8 ＋ `◀/▶` バンク送り）** を表示します。Wide（`1×8`）時は UPPER 8 列の真下に縦列が揃い、狭幅 R-Peek でもタブ一覧を一目で切り替えられます（長押し / ダブルタップで該当ページ一括リセット、直下のスリムバー右端に `[🎨 Theme]`・`[◎ Pick]`・`[🔍 Search]` を配置）。
 
 ---
 
@@ -90,7 +89,7 @@ cargo run --release
 
 | 機材 | 優先順位 / モード | 主な連動 |
 |---|---|---|
-| **ROTO-CONTROL** | Inspect 最優先・`Motorized` | `SETUP 10 ("CREO")` 自動切替・32 席（4 バンク × 8 ノブ）の 14-bit モーター追従・12 文字 ASCII LCD・段付き触感・padding 内角丸 `ValueBar` 連動・別ページノブ回転で画面タブ自動追従 |
+| **ROTO-CONTROL** | Inspect 最優先・`Motorized` | **DAW/MIX モード (`02 0A 07`)** 無停止・Flash 消耗ゼロ投影（既存 MIDI SETUP 消費ゼロ、`MIDI ⇄ MIX` 1 ボタン共存）・無制限 32+ ページ切替（`◀/▶` または Transport `PAGES` / `APPS`）・14-bit モーター＆タッチ追従・12 文字色付き LCD |
 | **AKAI LPD8 mk2** | Inspect 次点（ROTO 不在時は自動選択）・`NonMotorized` | Q-Link 8 ノブ（ソフトテイクオーバー Pickup + padding 内角丸 `ValueBar`）・感圧 RGB パッド（Velocity / Aftertouch `0xA0`/`0xD0` + 56-byte RGB SysEx 連続輝度変調） |
 | **KORG nanoKONTROL2** | Lane 専用（手動選択可）・`NonMotorized` | 8 ノブ（Pickup 方式）・トランスポートボタンによる Editor Mode / Pick / Bank / Reset / Send 制御 |
 
