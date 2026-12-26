@@ -82,3 +82,15 @@ run = "bun run build:icons"
 [tasks."check:icons"]
 description = "Verify shared icon catalog freshness and platform parity"
 run = "bun test scripts/build-icons.test.ts"
+
+[tasks."inspector:app"]
+description = "Build & ad-hoc sign standalone macOS Creo Inspector.app (independent of npm/crates release-tag)"
+run = "bun scripts/bundle-inspector-macos.ts"
+
+[tasks."inspector:install"]
+description = "Build, sign & install Creo Inspector.app into /Applications for Spotlight / Alfred / Raycast"
+run = "bun scripts/bundle-inspector-macos.ts --install"
+
+[tasks."inspector:zip"]
+description = "Build, sign & package CreoInspector-macos-<arch>.zip for standalone app distribution"
+run = "bun scripts/bundle-inspector-macos.ts --zip"
