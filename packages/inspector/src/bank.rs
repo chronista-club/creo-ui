@@ -3449,6 +3449,8 @@ mod tests {
         let single_page = vec![ProjectedDeckPage {
             id: "main".into(),
             label: "Main".into(),
+            lcd: "MAIN".into(),
+            accent: None,
             bank_start: 0,
             bank_count: 1,
             field_ids: vec!["a".into()],
@@ -3475,6 +3477,8 @@ mod tests {
             ProjectedDeckPage {
                 id: "perf".into(),
                 label: "Performance".into(),
+                lcd: "PERFORMANCE".into(),
+                accent: None,
                 bank_start: 0,
                 bank_count: 1,
                 field_ids: vec!["f1".into()],
@@ -3482,6 +3486,8 @@ mod tests {
             ProjectedDeckPage {
                 id: "shell".into(),
                 label: "Shell & Layout".into(),
+                lcd: "SHELL LAYOUT".into(),
+                accent: None,
                 bank_start: 1,
                 bank_count: 1,
                 field_ids: vec!["f2".into()],
@@ -3489,6 +3495,8 @@ mod tests {
             ProjectedDeckPage {
                 id: "sidebar".into(),
                 label: "Sidebar · Chat".into(),
+                lcd: "SIDEBAR CHAT".into(),
+                accent: None,
                 bank_start: 2,
                 bank_count: 1,
                 field_ids: vec!["f3".into()],
@@ -3496,6 +3504,8 @@ mod tests {
             ProjectedDeckPage {
                 id: "rhythm".into(),
                 label: "Rhythm & Ambient".into(),
+                lcd: "RHYTHM".into(),
+                accent: None,
                 bank_start: 3,
                 bank_count: 1,
                 field_ids: vec!["f4".into()],

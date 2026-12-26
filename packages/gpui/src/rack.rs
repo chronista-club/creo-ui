@@ -1349,14 +1349,194 @@ impl InspectRackVariant {
     }
 }
 
-/// Column geometry for [`InspectRackVariant::Roto`].
+/// Column geometry for [`InspectRackVariant::Roto`] and [`RotoKnobDeck`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InspectRackColumns {
-    /// `2 rows × 4 columns` (compact fit for `~328px` vertical R-Peek).
+    /// Automatically adapts to the actual container width:
+    /// `< 268px` → [`Self::Grid4x2`], `268..600px` → [`Self::Grid2x4`], `>= 600px` → [`Self::Row1x8`].
     #[default]
+    Auto,
+    /// `4 rows × 2 columns` (extra-large touchable knobs for ultra-narrow vertical panels `< 268px`).
+    Grid4x2,
+    /// `2 rows × 4 columns` (compact fit for `~328px` vertical R-Peek).
     Grid2x4,
-    /// `1 row × 8 columns` (matches physical ROTO-CONTROL 1:1 in wide / bottom Peeks).
+    /// `1 row × 8 columns` (matches physical ROTO-CONTROL 1:1 in wide / bottom Peeks and aligns 1:1 above [`RotoPadStrip`]).
     Row1x8,
+}
+
+impl InspectRackColumns {
+    /// Resolve [`Self::Auto`] into a concrete `Grid4x2`, `Grid2x4`, or `Row1x8` bucket for `width_px`.
+    #[must_use]
+    pub fn resolve_for_width(self, width_px: f32) -> Self {
+        match self {
+            Self::Auto => {
+                if !width_px.is_finite() || width_px <= 0.0 {
+                    Self::Grid2x4
+                } else if width_px < 268.0 {
+                    Self::Grid4x2
+                } else if width_px < 600.0 {
+                    Self::Grid2x4
+                } else {
+                    Self::Row1x8
+                }
+            }
+            concrete => concrete,
+        }
+    }
+}
+
+/// Illumination state of a lower [`RotoPadStrip`] RGB state button (`mem_1CiPvesGWoxA8a36wbaYPp`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PadLedState {
+    #[default]
+    Off,
+    /// Occupied inactive page / tab (subtle accent LED bar & readable ground label).
+    Dim,
+    /// Currently active page / tab (full accent LED bar & figure-emphasized surface).
+    Lit,
+    /// Inactive page / tab containing modified values or attention state.
+    Alert,
+}
+
+/// Single slot (`1..=8`) in [`RotoPadStrip`] (LOWER 1-row state button + tab strip).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RotoPadSlotSpec {
+    pub slot: u8,
+    pub occupied: bool,
+    /// UI display label (supports full UTF-8 / Japanese or English Title Case, e.g. `"Lane"`).
+    pub label: SharedString,
+    /// 12-char ASCII hardware LCD label (e.g. `"LANE"`).
+    pub lcd_label: SharedString,
+    pub accent: Rgb,
+    pub led_state: PadLedState,
+    pub active: bool,
+}
+
+impl RotoPadSlotSpec {
+    #[must_use]
+    pub fn empty(slot: u8) -> Self {
+        Self {
+            slot: slot.clamp(1, 8),
+            occupied: false,
+            label: SharedString::from(""),
+            lcd_label: SharedString::from(""),
+            accent: tokens::COLOR_TEXT_TERTIARY,
+            led_state: PadLedState::Off,
+            active: false,
+        }
+    }
+
+    #[must_use]
+    pub fn occupied(
+        slot: u8,
+        label: impl Into<SharedString>,
+        lcd_label: impl AsRef<str>,
+        accent: Rgb,
+        led_state: PadLedState,
+        active: bool,
+    ) -> Self {
+        let short = normalize_short_ascii_12(lcd_label.as_ref())
+            .unwrap_or_else(|| format!("PAD {}", slot.clamp(1, 8)));
+        Self {
+            slot: slot.clamp(1, 8),
+            occupied: true,
+            label: label.into(),
+            lcd_label: SharedString::from(short),
+            accent,
+            led_state,
+            active,
+        }
+    }
+}
+
+#[derive(Default)]
+struct RackAutoColumnsCache(std::collections::HashMap<ElementId, InspectRackColumns>);
+impl gpui::Global for RackAutoColumnsCache {}
+
+/// Zero-visual-footprint width probe storing the container's measured logical width bucket in a GPUI
+/// global cache and triggering a single `window.refresh()` only when [`InspectRackColumns::Auto`] crosses a bucket.
+struct RackAutoColumnsProbeElement {
+    id: ElementId,
+    chosen_bucket: InspectRackColumns,
+}
+
+impl Element for RackAutoColumnsProbeElement {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let mut style = Style::default();
+        style.size.width = relative(1.0).into();
+        style.size.height = px(0.0).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let measured_w = f32::from(bounds.size.width);
+        if measured_w.is_finite() && measured_w > 1.0 {
+            let next_bucket = InspectRackColumns::Auto.resolve_for_width(measured_w);
+            if next_bucket != self.chosen_bucket {
+                cx.default_global::<RackAutoColumnsCache>()
+                    .0
+                    .insert(self.id.clone(), next_bucket);
+                window.refresh();
+            }
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        _prepaint: &mut Self::PrepaintState,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) {
+    }
+}
+
+fn resolve_responsive_columns(
+    id: &ElementId,
+    requested: InspectRackColumns,
+    cx: &App,
+) -> (InspectRackColumns, Option<RackAutoColumnsProbeElement>) {
+    if requested != InspectRackColumns::Auto {
+        return (requested, None);
+    }
+    let probe_id: ElementId = (id.clone(), SharedString::from("auto-cols-probe")).into();
+    let current = cx
+        .try_global::<RackAutoColumnsCache>()
+        .and_then(|c| c.0.get(&probe_id).copied())
+        .unwrap_or(InspectRackColumns::Grid2x4);
+    let probe = RackAutoColumnsProbeElement {
+        id: probe_id,
+        chosen_bucket: current,
+    };
+    (current, Some(probe))
 }
 
 /// Pad numbering order for [`InspectRackVariant::Lpd8`]'s `2×4` RGB pad bank.
@@ -1866,6 +2046,8 @@ fn render_interactive_rotary_knob(
 fn render_roto_slot_capsule(
     base_id: &ElementId,
     spec: &InspectSlotSpec,
+    include_inline_button: bool,
+    knob_diameter_px: f32,
     theme: &CreoTheme,
     mono: gpui::Font,
     on_knob: Option<InspectKnobHandler>,
@@ -1967,7 +2149,7 @@ fn render_roto_slot_capsule(
         )
             .into(),
         SharedString::from(format!("ROTO Knob {slot}: {}", spec.lcd_label)),
-        34.0,
+        knob_diameter_px,
         spec.occupied,
         spec.norm,
         spec.center_detent,
@@ -1978,72 +2160,86 @@ fn render_roto_slot_capsule(
         knob_cb,
     );
 
-    // 3. Bottom: Paired RGB Illuminated Push-Button (unified inside the slot capsule!)
-    let btn_bg = if !spec.occupied {
-        to_rgba(theme.surface_bg_subtle).alpha(0.35)
-    } else if spec.button_active {
-        accent_rgba.alpha(0.88)
-    } else {
-        accent_rgba.alpha(0.16)
-    };
-    let btn_fg = if !spec.occupied {
-        to_rgba(theme.text_tertiary).alpha(0.35)
-    } else if spec.button_active {
-        on_solid_fill(spec.accent)
-    } else {
-        to_rgba(theme.text_secondary)
-    };
-    let btn_border = if !spec.occupied {
-        to_rgba(theme.surface_border_subtle).alpha(0.4)
-    } else if spec.button_active {
-        accent_rgba
-    } else {
-        accent_rgba.alpha(0.42)
-    };
-    let btn_caption = spec.button_label.clone().unwrap_or_else(|| {
-        if !spec.occupied {
-            SharedString::from("")
-        } else {
-            SharedString::from(format!("B{slot}"))
-        }
-    });
-
-    let mut rgb_btn = div()
-        .id((
-            base_id.clone(),
-            SharedString::from(format!("roto-btn-{slot}")),
-        ))
-        .role(Role::Button)
-        .aria_label(SharedString::from(format!(
-            "ROTO Button {slot}: {}",
-            spec.lcd_label
-        )))
+    let mut controls_col = div()
         .w_full()
-        .h(logical_px(17.0))
-        .rounded(logical_px(3.5))
-        .bg(btn_bg)
-        .border_1()
-        .border_color(btn_border)
+        .px(logical_px(4.0))
+        .py(logical_px(if include_inline_button { 4.0 } else { 6.0 }))
         .flex()
+        .flex_col()
         .items_center()
-        .justify_center()
-        .font(mono)
-        .text_size(logical_px(8.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(btn_fg)
-        .child(btn_caption);
+        .gap(logical_px(4.0))
+        .child(knob_el);
 
-    if spec.occupied
-        && let Some(bcb) = on_btn
-    {
-        rgb_btn = rgb_btn
-            .cursor_pointer()
-            .when(!spec.button_active, move |d| {
-                d.hover(move |s| s.bg(hover_bg))
-            })
-            .on_click(move |_ev, win, cx| {
-                bcb(&slot, win, cx);
-            });
+    if include_inline_button {
+        // 3. Optional inline RGB Push-Button (used by legacy single-card `InspectRack`;
+        //    2-Card `RotoKnobDeck` separates buttons/tabs into LOWER `RotoPadStrip`).
+        let btn_bg = if !spec.occupied {
+            to_rgba(theme.surface_bg_subtle).alpha(0.35)
+        } else if spec.button_active {
+            accent_rgba.alpha(0.88)
+        } else {
+            accent_rgba.alpha(0.16)
+        };
+        let btn_fg = if !spec.occupied {
+            to_rgba(theme.text_tertiary).alpha(0.35)
+        } else if spec.button_active {
+            on_solid_fill(spec.accent)
+        } else {
+            to_rgba(theme.text_secondary)
+        };
+        let btn_border = if !spec.occupied {
+            to_rgba(theme.surface_border_subtle).alpha(0.4)
+        } else if spec.button_active {
+            accent_rgba
+        } else {
+            accent_rgba.alpha(0.42)
+        };
+        let btn_caption = spec.button_label.clone().unwrap_or_else(|| {
+            if !spec.occupied {
+                SharedString::from("")
+            } else {
+                SharedString::from(format!("B{slot}"))
+            }
+        });
+
+        let mut rgb_btn = div()
+            .id((
+                base_id.clone(),
+                SharedString::from(format!("roto-btn-{slot}")),
+            ))
+            .role(Role::Button)
+            .aria_label(SharedString::from(format!(
+                "ROTO Button {slot}: {}",
+                spec.lcd_label
+            )))
+            .w_full()
+            .h(logical_px(17.0))
+            .rounded(logical_px(3.5))
+            .bg(btn_bg)
+            .border_1()
+            .border_color(btn_border)
+            .flex()
+            .items_center()
+            .justify_center()
+            .font(mono)
+            .text_size(logical_px(8.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(btn_fg)
+            .child(btn_caption);
+
+        if spec.occupied
+            && let Some(bcb) = on_btn
+        {
+            rgb_btn = rgb_btn
+                .cursor_pointer()
+                .when(!spec.button_active, move |d| {
+                    d.hover(move |s| s.bg(hover_bg))
+                })
+                .on_click(move |_ev, win, cx| {
+                    bcb(&slot, win, cx);
+                });
+        }
+        controls_col = controls_col.child(rgb_btn);
     }
 
     let mut capsule = div()
@@ -2061,18 +2257,7 @@ fn render_roto_slot_capsule(
         .flex_col()
         .items_center()
         .child(lcd)
-        .child(
-            div()
-                .w_full()
-                .px(logical_px(4.0))
-                .py(logical_px(4.0))
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(logical_px(4.0))
-                .child(knob_el)
-                .child(rgb_btn),
-        );
+        .child(controls_col);
 
     if spec.occupied
         && let Some(hcb) = on_hover
@@ -2533,53 +2718,23 @@ impl RenderOnce for InspectRack {
             return unit;
         }
 
+        let (resolved_cols, auto_probe) = resolve_responsive_columns(&self.id, self.columns, cx);
+        if let Some(probe) = auto_probe {
+            unit = unit.child(probe);
+        }
+
         let body = match self.variant {
-            InspectRackVariant::Roto => match self.columns {
-                InspectRackColumns::Row1x8 => {
-                    let mut row = div()
-                        .w_full()
-                        .p(logical_px(6.0))
-                        .flex()
-                        .items_stretch()
-                        .gap(logical_px(5.0));
-                    for spec in &self.slots {
-                        row = row.child(render_roto_slot_capsule(
-                            &self.id,
-                            spec,
-                            &theme,
-                            mono.clone(),
-                            self.on_knob_change.clone(),
-                            self.on_slot_button.clone(),
-                            self.on_slot_hover.clone(),
-                        ));
-                    }
-                    row
-                }
-                InspectRackColumns::Grid2x4 => {
-                    let mut grid = div()
-                        .w_full()
-                        .p(logical_px(6.0))
-                        .flex()
-                        .flex_col()
-                        .gap(logical_px(5.0));
-                    for chunk in [&self.slots[0..4], &self.slots[4..8]] {
-                        let mut row = div().w_full().flex().items_stretch().gap(logical_px(5.0));
-                        for spec in chunk {
-                            row = row.child(render_roto_slot_capsule(
-                                &self.id,
-                                spec,
-                                &theme,
-                                mono.clone(),
-                                self.on_knob_change.clone(),
-                                self.on_slot_button.clone(),
-                                self.on_slot_hover.clone(),
-                            ));
-                        }
-                        grid = grid.child(row);
-                    }
-                    grid
-                }
-            },
+            InspectRackVariant::Roto => render_roto_slots_grid(
+                &self.id,
+                &self.slots,
+                resolved_cols,
+                true,
+                &theme,
+                mono,
+                self.on_knob_change,
+                self.on_slot_button,
+                self.on_slot_hover,
+            ),
             InspectRackVariant::Lpd8 => render_lpd8_body(
                 &self.id,
                 &self.slots,
@@ -2595,6 +2750,701 @@ impl RenderOnce for InspectRack {
 
         unit = unit.child(body);
         unit
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_roto_slots_grid(
+    base_id: &ElementId,
+    slots: &[InspectSlotSpec; CREO_RACK_SLOT_COUNT],
+    columns: InspectRackColumns,
+    include_inline_button: bool,
+    theme: &CreoTheme,
+    mono: gpui::Font,
+    on_knob: Option<InspectKnobHandler>,
+    on_btn: Option<InspectButtonHandler>,
+    on_hover: Option<InspectHoverHandler>,
+) -> Div {
+    match columns.resolve_for_width(328.0) {
+        InspectRackColumns::Row1x8 => {
+            let mut row = div()
+                .w_full()
+                .p(logical_px(6.0))
+                .flex()
+                .items_stretch()
+                .gap(logical_px(5.0));
+            for spec in slots {
+                row = row.child(render_roto_slot_capsule(
+                    base_id,
+                    spec,
+                    include_inline_button,
+                    34.0,
+                    theme,
+                    mono.clone(),
+                    on_knob.clone(),
+                    on_btn.clone(),
+                    on_hover.clone(),
+                ));
+            }
+            row
+        }
+        InspectRackColumns::Grid4x2 => {
+            let mut grid = div()
+                .w_full()
+                .p(logical_px(6.0))
+                .flex()
+                .flex_col()
+                .gap(logical_px(5.0));
+            for chunk in [&slots[0..2], &slots[2..4], &slots[4..6], &slots[6..8]] {
+                let mut row = div().w_full().flex().items_stretch().gap(logical_px(5.0));
+                for spec in chunk {
+                    row = row.child(render_roto_slot_capsule(
+                        base_id,
+                        spec,
+                        include_inline_button,
+                        38.0,
+                        theme,
+                        mono.clone(),
+                        on_knob.clone(),
+                        on_btn.clone(),
+                        on_hover.clone(),
+                    ));
+                }
+                grid = grid.child(row);
+            }
+            grid
+        }
+        InspectRackColumns::Grid2x4 | InspectRackColumns::Auto => {
+            let mut grid = div()
+                .w_full()
+                .p(logical_px(6.0))
+                .flex()
+                .flex_col()
+                .gap(logical_px(5.0));
+            for chunk in [&slots[0..4], &slots[4..8]] {
+                let mut row = div().w_full().flex().items_stretch().gap(logical_px(5.0));
+                for spec in chunk {
+                    row = row.child(render_roto_slot_capsule(
+                        base_id,
+                        spec,
+                        include_inline_button,
+                        36.0,
+                        theme,
+                        mono.clone(),
+                        on_knob.clone(),
+                        on_btn.clone(),
+                        on_hover.clone(),
+                    ));
+                }
+                grid = grid.child(row);
+            }
+            grid
+        }
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// GUI 2-Card Separation (`mem_1CiPvesGWoxA8a36wbaYPp` / `mem_1CiPynmu8UM5Tt1V8K589D`):
+//   UPPER Card: `RotoKnobDeck` (1U Faceplate + responsive `4×2` / `2×4` / `1×8` Knob & Upper-LCD grid)
+//   LOWER Card: `RotoPadStrip` (Always 1-row horizontal 8-slot state button / page tab strip + `◀/▶`)
+// ──────────────────────────────────────────────────────────────────────────────
+
+type PadPressEdgeHandler = Rc<dyn Fn(&(u8, bool), &mut Window, &mut App) + 'static>;
+
+/// UPPER Card of the 2-Card ROTO Virtual Control Machine (`mem_1CiPynmu8UM5Tt1V8K589D`):
+/// renders the `1U` [`RackFaceplate`] (`[● Live]` / `[⚙]` / `1U` fold) and 8 `[Upper LCD + Motorized Knob]`
+/// capsules in a container-width-adaptive grid (`Auto`: `4×2` / `2×4` / `1×8`).
+#[derive(IntoElement)]
+pub struct RotoKnobDeck {
+    id: ElementId,
+    columns: InspectRackColumns,
+    title: Option<SharedString>,
+    role_label: Option<SharedString>,
+    link_state: RackLinkState,
+    bank_index: usize,
+    bank_count: usize,
+    folded: bool,
+    settings_open: bool,
+    settings_panel: Option<AnyElement>,
+    live_toggle: Option<(bool, FoldToggleHandler)>,
+    slots: [InspectSlotSpec; CREO_RACK_SLOT_COUNT],
+    on_knob_change: Option<InspectKnobHandler>,
+    on_slot_hover: Option<InspectHoverHandler>,
+    on_step_bank: Option<BankStepHandler>,
+    on_toggle_settings: Option<FoldToggleHandler>,
+    on_toggle_fold: Option<FoldToggleHandler>,
+    on_switch_variant: Option<VariantSwitchHandler>,
+}
+
+impl RotoKnobDeck {
+    #[must_use]
+    pub fn new(
+        id: impl Into<ElementId>,
+        slots: impl IntoIterator<Item = InspectSlotSpec>,
+    ) -> Self {
+        let mut arr = std::array::from_fn(|i| InspectSlotSpec::empty((i + 1) as u8));
+        for (idx, mut spec) in slots.into_iter().take(CREO_RACK_SLOT_COUNT).enumerate() {
+            spec.slot = (idx + 1) as u8;
+            arr[idx] = spec;
+        }
+        Self {
+            id: id.into(),
+            columns: InspectRackColumns::Auto,
+            title: None,
+            role_label: Some(SharedString::from("INSPECT")),
+            link_state: RackLinkState::Virtual,
+            bank_index: 0,
+            bank_count: 1,
+            folded: false,
+            settings_open: false,
+            settings_panel: None,
+            live_toggle: None,
+            slots: arr,
+            on_knob_change: None,
+            on_slot_hover: None,
+            on_step_bank: None,
+            on_toggle_settings: None,
+            on_toggle_fold: None,
+            on_switch_variant: None,
+        }
+    }
+
+    #[must_use]
+    pub const fn columns(mut self, columns: InspectRackColumns) -> Self {
+        self.columns = columns;
+        self
+    }
+
+    #[must_use]
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        let s: SharedString = title.into();
+        if !s.is_empty() {
+            self.title = Some(s);
+        }
+        self
+    }
+
+    #[must_use]
+    pub fn role_label(mut self, role: impl Into<SharedString>) -> Self {
+        let s: SharedString = role.into();
+        self.role_label = (!s.is_empty()).then_some(s);
+        self
+    }
+
+    #[must_use]
+    pub fn link_state(mut self, state: RackLinkState) -> Self {
+        self.link_state = state;
+        self
+    }
+
+    #[must_use]
+    pub fn bank(mut self, bank_index: usize, bank_count: usize) -> Self {
+        self.bank_index = bank_index;
+        self.bank_count = bank_count.max(1);
+        self
+    }
+
+    #[must_use]
+    pub const fn folded(mut self, folded: bool) -> Self {
+        self.folded = folded;
+        self
+    }
+
+    #[must_use]
+    pub const fn settings_open(mut self, open: bool) -> Self {
+        self.settings_open = open;
+        self
+    }
+
+    #[must_use]
+    pub fn settings_panel(mut self, panel: impl IntoElement) -> Self {
+        self.settings_panel = Some(panel.into_any_element());
+        self
+    }
+
+    #[must_use]
+    pub fn live_toggle(
+        mut self,
+        is_live: bool,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.live_toggle = Some((is_live, Rc::new(handler)));
+        self
+    }
+
+    #[must_use]
+    pub fn on_knob_change(
+        mut self,
+        handler: impl Fn(&(u8, f64), &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_knob_change = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_slot_hover(
+        mut self,
+        handler: impl Fn(&(u8, bool), &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_slot_hover = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_step_bank(mut self, handler: impl Fn(&i32, &mut Window, &mut App) + 'static) -> Self {
+        self.on_step_bank = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_toggle_settings(
+        mut self,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_toggle_settings = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_toggle_fold(
+        mut self,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_toggle_fold = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_switch_variant(
+        mut self,
+        handler: impl Fn(&InspectRackVariant, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_switch_variant = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for RotoKnobDeck {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.creo_theme_for_window(window);
+        let mono = cx.resolve_creo_mono_font();
+        let title = self
+            .title
+            .unwrap_or_else(|| SharedString::from("ROTO-CONTROL"));
+
+        let activity_dots: Vec<Option<Rgb>> = if self.slots.iter().any(|s| s.occupied) {
+            self.slots
+                .iter()
+                .map(|s| {
+                    if s.occupied && (s.modified || s.button_active || s.touch_active) {
+                        Some(s.accent)
+                    } else if s.occupied {
+                        Some(Rgb::with_alpha(s.accent.r, s.accent.g, s.accent.b, 96))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let mut faceplate =
+            RackFaceplate::new((self.id.clone(), SharedString::from("faceplate")), title)
+                .icon(CreoIconName::Sliders)
+                .role_label(self.role_label)
+                .link_state(self.link_state)
+                .bank(self.bank_index, self.bank_count)
+                .folded(self.folded)
+                .settings_open(self.settings_open)
+                .activity_dots(activity_dots);
+
+        if let Some(step_cb) = self.on_step_bank {
+            faceplate = faceplate.on_step_bank(move |d, win, cx| step_cb(d, win, cx));
+        }
+        if let Some((is_live, live_cb)) = self.live_toggle {
+            faceplate = faceplate.live_toggle(is_live, move |next, win, cx| live_cb(next, win, cx));
+        }
+        if let Some(settings_cb) = self.on_toggle_settings {
+            faceplate =
+                faceplate.on_toggle_settings(move |open, win, cx| settings_cb(open, win, cx));
+        }
+        if let Some(fold_cb) = self.on_toggle_fold {
+            faceplate = faceplate.on_toggle_fold(move |f, win, cx| fold_cb(f, win, cx));
+        }
+        if let Some(sw_cb) = self.on_switch_variant {
+            faceplate = faceplate.switch_action("⇄ LPD8", move |win, cx| {
+                sw_cb(&InspectRackVariant::Lpd8, win, cx);
+            });
+        }
+
+        let mut unit = apply_creo_ui_font(
+            div()
+                .id(self.id.clone())
+                .w_full()
+                .min_w_0()
+                .rounded(logical_px(tokens::RADIUS_S))
+                .overflow_hidden()
+                .bg(to_rgba(theme.surface_bg_base))
+                .border_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .flex()
+                .flex_col()
+                .child(faceplate),
+            window,
+            cx,
+        );
+
+        if self.settings_open
+            && let Some(panel) = self.settings_panel
+        {
+            unit = unit.child(
+                div()
+                    .w_full()
+                    .bg(to_rgba(theme.surface_bg_subtle).alpha(0.65))
+                    .when(!self.folded, |d| {
+                        d.border_b_1()
+                            .border_color(to_rgba(theme.surface_border_subtle))
+                    })
+                    .child(panel),
+            );
+        }
+
+        if self.folded {
+            return unit;
+        }
+
+        let (resolved_cols, auto_probe) = resolve_responsive_columns(&self.id, self.columns, cx);
+        if let Some(probe) = auto_probe {
+            unit = unit.child(probe);
+        }
+
+        unit.child(render_roto_slots_grid(
+            &self.id,
+            &self.slots,
+            resolved_cols,
+            false,
+            &theme,
+            mono,
+            self.on_knob_change,
+            None,
+            self.on_slot_hover,
+        ))
+    }
+}
+
+/// LOWER Card of the 2-Card ROTO Virtual Control Machine (`mem_1CiPynmu8UM5Tt1V8K589D`):
+/// **always renders a 1-row horizontal 8-slot state button / tab strip** (`◀` + 8 slots + `▶`).
+/// When `RotoKnobDeck` is in `Row1x8` wide layout (and `window_count == 1`), its 8 columns align
+/// pixel-for-pixel directly below the 8 upper knob columns.
+#[derive(IntoElement)]
+pub struct RotoPadStrip {
+    id: ElementId,
+    slots: [RotoPadSlotSpec; CREO_RACK_SLOT_COUNT],
+    window_index: usize,
+    window_count: usize,
+    on_pad_click: Option<InspectButtonHandler>,
+    on_pad_button: Option<PadPressEdgeHandler>,
+    on_step_window: Option<BankStepHandler>,
+}
+
+impl RotoPadStrip {
+    #[must_use]
+    pub fn new(
+        id: impl Into<ElementId>,
+        slots: impl IntoIterator<Item = RotoPadSlotSpec>,
+    ) -> Self {
+        let mut arr = std::array::from_fn(|i| RotoPadSlotSpec::empty((i + 1) as u8));
+        for (idx, mut spec) in slots.into_iter().take(CREO_RACK_SLOT_COUNT).enumerate() {
+            spec.slot = (idx + 1) as u8;
+            arr[idx] = spec;
+        }
+        Self {
+            id: id.into(),
+            slots: arr,
+            window_index: 0,
+            window_count: 1,
+            on_pad_click: None,
+            on_pad_button: None,
+            on_step_window: None,
+        }
+    }
+
+    #[must_use]
+    pub fn window(mut self, window_index: usize, window_count: usize) -> Self {
+        self.window_index = window_index;
+        self.window_count = window_count.max(1);
+        self
+    }
+
+    #[must_use]
+    pub fn on_pad_click(
+        mut self,
+        handler: impl Fn(&u8, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_pad_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// Receive raw `Press` (`true`) and `Release` (`false`) edges for `Tap / DoubleTap / Hold` gesture tracking.
+    #[must_use]
+    pub fn on_pad_button(
+        mut self,
+        handler: impl Fn(&(u8, bool), &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_pad_button = Some(Rc::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn on_step_window(
+        mut self,
+        handler: impl Fn(&i32, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_step_window = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for RotoPadStrip {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.creo_theme_for_window(window);
+        let mono = cx.resolve_creo_mono_font();
+        let hover_bg = to_rgba(theme.surface_bg_emphasis);
+
+        let occupied_count = self.slots.iter().filter(|s| s.occupied).count();
+        // When `window_count == 1` and all 8 columns are rendered, keep all 8 equal-width columns so Wide `Row1x8`
+        // aligns 1:1 with `RotoKnobDeck` above; if fewer than 8 tabs exist (e.g. 5 pages: Layout..Lane), still
+        // render all 8 physical slots (unoccupied slots appear as quiet hardware blank caps) so the 8-column
+        // hardware geometry never shifts!
+        let _ = occupied_count;
+
+        let mut row = div()
+            .w_full()
+            .min_w_0()
+            .flex()
+            .items_stretch()
+            .gap(logical_px(5.0));
+
+        if self.window_count > 1 {
+            let can_prev = self.window_index > 0;
+            let step_prev = self.on_step_window.clone();
+            let mut prev_btn = div()
+                .id((self.id.clone(), SharedString::from("pad-win-prev")))
+                .role(Role::Button)
+                .aria_label("前のページバンク (◀)")
+                .w(logical_px(20.0))
+                .flex_shrink_0()
+                .rounded(logical_px(4.5))
+                .bg(to_rgba(theme.surface_surface))
+                .border_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    CreoIcon::new(CreoIconName::ChevronLeft)
+                        .size(CreoIconSize::Xs)
+                        .color(to_rgba(theme.text_secondary)),
+                );
+            if can_prev && let Some(cb) = step_prev {
+                prev_btn = prev_btn
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_bg))
+                    .on_click(move |_ev, win, cx| cb(&-1, win, cx));
+            } else {
+                prev_btn = prev_btn.opacity(0.35);
+            }
+            row = row.child(prev_btn);
+        }
+
+        for spec in &self.slots {
+            let slot = spec.slot;
+            let acc = to_rgba(spec.accent);
+
+            let (led_bar_color, cell_bg, cell_border, label_fg, label_weight) = if !spec.occupied {
+                (
+                    to_rgba(theme.surface_border_subtle).alpha(0.30),
+                    to_rgba(theme.surface_bg_subtle).alpha(0.28),
+                    to_rgba(theme.surface_border_subtle).alpha(0.38),
+                    to_rgba(theme.text_tertiary).alpha(0.35),
+                    FontWeight::NORMAL,
+                )
+            } else {
+                match spec.led_state {
+                    PadLedState::Lit => (
+                        acc,
+                        acc.alpha(0.18),
+                        acc.alpha(0.85),
+                        to_rgba(theme.text_primary),
+                        FontWeight::SEMIBOLD,
+                    ),
+                    PadLedState::Alert => (
+                        acc.alpha(0.92),
+                        to_rgba(theme.surface_surface),
+                        acc.alpha(0.55),
+                        to_rgba(theme.text_primary),
+                        FontWeight::MEDIUM,
+                    ),
+                    PadLedState::Dim => (
+                        acc.alpha(0.38),
+                        to_rgba(theme.surface_surface),
+                        to_rgba(theme.surface_border_subtle),
+                        to_rgba(theme.text_secondary),
+                        FontWeight::MEDIUM,
+                    ),
+                    PadLedState::Off => (
+                        to_rgba(theme.surface_border_subtle).alpha(0.45),
+                        to_rgba(theme.surface_surface),
+                        to_rgba(theme.surface_border_subtle),
+                        to_rgba(theme.text_tertiary),
+                        FontWeight::NORMAL,
+                    ),
+                }
+            };
+
+            let display_text = if !spec.occupied {
+                SharedString::from("·")
+            } else if !spec.label.is_empty() {
+                spec.label.clone()
+            } else {
+                spec.lcd_label.clone()
+            };
+
+            let mut cell = div()
+                .id((
+                    self.id.clone(),
+                    SharedString::from(format!("roto-pad-{slot}")),
+                ))
+                .role(Role::Tab)
+                .aria_label(if spec.occupied {
+                    SharedString::from(format!("Pad {slot}: {}", display_text))
+                } else {
+                    SharedString::from(format!("Pad {slot}: 空き"))
+                })
+                .flex_1()
+                .min_w_0()
+                .h(logical_px(30.0))
+                .rounded(logical_px(5.0))
+                .overflow_hidden()
+                .bg(cell_bg)
+                .border_1()
+                .border_color(cell_border)
+                .px(logical_px(3.5))
+                .pt(logical_px(3.0))
+                .pb(logical_px(3.0))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_between()
+                .gap(logical_px(2.0))
+                .child(
+                    div()
+                        .w_full()
+                        .h(logical_px(2.5))
+                        .rounded(logical_px(tokens::RADIUS_FULL))
+                        .bg(led_bar_color),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .text_center()
+                        .truncate()
+                        .when(!spec.occupied, |d| d.font(mono.clone()))
+                        .text_size(logical_px(10.0))
+                        .font_weight(label_weight)
+                        .text_color(label_fg)
+                        .child(display_text),
+                );
+
+            if spec.occupied {
+                if self.on_pad_click.is_some() || self.on_pad_button.is_some() {
+                    cell = cell.cursor_pointer().when(!spec.active, move |d| {
+                        d.hover(move |s| s.bg(hover_bg))
+                    });
+                }
+                if let Some(edge_cb) = self.on_pad_button.clone() {
+                    let edge_up = Rc::clone(&edge_cb);
+                    cell = cell
+                        .on_mouse_down(MouseButton::Left, move |_ev, win, cx| {
+                            edge_cb(&(slot, true), win, cx);
+                        })
+                        .on_mouse_up(MouseButton::Left, move |_ev, win, cx| {
+                            edge_up(&(slot, false), win, cx);
+                        });
+                }
+                if let Some(click_cb) = self.on_pad_click.clone() {
+                    cell = cell.on_click(move |_ev, win, cx| {
+                        click_cb(&slot, win, cx);
+                    });
+                }
+            }
+
+            row = row.child(cell);
+        }
+
+        if self.window_count > 1 {
+            let can_next = self.window_index + 1 < self.window_count;
+            let step_next = self.on_step_window;
+            let mut next_btn = div()
+                .id((self.id.clone(), SharedString::from("pad-win-next")))
+                .role(Role::Button)
+                .aria_label("次のページバンク (▶)")
+                .w(logical_px(20.0))
+                .flex_shrink_0()
+                .rounded(logical_px(4.5))
+                .bg(to_rgba(theme.surface_surface))
+                .border_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    CreoIcon::new(CreoIconName::ChevronRight)
+                        .size(CreoIconSize::Xs)
+                        .color(to_rgba(theme.text_secondary)),
+                );
+            if can_next && let Some(cb) = step_next {
+                next_btn = next_btn
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover_bg))
+                    .on_click(move |_ev, win, cx| cb(&1, win, cx));
+            } else {
+                next_btn = next_btn.opacity(0.35);
+            }
+            row = row
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .px(logical_px(2.0))
+                        .flex()
+                        .items_center()
+                        .font(mono)
+                        .text_size(logical_px(9.0))
+                        .text_color(to_rgba(theme.text_tertiary))
+                        .child(SharedString::from(format!(
+                            "{}/{}",
+                            self.window_index + 1,
+                            self.window_count
+                        ))),
+                )
+                .child(next_btn);
+        }
+
+        apply_creo_ui_font(
+            div()
+                .id(self.id)
+                .w_full()
+                .min_w_0()
+                .p(logical_px(6.0))
+                .rounded(logical_px(tokens::RADIUS_S))
+                .bg(to_rgba(theme.surface_bg_base))
+                .border_1()
+                .border_color(to_rgba(theme.surface_border_subtle))
+                .child(row),
+            window,
+            cx,
+        )
     }
 }
 
@@ -3669,5 +4519,40 @@ mod tests {
             RackLinkState::linked_with("SETUP 10").badge_text().as_ref(),
             "LINKED · SETUP 10"
         );
+    }
+
+    #[test]
+    fn auto_columns_and_roto_pad_slot_spec_adapt_across_peek_widths() {
+        assert_eq!(
+            InspectRackColumns::Auto.resolve_for_width(220.0),
+            InspectRackColumns::Grid4x2
+        );
+        assert_eq!(
+            InspectRackColumns::Auto.resolve_for_width(328.0),
+            InspectRackColumns::Grid2x4
+        );
+        assert_eq!(
+            InspectRackColumns::Auto.resolve_for_width(680.0),
+            InspectRackColumns::Row1x8
+        );
+        assert_eq!(
+            InspectRackColumns::Grid2x4.resolve_for_width(900.0),
+            InspectRackColumns::Grid2x4
+        );
+
+        let pad = RotoPadSlotSpec::occupied(
+            5,
+            "Lane",
+            "LANE",
+            Rgb::new(90, 178, 255),
+            PadLedState::Lit,
+            true,
+        );
+        assert_eq!(pad.slot, 5);
+        assert!(pad.occupied);
+        assert_eq!(pad.label.as_ref(), "Lane");
+        assert_eq!(pad.lcd_label.as_ref(), "LANE");
+        assert_eq!(pad.led_state, PadLedState::Lit);
+        assert!(pad.active);
     }
 }

@@ -26,11 +26,11 @@ use creo_ui_gpui::{
     CreoPillSize, CreoPillVariant, CreoRack, CreoScrollList, CreoSelect, CreoSlider,
     CreoSliderHardwareCue, CreoSliderTrackGradient, CreoSpatialExt, CreoSwitch, CreoSwitchSize,
     CreoThemeGlobal, CreoTitlebar, CreoTitlebarButton, DeckDirection, InspectRack,
-    InspectRackColumns, InspectRackVariant, PeekAxis, PresenceDot, PresenceState, RackLinkState,
-    RackOrientation, SliderSpec, SurfacePadding, WindowFloatRestore, WindowThemeOverride,
-    deck_direction, enter_window_mini_float, exit_window_mini_float, logical_px,
-    readable_brand_text, set_window_always_on_top, supports_window_always_on_top,
-    supports_window_mini_float, to_rgba, tokens,
+    InspectRackColumns, InspectRackVariant, InspectSlotSpec, PeekAxis, PresenceDot, PresenceState,
+    RackLinkState, RackOrientation, RotoKnobDeck, RotoPadStrip, SliderSpec, SurfacePadding,
+    WindowFloatRestore, WindowThemeOverride, deck_direction, enter_window_mini_float,
+    exit_window_mini_float, logical_px, readable_brand_text, set_window_always_on_top,
+    supports_window_always_on_top, supports_window_mini_float, to_rgba, tokens,
 };
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
@@ -61,6 +61,10 @@ use crate::{
     theme_designer::{
         ThemeDesignerState, ThemeStudioStep, compact_oklch_label, repo_root_for_protocol_dir,
     },
+    vcm::{
+        LowerPadSlot, LowerPadTarget, PadGesture, RotoMixColumnSpec, RotoSurfaceSnapshot, VcmLevel,
+        VirtualControlMachine,
+    },
 };
 
 const MINI_FLOAT_WIDTH_PX: f64 = 320.0;
@@ -74,13 +78,12 @@ const EXTERNAL_LANE_BIND_TTL: Duration = Duration::from_secs(60);
 #[cfg(feature = "midi-io")]
 use crate::{
     bank::{
-        LnxGearSelectEntry, ROTO_SEAT_COUNT, build_lnx_gear_select_model,
-        build_roto_seat_specs_from_slots, build_roto_target_norms_from_slots,
-        detect_inspect_rack_variant, find_peer_held_inspect_gear,
-        resolve_auto_inspect_rack_variant,
+        LnxGearSelectEntry, build_lnx_gear_select_model, detect_inspect_rack_variant,
+        find_peer_held_inspect_gear, resolve_auto_inspect_rack_variant,
     },
     gear_bridge::{GearBridgeHandle, GearBridgeSnapshot, GearHardwareEvent, GearUiCommand},
     luau::{ScriptAction, ScriptEditorState},
+    vcm::RotoMixInputEvent,
 };
 
 /// Category of a host-injected inspection target candidate (e.g. running VP lane Local URLs).
@@ -391,6 +394,8 @@ pub struct InspectorPane {
     inspect_rack_variant_manual: bool,
     inspect_rack_columns: InspectRackColumns,
     inspect_rack_role_label: SharedString,
+    vcm: VirtualControlMachine,
+    pad_hold_task: Option<Task<()>>,
     standby_live: bool,
     external_lease_follow: ExternalLeaseFollow,
     last_live_sync_active: Option<bool>,
@@ -526,8 +531,10 @@ impl InspectorPane {
             inspect_rack_folded: !initial_any_live,
             inspect_rack_variant: InspectRackVariant::Roto,
             inspect_rack_variant_manual: false,
-            inspect_rack_columns: InspectRackColumns::Grid2x4,
+            inspect_rack_columns: InspectRackColumns::Auto,
             inspect_rack_role_label: SharedString::from("INSPECT"),
+            vcm: VirtualControlMachine::default(),
+            pad_hold_task: None,
             standby_live: false,
             external_lease_follow: ExternalLeaseFollow::default(),
             last_live_sync_active: Some(initial_any_live),
@@ -920,13 +927,9 @@ impl InspectorPane {
     }
 
     #[cfg(feature = "midi-io")]
-    fn sync_roto_hardware_page(&self, bank_index: usize) {
-        if let Ok(page) = u8::try_from(bank_index)
-            && page < crate::gear_bridge::ROTO_MAX_PAGES
-            && let Some(gear) = &self.gear
-        {
-            let _ = gear.cmd_tx.send(GearUiCommand::SelectRotoPage { page });
-        }
+    fn sync_roto_hardware_page(&self, _bank_index: usize) {
+        // ROTO DAW/MIX (`02 0A 07`) projects unlimited pages directly from `RotoSurfaceSnapshot`
+        // via `push_hardware_projection` without a 4-page MIDI setup ceiling.
     }
 
     fn sync_live_gear_state(&mut self, live: bool) {
@@ -2000,7 +2003,7 @@ impl InspectorPane {
                     && detect_inspect_rack_variant(&g.gear_id, &g.profile_id) == Some(target)
             }) {
                 return if held.is_roto_native {
-                    RackLinkState::linked_with("SETUP 10")
+                    RackLinkState::linked_with("MIX")
                 } else {
                     RackLinkState::linked()
                 };
@@ -2217,6 +2220,99 @@ impl InspectorPane {
                 }
                 _ => {}
             },
+            GearHardwareEvent::RotoMix(mix_ev) => match mix_ev {
+                RotoMixInputEvent::ProtocolHandshake | RotoMixInputEvent::ModeReady => {}
+                RotoMixInputEvent::KnobTurn { slot, norm } => {
+                    if self.vcm.level() != VcmLevel::Controls {
+                        return;
+                    }
+                    if self.theme_designer.active {
+                        if let Some(readout) =
+                            self.theme_designer.apply_hardware_knob_norm(slot, norm)
+                        {
+                            self.last_live_readout = Some(readout);
+                            self.sync_theme_live_preview(cx);
+                            cx.notify();
+                        }
+                        return;
+                    }
+                    self.dispatch_action(
+                        InspectorAction::ControlInput {
+                            slot,
+                            norm,
+                            motor_mode: MotorMode::Motorized,
+                        },
+                        cx,
+                    );
+                }
+                RotoMixInputEvent::KnobTouch { slot, pressed } => {
+                    if pressed {
+                        self.pulse_causal_slot(slot, cx);
+                    }
+                    self.dispatch_action(InspectorAction::ControlTouch { slot, pressed }, cx);
+                }
+                RotoMixInputEvent::TrackButton { slot, pressed } => {
+                    self.handle_pad_button_edge(slot, pressed, true, cx);
+                }
+                RotoMixInputEvent::TransportPress { index } => match index {
+                    0 => {
+                        self.vcm.toggle_level(VcmLevel::Pages);
+                        cx.notify();
+                    }
+                    1 => {
+                        self.vcm.toggle_level(VcmLevel::Apps);
+                        cx.notify();
+                    }
+                    2 => self.dispatch_action(InspectorAction::TogglePick, cx),
+                    3 => self.dispatch_action(InspectorAction::ToggleMode, cx),
+                    4 => {
+                        let next_theme = !self.theme_designer.active;
+                        if next_theme {
+                            self.theme_designer.active = true;
+                            self.vcm.set_level(VcmLevel::Controls);
+                            self.sync_theme_live_preview(cx);
+                            self.inspect_rack_folded = true;
+                        } else {
+                            self.set_theme_designer_active(false);
+                        }
+                        cx.notify();
+                    }
+                    5 => {
+                        if self.theme_designer.active {
+                            self.theme_designer.current_overrides_mut().clear_all();
+                            self.sync_theme_live_preview(cx);
+                            cx.notify();
+                        } else {
+                            self.dispatch_action(InspectorAction::ResetAll, cx);
+                        }
+                    }
+                    6 => {
+                        self.vcm.set_level(VcmLevel::Controls);
+                        self.dispatch_action(InspectorAction::StepScope(1), cx);
+                    }
+                    7 => self.dispatch_action(InspectorAction::CommitReview, cx),
+                    _ => {}
+                },
+                RotoMixInputEvent::StepArrow { delta } => match self.vcm.level() {
+                    VcmLevel::Controls => {
+                        self.dispatch_action(InspectorAction::StepBank(delta), cx);
+                    }
+                    VcmLevel::Pages => {
+                        let total = self.compute_vcm_snapshot_for_active().total_pages;
+                        if self.vcm.step_page_window(delta, total) {
+                            cx.notify();
+                        }
+                    }
+                    VcmLevel::Apps => {
+                        if self
+                            .vcm
+                            .step_app_window(delta, self.hub_snap.surfaces.len())
+                        {
+                            cx.notify();
+                        }
+                    }
+                },
+            },
         }
     }
 
@@ -2241,14 +2337,404 @@ impl InspectorPane {
         self.push_hardware_projection();
     }
 
+    fn compute_vcm_snapshot_for_active(&mut self) -> RotoSurfaceSnapshot {
+        if self.theme_designer.active {
+            let seats = self.theme_designer.build_roto_seat_specs();
+            let targets = self.theme_designer.build_roto_target_norms();
+            let mut hw_cols: [RotoMixColumnSpec; BANK_SIZE] =
+                std::array::from_fn(|_| RotoMixColumnSpec::empty());
+            let mut upper_slots: [InspectSlotSpec; BANK_SIZE] =
+                std::array::from_fn(|i| InspectSlotSpec::empty((i + 1) as u8));
+            for seat in seats {
+                let idx = seat.seat as usize;
+                if idx < BANK_SIZE {
+                    let norm = targets[idx].unwrap_or(0.0);
+                    upper_slots[idx] = InspectSlotSpec::occupied(
+                        (idx + 1) as u8,
+                        &seat.name,
+                        format!("{:.0}%", norm * 100.0),
+                        norm,
+                    );
+                    hw_cols[idx] = RotoMixColumnSpec {
+                        occupied: true,
+                        lcd_ascii_12: seat.name,
+                        color_index: seat.color.min(82),
+                        motor_norm: Some(norm),
+                        button_lit: false,
+                    };
+                }
+            }
+            let mut snap = RotoSurfaceSnapshot::empty();
+            snap.level = VcmLevel::Controls;
+            snap.live_active = self.is_live_sync_active();
+            snap.theme_active = true;
+            snap.hardware_columns = hw_cols;
+            for (i, s) in upper_slots.into_iter().enumerate() {
+                snap.upper[i].inspect_slot = s;
+            }
+            return snap;
+        }
+
+        let any_held = self.any_gear_held();
+        let motorized = self.active_motor_mode() == MotorMode::Motorized;
+        let Some(raw_surf) = self.current_surface() else {
+            let mut empty = RotoSurfaceSnapshot::empty();
+            empty.live_active = self.is_live_sync_active();
+            return empty;
+        };
+        let proj = self.decks.project_surface(&raw_surf);
+        self.active_deck_error = proj.source.error;
+        let surf = &proj.snapshot;
+        let (b_idx, browsing_tree, current_scope, rack_slots) = {
+            let tab_state = self.tabs_core.state_mut(&surf.surface);
+            let slots = tab_state.knob_slots(
+                surf,
+                proj.global_bank_slots.as_deref(),
+                &proj.node_bank_slots,
+            );
+            let slice = tab_state.bank.active_bank_slots(&slots);
+            tab_state.bank.sync_bank_option_slots(&slice, surf);
+            let b_idx = tab_state.bank.clamped_bank_index(slots.len());
+            let (rack_slots, _, _) = build_inspect_rack_slots_with_touch(
+                &slice,
+                surf,
+                &tab_state.bank.pickup,
+                &tab_state.bank.pad_touch,
+                &tab_state.bank.pad_touch_active,
+                any_held,
+                motorized,
+            );
+            (
+                b_idx,
+                tab_state.browsing_tree,
+                tab_state.bank.tab,
+                rack_slots,
+            )
+        };
+        let fallback_tabs = build_parallel_scope_tabs_for_deck(
+            surf,
+            current_scope,
+            browsing_tree,
+            false,
+            &proj.global_pages,
+            b_idx,
+        );
+        let modified_ids: Vec<String> = surf
+            .fields
+            .iter()
+            .filter(|f| field_is_modified(f, surf.values.get(&f.id)))
+            .map(|f| f.id.clone())
+            .collect();
+        let has_changes = !collect_review_changes(&raw_surf).is_empty();
+        let live_active = self.is_live_sync_active();
+        let surfaces = self.hub_snap.surfaces.clone();
+        self.vcm.project_snapshot(
+            &surfaces,
+            Some(surf.surface.as_str()),
+            &rack_slots,
+            &proj.global_pages,
+            &fallback_tabs,
+            b_idx,
+            &modified_ids,
+            live_active,
+            surf.picking,
+            false,
+            has_changes,
+        )
+    }
+
+    fn handle_pad_button_edge(
+        &mut self,
+        slot: usize,
+        pressed: bool,
+        from_hardware: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if slot >= BANK_SIZE {
+            return;
+        }
+        let now = Instant::now();
+        let gesture_opt = self.vcm.gestures.on_button(slot, pressed, now);
+        if pressed {
+            self.schedule_pad_hold_timer(from_hardware, cx);
+        }
+        if let Some(gesture) = gesture_opt {
+            self.apply_pad_gesture(slot, gesture, from_hardware, cx);
+        }
+    }
+
+    fn schedule_pad_hold_timer(&mut self, from_hardware: bool, cx: &mut Context<Self>) {
+        let Some(deadline) = self.vcm.gestures.next_hold_deadline() else {
+            return;
+        };
+        let wait = deadline.saturating_duration_since(Instant::now());
+        self.pad_hold_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = this.update(cx, |pane, cx| {
+                let fired = pane.vcm.gestures.poll_holds(Instant::now());
+                for (slot_idx, gesture) in fired {
+                    pane.apply_pad_gesture(slot_idx, gesture, from_hardware, cx);
+                }
+                if pane.vcm.gestures.next_hold_deadline().is_some() {
+                    pane.schedule_pad_hold_timer(from_hardware, cx);
+                } else {
+                    pane.pad_hold_task = None;
+                }
+            });
+        }));
+    }
+
+    fn apply_pad_gesture(
+        &mut self,
+        slot: usize,
+        gesture: PadGesture,
+        from_hardware: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if from_hardware {
+            match self.vcm.level() {
+                VcmLevel::Controls => {
+                    match gesture {
+                        PadGesture::Tap => {
+                            if !self.theme_designer.active {
+                                self.press_inspect_slot_button(slot, cx);
+                            }
+                        }
+                        PadGesture::DoubleTap | PadGesture::Hold => {
+                            if let Some(raw) = self.current_surface() {
+                                let proj = self.decks.project_surface(&raw);
+                                let fid_opt = {
+                                    let st = self.tabs_core.state_mut(&raw.surface);
+                                    let slots = st.knob_slots(
+                                        &proj.snapshot,
+                                        proj.global_bank_slots.as_deref(),
+                                        &proj.node_bank_slots,
+                                    );
+                                    let slice = st.bank.active_bank_slots(&slots);
+                                    slice.get(slot).copied().flatten().map(|f| f.id.clone())
+                                };
+                                if let Some(fid) = fid_opt {
+                                    self.pulse_causal_slot(slot, cx);
+                                    self.dispatch_deck_reset(&raw.surface, Some(&fid), cx);
+                                }
+                            }
+                        }
+                    }
+                    return;
+                }
+                VcmLevel::Apps => {
+                    if let Some(target_surf) = self
+                        .vcm
+                        .app_surface_at(&self.hub_snap.surfaces, slot)
+                        .map(str::to_owned)
+                    {
+                        self.vcm.set_level(VcmLevel::Controls);
+                        self.switch_to_surface(target_surf, cx);
+                    }
+                    return;
+                }
+                VcmLevel::Pages => {}
+            }
+        }
+
+        let snap = self.compute_vcm_snapshot_for_active();
+        let pad = &snap.lower[slot];
+        if !pad.occupied {
+            return;
+        }
+        let target = pad.target.clone();
+        let was_active = pad.active;
+        if from_hardware {
+            self.vcm.set_level(VcmLevel::Controls);
+        }
+        let Some(surf_id) = self.active_surface_id() else {
+            return;
+        };
+
+        match (&target, gesture) {
+            (LowerPadTarget::DeckPage { page_index, .. }, PadGesture::Hold) => {
+                self.reset_deck_page_fields(&surf_id, *page_index, cx);
+            }
+            (LowerPadTarget::DeckPage { page_index, .. }, PadGesture::DoubleTap) if was_active => {
+                self.reset_deck_page_fields(&surf_id, *page_index, cx);
+            }
+            _ => {
+                self.activate_lower_pad_target(&surf_id, target, cx);
+            }
+        }
+    }
+
+    fn reset_deck_page_fields(
+        &mut self,
+        surf_id: &str,
+        page_index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(raw) = self
+            .hub_snap
+            .surfaces
+            .iter()
+            .find(|s| s.surface == surf_id)
+            .cloned()
+        else {
+            return;
+        };
+        let proj = self.decks.project_surface(&raw);
+        if let Some(page) = proj.global_pages.get(page_index) {
+            let fids = page.field_ids.clone();
+            for fid in fids {
+                self.dispatch_deck_reset(surf_id, Some(&fid), cx);
+            }
+        }
+    }
+
+    fn activate_lower_pad_target(
+        &mut self,
+        surf_id: &str,
+        target: LowerPadTarget,
+        cx: &mut Context<Self>,
+    ) {
+        let picking_now = self
+            .hub_snap
+            .surfaces
+            .iter()
+            .find(|s| s.surface == surf_id)
+            .is_some_and(|s| s.picking);
+        match target {
+            LowerPadTarget::Empty => {}
+            LowerPadTarget::AppSurface { surface_id } => {
+                self.vcm.set_level(VcmLevel::Controls);
+                self.switch_to_surface(surface_id, cx);
+            }
+            LowerPadTarget::ScopeTheme => {
+                self.theme_designer.active = true;
+                self.vcm.set_level(VcmLevel::Controls);
+                self.sync_theme_live_preview(cx);
+                self.inspect_rack_folded = true;
+                cx.notify();
+            }
+            LowerPadTarget::DeckPage {
+                page_index,
+                bank_start,
+            } => {
+                self.set_theme_designer_active(false);
+                self.vcm.set_level(VcmLevel::Controls);
+                self.clear_causal_highlights();
+                let (prev_tab, prev_bank) = {
+                    let st = self.tabs_core.state_mut(surf_id);
+                    (st.bank.tab, st.bank.bank_index)
+                };
+                let (target_bank, slots_len) = if let Some(raw) = self.current_surface() {
+                    let proj = self.decks.project_surface(&raw);
+                    self.active_deck_error = proj.source.error;
+                    let resolved_bank = proj
+                        .global_pages
+                        .get(page_index)
+                        .map_or(bank_start, |p| p.bank_start);
+                    let st = self.tabs_core.state_mut(surf_id);
+                    st.set_tab(InspectorTab::Global);
+                    let len = st
+                        .knob_slots(
+                            &proj.snapshot,
+                            proj.global_bank_slots.as_deref(),
+                            &proj.node_bank_slots,
+                        )
+                        .len();
+                    (resolved_bank, len)
+                } else {
+                    let st = self.tabs_core.state_mut(surf_id);
+                    st.set_tab(InspectorTab::Global);
+                    (bank_start, 0)
+                };
+                let next_bank = {
+                    let st = self.tabs_core.state_mut(surf_id);
+                    st.bank.set_bank_index(target_bank, slots_len);
+                    if picking_now {
+                        st.pick_cancelled_locally = true;
+                    }
+                    st.bank.bank_index
+                };
+                if picking_now {
+                    self.send_surface_cmd(surf_id, SurfaceInbound::Pick { active: false });
+                }
+                if prev_tab != InspectorTab::Global || next_bank != prev_bank {
+                    self.last_deck_dir = deck_direction(Some(prev_bank), next_bank);
+                    self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
+                }
+                #[cfg(feature = "midi-io")]
+                self.push_hardware_projection();
+                cx.notify();
+            }
+            LowerPadTarget::ScopeGlobal => {
+                self.set_theme_designer_active(false);
+                self.vcm.set_level(VcmLevel::Controls);
+                self.clear_causal_highlights();
+                let prev_idx = {
+                    let st = self.tabs_core.state_mut(surf_id);
+                    let prev = st.bank.tab.index();
+                    st.set_tab(InspectorTab::Global);
+                    if picking_now {
+                        st.pick_cancelled_locally = true;
+                    }
+                    prev
+                };
+                if prev_idx != 0 {
+                    self.last_deck_dir = deck_direction(Some(prev_idx), 0);
+                    self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
+                }
+                if picking_now {
+                    self.send_surface_cmd(surf_id, SurfaceInbound::Pick { active: false });
+                }
+                #[cfg(feature = "midi-io")]
+                self.push_hardware_projection();
+                cx.notify();
+            }
+            LowerPadTarget::AllComponents => {
+                self.set_theme_designer_active(false);
+                self.vcm.set_level(VcmLevel::Controls);
+                self.clear_causal_highlights();
+                let prev_idx = {
+                    let st = self.tabs_core.state_mut(surf_id);
+                    let prev = st.bank.tab.index();
+                    st.set_tab(InspectorTab::Component);
+                    st.browsing_tree = true;
+                    prev
+                };
+                if prev_idx != 1 {
+                    self.last_deck_dir = deck_direction(Some(prev_idx), 1);
+                    self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
+                }
+                #[cfg(feature = "midi-io")]
+                self.push_hardware_projection();
+                cx.notify();
+            }
+            LowerPadTarget::ComponentNode { node_id } => {
+                self.set_theme_designer_active(false);
+                self.vcm.set_level(VcmLevel::Controls);
+                self.clear_causal_highlights();
+                let st = self.tabs_core.state_mut(surf_id);
+                let prev_idx = st.bank.tab.index();
+                st.set_tab(InspectorTab::Component);
+                st.browsing_tree = false;
+                if prev_idx != 1 {
+                    self.last_deck_dir = deck_direction(Some(prev_idx), 1);
+                    self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
+                }
+                self.send_surface_cmd(surf_id, SurfaceInbound::SelectNode { id: node_id });
+                #[cfg(feature = "midi-io")]
+                self.push_hardware_projection();
+                cx.notify();
+            }
+        }
+    }
+
     #[cfg(feature = "midi-io")]
     fn push_hardware_projection(&mut self) {
         let Some(gear_tx) = self.gear.as_ref().map(|g| g.cmd_tx.clone()) else {
             return;
         };
+        let roto_snapshot = Box::new(self.compute_vcm_snapshot_for_active());
         if self.theme_designer.active {
-            let seats = self.theme_designer.build_roto_seat_specs();
-            let targets = self.theme_designer.build_roto_target_norms();
             let editor_state = ScriptEditorState {
                 open: true,
                 picking: false,
@@ -2266,8 +2752,7 @@ impl InspectorPane {
             };
             let _ = gear_tx.send(GearUiCommand::SyncEditorState {
                 editor: editor_state,
-                roto_seats: seats,
-                roto_targets: Box::new(targets),
+                roto_snapshot,
             });
             return;
         }
@@ -2275,7 +2760,7 @@ impl InspectorPane {
         let any_held = self.any_gear_held();
         let motorized = self.active_motor_mode() == MotorMode::Motorized;
         let surface_opt = self.current_surface();
-        let (editor_state, roto_seats, roto_targets) = if let Some(raw_surf) = &surface_opt {
+        let editor_state = if let Some(raw_surf) = &surface_opt {
             let proj = self.decks.project_surface(raw_surf);
             self.active_deck_error = proj.source.error;
             let surf = &proj.snapshot;
@@ -2310,39 +2795,28 @@ impl InspectorPane {
                 any_held,
                 motorized,
             );
-            let seats = build_roto_seat_specs_from_slots(&slots);
-            let targets = build_roto_target_norms_from_slots(&slots, surf);
-            (
-                ScriptEditorState {
-                    open: surf.mode == EditorMode::On,
-                    picking: surf.picking,
-                    section: Some(tab_state.bank.tab.label().into()),
-                    bank_index: if count == 0 { 0 } else { idx + 1 },
-                    bank_count: count,
-                    has_prev_bank: idx > 0,
-                    has_next_bank: count > 0 && idx + 1 < count,
-                    change_count: changes.len(),
-                    armed_slots,
-                    slot_rgbs,
-                    slot_active,
-                    slot_touches,
-                    slot_touch_active,
-                },
-                seats,
-                Box::new(targets),
-            )
+            ScriptEditorState {
+                open: surf.mode == EditorMode::On,
+                picking: surf.picking,
+                section: Some(tab_state.bank.tab.label().into()),
+                bank_index: if count == 0 { 0 } else { idx + 1 },
+                bank_count: count,
+                has_prev_bank: idx > 0,
+                has_next_bank: count > 0 && idx + 1 < count,
+                change_count: changes.len(),
+                armed_slots,
+                slot_rgbs,
+                slot_active,
+                slot_touches,
+                slot_touch_active,
+            }
         } else {
-            (
-                ScriptEditorState::default(),
-                Vec::new(),
-                Box::new([None; ROTO_SEAT_COUNT]),
-            )
+            ScriptEditorState::default()
         };
 
         let _ = gear_tx.send(GearUiCommand::SyncEditorState {
             editor: editor_state,
-            roto_seats,
-            roto_targets,
+            roto_snapshot,
         });
     }
 
@@ -6186,77 +6660,191 @@ impl Render for InspectorPane {
             None
         };
 
+        let parallel_tabs_for_vcm = build_parallel_scope_tabs_for_deck(
+            &surf,
+            current_scope,
+            browsing_tree,
+            self.theme_designer.active,
+            &proj.global_pages,
+            bank_idx,
+        );
+        let modified_field_ids_now: Vec<String> = surf
+            .fields
+            .iter()
+            .filter(|f| field_is_modified(f, surf.values.get(&f.id)))
+            .map(|f| f.id.clone())
+            .collect();
+        let surfaces_for_vcm = self.hub_snap.surfaces.clone();
+        let vcm_snap = self.vcm.project_snapshot(
+            &surfaces_for_vcm,
+            Some(surf_id.as_str()),
+            &inspect_rack_slots,
+            &proj.global_pages,
+            &parallel_tabs_for_vcm,
+            bank_idx,
+            &modified_field_ids_now,
+            is_live,
+            surf.picking,
+            self.theme_designer.active,
+            change_count > 0,
+        );
+
         if self.show_inspect_rack {
             let link_state = self.inspect_rack_link_state();
             let surf_for_live = surf_id.clone();
-            let mut rack_unit = InspectRack::new(
-                SharedString::from(format!("inspect-rack-{surf_id}")),
-                self.inspect_rack_variant,
-                inspect_rack_slots,
-            )
-            .columns(self.inspect_rack_columns)
-            .role_label(self.inspect_rack_role_label.clone())
-            .link_state(link_state)
-            .bank(bank_idx, bank_count.max(1))
-            .folded(self.inspect_rack_folded)
-            .settings_open(self.latent_drawer_open)
-            .live_toggle(
-                is_live,
-                cx.listener(move |this, next_live: &bool, win, cx| {
-                    this.set_surface_live_mode(&surf_for_live, *next_live, Some(win), cx);
-                }),
-            )
-            .on_toggle_settings(cx.listener(|this, open: &bool, _win, cx| {
-                this.set_rack_settings_open(*open, cx);
-            }))
-            .on_knob_change(
-                cx.listener(|this, (slot_num, next_norm): &(u8, f64), _win, cx| {
-                    let idx = (slot_num.saturating_sub(1)) as usize;
-                    this.apply_virtual_inspect_knob(idx, *next_norm, cx);
-                }),
-            )
-            .on_slot_button(cx.listener(|this, slot_num: &u8, _win, cx| {
-                let idx = (slot_num.saturating_sub(1)) as usize;
-                this.press_inspect_slot_button(idx, cx);
-            }))
-            .on_slot_touch(
-                cx.listener(|this, (slot_num, touch_norm): &(u8, f64), _win, cx| {
-                    let idx = (slot_num.saturating_sub(1)) as usize;
-                    this.set_inspect_slot_touch(idx, *touch_norm, *touch_norm > 0.0, cx);
-                }),
-            )
-            .on_slot_hover(
-                cx.listener(|this, (slot_num, hovered): &(u8, bool), _win, cx| {
-                    let idx = (slot_num.saturating_sub(1)) as usize;
-                    let next = if *hovered {
-                        Some(idx)
-                    } else if this.hovered_rack_slot == Some(idx) {
-                        None
-                    } else {
-                        return;
-                    };
-                    if this.hovered_rack_slot != next {
-                        this.hovered_rack_slot = next;
-                        cx.notify();
-                    }
-                }),
-            )
-            .on_step_bank(cx.listener(|this, delta: &i32, _win, cx| {
-                this.dispatch_action(InspectorAction::StepBank(*delta), cx);
-            }))
-            .on_toggle_fold(cx.listener(|this, folded: &bool, _win, cx| {
-                this.set_inspect_rack_folded(*folded, cx);
-            }))
-            .on_switch_variant(cx.listener(
-                |this, next_var: &InspectRackVariant, _win, cx| {
-                    this.set_inspect_rack_variant(*next_var, cx);
-                },
-            ));
+            let upper_card: AnyElement = match self.inspect_rack_variant {
+                InspectRackVariant::Roto => {
+                    let mut deck_unit = RotoKnobDeck::new(
+                        SharedString::from(format!("roto-knob-deck-{surf_id}")),
+                        inspect_rack_slots,
+                    )
+                    .columns(self.inspect_rack_columns)
+                    .role_label(self.inspect_rack_role_label.clone())
+                    .link_state(link_state)
+                    .bank(bank_idx, bank_count.max(1))
+                    .folded(self.inspect_rack_folded)
+                    .settings_open(self.latent_drawer_open)
+                    .live_toggle(
+                        is_live,
+                        cx.listener(move |this, next_live: &bool, win, cx| {
+                            this.set_surface_live_mode(&surf_for_live, *next_live, Some(win), cx);
+                        }),
+                    )
+                    .on_toggle_settings(cx.listener(|this, open: &bool, _win, cx| {
+                        this.set_rack_settings_open(*open, cx);
+                    }))
+                    .on_knob_change(cx.listener(
+                        |this, (slot_num, next_norm): &(u8, f64), _win, cx| {
+                            let idx = (slot_num.saturating_sub(1)) as usize;
+                            this.apply_virtual_inspect_knob(idx, *next_norm, cx);
+                        },
+                    ))
+                    .on_slot_hover(cx.listener(
+                        |this, (slot_num, hovered): &(u8, bool), _win, cx| {
+                            let idx = (slot_num.saturating_sub(1)) as usize;
+                            let next = if *hovered {
+                                Some(idx)
+                            } else if this.hovered_rack_slot == Some(idx) {
+                                None
+                            } else {
+                                return;
+                            };
+                            if this.hovered_rack_slot != next {
+                                this.hovered_rack_slot = next;
+                                cx.notify();
+                            }
+                        },
+                    ))
+                    .on_step_bank(cx.listener(|this, delta: &i32, _win, cx| {
+                        this.dispatch_action(InspectorAction::StepBank(*delta), cx);
+                    }))
+                    .on_toggle_fold(cx.listener(|this, folded: &bool, _win, cx| {
+                        this.set_inspect_rack_folded(*folded, cx);
+                    }))
+                    .on_switch_variant(cx.listener(
+                        |this, next_var: &InspectRackVariant, _win, cx| {
+                            this.set_inspect_rack_variant(*next_var, cx);
+                        },
+                    ));
 
-            if self.latent_drawer_open {
-                let settings_panel = self.render_rack_settings_panel(window, cx);
-                rack_unit = rack_unit.settings_panel(settings_panel);
-            }
+                    if self.latent_drawer_open {
+                        let settings_panel = self.render_rack_settings_panel(window, cx);
+                        deck_unit = deck_unit.settings_panel(settings_panel);
+                    }
+                    deck_unit.into_any_element()
+                }
+                InspectRackVariant::Lpd8 => {
+                    let mut rack_unit = InspectRack::new(
+                        SharedString::from(format!("inspect-rack-{surf_id}")),
+                        InspectRackVariant::Lpd8,
+                        inspect_rack_slots,
+                    )
+                    .columns(self.inspect_rack_columns)
+                    .role_label(self.inspect_rack_role_label.clone())
+                    .link_state(link_state)
+                    .bank(bank_idx, bank_count.max(1))
+                    .folded(self.inspect_rack_folded)
+                    .settings_open(self.latent_drawer_open)
+                    .live_toggle(
+                        is_live,
+                        cx.listener(move |this, next_live: &bool, win, cx| {
+                            this.set_surface_live_mode(&surf_for_live, *next_live, Some(win), cx);
+                        }),
+                    )
+                    .on_toggle_settings(cx.listener(|this, open: &bool, _win, cx| {
+                        this.set_rack_settings_open(*open, cx);
+                    }))
+                    .on_knob_change(cx.listener(
+                        |this, (slot_num, next_norm): &(u8, f64), _win, cx| {
+                            let idx = (slot_num.saturating_sub(1)) as usize;
+                            this.apply_virtual_inspect_knob(idx, *next_norm, cx);
+                        },
+                    ))
+                    .on_slot_button(cx.listener(|this, slot_num: &u8, _win, cx| {
+                        let idx = (slot_num.saturating_sub(1)) as usize;
+                        this.press_inspect_slot_button(idx, cx);
+                    }))
+                    .on_slot_touch(cx.listener(
+                        |this, (slot_num, touch_norm): &(u8, f64), _win, cx| {
+                            let idx = (slot_num.saturating_sub(1)) as usize;
+                            this.set_inspect_slot_touch(idx, *touch_norm, *touch_norm > 0.0, cx);
+                        },
+                    ))
+                    .on_slot_hover(cx.listener(
+                        |this, (slot_num, hovered): &(u8, bool), _win, cx| {
+                            let idx = (slot_num.saturating_sub(1)) as usize;
+                            let next = if *hovered {
+                                Some(idx)
+                            } else if this.hovered_rack_slot == Some(idx) {
+                                None
+                            } else {
+                                return;
+                            };
+                            if this.hovered_rack_slot != next {
+                                this.hovered_rack_slot = next;
+                                cx.notify();
+                            }
+                        },
+                    ))
+                    .on_step_bank(cx.listener(|this, delta: &i32, _win, cx| {
+                        this.dispatch_action(InspectorAction::StepBank(*delta), cx);
+                    }))
+                    .on_toggle_fold(cx.listener(|this, folded: &bool, _win, cx| {
+                        this.set_inspect_rack_folded(*folded, cx);
+                    }))
+                    .on_switch_variant(cx.listener(
+                        |this, next_var: &InspectRackVariant, _win, cx| {
+                            this.set_inspect_rack_variant(*next_var, cx);
+                        },
+                    ));
+
+                    if self.latent_drawer_open {
+                        let settings_panel = self.render_rack_settings_panel(window, cx);
+                        rack_unit = rack_unit.settings_panel(settings_panel);
+                    }
+                    rack_unit.into_any_element()
+                }
+            };
+
+            let total_lower_pages = vcm_snap.total_pages;
+            let lower_card = RotoPadStrip::new(
+                SharedString::from(format!("roto-pad-strip-{surf_id}")),
+                vcm_snap.lower.iter().map(LowerPadSlot::to_gpui_spec),
+            )
+            .window(vcm_snap.lower_window_index, vcm_snap.lower_window_count)
+            .on_pad_button(
+                cx.listener(|this, (slot_num, pressed): &(u8, bool), _win, cx| {
+                    let idx = (slot_num.saturating_sub(1)) as usize;
+                    this.handle_pad_button_edge(idx, *pressed, false, cx);
+                }),
+            )
+            .on_step_window(cx.listener(move |this, delta: &i32, _win, cx| {
+                if this.vcm.step_page_window(*delta, total_lower_pages) {
+                    #[cfg(feature = "midi-io")]
+                    this.push_hardware_projection();
+                    cx.notify();
+                }
+            }));
 
             #[cfg_attr(not(feature = "midi-io"), allow(unused_mut))]
             let mut rack_bay = div()
@@ -6268,11 +6856,12 @@ impl Render for InspectorPane {
                 .border_color(to_rgba(theme.surface_border_subtle))
                 .flex()
                 .flex_col()
-                .gap(logical_px(6.0))
+                .gap(logical_px(5.0))
                 .child(
                     CreoRack::new(SharedString::from(format!("creo-rack-bay-{surf_id}")))
                         .orientation(RackOrientation::Vertical)
-                        .unit(rack_unit),
+                        .unit(upper_card)
+                        .unit(lower_card),
                 );
 
             // Clear 1-click Takeover CTA when `Live` is ON but a peer app currently holds ROTO / LPD8
@@ -6365,7 +6954,7 @@ impl Render for InspectorPane {
             .items_center()
             .gap(logical_px(2.0))
             .flex_shrink_0();
-        if has_multi_page_deck {
+        if has_multi_page_deck || self.show_inspect_rack {
             tab_actions = tab_actions.child(
                 CreoTitlebarButton::new("ctx-theme-btn", CreoIconName::Palette)
                     .aria_label("テーマ・カラーパレット編集 (Theme)")
@@ -6637,10 +7226,38 @@ impl Render for InspectorPane {
                 })));
         }
 
+        let strip_left: AnyElement = if self.show_inspect_rack {
+            let active_page_title = if self.theme_designer.active {
+                "Theme Studio".to_owned()
+            } else if let Some(sel) = effective_sel {
+                format!(
+                    "部品 › {}",
+                    sel.component_id
+                        .as_deref()
+                        .unwrap_or(sel.target_id.as_str())
+                )
+            } else if let Some(act_pad) = vcm_snap.lower.iter().find(|p| p.occupied && p.active) {
+                format!("{} · {} 項目", act_pad.ui_label, visible_fields.len())
+            } else {
+                format!("Global · {} 項目", visible_fields.len())
+            };
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(logical_px(11.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(to_rgba(theme.text_tertiary))
+                .child(SharedString::from(active_page_title))
+                .into_any_element()
+        } else {
+            tabs_scroll.into_any_element()
+        };
+
         up_stack = up_stack.child(
             div()
                 .w_full()
-                .h(logical_px(30.0))
+                .h(logical_px(28.0))
                 .px(logical_px(10.0))
                 .bg(to_rgba(theme.surface_bg_subtle).alpha(0.35))
                 .border_b_1()
@@ -6649,7 +7266,7 @@ impl Render for InspectorPane {
                 .items_center()
                 .justify_between()
                 .gap(logical_px(6.0))
-                .child(tabs_scroll)
+                .child(strip_left)
                 .child(tab_actions),
         );
 
