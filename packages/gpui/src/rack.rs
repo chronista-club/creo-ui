@@ -638,8 +638,15 @@ impl RenderOnce for RackFaceplate {
             right = right.child(fold_btn);
         }
 
+        let inner_radius = concentric_inner_radius_px(tokens::RADIUS_S, 1.0);
+        let faceplate_box = if is_folded && !self.settings_open {
+            div().rounded(logical_px(inner_radius))
+        } else {
+            div().rounded_t(logical_px(inner_radius))
+        };
+
         apply_creo_ui_font(
-            div()
+            faceplate_box
                 .id(self.id)
                 .w_full()
                 .h(logical_px(CREO_RACK_1U_HEIGHT_PX))
@@ -1349,18 +1356,33 @@ impl InspectRackVariant {
     }
 }
 
+/// Container width below which [`InspectRackColumns::Auto`] switches to [`InspectRackColumns::Grid4x2`].
+pub const INSPECT_RACK_AUTO_NARROW_MAX_PX: f32 = 268.0;
+
+/// Container width at or above which [`InspectRackColumns::Auto`] switches to [`InspectRackColumns::Row1x8`]
+/// (fits widened VP R-Peek drawers `520..=560px` as well as wide / bottom Peeks).
+pub const INSPECT_RACK_AUTO_WIDE_MIN_PX: f32 = 520.0;
+
+/// Concentric inner corner radius (`>= 0`) for a child flush inside an `outer_radius_px` box with `border_px` stroke.
+/// Prevents `~1.9px` rectangular corner protrusion because GPUI `overflow_hidden()` clips only to axis-aligned bounds.
+#[must_use]
+pub(crate) const fn concentric_inner_radius_px(outer_radius_px: f32, border_px: f32) -> f32 {
+    let r = outer_radius_px - border_px;
+    if r > 0.0 { r } else { 0.0 }
+}
+
 /// Column geometry for [`InspectRackVariant::Roto`] and [`RotoKnobDeck`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InspectRackColumns {
     /// Automatically adapts to the actual container width:
-    /// `< 268px` → [`Self::Grid4x2`], `268..600px` → [`Self::Grid2x4`], `>= 600px` → [`Self::Row1x8`].
+    /// `< 268px` → [`Self::Grid4x2`], `268..520px` → [`Self::Grid2x4`], `>= 520px` → [`Self::Row1x8`].
     #[default]
     Auto,
     /// `4 rows × 2 columns` (extra-large touchable knobs for ultra-narrow vertical panels `< 268px`).
     Grid4x2,
-    /// `2 rows × 4 columns` (compact fit for `~328px` vertical R-Peek).
+    /// `2 rows × 4 columns` (compact fit for `320..519px` vertical R-Peek).
     Grid2x4,
-    /// `1 row × 8 columns` (matches physical ROTO-CONTROL 1:1 in wide / bottom Peeks and aligns 1:1 above [`RotoPadStrip`]).
+    /// `1 row × 8 columns` (matches physical ROTO-CONTROL 1:1 in `>= 520px` wide R-Peeks / bottom Peeks and aligns 1:1 above [`RotoPadStrip`]).
     Row1x8,
 }
 
@@ -1372,9 +1394,9 @@ impl InspectRackColumns {
             Self::Auto => {
                 if !width_px.is_finite() || width_px <= 0.0 {
                     Self::Grid2x4
-                } else if width_px < 268.0 {
+                } else if width_px < INSPECT_RACK_AUTO_NARROW_MAX_PX {
                     Self::Grid4x2
-                } else if width_px < 600.0 {
+                } else if width_px < INSPECT_RACK_AUTO_WIDE_MIN_PX {
                     Self::Grid2x4
                 } else {
                     Self::Row1x8
@@ -2702,10 +2724,12 @@ impl RenderOnce for InspectRack {
         if self.settings_open
             && let Some(panel) = self.settings_panel
         {
+            let inner_r = concentric_inner_radius_px(tokens::RADIUS_S, 1.0);
             unit = unit.child(
                 div()
                     .w_full()
                     .bg(to_rgba(theme.surface_bg_subtle).alpha(0.65))
+                    .when(self.folded, |d| d.rounded_b(logical_px(inner_r)))
                     .when(!self.folded, |d| {
                         d.border_b_1()
                             .border_color(to_rgba(theme.surface_border_subtle))
@@ -2878,10 +2902,7 @@ pub struct RotoKnobDeck {
 
 impl RotoKnobDeck {
     #[must_use]
-    pub fn new(
-        id: impl Into<ElementId>,
-        slots: impl IntoIterator<Item = InspectSlotSpec>,
-    ) -> Self {
+    pub fn new(id: impl Into<ElementId>, slots: impl IntoIterator<Item = InspectSlotSpec>) -> Self {
         let mut arr = std::array::from_fn(|i| InspectSlotSpec::empty((i + 1) as u8));
         for (idx, mut spec) in slots.into_iter().take(CREO_RACK_SLOT_COUNT).enumerate() {
             spec.slot = (idx + 1) as u8;
@@ -3098,10 +3119,12 @@ impl RenderOnce for RotoKnobDeck {
         if self.settings_open
             && let Some(panel) = self.settings_panel
         {
+            let inner_r = concentric_inner_radius_px(tokens::RADIUS_S, 1.0);
             unit = unit.child(
                 div()
                     .w_full()
                     .bg(to_rgba(theme.surface_bg_subtle).alpha(0.65))
+                    .when(self.folded, |d| d.rounded_b(logical_px(inner_r)))
                     .when(!self.folded, |d| {
                         d.border_b_1()
                             .border_color(to_rgba(theme.surface_border_subtle))
@@ -3150,10 +3173,7 @@ pub struct RotoPadStrip {
 
 impl RotoPadStrip {
     #[must_use]
-    pub fn new(
-        id: impl Into<ElementId>,
-        slots: impl IntoIterator<Item = RotoPadSlotSpec>,
-    ) -> Self {
+    pub fn new(id: impl Into<ElementId>, slots: impl IntoIterator<Item = RotoPadSlotSpec>) -> Self {
         let mut arr = std::array::from_fn(|i| RotoPadSlotSpec::empty((i + 1) as u8));
         for (idx, mut spec) in slots.into_iter().take(CREO_RACK_SLOT_COUNT).enumerate() {
             spec.slot = (idx + 1) as u8;
@@ -3178,10 +3198,7 @@ impl RotoPadStrip {
     }
 
     #[must_use]
-    pub fn on_pad_click(
-        mut self,
-        handler: impl Fn(&u8, &mut Window, &mut App) + 'static,
-    ) -> Self {
+    pub fn on_pad_click(mut self, handler: impl Fn(&u8, &mut Window, &mut App) + 'static) -> Self {
         self.on_pad_click = Some(Rc::new(handler));
         self
     }
@@ -3359,9 +3376,9 @@ impl RenderOnce for RotoPadStrip {
 
             if spec.occupied {
                 if self.on_pad_click.is_some() || self.on_pad_button.is_some() {
-                    cell = cell.cursor_pointer().when(!spec.active, move |d| {
-                        d.hover(move |s| s.bg(hover_bg))
-                    });
+                    cell = cell
+                        .cursor_pointer()
+                        .when(!spec.active, move |d| d.hover(move |s| s.bg(hover_bg)));
                 }
                 if let Some(edge_cb) = self.on_pad_button.clone() {
                     let edge_up = Rc::clone(&edge_cb);
@@ -4532,6 +4549,19 @@ mod tests {
             InspectRackColumns::Grid2x4
         );
         assert_eq!(
+            InspectRackColumns::Auto.resolve_for_width(519.0),
+            InspectRackColumns::Grid2x4
+        );
+        // Widened VP R-Peek drawer (`520..=560px`) reaches `Row1x8` cleanly.
+        assert_eq!(
+            InspectRackColumns::Auto.resolve_for_width(520.0),
+            InspectRackColumns::Row1x8
+        );
+        assert_eq!(
+            InspectRackColumns::Auto.resolve_for_width(560.0),
+            InspectRackColumns::Row1x8
+        );
+        assert_eq!(
             InspectRackColumns::Auto.resolve_for_width(680.0),
             InspectRackColumns::Row1x8
         );
@@ -4539,6 +4569,11 @@ mod tests {
             InspectRackColumns::Grid2x4.resolve_for_width(900.0),
             InspectRackColumns::Grid2x4
         );
+
+        // Concentric inner corner radius eliminates `7*sqrt(2) - 8 = 1.90px` rectangular protrusion.
+        let inner_r = concentric_inner_radius_px(tokens::RADIUS_S, 1.0);
+        assert!((inner_r - 7.0).abs() < 1e-5);
+        assert!(inner_r <= tokens::RADIUS_S);
 
         let pad = RotoPadSlotSpec::occupied(
             5,
