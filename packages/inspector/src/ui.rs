@@ -182,6 +182,36 @@ pub const fn can_open_target_picker(connected_count: usize, external_count: usiz
     connected_count > 1 || external_count > 0
 }
 
+/// Resolve `bun` executable and augmented `PATH` when `Creo Inspector.app` is launched from
+/// Spotlight / Alfred / Finder (where LaunchServices provides only `/usr/bin:/bin:/usr/sbin:/sbin`).
+fn resolve_bun_for_gui_launch() -> (std::path::PathBuf, Option<String>) {
+    let mut candidates = vec![
+        std::path::PathBuf::from("/opt/homebrew/bin/bun"),
+        std::path::PathBuf::from("/usr/local/bin/bun"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        candidates.push(std::path::PathBuf::from(&home).join(".bun/bin/bun"));
+    }
+    let resolved = candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| std::path::PathBuf::from("bun"));
+
+    let existing_path = std::env::var("PATH").unwrap_or_default();
+    let mut path_parts: Vec<String> = vec![
+        "/opt/homebrew/bin".into(),
+        "/usr/local/bin".into(),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        path_parts.push(format!("{home}/.bun/bin"));
+        path_parts.push(format!("{home}/.cargo/bin"));
+    }
+    if !existing_path.is_empty() {
+        path_parts.push(existing_path);
+    }
+    (resolved, Some(path_parts.join(":")))
+}
+
 /// Pure binder pairing a clicked [`ExternalTargetCandidate`]'s `lane_wire_address` with the next
 /// newly connected `/link` surface so Review commits route straight to that lane.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1654,10 +1684,13 @@ impl InspectorPane {
                             let build_res = cx
                                 .background_executor()
                                 .spawn(async move {
-                                    std::process::Command::new("bun")
-                                        .args(["run", "build"])
-                                        .current_dir(&repo_root)
-                                        .output()
+                                    let (bun_bin, augmented_path) = resolve_bun_for_gui_launch();
+                                    let mut cmd = std::process::Command::new(bun_bin);
+                                    cmd.args(["run", "build"]).current_dir(&repo_root);
+                                    if let Some(p) = augmented_path {
+                                        cmd.env("PATH", p);
+                                    }
+                                    cmd.output()
                                 })
                                 .await;
                             let _ = this.update(cx, |view, cx| {

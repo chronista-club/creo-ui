@@ -73,7 +73,25 @@ pane.set_review_targets(
 
 ---
 
-## 3. 単体ウィンドウ起動（スタンドアロン）
+## 3. 単体ウィンドウ起動 & macOS アプリ (`Creo Inspector.app`)
+
+### macOS アプリとしてランチャー（Spotlight / Alfred / Raycast）から起動する
+
+```bash
+# ビルド・ad-hoc 署名して /Applications/Creo Inspector.app にインストール
+mise run inspector:install
+
+# バンドル生成のみ（packages/inspector/target/macos/Creo Inspector.app）
+mise run inspector:app
+
+# 単体配布用アーカイブ生成（packages/inspector/target/macos/CreoInspector-macos-arm64.zip）
+mise run inspector:zip
+```
+
+- `/Applications/Creo Inspector.app`（Bundle ID: `tech.anycreative.creo-inspector`）として配置・LaunchServices 登録されるため、Spotlight / Alfred / Raycast から **`Creo Inspector`** で即座に呼び出せます（既に起動中の場合は `singleton.rs` の IPC により重複ウィンドウを開かず既存ウィンドウを前面化します）。
+- **`creo-ui` ライブラリ出荷との独立性**: `Creo Inspector.app` の更新・配布は npm / crates.io 向けの `release-tag.yml` とは切り離された独立トラックとして運用します。
+
+### CLI から直接起動する
 
 ```bash
 cd packages/inspector
