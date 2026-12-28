@@ -12,7 +12,9 @@ use creo_ui_gpui::{
 use lnx_gear::roto_palette::closest_index;
 
 use crate::{
-    bank::{BANK_SIZE, ParallelScopeTab, ParallelScopeTabTarget, ROTO_HOLD_DURATION, parse_hex_rgb},
+    bank::{
+        BANK_SIZE, ParallelScopeTab, ParallelScopeTabTarget, ROTO_HOLD_DURATION, parse_hex_rgb,
+    },
     deck::ProjectedDeckPage,
     luau::MidiMsg,
     protocol::SurfaceSnapshot,
@@ -57,18 +59,82 @@ const DEFAULT_PAGE_PALETTE: [(u8, u8, u8); 8] = [
 /// Active navigation level projected onto physical ROTO-CONTROL's 8 MIX columns.
 ///
 /// On-screen GUI (`RotoKnobDeck` + `RotoPadStrip`) always displays `UPPER` (`Controls`) and
-/// `LOWER` (`Pages` / tabs) simultaneously; physical ROTO has a single 8-column OLED strip in
-/// MIX mode and can flip between `Controls` (default), `Pages` (32+ page directory), and `Apps`
-/// (`/link` connected surfaces) in ~50ms with zero Flash writes.
+/// `LOWER` (active directory strip) simultaneously; physical ROTO has a single 8-column OLED strip
+/// in MIX mode and cycles cleanly via `◀ + ▶` (`02 0C 05`) between `Controls`, `Scene` (Scene Tree
+/// nodes / `Global` / `Theme`), `Pages` (32+ KDL Deck page directory), and `Apps` (`/link` surfaces)
+/// in ~50ms with zero Flash writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VcmLevel {
-    /// Active page's 8 motorized knobs + slot actions (`◀/▶` steps active page directly).
+    /// Active page's 8 motorized knobs + slot actions (`◀/▶` steps active bank/page directly).
     #[default]
     Controls,
-    /// 8-tab window over arbitrary `1..=32+` pages (`Tap` selects page and returns to `Controls`).
+    /// 8-item window over the Scene Tree (`Global`, `Theme`, and every component node in `surface.tree`).
+    Scene,
+    /// 8-tab window over arbitrary `1..=32+` KDL Deck pages (`Tap` selects page and returns to `Controls`).
     Pages,
     /// 8-item window over connected `/link` apps (`Tap` selects app and returns to `Controls`).
     Apps,
+}
+
+impl VcmLevel {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Controls => "Controls",
+            Self::Scene => "Scene Tree",
+            Self::Pages => "Pages",
+            Self::Apps => "Apps",
+        }
+    }
+}
+
+/// Active display face reported by physical ROTO-CONTROL firmware (`FW 3.3.0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RotoHardwareFace {
+    #[default]
+    Waiting,
+    /// `0C 01`: Normal MIX face displaying our 8-column `02 0A 07` VCM projection.
+    MixAll,
+    /// `0C 02`: `FUNC` single-track focus face (`VOLUME / PAN` overlay hides VCM labels).
+    MixTrackFocus,
+    /// `0A 0A`: `TRANSPORT` sub-mode (`PLAY / STOP` overlay hides VCM labels).
+    Transport,
+    /// `0B 01`: `PLUGIN` mode (hides MIX VCM labels until switched to `MIX`).
+    Plugin,
+}
+
+impl RotoHardwareFace {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Waiting => "Handshake…",
+            Self::MixAll => "MIX (0C 01)",
+            Self::MixTrackFocus => "FUNC Focus (0C 02)",
+            Self::Transport => "TRANSPORT (0A 0A)",
+            Self::Plugin => "PLUGIN (0B 01)",
+        }
+    }
+
+    #[must_use]
+    pub const fn hides_vcm_projection(self) -> bool {
+        matches!(self, Self::MixTrackFocus | Self::Transport | Self::Plugin)
+    }
+
+    #[must_use]
+    pub const fn warning_message(self) -> Option<&'static str> {
+        match self {
+            Self::MixTrackFocus => Some(
+                "ROTO 本体が FUNC Focus（VOLUME/PAN）表示中です — 実機の FUNC をもう 1 回押すと MIX 面に戻ります。",
+            ),
+            Self::Transport => {
+                Some("ROTO 本体が TRANSPORT 表示中です — 実機の ▶■ ボタンで MIX 面に戻ります。")
+            }
+            Self::Plugin => {
+                Some("ROTO 本体が PLUGIN モードです — 実機の MODE → MIX で VCM 表示に戻ります。")
+            }
+            Self::Waiting | Self::MixAll => None,
+        }
+    }
 }
 
 /// Gesture recognized by [`PadGestureTracker`] from raw button/pad `Press` & `Release` edges.
@@ -125,12 +191,10 @@ impl PadGestureTracker {
 
     #[must_use]
     pub fn is_pressed(&self, slot: usize) -> bool {
-        self.slots
-            .get(slot)
-            .is_some_and(|s| s.pressed_at.is_some())
+        self.slots.get(slot).is_some_and(|s| s.pressed_at.is_some())
     }
 
-    /// Feed a raw `pressed` (`true` = down, `false` = up) edge for `slot` (`0..8`) at `now`.
+    /// Feed a raw `pressed` (`true` = down, `false` = up) edge for `slot` (`0..8`) at `now` (GUI pads).
     pub fn on_button(&mut self, slot: usize, pressed: bool, now: Instant) -> Option<PadGesture> {
         let st = self.slots.get_mut(slot)?;
         if pressed {
@@ -159,6 +223,33 @@ impl PadGestureTracker {
             st.last_tap_at = Some(now);
             Some(PadGesture::Tap)
         }
+    }
+
+    /// Feed a physical ROTO-CONTROL FW 3.3.0 MIX button event (`BF 14..1B`).
+    ///
+    /// Hardware FW 3.3.0 (DAW Type 2) transmits `7F` once on press and **never transmits `00` on release**.
+    /// Waiting for `00` or arming a hold timer stalls or misfires on the first press, so hardware presses
+    /// fire `Tap` immediately on the rising edge and upgrade a second press within `260ms` to `DoubleTap`.
+    pub fn on_hardware_button(
+        &mut self,
+        slot: usize,
+        pressed: bool,
+        now: Instant,
+    ) -> Option<PadGesture> {
+        if !pressed {
+            return None;
+        }
+        let st = self.slots.get_mut(slot)?;
+        st.pressed_at = None;
+        st.hold_emitted = false;
+        if let Some(prev_tap) = st.last_tap_at
+            && now.saturating_duration_since(prev_tap) <= self.double_tap_window
+        {
+            st.last_tap_at = None;
+            return Some(PadGesture::DoubleTap);
+        }
+        st.last_tap_at = Some(now);
+        Some(PadGesture::Tap)
     }
 
     /// Poll active button holds against `now` so [`PadGesture::Hold`] fires as soon as `hold_duration`
@@ -293,6 +384,7 @@ pub struct RotoSurfaceSnapshot {
     pub lower_window_count: usize,
     pub active_page_index: Option<usize>,
     pub total_pages: usize,
+    pub total_scene_items: usize,
     pub live_active: bool,
     pub picking_active: bool,
     pub theme_active: bool,
@@ -323,6 +415,7 @@ impl RotoSurfaceSnapshot {
             lower_window_count: 1,
             active_page_index: None,
             total_pages: 1,
+            total_scene_items: 1,
             live_active: false,
             picking_active: false,
             theme_active: false,
@@ -334,15 +427,28 @@ impl RotoSurfaceSnapshot {
     }
 }
 
-/// Pure Virtual Control Machine managing 3-level navigation (`Apps` → `Pages 32+` → `8 Knobs`),
-/// 8-slot lower tab windowing (`◀/▶`), and `Tap / DoubleTap / Hold` gestures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct GestureOwner {
+    surface_id: Option<String>,
+    active_scene_target: Option<ParallelScopeTabTarget>,
+    active_page_idx: Option<usize>,
+    theme_active: bool,
+    bank_index: usize,
+    level: VcmLevel,
+}
+
+/// Pure Virtual Control Machine managing 4-level navigation (`Controls` → `Scene` → `Pages 32+` → `Apps`),
+/// 8-slot lower tab windowing (`◀/▶`), and `Tap / DoubleTap` gestures.
 #[derive(Debug, Clone, Default)]
 pub struct VirtualControlMachine {
     level: VcmLevel,
+    scene_window_index: usize,
     page_window_index: usize,
     app_window_index: usize,
+    last_followed_scene: Option<usize>,
     last_followed_item: Option<usize>,
     last_surface_id: Option<String>,
+    gesture_owner: Option<GestureOwner>,
     pub gestures: PadGestureTracker,
 }
 
@@ -353,21 +459,71 @@ impl VirtualControlMachine {
     }
 
     pub fn set_level(&mut self, level: VcmLevel) {
-        self.level = level;
+        if self.level != level {
+            self.level = level;
+            self.gestures.reset();
+            self.last_followed_scene = None;
+            self.last_followed_item = None;
+        }
     }
 
-    /// Toggle between `target` (`Pages` or `Apps`) and `Controls`.
+    /// Toggle between `target` (`Scene`, `Pages`, or `Apps`) and `Controls`.
     pub fn toggle_level(&mut self, target: VcmLevel) {
-        self.level = if self.level == target {
+        let next = if self.level == target {
             VcmLevel::Controls
         } else {
             target
         };
+        self.set_level(next);
+    }
+
+    /// Cycle MIX projection level on `◀ + ▶` simultaneous press (`02 0C 05`):
+    /// `Controls → Scene (Scene Tree) → [Pages if multi-page Deck] → [Apps if >1 surface] → Controls`.
+    pub fn cycle_level(&mut self, has_distinct_pages: bool, app_count: usize) -> VcmLevel {
+        let next = match self.level {
+            VcmLevel::Controls => VcmLevel::Scene,
+            VcmLevel::Scene => {
+                if has_distinct_pages {
+                    VcmLevel::Pages
+                } else if app_count > 1 {
+                    VcmLevel::Apps
+                } else {
+                    VcmLevel::Controls
+                }
+            }
+            VcmLevel::Pages => {
+                if app_count > 1 {
+                    VcmLevel::Apps
+                } else {
+                    VcmLevel::Controls
+                }
+            }
+            VcmLevel::Apps => VcmLevel::Controls,
+        };
+        self.set_level(next);
+        next
     }
 
     #[must_use]
     pub const fn page_window_index(&self) -> usize {
         self.page_window_index
+    }
+
+    #[must_use]
+    pub const fn scene_window_index(&self) -> usize {
+        self.scene_window_index
+    }
+
+    /// Step the 8-node `VcmLevel::Scene` window (`◀` = `-1`, `▶` = `+1`).
+    pub fn step_scene_window(&mut self, delta: i32, total_items: usize) -> bool {
+        let count = window_count(total_items);
+        let next = (self.scene_window_index as i32 + delta).clamp(0, (count as i32) - 1) as usize;
+        if next != self.scene_window_index {
+            self.scene_window_index = next;
+            true
+        } else {
+            false
+        }
     }
 
     /// Step the 8-tab lower `RotoPadStrip` window (`◀` = `-1`, `▶` = `+1`) across `total_items` (`1..=32+`).
@@ -411,11 +567,87 @@ impl VirtualControlMachine {
         theme_active: bool,
         has_review_changes: bool,
     ) -> RotoSurfaceSnapshot {
+        let total_banks = global_pages
+            .iter()
+            .map(|p| p.bank_start + p.bank_count.max(1))
+            .max()
+            .unwrap_or(1);
+        self.project_snapshot_with_scene(
+            surfaces,
+            active_surface_id,
+            upper_slots,
+            global_pages,
+            fallback_tabs,
+            fallback_tabs,
+            active_bank_index,
+            total_banks,
+            modified_field_ids,
+            live_active,
+            picking_active,
+            theme_active,
+            has_review_changes,
+        )
+    }
+
+    /// Build the canonical 2-Area [`RotoSurfaceSnapshot`] with an explicit Scene Tree tab roster
+    /// (`Global | Theme | <surface.tree component nodes>`) separate from KDL Deck `global_pages`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn project_snapshot_with_scene(
+        &mut self,
+        surfaces: &[SurfaceSnapshot],
+        active_surface_id: Option<&str>,
+        upper_slots: &[InspectSlotSpec; BANK_SIZE],
+        global_pages: &[ProjectedDeckPage],
+        fallback_tabs: &[ParallelScopeTab],
+        scene_tabs: &[ParallelScopeTab],
+        active_bank_index: usize,
+        total_banks: usize,
+        modified_field_ids: &[String],
+        live_active: bool,
+        picking_active: bool,
+        theme_active: bool,
+        has_review_changes: bool,
+    ) -> RotoSurfaceSnapshot {
         let surf_changed = self.last_surface_id.as_deref() != active_surface_id;
         if surf_changed {
             self.last_surface_id = active_surface_id.map(str::to_owned);
+            self.last_followed_scene = None;
             self.last_followed_item = None;
+            self.scene_window_index = 0;
             self.page_window_index = 0;
+        }
+
+        let active_scene_target = scene_tabs
+            .iter()
+            .find(|t| t.active)
+            .map(|t| t.target.clone());
+        let in_global_scope = !theme_active
+            && active_scene_target.as_ref().is_none_or(|target| {
+                matches!(
+                    target,
+                    ParallelScopeTabTarget::Global | ParallelScopeTabTarget::DeckPage(_)
+                )
+            });
+        let active_page_hint = if global_pages.len() > 1 {
+            global_pages.iter().position(|page| {
+                in_global_scope
+                    && active_bank_index >= page.bank_start
+                    && active_bank_index < page.bank_start + page.bank_count.max(1)
+            })
+        } else {
+            fallback_tabs.iter().position(|t| t.active)
+        };
+        let next_owner = GestureOwner {
+            surface_id: active_surface_id.map(str::to_owned),
+            active_scene_target,
+            active_page_idx: active_page_hint,
+            theme_active,
+            bank_index: active_bank_index,
+            level: self.level,
+        };
+        if self.gesture_owner.as_ref() != Some(&next_owner) {
+            self.gesture_owner = Some(next_owner);
+            self.gestures.reset();
         }
 
         // 1. Upper 8 continuous/tactile knob slots
@@ -438,7 +670,7 @@ impl VirtualControlMachine {
 
         if global_pages.len() > 1 {
             for (p_idx, page) in global_pages.iter().enumerate() {
-                let is_active = !theme_active
+                let is_active = in_global_scope
                     && active_bank_index >= page.bank_start
                     && active_bank_index < page.bank_start + page.bank_count.max(1);
                 if is_active {
@@ -526,7 +758,7 @@ impl VirtualControlMachine {
         }
 
         let win_start = self.page_window_index * BANK_SIZE;
-        let lower: [LowerPadSlot; BANK_SIZE] = std::array::from_fn(|i| {
+        let page_lower: [LowerPadSlot; BANK_SIZE] = std::array::from_fn(|i| {
             let slot_num = (i + 1) as u8;
             if let Some(mut item) = all_lower_items.get(win_start + i).cloned() {
                 item.slot = slot_num;
@@ -536,13 +768,108 @@ impl VirtualControlMachine {
             }
         });
 
-        // 3. Project physical ROTO 8 MIX columns for the active `VcmLevel`
+        // 2b. Build Scene Tree items (`Global | Theme | <surface.tree component nodes>`)
+        let mut all_scene_items: Vec<LowerPadSlot> = Vec::with_capacity(scene_tabs.len());
+        let mut active_scene_idx: Option<usize> = None;
+        for (t_idx, tab) in scene_tabs.iter().enumerate() {
+            if tab.active {
+                active_scene_idx = Some(t_idx);
+            }
+            let (r, g, b) = DEFAULT_PAGE_PALETTE[t_idx % DEFAULT_PAGE_PALETTE.len()];
+            let lcd = derive_mini_lcd_label(None, &tab.label, &tab.label, None, t_idx + 1);
+            let target = match &tab.target {
+                ParallelScopeTabTarget::DeckPage(p_idx) => LowerPadTarget::DeckPage {
+                    page_index: *p_idx,
+                    bank_start: global_pages.get(*p_idx).map_or(*p_idx, |p| p.bank_start),
+                },
+                ParallelScopeTabTarget::Global => LowerPadTarget::ScopeGlobal,
+                ParallelScopeTabTarget::Theme => LowerPadTarget::ScopeTheme,
+                ParallelScopeTabTarget::AllComponents => LowerPadTarget::AllComponents,
+                ParallelScopeTabTarget::Node(nid) => LowerPadTarget::ComponentNode {
+                    node_id: nid.clone(),
+                },
+            };
+            all_scene_items.push(LowerPadSlot {
+                slot: 1,
+                occupied: true,
+                ui_label: tab.label.clone(),
+                lcd_ascii_12: lcd,
+                accent: Rgb::new(r, g, b),
+                roto83: closest_index(r, g, b),
+                led_state: if tab.active {
+                    PadLedState::Lit
+                } else {
+                    PadLedState::Dim
+                },
+                active: tab.active,
+                target,
+            });
+        }
+        let total_scene = all_scene_items.len();
+        let scene_win_count = window_count(total_scene);
+        if self.scene_window_index >= scene_win_count {
+            self.scene_window_index = scene_win_count - 1;
+        }
+        if active_scene_idx != self.last_followed_scene {
+            self.last_followed_scene = active_scene_idx;
+            if let Some(act) = active_scene_idx {
+                self.scene_window_index = act / BANK_SIZE;
+            }
+        }
+        let scene_start = self.scene_window_index * BANK_SIZE;
+        let scene_lower: [LowerPadSlot; BANK_SIZE] = std::array::from_fn(|i| {
+            let slot_num = (i + 1) as u8;
+            if let Some(mut item) = all_scene_items.get(scene_start + i).cloned() {
+                item.slot = slot_num;
+                item
+            } else {
+                LowerPadSlot::empty(slot_num)
+            }
+        });
+
+        // 3. Project physical ROTO 8 MIX columns (and synchronize GUI lower pad strip) for the active `VcmLevel`
         let app_win_count = window_count(surfaces.len());
         if self.app_window_index >= app_win_count {
             self.app_window_index = app_win_count - 1;
         }
+        let app_start = self.app_window_index * BANK_SIZE;
+        let app_lower: [LowerPadSlot; BANK_SIZE] = std::array::from_fn(|i| {
+            let slot_num = (i + 1) as u8;
+            if let Some(surf) = surfaces.get(app_start + i) {
+                let is_act = active_surface_id == Some(surf.surface.as_str());
+                let (r, g, b) = DEFAULT_PAGE_PALETTE[(app_start + i) % DEFAULT_PAGE_PALETTE.len()];
+                let lcd =
+                    derive_mini_lcd_label(None, &surf.app, &surf.surface, None, app_start + i + 1);
+                LowerPadSlot {
+                    slot: slot_num,
+                    occupied: true,
+                    ui_label: surf.app.clone(),
+                    lcd_ascii_12: lcd,
+                    accent: Rgb::new(r, g, b),
+                    roto83: closest_index(r, g, b),
+                    led_state: if is_act {
+                        PadLedState::Lit
+                    } else {
+                        PadLedState::Dim
+                    },
+                    active: is_act,
+                    target: LowerPadTarget::AppSurface {
+                        surface_id: surf.surface.clone(),
+                    },
+                }
+            } else {
+                LowerPadSlot::empty(slot_num)
+            }
+        });
 
-        let (hardware_columns, hardware_can_prev, hardware_can_next) = match self.level {
+        let (
+            lower,
+            lower_win_idx,
+            lower_win_total,
+            hardware_columns,
+            hardware_can_prev,
+            hardware_can_next,
+        ) = match self.level {
             VcmLevel::Controls => {
                 let cols = std::array::from_fn(|i| {
                     let u = &upper[i];
@@ -558,21 +885,19 @@ impl VirtualControlMachine {
                         RotoMixColumnSpec::empty()
                     }
                 });
-                let total_pages = if global_pages.len() > 1 {
-                    global_pages.len()
-                } else {
-                    1
-                };
-                let cur_p = active_item_idx.unwrap_or(0);
+                let eff_banks = total_banks.max(1);
                 (
+                    page_lower,
+                    self.page_window_index,
+                    lower_win_count,
                     cols,
-                    total_pages > 1 && cur_p > 0,
-                    total_pages > 1 && cur_p + 1 < total_pages,
+                    eff_banks > 1 && active_bank_index > 0,
+                    eff_banks > 1 && active_bank_index + 1 < eff_banks,
                 )
             }
-            VcmLevel::Pages => {
+            VcmLevel::Scene => {
                 let cols = std::array::from_fn(|i| {
-                    let l = &lower[i];
+                    let l = &scene_lower[i];
                     if l.occupied {
                         RotoMixColumnSpec {
                             occupied: true,
@@ -586,37 +911,57 @@ impl VirtualControlMachine {
                     }
                 });
                 (
+                    scene_lower,
+                    self.scene_window_index,
+                    scene_win_count,
                     cols,
-                    self.page_window_index > 0,
-                    self.page_window_index + 1 < lower_win_count,
+                    self.scene_window_index > 0,
+                    self.scene_window_index + 1 < scene_win_count,
                 )
             }
-            VcmLevel::Apps => {
-                let app_start = self.app_window_index * BANK_SIZE;
+            VcmLevel::Pages => {
                 let cols = std::array::from_fn(|i| {
-                    if let Some(surf) = surfaces.get(app_start + i) {
-                        let is_act = active_surface_id == Some(surf.surface.as_str());
-                        let (r, g, b) =
-                            DEFAULT_PAGE_PALETTE[(app_start + i) % DEFAULT_PAGE_PALETTE.len()];
-                        let lcd = derive_mini_lcd_label(
-                            None,
-                            &surf.app,
-                            &surf.surface,
-                            None,
-                            app_start + i + 1,
-                        );
+                    let l = &page_lower[i];
+                    if l.occupied {
                         RotoMixColumnSpec {
                             occupied: true,
-                            lcd_ascii_12: lcd,
-                            color_index: closest_index(r, g, b),
-                            motor_norm: Some(if is_act { 1.0 } else { 0.0 }),
-                            button_lit: is_act,
+                            lcd_ascii_12: l.lcd_ascii_12.clone(),
+                            color_index: l.roto83,
+                            motor_norm: Some(if l.active { 1.0 } else { 0.0 }),
+                            button_lit: l.active || l.led_state == PadLedState::Alert,
                         }
                     } else {
                         RotoMixColumnSpec::empty()
                     }
                 });
                 (
+                    page_lower,
+                    self.page_window_index,
+                    lower_win_count,
+                    cols,
+                    self.page_window_index > 0,
+                    self.page_window_index + 1 < lower_win_count,
+                )
+            }
+            VcmLevel::Apps => {
+                let cols = std::array::from_fn(|i| {
+                    let l = &app_lower[i];
+                    if l.occupied {
+                        RotoMixColumnSpec {
+                            occupied: true,
+                            lcd_ascii_12: l.lcd_ascii_12.clone(),
+                            color_index: l.roto83,
+                            motor_norm: Some(if l.active { 1.0 } else { 0.0 }),
+                            button_lit: l.active,
+                        }
+                    } else {
+                        RotoMixColumnSpec::empty()
+                    }
+                });
+                (
+                    app_lower,
+                    self.app_window_index,
+                    app_win_count,
                     cols,
                     self.app_window_index > 0,
                     self.app_window_index + 1 < app_win_count,
@@ -628,10 +973,11 @@ impl VirtualControlMachine {
             level: self.level,
             upper,
             lower,
-            lower_window_index: self.page_window_index,
-            lower_window_count: lower_win_count,
+            lower_window_index: lower_win_idx,
+            lower_window_count: lower_win_total,
             active_page_index: active_item_idx,
             total_pages: total_lower.max(1),
+            total_scene_items: total_scene.max(1),
             live_active,
             picking_active,
             theme_active,
@@ -680,6 +1026,14 @@ pub const ROTO_SYSEX_METER_THRESHOLD: [u8; 10] =
     [0xF0, 0x00, 0x22, 0x03, 0x02, 0x0C, 0x0B, 0x2F, 0x73, 0xF7];
 /// Fixed ack to `02 0A 0C` inquiry (`F0 00 22 03 02 0A 0D F7`).
 pub const ROTO_SYSEX_QUERY_ACK: [u8; 8] = [0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x0D, 0xF7];
+/// Fixed 8-byte idle reply to `02 0A 0A` TRANSPORT status inquiry (`F0 00 22 03 02 0A 0B 00×8 F7`);
+/// prevents FW 3.3.0 from stalling while waiting for a transport status response.
+pub const ROTO_SYSEX_TRANSPORT_IDLE: [u8; 16] = [
+    0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x0B, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF7,
+];
+/// Safety timeout (`1.5s`) after `DAW_START` so an already-in-MIX-mode ROTO handed over via LNX
+/// starts receiving `02 0A 07` projections even if it does not emit a fresh `02 0C 01` notice.
+pub const ROTO_HANDSHAKE_SILENT_FALLBACK: Duration = Duration::from_millis(1500);
 
 /// Encode a 12-char printable ASCII string into ROTO's 13-byte null-terminated `name13` field.
 #[must_use]
@@ -700,8 +1054,31 @@ pub fn encode_roto_name13(label: &str) -> [u8; 13] {
 /// Encode a framed 8-track MIX display batch (`02 0A 04` → `02 0A 05` → `02 0A 07 × 8` → `02 0A 08`).
 #[must_use]
 pub fn encode_roto_mix_track_batch(cols: &[RotoMixColumnSpec; BANK_SIZE]) -> Vec<Vec<u8>> {
+    encode_roto_mix_track_batch_windowed(cols, false, false)
+}
+
+/// Encode a framed 8-track MIX display batch with virtual 8-track padding before/after the active
+/// window when `can_prev` / `can_next` are true.
+///
+/// Physical ROTO-CONTROL FW 3.3.0 silences its `◀ / ▶` buttons on the MIX (`0C 01`) face when
+/// `NUM_TRACKS == 8`. Declaring 8 virtual tracks before/after (`first_track = can_prev ? 8 : 0`,
+/// `num_tracks = first_track + 8 + (can_next ? 8 : 0)`) enables physical `◀ / ▶` (`02 0A 06`)
+/// right on the MIX face while keeping knob/button CCs pinned to physical columns `0..8`.
+#[must_use]
+pub fn encode_roto_mix_track_batch_windowed(
+    cols: &[RotoMixColumnSpec; BANK_SIZE],
+    can_prev: bool,
+    can_next: bool,
+) -> Vec<Vec<u8>> {
+    let first_track: u8 = if can_prev { BANK_SIZE as u8 } else { 0 };
+    let num_tracks: u8 =
+        first_track + (BANK_SIZE as u8) + if can_next { BANK_SIZE as u8 } else { 0 };
     let mut batch = Vec::with_capacity(BANK_SIZE + 3);
-    // 04: track count = 8
+    // 04: virtual track count
+    batch.push(vec![
+        0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x04, 0x00, num_tracks, 0xF7,
+    ]);
+    // 05: virtual first track offset
     batch.push(vec![
         0xF0,
         0x00,
@@ -709,19 +1086,25 @@ pub fn encode_roto_mix_track_batch(cols: &[RotoMixColumnSpec; BANK_SIZE]) -> Vec
         0x03,
         0x02,
         0x0A,
-        0x04,
+        0x05,
         0x00,
-        BANK_SIZE as u8,
+        first_track,
         0xF7,
-    ]);
-    // 05: first track offset = 0
-    batch.push(vec![
-        0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x05, 0x00, 0x00, 0xF7,
     ]);
     // 07 × 8: `02 0A 07 <hi> <lo> <name13> <colorIdx> <isGroup> F7`
     for (idx, col) in cols.iter().enumerate() {
         let mut msg = Vec::with_capacity(25);
-        msg.extend_from_slice(&[0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x07, 0x00, idx as u8]);
+        msg.extend_from_slice(&[
+            0xF0,
+            0x00,
+            0x22,
+            0x03,
+            0x02,
+            0x0A,
+            0x07,
+            0x00,
+            first_track + (idx as u8),
+        ]);
         let name13 = if col.occupied {
             encode_roto_name13(&col.lcd_ascii_12)
         } else {
@@ -750,6 +1133,10 @@ pub enum RotoMixInputEvent {
     ProtocolHandshake,
     /// Device entered or re-entered DAW/MIX mode (`02 0A 0E` / `02 0C 01` / `02 0C 02`); full resync armed.
     ModeReady,
+    /// Device reported a non-MIX hardware face (`02 0A 0A` Transport or `02 0B 01` Plugin).
+    FaceChanged(RotoHardwareFace),
+    /// Simultaneous `◀ + ▶` press (`02 0C 05`) — cycle VCM hierarchy (`Controls → Scene → Pages → Controls`) on MIX face.
+    CycleLevel,
     /// 14-bit motorized knob turn (`slot` `0..8`, normalized `0.0..=1.0`).
     KnobTurn { slot: usize, norm: f64 },
     /// Capacitive knob touch (`slot` `0..8`, `pressed`).
@@ -762,19 +1149,29 @@ pub enum RotoMixInputEvent {
     StepArrow { delta: i32 },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct TrackHeaderCache {
     occupied: bool,
     name13: [u8; 13],
     color_index: u8,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BatchCacheKey {
+    headers: [TrackHeaderCache; BANK_SIZE],
+    can_prev: bool,
+    can_next: bool,
+}
+
 /// Stateful, 0-Flash-wear differential projector & handshake/keepalive state machine for ROTO DAW/MIX mode.
 #[derive(Debug, Clone)]
 pub struct RotoMixProjector {
     handshake_sent: bool,
+    handshake_sent_at: Option<Instant>,
     initialized: bool,
-    last_headers: Option<[TrackHeaderCache; BANK_SIZE]>,
+    hardware_face: RotoHardwareFace,
+    last_batch: Option<BatchCacheKey>,
+    last_first_track: u8,
     last_motor14: [Option<u16>; BANK_SIZE],
     rx_msb: [Option<u8>; BANK_SIZE],
     touch_down: [bool; BANK_SIZE],
@@ -795,8 +1192,11 @@ impl RotoMixProjector {
     pub const fn new() -> Self {
         Self {
             handshake_sent: false,
+            handshake_sent_at: None,
             initialized: false,
-            last_headers: None,
+            hardware_face: RotoHardwareFace::Waiting,
+            last_batch: None,
+            last_first_track: 0,
             last_motor14: [None; BANK_SIZE],
             rx_msb: [None; BANK_SIZE],
             touch_down: [false; BANK_SIZE],
@@ -812,18 +1212,32 @@ impl RotoMixProjector {
         self.initialized
     }
 
+    #[must_use]
+    pub const fn hardware_face(&self) -> RotoHardwareFace {
+        self.hardware_face
+    }
+
     /// Forget cached display/motor/LED state (e.g. when virtual MIDI output ports reconnect or MIX mode re-enters).
     pub fn invalidate_projection_cache(&mut self) {
-        self.last_headers = None;
+        self.last_batch = None;
         self.last_motor14 = [None; BANK_SIZE];
         self.last_track_leds = [None; BANK_SIZE];
         self.last_transport_leds = [None; BANK_SIZE];
         self.last_arrow_leds = [None; 2];
     }
 
+    /// Safety valve matching Ladyland's `assumeReady()`: marks MIX projection ready and invalidates caches.
+    pub fn assume_ready(&mut self) {
+        self.initialized = true;
+        self.invalidate_projection_cache();
+    }
+
     pub fn reset_connection(&mut self) {
         self.handshake_sent = false;
+        self.handshake_sent_at = None;
         self.initialized = false;
+        self.hardware_face = RotoHardwareFace::Waiting;
+        self.last_first_track = 0;
         self.touch_down = [false; BANK_SIZE];
         self.rx_msb = [None; BANK_SIZE];
         self.hold_until = [None; BANK_SIZE];
@@ -832,8 +1246,13 @@ impl RotoMixProjector {
 
     /// Ensure `DAW_START (02 0A 01)` has been queued once on lease/port open.
     pub fn pending_handshake_start(&mut self) -> Option<Vec<u8>> {
+        self.pending_handshake_start_at(Instant::now())
+    }
+
+    pub fn pending_handshake_start_at(&mut self, now: Instant) -> Option<Vec<u8>> {
         if !self.handshake_sent {
             self.handshake_sent = true;
+            self.handshake_sent_at = Some(now);
             Some(ROTO_SYSEX_DAW_START.to_vec())
         } else {
             None
@@ -857,15 +1276,27 @@ impl RotoMixProjector {
                     let cmd_type = bytes[5];
                     let cmd_id = bytes[6];
                     match (cmd_type, cmd_id) {
-                        // `02 0A 02`: ~1s keepalive hello -> MUST reply with PING + METER_THRESHOLD
+                        // `02 0A 02`: ~1s keepalive hello -> MUST reply with PING + METER_THRESHOLD.
+                        // If ROTO was already in MIX mode before LNX handed the lease over and 1.5s elapsed
+                        // since `DAW_START` without a fresh `02 0C 01`, promote to `ModeReady` automatically.
                         (0x0A, 0x02) => {
-                            return (
-                                vec![
-                                    ROTO_SYSEX_PING.to_vec(),
-                                    ROTO_SYSEX_METER_THRESHOLD.to_vec(),
-                                ],
-                                Some(RotoMixInputEvent::ProtocolHandshake),
-                            );
+                            let replies = vec![
+                                ROTO_SYSEX_PING.to_vec(),
+                                ROTO_SYSEX_METER_THRESHOLD.to_vec(),
+                            ];
+                            if !self.initialized
+                                && self.handshake_sent_at.is_some_and(|t| {
+                                    now.saturating_duration_since(t)
+                                        >= ROTO_HANDSHAKE_SILENT_FALLBACK
+                                })
+                            {
+                                if self.hardware_face == RotoHardwareFace::Waiting {
+                                    self.hardware_face = RotoHardwareFace::MixAll;
+                                }
+                                self.assume_ready();
+                                return (replies, Some(RotoMixInputEvent::ModeReady));
+                            }
+                            return (replies, Some(RotoMixInputEvent::ProtocolHandshake));
                         }
                         // `02 0A 0C`: device query -> reply `02 0A 0D`
                         (0x0A, 0x0C) => {
@@ -874,11 +1305,64 @@ impl RotoMixProjector {
                                 Some(RotoMixInputEvent::ProtocolHandshake),
                             );
                         }
-                        // `02 0A 0E` (FW version) / `02 0C 01` (mixer update) / `02 0C 02` (MIX button)
-                        (0x0A, 0x0E) | (0x0C, 0x01) | (0x0C, 0x02) => {
-                            self.initialized = true;
-                            self.invalidate_projection_cache();
+                        // `02 0A 0A`: TRANSPORT status inquiry -> MUST reply 8-byte idle `02 0A 0B` so FW doesn't stall
+                        (0x0A, 0x0A) => {
+                            self.hardware_face = RotoHardwareFace::Transport;
+                            return (
+                                vec![ROTO_SYSEX_TRANSPORT_IDLE.to_vec()],
+                                Some(RotoMixInputEvent::FaceChanged(RotoHardwareFace::Transport)),
+                            );
+                        }
+                        // `02 0A 0E`: FW version ack
+                        (0x0A, 0x0E) => {
+                            self.assume_ready();
                             return (Vec::new(), Some(RotoMixInputEvent::ModeReady));
+                        }
+                        // `02 0C 01`: normal MIX face ready
+                        (0x0C, 0x01) => {
+                            self.hardware_face = RotoHardwareFace::MixAll;
+                            self.assume_ready();
+                            return (Vec::new(), Some(RotoMixInputEvent::ModeReady));
+                        }
+                        // `02 0C 02`: FUNC Track Focus face (`VOLUME / PAN` hides VCM labels)
+                        (0x0C, 0x02) => {
+                            self.hardware_face = RotoHardwareFace::MixTrackFocus;
+                            self.assume_ready();
+                            return (Vec::new(), Some(RotoMixInputEvent::ModeReady));
+                        }
+                        // `02 0B 01`: PLUGIN face
+                        (0x0B, 0x01) => {
+                            self.hardware_face = RotoHardwareFace::Plugin;
+                            return (
+                                Vec::new(),
+                                Some(RotoMixInputEvent::FaceChanged(RotoHardwareFace::Plugin)),
+                            );
+                        }
+                        // `02 0A 06`: `SET_FIRST_TRACK` emitted by physical `◀ / ▶` on MIX (`0C 01`) face
+                        (0x0A, 0x06) if bytes.len() >= 10 => {
+                            let requested =
+                                (((bytes[7] & 0x7F) as usize) << 7) | ((bytes[8] & 0x7F) as usize);
+                            let previous = self.last_first_track as usize;
+                            self.hardware_face = RotoHardwareFace::MixAll;
+                            self.assume_ready();
+                            if requested == previous {
+                                return (Vec::new(), Some(RotoMixInputEvent::ModeReady));
+                            }
+                            let delta = if requested > previous { 1 } else { -1 };
+                            return (Vec::new(), Some(RotoMixInputEvent::StepArrow { delta }));
+                        }
+                        // `02 0A 14 / 15`: direct step left / right SysEx
+                        (0x0A, 0x14) => {
+                            return (Vec::new(), Some(RotoMixInputEvent::StepArrow { delta: -1 }));
+                        }
+                        (0x0A, 0x15) => {
+                            return (Vec::new(), Some(RotoMixInputEvent::StepArrow { delta: 1 }));
+                        }
+                        // `02 0C 05`: `◀ + ▶` simultaneous press -> cycle VCM hierarchy (`Controls → Scene → Pages → Controls`)
+                        (0x0C, 0x05) => {
+                            self.hardware_face = RotoHardwareFace::MixAll;
+                            self.assume_ready();
+                            return (Vec::new(), Some(RotoMixInputEvent::CycleLevel));
                         }
                         _ => {}
                     }
@@ -943,17 +1427,11 @@ impl RotoMixProjector {
                 }
                 if c == ROTO_DAW_LEFT_ARROW_CC && v >= 64 {
                     self.initialized = true;
-                    return (
-                        Vec::new(),
-                        Some(RotoMixInputEvent::StepArrow { delta: -1 }),
-                    );
+                    return (Vec::new(), Some(RotoMixInputEvent::StepArrow { delta: -1 }));
                 }
                 if c == ROTO_DAW_RIGHT_ARROW_CC && v >= 64 {
                     self.initialized = true;
-                    return (
-                        Vec::new(),
-                        Some(RotoMixInputEvent::StepArrow { delta: 1 }),
-                    );
+                    return (Vec::new(), Some(RotoMixInputEvent::StepArrow { delta: 1 }));
                 }
                 (Vec::new(), None)
             }
@@ -965,14 +1443,24 @@ impl RotoMixProjector {
     /// needed to bring physical ROTO-CONTROL in sync with `snap`.
     pub fn pending_projection(&mut self, snap: &RotoSurfaceSnapshot, now: Instant) -> Vec<Vec<u8>> {
         let mut out = Vec::new();
-        if let Some(start) = self.pending_handshake_start() {
+        if let Some(start) = self.pending_handshake_start_at(now) {
             out.push(start);
         }
         if !self.initialized {
-            return out;
+            if self
+                .handshake_sent_at
+                .is_some_and(|t| now.saturating_duration_since(t) >= ROTO_HANDSHAKE_SILENT_FALLBACK)
+            {
+                if self.hardware_face == RotoHardwareFace::Waiting {
+                    self.hardware_face = RotoHardwareFace::MixAll;
+                }
+                self.assume_ready();
+            } else {
+                return out;
+            }
         }
 
-        // 1. Differential 8-column MIX OLED + color batch (`02 0A 04/05/07/08`)
+        // 1. Differential 8-column MIX OLED + color + virtual-track-window batch (`02 0A 04/05/07/08`)
         let desired_headers: [TrackHeaderCache; BANK_SIZE] = std::array::from_fn(|i| {
             let col = &snap.hardware_columns[i];
             if col.occupied {
@@ -989,9 +1477,23 @@ impl RotoMixProjector {
                 }
             }
         });
-        if self.last_headers.as_ref() != Some(&desired_headers) {
-            out.extend(encode_roto_mix_track_batch(&snap.hardware_columns));
-            self.last_headers = Some(desired_headers);
+        let batch_key = BatchCacheKey {
+            headers: desired_headers,
+            can_prev: snap.hardware_can_prev,
+            can_next: snap.hardware_can_next,
+        };
+        if self.last_batch.as_ref() != Some(&batch_key) {
+            out.extend(encode_roto_mix_track_batch_windowed(
+                &snap.hardware_columns,
+                snap.hardware_can_prev,
+                snap.hardware_can_next,
+            ));
+            self.last_batch = Some(batch_key);
+            self.last_first_track = if snap.hardware_can_prev {
+                BANK_SIZE as u8
+            } else {
+                0
+            };
             // Force motor & button LED refresh whenever column assignments change!
             self.last_motor14 = [None; BANK_SIZE];
             self.last_track_leds = [None; BANK_SIZE];
@@ -1026,15 +1528,15 @@ impl RotoMixProjector {
             }
         }
 
-        // 4. Differential Ch16 transport LEDs (`CC 28..=35`: `[PAGES, APPS, PICK, LIVE, THEME, RESET, _, SEND]`)
+        // 4. Differential Ch16 transport LEDs (`CC 28..=35`: `[PAGES, SCENE, PICK, LIVE, THEME, RESET, APPS, SEND]`)
         let desired_transport: [bool; BANK_SIZE] = [
             snap.level == VcmLevel::Pages,
-            snap.level == VcmLevel::Apps,
+            snap.level == VcmLevel::Scene,
             snap.picking_active,
             snap.live_active,
             snap.theme_active,
             false,
-            false,
+            snap.level == VcmLevel::Apps,
             snap.has_review_changes,
         ];
         for (i, &lit) in desired_transport.iter().enumerate() {
@@ -1087,7 +1589,11 @@ mod tests {
 
         // 1. Short tap (< 300ms) emits Tap immediately on release
         assert_eq!(tracker.on_button(2, true, t0), None);
-        assert!(tracker.poll_holds(t0 + Duration::from_millis(90)).is_empty());
+        assert!(
+            tracker
+                .poll_holds(t0 + Duration::from_millis(90))
+                .is_empty()
+        );
         assert_eq!(
             tracker.on_button(2, false, t0 + Duration::from_millis(90)),
             Some(PadGesture::Tap)
@@ -1143,8 +1649,9 @@ mod tests {
             })
             .collect();
 
-        let upper_slots: [InspectSlotSpec; BANK_SIZE] =
-            std::array::from_fn(|i| InspectSlotSpec::occupied((i + 1) as u8, "LANE GAP", "12px", 0.5));
+        let upper_slots: [InspectSlotSpec; BANK_SIZE] = std::array::from_fn(|i| {
+            InspectSlotSpec::occupied((i + 1) as u8, "LANE GAP", "12px", 0.5)
+        });
         let surfaces = vec![
             SurfaceSnapshot::new("vp-app#0".into(), "Vantage Point".into()),
             SurfaceSnapshot::new("site#1".into(), "Creo Site".into()),
@@ -1230,7 +1737,10 @@ mod tests {
             false,
             false,
         );
-        assert_eq!(snap_apps_lvl.hardware_columns[0].lcd_ascii_12, "Vantage Poin");
+        assert_eq!(
+            snap_apps_lvl.hardware_columns[0].lcd_ascii_12,
+            "Vantage Poin"
+        );
         assert!(snap_apps_lvl.hardware_columns[0].button_lit);
         assert_eq!(snap_apps_lvl.hardware_columns[1].lcd_ascii_12, "Creo Site");
         assert!(!snap_apps_lvl.hardware_columns[1].button_lit);
@@ -1293,7 +1803,10 @@ mod tests {
         );
         assert_eq!(
             replies,
-            vec![ROTO_SYSEX_PING.to_vec(), ROTO_SYSEX_METER_THRESHOLD.to_vec()]
+            vec![
+                ROTO_SYSEX_PING.to_vec(),
+                ROTO_SYSEX_METER_THRESHOLD.to_vec()
+            ]
         );
         assert_eq!(ev, Some(RotoMixInputEvent::ProtocolHandshake));
 
@@ -1360,9 +1873,190 @@ mod tests {
             t0,
         );
         let motor_only = proj.pending_projection(&snap_moved, t0 + Duration::from_millis(350));
+        assert_eq!(motor_only, vec![vec![0xBF, 12, 0x7F], vec![0xBF, 44, 0x7F]]);
+    }
+
+    #[test]
+    fn ladyland_fw330_parity_cycle_level_virtual_track_window_transport_idle_and_press_only_buttons()
+     {
+        // 1. FW 3.3.0 press-only MIX buttons (`7F` without `00` release) fire immediate Tap & 260ms DoubleTap
+        let mut tracker = PadGestureTracker::default();
+        let t0 = Instant::now();
         assert_eq!(
-            motor_only,
-            vec![vec![0xBF, 12, 0x7F], vec![0xBF, 44, 0x7F]]
+            tracker.on_hardware_button(0, true, t0),
+            Some(PadGesture::Tap)
+        );
+        assert_eq!(
+            tracker.on_hardware_button(0, false, t0 + Duration::from_millis(40)),
+            None
+        );
+        assert_eq!(
+            tracker.on_hardware_button(0, true, t0 + Duration::from_millis(180)),
+            Some(PadGesture::DoubleTap)
+        );
+        assert_eq!(
+            tracker.on_hardware_button(0, true, t0 + Duration::from_millis(300)),
+            Some(PadGesture::Tap)
+        );
+
+        // 2. `cycle_level` (`◀ + ▶` `02 0C 05`) visits Scene Tree -> Pages -> Apps -> Controls and resets gestures
+        let mut vcm = VirtualControlMachine::default();
+        assert_eq!(vcm.level(), VcmLevel::Controls);
+        assert_eq!(vcm.cycle_level(true, 2), VcmLevel::Scene);
+        assert_eq!(vcm.cycle_level(true, 2), VcmLevel::Pages);
+        assert_eq!(vcm.cycle_level(true, 2), VcmLevel::Apps);
+        assert_eq!(vcm.cycle_level(true, 2), VcmLevel::Controls);
+        // Single app + no multi-page Deck toggles cleanly `Controls ⇄ Scene`
+        assert_eq!(vcm.cycle_level(false, 1), VcmLevel::Scene);
+        assert_eq!(vcm.cycle_level(false, 1), VcmLevel::Controls);
+
+        // 3. `02 0A 0A` replies with 8-byte `02 0A 0B` idle frame, `02 0C 05` emits `CycleLevel`,
+        //    and virtual track window (`can_prev=true, can_next=true`) encodes `numTracks=24, firstTrack=8`
+        //    so `02 0A 06 (SET_FIRST_TRACK)` decodes `StepArrow(±1)`.
+        let mut proj = RotoMixProjector::new();
+        let (transport_reply, face_ev) = proj.handle_inbound(
+            &MidiMsg::SysEx {
+                bytes: vec![0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x0A, 0xF7],
+            },
+            t0,
+        );
+        assert_eq!(transport_reply, vec![ROTO_SYSEX_TRANSPORT_IDLE.to_vec()]);
+        assert_eq!(
+            face_ev,
+            Some(RotoMixInputEvent::FaceChanged(RotoHardwareFace::Transport))
+        );
+        assert!(proj.hardware_face().hides_vcm_projection());
+
+        let (_, cycle_ev) = proj.handle_inbound(
+            &MidiMsg::SysEx {
+                bytes: vec![0xF0, 0x00, 0x22, 0x03, 0x02, 0x0C, 0x05, 0xF7],
+            },
+            t0,
+        );
+        assert_eq!(cycle_ev, Some(RotoMixInputEvent::CycleLevel));
+        assert_eq!(proj.hardware_face(), RotoHardwareFace::MixAll);
+        assert!(!proj.hardware_face().hides_vcm_projection());
+
+        let mut snap = RotoSurfaceSnapshot::empty();
+        snap.hardware_can_prev = true;
+        snap.hardware_can_next = true;
+        snap.hardware_columns[0] = RotoMixColumnSpec {
+            occupied: true,
+            lcd_ascii_12: "GLOBAL".into(),
+            color_index: 12,
+            motor_norm: Some(1.0),
+            button_lit: true,
+        };
+        let batch = proj.pending_projection(&snap, t0);
+        // `02 0A 04 00 18 F7` (`numTracks = 24`) and `02 0A 05 00 08 F7` (`firstTrack = 8`)
+        assert!(batch.contains(&vec![
+            0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x04, 0x00, 24, 0xF7
+        ]));
+        assert!(batch.contains(&vec![
+            0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x05, 0x00, 8, 0xF7
+        ]));
+
+        let (_, step_next) = proj.handle_inbound(
+            &MidiMsg::SysEx {
+                bytes: vec![0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x06, 0x00, 16, 0xF7],
+            },
+            t0,
+        );
+        assert_eq!(step_next, Some(RotoMixInputEvent::StepArrow { delta: 1 }));
+
+        let (_, step_prev) = proj.handle_inbound(
+            &MidiMsg::SysEx {
+                bytes: vec![0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x06, 0x00, 0, 0xF7],
+            },
+            t0,
+        );
+        assert_eq!(step_prev, Some(RotoMixInputEvent::StepArrow { delta: -1 }));
+
+        // 4. Component scope with 1 bank (`total_banks = 1`) under a 3-page Global Deck neither inflates
+        //    `hardware_can_next` nor falsely lights Global Page 0, and switching `Node("a") -> Node("b")`
+        //    at the same tab index resets `PadGestureTracker` so fast taps never misfire `DoubleTap`!
+        let global_pages: Vec<ProjectedDeckPage> = (0..3)
+            .map(|i| ProjectedDeckPage {
+                id: format!("g{i}"),
+                label: format!("Global {i}"),
+                lcd: format!("GLOBAL {i}"),
+                accent: None,
+                bank_start: i,
+                bank_count: 1,
+                field_ids: vec![],
+            })
+            .collect();
+        let slots_empty: [InspectSlotSpec; BANK_SIZE] =
+            std::array::from_fn(|i| InspectSlotSpec::empty((i + 1) as u8));
+        let scene_a = vec![
+            ParallelScopeTab {
+                label: "Global".into(),
+                target: ParallelScopeTabTarget::Global,
+                active: false,
+            },
+            ParallelScopeTab {
+                label: "Theme".into(),
+                target: ParallelScopeTabTarget::Theme,
+                active: false,
+            },
+            ParallelScopeTab {
+                label: "node-a".into(),
+                target: ParallelScopeTabTarget::Node("node-a".into()),
+                active: true,
+            },
+        ];
+        let snap_comp_a = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &slots_empty,
+            &global_pages,
+            &scene_a,
+            &scene_a,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert!(!snap_comp_a.hardware_can_prev);
+        assert!(!snap_comp_a.hardware_can_next);
+        assert!(snap_comp_a.lower.iter().all(|p| !p.active));
+
+        assert_eq!(
+            vcm.gestures.on_hardware_button(0, true, t0),
+            Some(PadGesture::Tap)
+        );
+        let scene_b = vec![
+            scene_a[0].clone(),
+            scene_a[1].clone(),
+            ParallelScopeTab {
+                label: "node-b".into(),
+                target: ParallelScopeTabTarget::Node("node-b".into()),
+                active: true,
+            },
+        ];
+        let _ = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &slots_empty,
+            &global_pages,
+            &scene_b,
+            &scene_b,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        // Must be a fresh `Tap` (NOT `DoubleTap`) on `node-b` even within 50ms!
+        assert_eq!(
+            vcm.gestures
+                .on_hardware_button(0, true, t0 + Duration::from_millis(50)),
+            Some(PadGesture::Tap)
         );
     }
 }
