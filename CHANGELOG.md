@@ -5,6 +5,19 @@ package 別 version (web / swift / rust / editor-host) は独立に bump され�
 
 > **命名について**: 本 project は 2026-07-09 に `creoui` → **`creo-ui`** へ rename した (下記 Unreleased 参照)。**それ以前の version エントリは release 当時の名称 (`creoui` / `Creoui`) を史実として保持**しており、意図的に書き換えていない。
 
+## PillGroup 3環境標準化・Virtual Control Machine & ROTO MIX 投影・Inspector 角丸精緻化 (2026-12-28) — web v0.40.0
+
+> **web `0.40.0`** を release。`editor-host` (`0.17.0`) / `layout` (`0.5.0`) / `icons` (`0.3.0`) / `rust` (`0.15.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) は変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`) も全変更を含め `main` へ昇格。
+
+- **web (`@chronista-club/creo-ui` 0.40.0) / Swift (`CreoUI`) / GPUI (`creo-ui-gpui`)**:
+  - **新規標準コンポーネント `CUPillGroup` / `.creo-pill-group` / `CreoPillGroup`**: 単一レール（`items`）および複数分離カプセルレール（`groups` / `rails`）をまたいで単一の浮遊ピル背景が `280ms`（`1 - (1 - t)^3.4` + `42%` 遅延インク反転）で滑走するボタングループを 3 プラットフォーム同時追加。`labelDisplay`（`active` / `activeOnly` ラベル展開＋ホバーツールチップ、`always`）、`tone`（`brand` | `surface`、全 12 テーマ WCAG AA `>= 4.5:1`）、`size`（`s` | `m` | `l`）、`allowDeselect`（`null / nil / None` 解除）、および `creo-ui-rhythm` パッケージ依存ゼロで共通 DTCG トークン `rhythm.tempo.bpm`（`82.7 BPM` → `≈ 2.18s`）から駆動する **Rhythm 3 拍減衰の一時キーボードフォーカスカーソル枠** を実装 (#299)。
+- **GPUI / Inspector (`packages/gpui`, `packages/inspector`)**:
+  - **Virtual Control Machine (VCM) & ROTO DAW/MIX (`02 0A 07`) 動的投影**: 32+ ページのスライディング 8 スロット窓・3 階層（Summary / Page / Edit）ジェスチャー遷移を備えた VCM コアと、物理 ROTO-CONTROL の DAW/MIX モード（`02 0A 07`）への差分 SysEx 投影・タッチホールドバック調停、および Inspector GUI の 2-Card 分離（上段ハードウェア・プロジェクタ／下段ページネーション無し全項目一覧）を実装 (#296)。
+  - **`RackFaceplate`・`CreoPane` focus bar 角丸精緻化**: 外枠の同心角丸から子バー矩形角が約 `1.9px` はみ出す視覚ノイズを解消し、`InspectRackColumns::Auto` の `1×8` 折返し閾値を `600px → 520px` へ調整 (#298)。
+  - **`Creo Inspector.app` macOS バンドル導線**: `scripts/bundle-inspector-macos.ts`・`mise run inspector:{app,install,zip}` および LaunchServices 起動時の `bun` PATH 解決フォールバックを追加（アプリ単体配布はライブラリリリースと分離運用）(#297)。
+- **docs サイト (`apps/site`)**:
+  - `/components/pill-group` にライブ `EditorPlayground` と Web / SwiftUI / Rust GPUI 対称コードリファレンスを追加 (#299)。
+
 ## Solid Controls 拡充・editor-host 契約補強・Inspector `:32010` 分離 & LNX 双方向追従 (2026-12-26) — web v0.39.0 / editor-host v0.17.0 / layout v0.5.0 / icons v0.3.0
 
 > **web `0.39.0`** / **editor-host `0.17.0`** / **layout `0.5.0`** / **icons `0.3.0`** を release。`rust` (`0.15.0`) / `frame` (`0.5.0`) / `rhythm` (`0.1.0`) / `character` (`0.1.0`) はコード・生成値の変更なしで据え置き。`packages/swift` (`CreoUI`)・`packages/gpui` (`creo-ui-gpui`)・`packages/inspector` (`creo-inspector`)・`packages/vision` も全 4 マイルストーンの変更を含め `main` へ昇格。
