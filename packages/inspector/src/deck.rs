@@ -101,11 +101,16 @@ pub struct DeckControlSpec {
     pub options: Option<Vec<String>>,
 }
 
-/// Single 8-slot-aligned page (`page "<id>" label="..." [node="..."]`) inside a [`DeckSpec`].
+/// Single 8-slot-aligned page (`page "<id>" label="..." [lcd="..."] [accent="..."] [node="..."]`) inside a [`DeckSpec`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeckPageSpec {
     pub id: String,
     pub label: String,
+    /// Optional 12-char ASCII label dedicated to physical ROTO-CONTROL LCDs (`lcd="..."`).
+    /// When omitted, automatically derived from `label` / `id` via `normalize_short_ascii_12`.
+    pub lcd: Option<String>,
+    /// Optional canonical `#RRGGBB` accent color for this page tab & ROTO MIX track header (`accent="..."`).
+    pub accent: Option<String>,
     /// When `None`, this page curates `Global` (`InspectorTab::Global`).
     /// When `Some(node_id)`, it curates that component node when selected in `Component` scope.
     pub node: Option<String>,
@@ -324,6 +329,20 @@ impl DeckSpec {
                 .get("label")
                 .and_then(kdl::KdlValue::as_string)
                 .map_or_else(|| page_id.clone(), str::to_owned);
+            let page_lcd = p_node
+                .get("lcd")
+                .or_else(|| p_node.get("short"))
+                .and_then(kdl::KdlValue::as_string)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let page_accent = match p_node.get("accent").and_then(kdl::KdlValue::as_string) {
+                Some(raw_acc) => Some(
+                    resolve_deck_accent_hex(raw_acc)
+                        .ok_or_else(|| format!("page `{page_id}` has invalid accent `{raw_acc}`"))?,
+                ),
+                None => None,
+            };
             let node_target = p_node
                 .get("node")
                 .and_then(kdl::KdlValue::as_string)
@@ -497,6 +516,8 @@ impl DeckSpec {
             pages.push(DeckPageSpec {
                 id: page_id,
                 label: page_label,
+                lcd: page_lcd,
+                accent: page_accent,
                 node: node_target,
                 controls,
             });
@@ -519,6 +540,12 @@ impl DeckSpec {
             let _ = write!(out, "    page \"{}\"", kdl_escape(&page.id));
             if page.label != page.id {
                 let _ = write!(out, " label=\"{}\"", kdl_escape(&page.label));
+            }
+            if let Some(lcd) = &page.lcd {
+                let _ = write!(out, " lcd=\"{}\"", kdl_escape(lcd));
+            }
+            if let Some(accent) = &page.accent {
+                let _ = write!(out, " accent=\"{}\"", kdl_escape(accent));
             }
             if let Some(node) = &page.node {
                 let _ = write!(out, " node=\"{}\"", kdl_escape(node));
@@ -686,6 +713,8 @@ pub fn derive_default_deck_spec(surface: &SurfaceSnapshot) -> DeckSpec {
         pages.push(DeckPageSpec {
             id: pid,
             label: grp,
+            lcd: None,
+            accent: None,
             node: None,
             controls,
         });
@@ -695,6 +724,8 @@ pub fn derive_default_deck_spec(surface: &SurfaceSnapshot) -> DeckSpec {
         pages.push(DeckPageSpec {
             id: "main".to_owned(),
             label: "Main".to_owned(),
+            lcd: None,
+            accent: None,
             node: None,
             controls: Vec::new(),
         });
@@ -842,6 +873,12 @@ fn build_deck_lua_table(lua: &Lua, spec: &DeckSpec) -> mlua::Result<Table> {
         let p_tbl = lua.create_table()?;
         p_tbl.set("id", page.id.as_str())?;
         p_tbl.set("label", page.label.as_str())?;
+        if let Some(lcd) = &page.lcd {
+            p_tbl.set("lcd", lcd.as_str())?;
+        }
+        if let Some(accent) = &page.accent {
+            p_tbl.set("accent", accent.as_str())?;
+        }
         if let Some(node) = &page.node {
             p_tbl.set("node", node.as_str())?;
         }
@@ -1064,6 +1101,10 @@ enum DeckReloadSignature {
 pub struct ProjectedDeckPage {
     pub id: String,
     pub label: String,
+    /// Guaranteed 1..=12 printable ASCII label for ROTO-CONTROL hardware OLEDs.
+    pub lcd: String,
+    /// Optional canonical `#RRGGBB` accent color for this page tab & ROTO MIX track column.
+    pub accent: Option<String>,
     /// Starting 0-based hardware bank index (`0..`) inside `global_bank_slots`.
     pub bank_start: usize,
     /// Number of 8-slot banks spanned by this page (always `>= 1` for Global pages).
@@ -1491,9 +1532,23 @@ impl DeckManager {
             }
 
             if page.node.is_none() {
+                let page_num = global_pages.len() + 1;
+                let resolved_lcd = derive_mini_lcd_label(
+                    page.lcd.as_deref(),
+                    &page.label,
+                    &page.id,
+                    None,
+                    page_num,
+                );
+                let resolved_accent = page
+                    .accent
+                    .clone()
+                    .or_else(|| page.controls.iter().find_map(|c| c.accent.clone()));
                 global_pages.push(ProjectedDeckPage {
                     id: page.id.clone(),
                     label: page.label.clone(),
+                    lcd: resolved_lcd,
+                    accent: resolved_accent,
                     bank_start,
                     bank_count: page_bank_count,
                     field_ids: page_field_ids,
@@ -1999,20 +2054,28 @@ deck "vp-app" title="Vantage Point" {
         fader "sidebar" bind="sidebar.width" lcd="SIDEBAR W" accent="#3B82F6"
         toggle "breath" bind="rhythm.enabled" lcd="BREATH ON" accent="emerald"
     }
-    page "rhythm" label="Rhythm" {
+    page "rhythm" label="Rhythm" lcd="RHYTHM" accent="rose" {
         knob "amp" bind="rhythm.amplitude" lcd="BREATH AMP" accent="rose"
         knob "dir_x" bind="rhythm.dirX" lcd="DIR X" accent="violet" detent=#true
+    }
+    page "lane" label="レーン設定" lcd="LANE" accent="cyan" {
+        knob "lane_pad" bind="sidebar.padding" lcd="LANE PAD"
     }
 }
 "##;
         let parsed = DeckSpec::parse_kdl(kdl_src).expect("parse valid deck");
         assert_eq!(parsed.id, "vp-app");
-        assert_eq!(parsed.pages.len(), 2);
+        assert_eq!(parsed.pages.len(), 3);
         assert_eq!(parsed.pages[0].controls.len(), 4);
         assert_eq!(
             parsed.pages[0].controls[0].accent.as_deref(),
             Some("#F5B041")
         );
+        assert_eq!(parsed.pages[1].lcd.as_deref(), Some("RHYTHM"));
+        assert_eq!(parsed.pages[1].accent.as_deref(), Some("#F43F5E"));
+        assert_eq!(parsed.pages[2].label, "レーン設定");
+        assert_eq!(parsed.pages[2].lcd.as_deref(), Some("LANE"));
+        assert_eq!(parsed.pages[2].accent.as_deref(), Some("#5AB2FF"));
         assert_eq!(parsed.pages[1].controls[1].detent, Some(true));
 
         let reparsed = DeckSpec::parse_kdl(&parsed.to_kdl_string()).expect("roundtrip deck");

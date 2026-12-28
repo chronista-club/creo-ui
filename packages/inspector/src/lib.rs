@@ -13,6 +13,7 @@ pub mod protocol;
 pub mod singleton;
 pub mod theme_designer;
 pub mod ui;
+pub mod vcm;
 
 pub use bank::{
     FieldHardwareColors, GroupedReviewTargets, InspectorAction, InspectorTab, InspectorVerb,
@@ -32,4 +33,9 @@ pub use ui::{
     ExternalLaneBinder, ExternalLeaseAction, ExternalLeaseFollow, ExternalTargetCandidate,
     ExternalTargetKind, ExternalTargetSelectCallback, HardwareToggleCallback, InspectorPane,
     InspectorPaneConfig, InspectorView, can_open_target_picker,
+};
+pub use vcm::{
+    LowerPadSlot, LowerPadTarget, PadGesture, PadGestureTracker, RotoMixColumnSpec,
+    RotoMixInputEvent, RotoMixProjector, RotoSurfaceSnapshot, UpperKnobSlot, VcmLevel,
+    VirtualControlMachine, encode_roto_mix_track_batch, encode_roto_name13,
 };

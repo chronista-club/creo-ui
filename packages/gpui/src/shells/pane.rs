@@ -746,6 +746,17 @@ impl CreoPane {
     }
 }
 
+const PANE_BORDER_PX: f32 = 1.0;
+const PANE_FOCUS_BAR_HEIGHT_PX: f32 = 2.0;
+
+/// Horizontal inset inside [`CreoPane`]'s `1px` border so the `2px` rounded focus bar pill sits
+/// strictly inside the concentric inner corner arc (`0.0px` corner protrusion under GPUI's rectangular `overflow_hidden`).
+#[must_use]
+const fn pane_focus_bar_inset_px(outer_radius_px: f32) -> f32 {
+    let inset = outer_radius_px - PANE_BORDER_PX - (PANE_FOCUS_BAR_HEIGHT_PX * 0.5);
+    if inset > 0.0 { inset } else { 0.0 }
+}
+
 impl RenderOnce for CreoPane {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.creo_theme_for_window(window);
@@ -775,12 +786,19 @@ impl RenderOnce for CreoPane {
                 .border_color(border_color);
 
             if self.focused {
+                let inset_px = pane_focus_bar_inset_px(tokens::RADIUS_S);
                 root = root.child(
                     div()
                         .w_full()
-                        .h(logical_px(2.0))
+                        .px(logical_px(inset_px))
                         .flex_shrink_0()
-                        .bg(to_rgba(theme.brand_primary)),
+                        .child(
+                            div()
+                                .w_full()
+                                .h(logical_px(PANE_FOCUS_BAR_HEIGHT_PX))
+                                .rounded(logical_px(tokens::RADIUS_FULL))
+                                .bg(to_rgba(theme.brand_primary)),
+                        ),
                 );
             }
         }
@@ -1215,5 +1233,23 @@ mod tests {
         let h_after = huge.resolve_columns();
         assert!((h_after[1].panes[0].height_fraction - 0.7).abs() < 1e-4);
         assert!((h_after[1].panes[1].height_fraction - 0.3).abs() < 1e-4);
+    }
+
+    #[test]
+    fn pane_focus_bar_pill_never_protrudes_past_rounded_pane_corners() {
+        for outer_r in [tokens::RADIUS_S, tokens::RADIUS_M, 4.0_f32] {
+            let inset = pane_focus_bar_inset_px(outer_r);
+            let inner_r = (outer_r - PANE_BORDER_PX).max(0.0);
+            let cap_r = PANE_FOCUS_BAR_HEIGHT_PX * 0.5;
+            // Outer corner arc center is `(outer_r, outer_r)`; pill left semicircle center is
+            // `(PANE_BORDER_PX + inset + cap_r, PANE_BORDER_PX + cap_r)`.
+            let dx = (PANE_BORDER_PX + inset + cap_r) - outer_r;
+            let dy = (PANE_BORDER_PX + cap_r) - outer_r;
+            let max_dist_from_corner_center = (dx * dx + dy * dy).sqrt() + cap_r;
+            assert!(
+                max_dist_from_corner_center <= inner_r + 1e-4,
+                "focus bar protruded for radius {outer_r}: dist={max_dist_from_corner_center} > inner_r={inner_r}"
+            );
+        }
     }
 }

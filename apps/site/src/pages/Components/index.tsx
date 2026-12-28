@@ -161,6 +161,34 @@ const FEATURED: readonly FeaturedEntry[] = [
     ),
   },
   {
+    name: 'Pill group',
+    slug: 'pill-group',
+    desc: 'Cross-rail gliding pill group + 3-beat temporary focus cursor',
+    render: () => (
+      <div class="creo-pill-group" data-tone="brand" data-label-display="always">
+        <fieldset class="creo-pill-group-rail" aria-label="Flow">
+          <button type="button" class="creo-pill-group-item" data-active="true" data-ink="active">
+            <span class="creo-pill-group-label" data-expanded="true" data-no-icon="true">
+              <span class="creo-pill-group-label-inner">Atlas</span>
+            </span>
+          </button>
+          <button type="button" class="creo-pill-group-item" data-active="false" data-ink="normal">
+            <span class="creo-pill-group-label" data-expanded="true" data-no-icon="true">
+              <span class="creo-pill-group-label-inner">Stream</span>
+            </span>
+          </button>
+        </fieldset>
+        <fieldset class="creo-pill-group-rail" data-subtle="true" aria-label="Views">
+          <button type="button" class="creo-pill-group-item" data-active="false" data-ink="normal">
+            <span class="creo-pill-group-label" data-expanded="true" data-no-icon="true">
+              <span class="creo-pill-group-label-inner">Orbit</span>
+            </span>
+          </button>
+        </fieldset>
+      </div>
+    ),
+  },
+  {
     name: 'Segmented',
     slug: 'segmented',
     desc: 'Mutually exclusive options bar',
@@ -442,6 +470,12 @@ const COMPONENTS: readonly ComponentEntry[] = [
     name: 'Form field',
     slug: 'form-field',
     desc: 'Label + input + helper-text composite (error state、 required indicator)',
+    detail: true,
+  },
+  {
+    name: 'Pill group',
+    slug: 'pill-group',
+    desc: 'Cross-rail gliding pill group + active label reveal + 3-beat temporary focus cursor',
     detail: true,
   },
   {

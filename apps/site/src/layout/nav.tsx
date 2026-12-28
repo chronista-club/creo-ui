@@ -143,6 +143,7 @@ export const NAV_SECTIONS: readonly RailSection[] = [
         title: 'Navigation',
         items: [
           { href: '/components/header', label: 'Header' },
+          { href: '/components/pill-group', label: 'Pill group', tag: 'new' },
           { href: '/components/tabs', label: 'Tabs' },
           { href: '/components/breadcrumbs', label: 'Breadcrumbs' },
           { href: '/components/pagination', label: 'Pagination' },

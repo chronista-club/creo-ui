@@ -38,6 +38,13 @@ pub use primitives::{
     icon::{CreoIcon, CreoIconName, CreoIconSize},
     input::{CreoInput, InputBuffer, bind_creo_input_keys},
     pill::{CreoPill, CreoPillShape, CreoPillSize, CreoPillVariant},
+    pill_group::{
+        CREO_PILL_CURSOR_BEATS, CREO_PILL_GLIDE_MS, CREO_PILL_INK_FLIP_RATIO, CreoPillGroup,
+        CreoPillGroupMetrics, CreoPillGroupSize, CreoPillGroupTone, CreoPillItem,
+        CreoPillLabelDisplay, CreoPillRail, boundary_enabled_pill_id, ease_out_pill_glide,
+        next_enabled_pill_id, pill_cursor_decay_ms, pill_cursor_ring_opacity, pill_group_metrics,
+        resolve_roving_pill_id,
+    },
     presence_dot::{PresenceDot, PresenceState},
     scroll_list::{CreoListGap, CreoScrollList},
     segmented::{CreoSegmentOption, CreoSegmented, CreoSegmentedSize},
@@ -54,10 +61,10 @@ pub use rack::{
     CREO_RACK_1U_HEIGHT_PX, CREO_RACK_SLOT_COUNT, ChannelButtonRole, ChannelRack,
     ChannelRackLabels, ChannelRackLayout, ChannelStripSpec, ChannelTransportAction,
     ChannelTransportState, CreoRack, InspectRack, InspectRackColumns, InspectRackVariant,
-    InspectSlotSpec, LaneChannelSpec, LaneRack, Lpd8PadOrder, RackFaceplate, RackLinkState,
-    RackOrientation, TrackButtonRole, TrackChannelSpec, TrackRack, TrackTransportAction,
-    TrackTransportState, TuneRack, TuneRackVariant, TuneSlotSpec, lpd8_pad_grid_indices,
-    rack_norm_from_mouse_y,
+    InspectSlotSpec, LaneChannelSpec, LaneRack, Lpd8PadOrder, PadLedState, RackFaceplate,
+    RackLinkState, RackOrientation, RotoKnobDeck, RotoPadSlotSpec, RotoPadStrip, TrackButtonRole,
+    TrackChannelSpec, TrackRack, TrackTransportAction, TrackTransportState, TuneRack,
+    TuneRackVariant, TuneSlotSpec, lpd8_pad_grid_indices, rack_norm_from_mouse_y,
 };
 pub use shells::{
     CREO_MACOS_TRAFFIC_LIGHT_BUTTON_HEIGHT_PX, CREO_MACOS_TRAFFIC_LIGHT_INSET_PX,
