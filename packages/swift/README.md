@@ -167,6 +167,29 @@ CUEdgeShell {
 - **ホバー即応ピルラベル**: macOS / iPadOS でアイコンにポインタを載せた瞬間（遅延 0 秒）、`center` 側（`leftEdge` は右、`rightEdge` は左）へラベル名の角丸ピルが浮かびます。ピルはクリックを受けないので、隣の peek や `center` の操作を邪魔しません。OS 標準ツールチップ（`.help`）と二重にならないよう、ピルを使う設定（既定）では `.help` を空にしています。従来の OS ツールチップに戻したいときは `CURail(..., showsHoverLabel: false)` を渡してください。判定ロジックは `CURailHoverCallout`（`isVisible` / `expansionEdge` / `gap` / `helpText`）です。`CUEdgeShell` は左右 edge を `center` より手前（`zIndex(10)`）に重ねるので、peek が閉じていてもピルが `center` の下に隠れません
 - **3 時間視点レンズ (`CUStageLens`)**: `.compose` / `.perform` (`isPerformanceLocked == true`) / `.produce` + `CUStageLensPicker`
 
+### 横断滑走ピルグループ (`CUPillGroup`)
+
+複数のカプセルレール間を単一の背景ピルが横断滑走し、選択中のみラベル展開（`.activeOnly`）および Rhythm 3 拍（`CreoUITokens.rhythmTempoBpm` 基準）で自然減衰する一時フォーカスカーソル枠を備えたトップバー／スイッチャ部品です。
+
+```swift
+CUPillGroup(
+    rails: [
+        CUPillGroupRail(id: "flow", items: [
+            CUPillItem(id: "atlas", title: "Atlas", icon: .globe),
+            CUPillItem(id: "memory", title: "Memory", icon: .file),
+        ]),
+        CUPillGroupRail(id: "views", isSubtle: true, items: [
+            CUPillItem(id: "settings", title: "Settings", icon: .gear),
+        ]),
+    ],
+    activeID: activeScene,
+    tone: .brand,
+    labelDisplay: .activeOnly,
+    allowsDeselection: true,
+    onSelect: { activeScene = $0 }
+)
+```
+
 ### ピン留めタブバー (`CUPinnableTabBar` / `CUPinnableTabState`)
 
 VS Code やブラウザのプレビュータブと同じ「ピン留めタブ × N ＋ 選択に追従するプレビュー × 1」のタブバーです。

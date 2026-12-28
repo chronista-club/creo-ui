@@ -4,6 +4,7 @@ pub mod color_swatch;
 pub mod icon;
 pub mod input;
 pub mod pill;
+pub mod pill_group;
 pub mod presence_dot;
 pub mod scroll_list;
 pub mod segmented;

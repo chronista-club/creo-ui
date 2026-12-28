@@ -1,0 +1,339 @@
+@keyframes creo-pill-group-cursor-a {
+  0%,
+  28% {
+    box-shadow:
+      0 0 0 1.5px var(--color-surface-bg-base),
+      0 0 0 3.5px var(--color-focus-ring-color);
+  }
+  100% {
+    box-shadow:
+      0 0 0 1.5px transparent,
+      0 0 0 3.5px transparent;
+  }
+}
+
+@keyframes creo-pill-group-cursor-b {
+  0%,
+  28% {
+    box-shadow:
+      0 0 0 1.5px var(--color-surface-bg-base),
+      0 0 0 3.5px var(--color-focus-ring-color);
+  }
+  100% {
+    box-shadow:
+      0 0 0 1.5px transparent,
+      0 0 0 3.5px transparent;
+  }
+}
+
+.creo-pill-group {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--_pill-group__gap, var(--spacing-s)) * var(--density-gap-scale, 1));
+  max-width: 100%;
+  user-select: none;
+
+  --_pill-group-rail__height: 32px;
+  --_pill-group-rail__pad: 3px;
+  --_pill-group-rail__gap: 2px;
+  --_pill-group-item__height: 24px;
+  --_pill-group-item__pad-x: 11px;
+  --_pill-group-item__icon-pad-x: 8px;
+  --_pill-group-item__font-size: var(--typography-size-xs);
+}
+
+.creo-pill-group[data-size="s"] {
+  --_pill-group-rail__height: 28px;
+  --_pill-group-rail__pad: 3px;
+  --_pill-group-item__height: 20px;
+  --_pill-group-item__pad-x: 9px;
+  --_pill-group-item__icon-pad-x: 6.5px;
+  --_pill-group-item__font-size: 11px;
+}
+
+.creo-pill-group[data-size="m"] {
+  --_pill-group-rail__height: 32px;
+  --_pill-group-rail__pad: 3px;
+  --_pill-group-item__height: 24px;
+  --_pill-group-item__pad-x: 11px;
+  --_pill-group-item__icon-pad-x: 8px;
+  --_pill-group-item__font-size: var(--typography-size-xs);
+}
+
+.creo-pill-group[data-size="l"] {
+  --_pill-group-rail__height: 38px;
+  --_pill-group-rail__pad: 3px;
+  --_pill-group-item__height: 30px;
+  --_pill-group-item__pad-x: 14px;
+  --_pill-group-item__icon-pad-x: 10px;
+  --_pill-group-item__font-size: var(--typography-size-s);
+}
+
+.creo-pill-group-rail {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--_pill-group-rail__gap, 2px) * var(--density-gap-scale, 1));
+  height: calc(var(--_pill-group-rail__height, 32px) * var(--density-min-height-scale, 1));
+  margin: 0;
+  min-width: 0;
+  padding: var(--_pill-group-rail__pad, 3px);
+  border-radius: var(--radius-full);
+  background-color: color-mix(in oklch, var(--color-surface-bg-subtle) 86%, transparent);
+  border: 1px solid color-mix(in oklch, var(--color-surface-border) 72%, transparent);
+  max-width: 100%;
+}
+
+.creo-pill-group-rail[data-subtle="true"] {
+  background-color: color-mix(in oklch, var(--color-surface-bg-subtle) 64%, transparent);
+}
+
+.creo-pill-group-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: calc(var(--_pill-group-item__height, 24px) * var(--density-min-height-scale, 1));
+  border-radius: var(--radius-full);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, height, opacity;
+  transition:
+    opacity var(--motion-mapping-toggle-duration) var(--motion-mapping-toggle-easing),
+    background-color var(--motion-mapping-toggle-duration) var(--motion-mapping-toggle-easing),
+    box-shadow var(--motion-mapping-toggle-duration) var(--motion-mapping-toggle-easing);
+  background-color: var(--fill-brand);
+  box-shadow: 0 1px 8px color-mix(in oklch, var(--fill-brand) 38%, transparent);
+}
+
+.creo-pill-group[data-tone="brand"] .creo-pill-group-indicator {
+  background-color: var(--fill-brand);
+  box-shadow: 0 1px 8px color-mix(in oklch, var(--fill-brand) 38%, transparent);
+}
+
+.creo-pill-group[data-tone="surface"] .creo-pill-group-indicator {
+  background-color: var(--color-surface-surface);
+  border: 1px solid var(--color-surface-border-subtle);
+  box-shadow: var(--elevation-1);
+}
+
+.creo-pill-group[data-pill-ready="true"] .creo-pill-group-indicator[data-visible="true"] {
+  opacity: 1;
+}
+
+.creo-pill-group-indicator[data-visible="false"] {
+  opacity: 0;
+}
+
+.creo-pill-group-item {
+  position: relative;
+  z-index: 2;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  height: calc(var(--_pill-group-item__height, 24px) * var(--density-min-height-scale, 1));
+  padding: 0 calc(var(--_pill-group-item__pad-x, 11px) * var(--density-padding-scale, 1));
+  border-radius: var(--radius-full);
+  border: none;
+  outline: none;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--_pill-group-item__font-size, var(--typography-size-xs));
+  font-weight: var(--typography-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-mapping-hover-duration) var(--motion-mapping-hover-easing),
+    color var(--motion-mapping-toggle-duration) var(--motion-mapping-toggle-easing),
+    padding 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.creo-pill-group-item[data-icon-only="true"] {
+  padding: 0 calc(var(--_pill-group-item__icon-pad-x, 8px) * var(--density-padding-scale, 1));
+}
+
+.creo-pill-group-item[data-icon-only="false"] {
+  padding: 0 calc(var(--_pill-group-item__pad-x, 11px) * var(--density-padding-scale, 1));
+}
+
+.creo-pill-group-item:hover:not(:disabled):not([aria-disabled="true"]):not(
+  [data-active="true"]
+):not([data-ink="active"]) {
+  color: var(--color-text-primary);
+  background-color: color-mix(in oklch, var(--color-surface-surface) 65%, transparent);
+}
+
+.creo-pill-group-item:disabled,
+.creo-pill-group-item[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.creo-pill-group-item[data-active="true"] {
+  font-weight: var(--typography-weight-semibold);
+}
+
+.creo-pill-group-item[data-active="false"] {
+  font-weight: var(--typography-weight-medium);
+}
+
+/* SSR / pre-measurement fallback before indicator coordinates are measured */
+.creo-pill-group:not([data-pill-ready="true"]) .creo-pill-group-item[data-active="true"] {
+  background-color: var(--fill-brand);
+  color: var(--on-fill-brand);
+}
+
+.creo-pill-group[data-tone="surface"]:not([data-pill-ready="true"])
+  .creo-pill-group-item[data-active="true"] {
+  background-color: var(--color-surface-surface);
+  color: var(--text-brand-readable);
+  box-shadow: var(--elevation-1);
+}
+
+.creo-pill-group-item[data-ink="active"],
+.creo-pill-group[data-tone="brand"] .creo-pill-group-item[data-ink="active"] {
+  color: var(--on-fill-brand);
+  font-weight: var(--typography-weight-semibold);
+}
+
+.creo-pill-group[data-tone="surface"] .creo-pill-group-item[data-ink="active"] {
+  color: var(--text-brand-readable);
+  font-weight: var(--typography-weight-semibold);
+}
+
+.creo-pill-group-item[data-ink="normal"] {
+  font-weight: var(--typography-weight-medium);
+}
+
+/* 3-Beat Temporary Focus Cursor (zero creo-ui-rhythm package dependency; uses DTCG --rhythm-tempo-bpm)
+   - Solid <CUPillGroup> sets data-pill-managed="true" and drives [data-kbd-focus="true"][data-cursor-pulse="a|b"]
+     so clearing attributes on animationend never re-triggers a second 3-beat cycle via :focus-visible.
+   - Pure CSS markup (without data-pill-managed="true") falls back to :focus-visible with forwards fill. */
+.creo-pill-group-item:focus,
+.creo-pill-group-item:focus-visible {
+  outline: none;
+}
+
+.creo-pill-group-item[data-kbd-focus="true"][data-cursor-pulse="a"],
+.creo-pill-group:not([data-pill-managed="true"]) .creo-pill-group-item:focus-visible {
+  animation: creo-pill-group-cursor-a
+    calc(var(--_pill-group__cursor-beats, 3) * 60s / var(--rhythm-tempo-bpm, 82.7))
+    cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+}
+
+.creo-pill-group-item[data-kbd-focus="true"][data-cursor-pulse="b"] {
+  animation: creo-pill-group-cursor-b
+    calc(var(--_pill-group__cursor-beats, 3) * 60s / var(--rhythm-tempo-bpm, 82.7))
+    cubic-bezier(0.25, 0.9, 0.35, 1) forwards;
+}
+
+.creo-pill-group-icon,
+.creo-pill-group-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.creo-pill-group-badge {
+  margin-left: 4px;
+}
+
+.creo-pill-group-label {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  margin-left: 0;
+  pointer-events: none;
+  transition:
+    grid-template-columns 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 170ms ease,
+    margin-left 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.creo-pill-group[data-label-display="always"] .creo-pill-group-label,
+.creo-pill-group-label[data-expanded="true"] {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  margin-left: 5px;
+}
+
+.creo-pill-group-label[data-expanded="false"] {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  margin-left: 0;
+}
+
+.creo-pill-group-label[data-no-icon="true"][data-expanded="true"],
+.creo-pill-group[data-label-display="always"] .creo-pill-group-label[data-no-icon="true"] {
+  margin-left: 0;
+}
+
+.creo-pill-group-label[data-no-icon="false"][data-expanded="true"] {
+  margin-left: 5px;
+}
+
+.creo-pill-group-label-inner {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.creo-pill-group-item[data-icon-only="true"][data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-2px);
+  padding: 4px 8px;
+  border-radius: var(--radius-s);
+  background-color: var(--color-surface-surface);
+  border: 1px solid var(--color-surface-border);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: var(--typography-weight-medium);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: var(--elevation-2);
+  transition:
+    opacity 130ms ease,
+    transform 130ms ease;
+  z-index: 45;
+}
+
+.creo-pill-group-item[data-icon-only="true"][data-tooltip]:hover::after,
+.creo-pill-group-item[data-icon-only="true"][data-tooltip]:focus-visible::after,
+.creo-pill-group-item[data-icon-only="true"][data-kbd-focus="true"][data-tooltip]::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (max-width: 600px) {
+  .creo-pill-group {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .creo-pill-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .creo-pill-group-item[data-tooltip]::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .creo-pill-group-indicator,
+  .creo-pill-group-item,
+  .creo-pill-group-label,
+  .creo-pill-group-item[data-icon-only="true"][data-tooltip]::after {
+    transition: none;
+  }
+}

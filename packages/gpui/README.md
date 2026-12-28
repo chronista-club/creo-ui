@@ -50,7 +50,7 @@ fn main() {
 - **`CreoButton`** (`Primary / Secondary / Ghost / Danger` × `S / M / L`)
 - **`CreoInput`**（日本語 IME UTF-16 変換・変換中 Enter 誤送信防止） / **`CreoTextarea`** / **`CreoSelectableText`**
 - **`CreoSlider`** + **`CreoKnobBadge`**（`compact_strip`・原点マーカー・`Motorized`/`Pickup` 対応）
-- **`CreoSwitch`** / **`CreoSegmented`** / **`CreoSelect`**（7 択以上自動ステッパー・狭幅 1 ライナー `.dropdown(open)` 対応）
+- **`CreoSwitch`** / **`CreoPillGroup`**（複数レール横断背景ピル滑走・選択ラベル展開・3 拍一時フォーカスカーソル） / **`CreoSegmented`** / **`CreoSelect`**（7 択以上自動ステッパー・狭幅 1 ライナー `.dropdown(open)` 対応）
 - **`CreoPill`** / **`CreoAvatar`** / **`PresenceDot`** / **`CreoColorSwatch`**（`#hex` / `rgb()` / `oklch()`）
 - **`CreoIcon`**（共有 Phosphor 70 種 `CreoIconName` — `Gear`, `Palette`, `Sliders`, `Devices` 等 + 任意 `Svg::data`）
 

@@ -40,7 +40,7 @@ document.documentElement.dataset.theme = 'mint-dark'  // optional、 default は
 - `./utilities.css` — 並び調整ユーティリティ（`.cu-row` / `.cu-col` / `.cu-wrap` / `.cu-center` / `.cu-between` / `.cu-gap-{xs..xl}`）
 - `./token-shim.css` — 下流移行互換変数（現役 47 変数）
 - `./shells` + `./shells/index.css` — SolidJS 2.0 Principal Layout Shells (`CUEdgeShell` / `CURail` / `CUPageShell` / `CUFacetGrid`)
-- `./controls` — SolidJS 2.0 Controls (`CUButton` / `CUTabs` / `CUPinnableTabBar` / `CUDialog` / `CUToast` / `CUToastRegion` / `createToaster`)
+- `./controls` — SolidJS 2.0 Controls (`CUButton` / `CUPillGroup` / `CUTabs` / `CUPinnableTabBar` / `CUDialog` / `CUToast` / `CUToastRegion` / `createToaster`)
 
 ## 安定性 (public API)
 
