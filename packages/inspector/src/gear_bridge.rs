@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::{
     luau::{LedReconciler, LuauScriptHost, MidiMsg, ScriptAction, ScriptEditorState},
-    vcm::{RotoMixInputEvent, RotoMixProjector, RotoSurfaceSnapshot},
+    vcm::{RotoHardwareFace, RotoMixInputEvent, RotoMixProjector, RotoSurfaceSnapshot},
 };
 
 pub const INSPECTOR_CLIENT_ID: &str = "creo-inspector";
@@ -39,6 +39,8 @@ pub struct GearBridgeSnapshot {
     pub lnx_connected: bool,
     pub lnx_status: String,
     pub gears: Vec<GearPillStatus>,
+    /// Active ROTO-CONTROL firmware face when ROTO is leased by `creo-inspector`.
+    pub roto_hardware_face: Option<RotoHardwareFace>,
 }
 
 #[derive(Debug, Clone)]
@@ -343,6 +345,7 @@ struct ActiveGearIo {
     opened_output_names: HashSet<String>,
     inputs: Vec<MidiInputConnection<()>>,
     outputs: Arc<Mutex<Vec<MidiOutputConnection>>>,
+    last_sysex_at: Arc<Mutex<Option<Instant>>>,
     host: Option<LuauScriptHost>,
     reconciler: LedReconciler,
     roto_mix: Option<RotoMixProjector>,
@@ -351,7 +354,11 @@ struct ActiveGearIo {
 impl ActiveGearIo {
     fn turn_off_roto_leds(&self) {
         if self.roto_mix.is_some() {
-            send_midi_batch(&self.outputs, &RotoMixProjector::release_led_off_batch());
+            send_midi_batch(
+                &self.outputs,
+                &self.last_sysex_at,
+                &RotoMixProjector::release_led_off_batch(),
+            );
         }
     }
 }
@@ -360,14 +367,40 @@ fn is_roto_gear(g: &GearView) -> bool {
     g.state.profile_id == "roto" || g.state.gear_id == "roto"
 }
 
-fn send_midi_batch(outputs: &Arc<Mutex<Vec<MidiOutputConnection>>>, batch: &[Vec<u8>]) {
+const ROTO_SYSEX_PACING: Duration = Duration::from_millis(4);
+
+fn send_midi_batch(
+    outputs: &Arc<Mutex<Vec<MidiOutputConnection>>>,
+    last_sysex_at: &Arc<Mutex<Option<Instant>>>,
+    batch: &[Vec<u8>],
+) {
     if batch.is_empty() {
         return;
     }
     if let Ok(mut conns) = outputs.lock() {
-        for conn in conns.iter_mut() {
-            for msg in batch {
+        for msg in batch {
+            let is_sysex = msg.first() == Some(&0xF0);
+            if is_sysex {
+                let wait_rem = last_sysex_at
+                    .lock()
+                    .ok()
+                    .and_then(|g| *g)
+                    .and_then(|prev| {
+                        ROTO_SYSEX_PACING
+                            .checked_sub(Instant::now().saturating_duration_since(prev))
+                    })
+                    .filter(|d| !d.is_zero());
+                if let Some(rem) = wait_rem {
+                    // Match Ladyland `RotoSendQueue` SysEx pacing (~4ms across both intra-batch and
+                    // back-to-back batch boundaries) so FW 3.3.0 never drops a SysEx frame.
+                    std::thread::sleep(rem);
+                }
+            }
+            for conn in conns.iter_mut() {
                 let _ = conn.send(msg);
+            }
+            if is_sysex && let Ok(mut guard) = last_sysex_at.lock() {
+                *guard = Some(Instant::now());
             }
         }
     }
@@ -516,10 +549,14 @@ fn build_bridge_snapshot(
             luau_error,
         });
     }
+    let roto_hardware_face = active_ios
+        .values()
+        .find_map(|io| io.roto_mix.as_ref().map(RotoMixProjector::hardware_face));
     GearBridgeSnapshot {
         lnx_connected: true,
         lnx_status: format!("LNX v{}", snap.service.version),
         gears,
+        roto_hardware_face,
     }
 }
 
@@ -609,6 +646,7 @@ fn reconcile_active_gears(
                 opened_output_names,
                 inputs,
                 outputs,
+                last_sysex_at: Arc::new(Mutex::new(None)),
                 host,
                 reconciler: LedReconciler::default(),
                 roto_mix,
@@ -627,7 +665,7 @@ fn project_all_active_gears(
         if let Some(roto_mix) = &mut io.roto_mix {
             if !io.opened_output_names.is_empty() {
                 let batch = roto_mix.pending_projection(roto_snapshot, now);
-                send_midi_batch(&io.outputs, &batch);
+                send_midi_batch(&io.outputs, &io.last_sysex_at, &batch);
             }
             continue;
         }
@@ -636,7 +674,7 @@ fn project_all_active_gears(
                 io.reconciler.reset();
             }
             if let Ok(leds) = host.render_leds(editor, &mut io.reconciler) {
-                send_midi_batch(&io.outputs, &leds);
+                send_midi_batch(&io.outputs, &io.last_sysex_at, &leds);
             }
         }
     }
@@ -721,6 +759,7 @@ pub fn spawn_gear_bridge_with_cleanup(
         lnx_connected: false,
         lnx_status: "LNX 未接続".into(),
         gears: Vec::new(),
+        roto_hardware_face: None,
     });
     let done = Arc::new((Mutex::new(false), Condvar::new()));
     let worker_done = Arc::clone(&done);
@@ -811,12 +850,24 @@ pub fn spawn_gear_bridge_with_cleanup(
                                         && let Some(msg) = MidiMsg::from_raw(&raw_bytes)
                                         && let Some(io) = active_ios.get_mut(&gear_id)
                                     {
+                                        let mut publish_state = false;
                                         if let Some(roto_mix) = &mut io.roto_mix {
+                                            let prev_face = roto_mix.hardware_face();
+                                            let prev_init = roto_mix.is_initialized();
                                             let now = Instant::now();
                                             let (immediate_replies, mix_ev) =
                                                 roto_mix.handle_inbound(&msg, now);
                                             if !immediate_replies.is_empty() {
-                                                send_midi_batch(&io.outputs, &immediate_replies);
+                                                send_midi_batch(
+                                                    &io.outputs,
+                                                    &io.last_sysex_at,
+                                                    &immediate_replies,
+                                                );
+                                            }
+                                            if roto_mix.hardware_face() != prev_face
+                                                || roto_mix.is_initialized() != prev_init
+                                            {
+                                                publish_state = true;
                                             }
                                             if let Some(ev) = mix_ev {
                                                 if matches!(ev, RotoMixInputEvent::ModeReady) {
@@ -824,7 +875,11 @@ pub fn spawn_gear_bridge_with_cleanup(
                                                         &latest_roto_snapshot,
                                                         now,
                                                     );
-                                                    send_midi_batch(&io.outputs, &burst);
+                                                    send_midi_batch(
+                                                        &io.outputs,
+                                                        &io.last_sysex_at,
+                                                        &burst,
+                                                    );
                                                 } else if !matches!(
                                                     ev,
                                                     RotoMixInputEvent::ProtocolHandshake
@@ -853,6 +908,12 @@ pub fn spawn_gear_bridge_with_cleanup(
                                                     });
                                                 }
                                             }
+                                        }
+                                        if publish_state {
+                                            let _ = state_tx.send(build_bridge_snapshot(
+                                                &snapshot,
+                                                &active_ios,
+                                            ));
                                         }
                                     }
                                 }
@@ -1010,6 +1071,7 @@ pub fn spawn_gear_bridge_with_cleanup(
                             lnx_connected: false,
                             lnx_status: status.into(),
                             gears: Vec::new(),
+                            roto_hardware_face: None,
                         });
                     }
                 }

@@ -35,7 +35,8 @@ pub use ui::{
     InspectorPaneConfig, InspectorView, can_open_target_picker,
 };
 pub use vcm::{
-    LowerPadSlot, LowerPadTarget, PadGesture, PadGestureTracker, RotoMixColumnSpec,
-    RotoMixInputEvent, RotoMixProjector, RotoSurfaceSnapshot, UpperKnobSlot, VcmLevel,
-    VirtualControlMachine, encode_roto_mix_track_batch, encode_roto_name13,
+    LowerPadSlot, LowerPadTarget, PadGesture, PadGestureTracker, RotoHardwareFace,
+    RotoMixColumnSpec, RotoMixInputEvent, RotoMixProjector, RotoSurfaceSnapshot, UpperKnobSlot,
+    VcmLevel, VirtualControlMachine, encode_roto_mix_track_batch,
+    encode_roto_mix_track_batch_windowed, encode_roto_name13,
 };
