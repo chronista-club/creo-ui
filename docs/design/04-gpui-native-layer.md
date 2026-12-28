@@ -56,7 +56,7 @@ flowchart TD
   - 未確定文字列 `marked_range` への `theme.brand_primary` 下線描画と IME 候補窓座標 `bounds_for_range` 応答
   - **日本語変換中の `Enter` 誤送信防止ガード（`InputBuffer::can_submit()`）**: `marked_range.is_some()` の間は `Submit` アクションを発火させず、IME 確定完了後の `Enter` のみ `on_submit` を呼ぶ。
 
-### 4. プリミティブ一覧（15 種）
+### 4. プリミティブ一覧（16 種）
 
 | プリミティブ | 対応 Web / Swift 部品 | 主な用途・特徴 |
 |---|---|---|
@@ -64,6 +64,7 @@ flowchart TD
 | `CreoButton` | `CUButton` / `CreoButton` | `Primary / Secondary / Ghost / Danger` × `S / M / L`、HIG 44px tap target |
 | `CreoInput` | `.creo-input` / `CreoTextField` | 単一行テキスト入力・日本語 IME・変換中 Enter 誤送信防止 |
 | `CreoPill` | `.creo-badge` / `CreoBadge` | `Neutral / Brand / Success / Warning / Error / Info` × `Pill / Square` |
+| `CreoPillGroup` | `CUPillGroup` / `CUPillGroup` | 複数レール横断背景ピル滑走（280ms + 42% インク反転）・選択ラベル展開・`RHYTHM_TEMPO_BPM` 連動 3 拍一時フォーカスカーソル枠（[`pill-group.md`](pill-group.md)） |
 | `CreoSegmented` | `.creo-segmented` | 2〜4 択の状態切替（ロビーの扉 `消灯 / 自分のみ / 指定公開 / 全体公開` 等） |
 | `CreoScrollList` | scrollable list | `ScrollHandle` 追従・5-tier gap・空状態テキスト付きスクロールリスト |
 | `CreoAvatar` | `.creo-avatar` / `CreoAvatar` | ハンドル/日本語名からのイニシャル自動導出＋`PresenceState` 状態リング |

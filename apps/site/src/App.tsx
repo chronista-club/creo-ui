@@ -80,6 +80,7 @@ const Progress = lazy(() => import('./pages/Components/Progress'))
 const Skeleton = lazy(() => import('./pages/Components/Skeleton'))
 const FormField = lazy(() => import('./pages/Components/FormField'))
 const Segmented = lazy(() => import('./pages/Components/Segmented'))
+const PillGroup = lazy(() => import('./pages/Components/PillGroup'))
 const Toast = lazy(() => import('./pages/Components/Toast'))
 const Accordion = lazy(() => import('./pages/Components/Accordion'))
 const Popover = lazy(() => import('./pages/Components/Popover'))
@@ -165,6 +166,7 @@ const Router = createRouter({
     { path: '/components/skeleton', component: Skeleton },
     { path: '/components/form-field', component: FormField },
     { path: '/components/segmented', component: Segmented },
+    { path: '/components/pill-group', component: PillGroup },
     { path: '/components/toast', component: Toast },
     { path: '/components/accordion', component: Accordion },
     { path: '/components/popover', component: Popover },

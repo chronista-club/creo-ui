@@ -38,7 +38,7 @@
 ### Apple（SwiftUI — iOS 17+ / macOS 14+ / tvOS 17+ / watchOS 10+）
 | やりたいこと | パッケージ | 入口 README |
 |---|---|---|
-| 12 テーマ・トークン・Principal Shells (`CUEdgeShell` / `CURail` / `CUStageLens`)・`CUPinnableTabBar`・70 アイコン (`CreoIconName`)・入力用 rhythm | `CreoUI` (`packages/swift`, root `Package.swift`) | [`packages/swift/README.md`](../../packages/swift/README.md) |
+| 12 テーマ・トークン・Principal Shells (`CUEdgeShell` / `CURail` / `CUStageLens`)・`CUPillGroup`・`CUPinnableTabBar`・70 アイコン (`CreoIconName`)・入力用 rhythm | `CreoUI` (`packages/swift`, root `Package.swift`) | [`packages/swift/README.md`](../../packages/swift/README.md) |
 
 ### Rust（TUI / egui / GPUI 0.3 ネイティブ GUI / Inspector）
 | やりたいこと | パッケージ | 入口 README |

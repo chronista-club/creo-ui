@@ -38,6 +38,13 @@ pub use primitives::{
     icon::{CreoIcon, CreoIconName, CreoIconSize},
     input::{CreoInput, InputBuffer, bind_creo_input_keys},
     pill::{CreoPill, CreoPillShape, CreoPillSize, CreoPillVariant},
+    pill_group::{
+        CREO_PILL_CURSOR_BEATS, CREO_PILL_GLIDE_MS, CREO_PILL_INK_FLIP_RATIO, CreoPillGroup,
+        CreoPillGroupMetrics, CreoPillGroupSize, CreoPillGroupTone, CreoPillItem,
+        CreoPillLabelDisplay, CreoPillRail, boundary_enabled_pill_id, ease_out_pill_glide,
+        next_enabled_pill_id, pill_cursor_decay_ms, pill_cursor_ring_opacity, pill_group_metrics,
+        resolve_roving_pill_id,
+    },
     presence_dot::{PresenceDot, PresenceState},
     scroll_list::{CreoListGap, CreoScrollList},
     segmented::{CreoSegmentOption, CreoSegmented, CreoSegmentedSize},

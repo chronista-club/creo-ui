@@ -29,6 +29,19 @@ export {
   CUDialogTitle,
 } from './CUDialog'
 export type {
+  CUPillGroupAttrs,
+  CUPillGroupLabelDisplay,
+  CUPillGroupOptions,
+  CUPillGroupProps,
+  CUPillGroupSize,
+  CUPillGroupTone,
+  CUPillItemProps,
+  CUPillItemSpec,
+  CUPillRailProps,
+  CUPillRailSpec,
+} from './CUPillGroup'
+export { CUPillGroup, CUPillItem, CUPillRail } from './CUPillGroup'
+export type {
   CUPinnableTabBarLabels,
   CUPinnableTabBarProps,
   CUPinnableTabItem,
@@ -52,6 +65,17 @@ export { CUTab, CUTabList, CUTabPanel, CUTabs } from './CUTabs'
 export type { CUToastProps, CUToastRegionProps } from './CUToast'
 export { CUToast, CUToastRegion, cuToastRole } from './CUToast'
 export { cuDialogAttrs } from './dialog-attrs'
+export {
+  cuPillGroupAttrs,
+  easeOutPillGlide,
+  PILL_GROUP_CURSOR_BEATS,
+  PILL_GROUP_DEFAULT_BPM,
+  PILL_GROUP_GLIDE_MS,
+  PILL_GROUP_INK_FLIP_RATIO,
+  PILL_GROUP_SETTLE_MS,
+  pillCursorDecayDurationMs,
+  pillInkFlipDelayMs,
+} from './pill-group-attrs'
 export type {
   CUPinnableTabController,
   CUPinnableTabInit,
