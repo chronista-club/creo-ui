@@ -378,6 +378,12 @@ impl RotoMixColumnSpec {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RotoSurfaceSnapshot {
     pub level: VcmLevel,
+    /// `true` when `RotoPadStrip` (`A`) currently holds `◀ / ▶` cursor focus (`level != VcmLevel::Controls`).
+    pub strip_focused: bool,
+    /// Flat `0..N` target list of the active lower directory (`Scene`, `Pages`, or `Apps`).
+    pub strip_targets: Vec<LowerPadTarget>,
+    /// Current `0..N` active / cursor index into [`Self::strip_targets`].
+    pub active_strip_index: Option<usize>,
     pub upper: [UpperKnobSlot; BANK_SIZE],
     pub lower: [LowerPadSlot; BANK_SIZE],
     pub lower_window_index: usize,
@@ -406,6 +412,9 @@ impl RotoSurfaceSnapshot {
     pub fn empty() -> Self {
         Self {
             level: VcmLevel::Controls,
+            strip_focused: false,
+            strip_targets: Vec::new(),
+            active_strip_index: None,
             upper: std::array::from_fn(|i| UpperKnobSlot {
                 inspect_slot: InspectSlotSpec::empty((i + 1) as u8),
                 roto83: ROTO_COLOR_OFF_INDEX,
@@ -445,8 +454,10 @@ pub struct VirtualControlMachine {
     scene_window_index: usize,
     page_window_index: usize,
     app_window_index: usize,
+    focused_cursor: Option<usize>,
     last_followed_scene: Option<usize>,
     last_followed_item: Option<usize>,
+    last_followed_app: Option<usize>,
     last_surface_id: Option<String>,
     gesture_owner: Option<GestureOwner>,
     pub gestures: PadGestureTracker,
@@ -458,12 +469,30 @@ impl VirtualControlMachine {
         self.level
     }
 
+    /// `true` when `RotoPadStrip` (`A`) currently holds `◀ / ▶` cursor focus.
+    #[must_use]
+    pub const fn is_strip_focused(&self) -> bool {
+        !matches!(self.level, VcmLevel::Controls)
+    }
+
+    #[must_use]
+    pub const fn focused_cursor(&self) -> Option<usize> {
+        self.focused_cursor
+    }
+
+    /// Re-seed `focused_cursor` from external GUI / browser selection on the next projection.
+    pub fn clear_pending_cursor(&mut self) {
+        self.focused_cursor = None;
+    }
+
     pub fn set_level(&mut self, level: VcmLevel) {
         if self.level != level {
             self.level = level;
+            self.focused_cursor = None;
             self.gestures.reset();
             self.last_followed_scene = None;
             self.last_followed_item = None;
+            self.last_followed_app = None;
         }
     }
 
@@ -475,6 +504,70 @@ impl VirtualControlMachine {
             target
         };
         self.set_level(next);
+    }
+
+    /// Toggle `RotoPadStrip` (`A`) focus on `◀ + ▶` simultaneous press (`02 0C 05`):
+    /// - From `Controls` -> focuses `A` (`Pages` when a multi-page KDL Deck is active, else `Scene`).
+    /// - From any focused strip level (`Scene`, `Pages`, or `Apps`) -> unfocuses back to `Controls`.
+    pub fn toggle_strip_focus(&mut self, has_distinct_pages: bool) -> VcmLevel {
+        let next = if self.level == VcmLevel::Controls {
+            if has_distinct_pages {
+                VcmLevel::Pages
+            } else {
+                VcmLevel::Scene
+            }
+        } else {
+            VcmLevel::Controls
+        };
+        self.set_level(next);
+        next
+    }
+
+    /// Step the `0..total_items` cursor across `RotoPadStrip` (`A`) by `delta` (`-1` or `+1`)
+    /// while `A` is focused, automatically flipping the 8-slot page window when crossing page edges.
+    pub fn step_focused_cursor(
+        &mut self,
+        delta: i32,
+        current_active: Option<usize>,
+        total_items: usize,
+    ) -> Option<usize> {
+        if !self.is_strip_focused() || total_items == 0 || delta == 0 {
+            return None;
+        }
+        let max_idx = total_items - 1;
+        let base = self
+            .focused_cursor
+            .or(current_active)
+            .unwrap_or(0)
+            .min(max_idx);
+        let next = (base as i32 + delta).clamp(0, max_idx as i32) as usize;
+        self.align_window_to_cursor(next);
+        self.focused_cursor = Some(next);
+        if next != base || current_active != Some(next) {
+            Some(next)
+        } else {
+            None
+        }
+    }
+
+    /// Jump the focused cursor directly to `index` (`0..total_items`) while keeping `A` focused.
+    pub fn select_focused_cursor(&mut self, index: usize, total_items: usize) -> Option<usize> {
+        if !self.is_strip_focused() || total_items == 0 || index >= total_items {
+            return None;
+        }
+        self.align_window_to_cursor(index);
+        self.focused_cursor = Some(index);
+        Some(index)
+    }
+
+    fn align_window_to_cursor(&mut self, index: usize) {
+        let win = index / BANK_SIZE;
+        match self.level {
+            VcmLevel::Controls => {}
+            VcmLevel::Scene => self.scene_window_index = win,
+            VcmLevel::Pages => self.page_window_index = win,
+            VcmLevel::Apps => self.app_window_index = win,
+        }
     }
 
     /// Cycle MIX projection level on `◀ + ▶` simultaneous press (`02 0C 05`):
@@ -615,6 +708,9 @@ impl VirtualControlMachine {
             self.last_followed_item = None;
             self.scene_window_index = 0;
             self.page_window_index = 0;
+            if self.level != VcmLevel::Apps {
+                self.focused_cursor = None;
+            }
         }
 
         let active_scene_target = scene_tabs
@@ -749,14 +845,42 @@ impl VirtualControlMachine {
         if self.page_window_index >= lower_win_count {
             self.page_window_index = lower_win_count - 1;
         }
-        // Auto-follow into the window containing `active_item_idx` whenever the active page changes!
-        if active_item_idx != self.last_followed_item {
+        if self.level == VcmLevel::Pages {
+            self.last_followed_item = active_item_idx;
+            if total_lower > 0 {
+                let was_unseeded = self.focused_cursor.is_none();
+                let c = self
+                    .focused_cursor
+                    .or(active_item_idx)
+                    .unwrap_or(0)
+                    .min(total_lower - 1);
+                if was_unseeded {
+                    self.page_window_index = c / BANK_SIZE;
+                }
+                self.focused_cursor = Some(c);
+                active_item_idx = Some(c);
+                for (idx, item) in all_lower_items.iter_mut().enumerate() {
+                    let is_cur = idx == c;
+                    item.active = is_cur;
+                    item.led_state = if is_cur {
+                        PadLedState::Lit
+                    } else if item.led_state == PadLedState::Alert {
+                        PadLedState::Alert
+                    } else {
+                        PadLedState::Dim
+                    };
+                }
+            }
+        } else if active_item_idx != self.last_followed_item {
+            // Auto-follow into the window containing `active_item_idx` whenever the active page changes!
             self.last_followed_item = active_item_idx;
             if let Some(act) = active_item_idx {
                 self.page_window_index = act / BANK_SIZE;
             }
         }
 
+        let lower_targets: Vec<LowerPadTarget> =
+            all_lower_items.iter().map(|i| i.target.clone()).collect();
         let win_start = self.page_window_index * BANK_SIZE;
         let page_lower: [LowerPadSlot; BANK_SIZE] = std::array::from_fn(|i| {
             let slot_num = (i + 1) as u8;
@@ -810,12 +934,38 @@ impl VirtualControlMachine {
         if self.scene_window_index >= scene_win_count {
             self.scene_window_index = scene_win_count - 1;
         }
-        if active_scene_idx != self.last_followed_scene {
+        if self.level == VcmLevel::Scene {
+            self.last_followed_scene = active_scene_idx;
+            if total_scene > 0 {
+                let was_unseeded = self.focused_cursor.is_none();
+                let c = self
+                    .focused_cursor
+                    .or(active_scene_idx)
+                    .unwrap_or(0)
+                    .min(total_scene - 1);
+                if was_unseeded {
+                    self.scene_window_index = c / BANK_SIZE;
+                }
+                self.focused_cursor = Some(c);
+                active_scene_idx = Some(c);
+                for (idx, item) in all_scene_items.iter_mut().enumerate() {
+                    let is_cur = idx == c;
+                    item.active = is_cur;
+                    item.led_state = if is_cur {
+                        PadLedState::Lit
+                    } else {
+                        PadLedState::Dim
+                    };
+                }
+            }
+        } else if active_scene_idx != self.last_followed_scene {
             self.last_followed_scene = active_scene_idx;
             if let Some(act) = active_scene_idx {
                 self.scene_window_index = act / BANK_SIZE;
             }
         }
+        let scene_targets: Vec<LowerPadTarget> =
+            all_scene_items.iter().map(|i| i.target.clone()).collect();
         let scene_start = self.scene_window_index * BANK_SIZE;
         let scene_lower: [LowerPadSlot; BANK_SIZE] = std::array::from_fn(|i| {
             let slot_num = (i + 1) as u8;
@@ -828,18 +978,48 @@ impl VirtualControlMachine {
         });
 
         // 3. Project physical ROTO 8 MIX columns (and synchronize GUI lower pad strip) for the active `VcmLevel`
-        let app_win_count = window_count(surfaces.len());
+        let total_apps = surfaces.len();
+        let app_win_count = window_count(total_apps);
         if self.app_window_index >= app_win_count {
             self.app_window_index = app_win_count - 1;
         }
+        let mut active_app_idx = active_surface_id
+            .and_then(|aid| surfaces.iter().position(|s| s.surface.as_str() == aid));
+        if self.level == VcmLevel::Apps {
+            self.last_followed_app = active_app_idx;
+            if total_apps > 0 {
+                let was_unseeded = self.focused_cursor.is_none();
+                let c = self
+                    .focused_cursor
+                    .or(active_app_idx)
+                    .unwrap_or(0)
+                    .min(total_apps - 1);
+                if was_unseeded {
+                    self.app_window_index = c / BANK_SIZE;
+                }
+                self.focused_cursor = Some(c);
+                active_app_idx = Some(c);
+            }
+        } else if active_app_idx != self.last_followed_app {
+            self.last_followed_app = active_app_idx;
+            if let Some(act) = active_app_idx {
+                self.app_window_index = act / BANK_SIZE;
+            }
+        }
+        let app_targets: Vec<LowerPadTarget> = surfaces
+            .iter()
+            .map(|s| LowerPadTarget::AppSurface {
+                surface_id: s.surface.clone(),
+            })
+            .collect();
         let app_start = self.app_window_index * BANK_SIZE;
         let app_lower: [LowerPadSlot; BANK_SIZE] = std::array::from_fn(|i| {
             let slot_num = (i + 1) as u8;
-            if let Some(surf) = surfaces.get(app_start + i) {
-                let is_act = active_surface_id == Some(surf.surface.as_str());
-                let (r, g, b) = DEFAULT_PAGE_PALETTE[(app_start + i) % DEFAULT_PAGE_PALETTE.len()];
-                let lcd =
-                    derive_mini_lcd_label(None, &surf.app, &surf.surface, None, app_start + i + 1);
+            let abs_idx = app_start + i;
+            if let Some(surf) = surfaces.get(abs_idx) {
+                let is_act = active_app_idx == Some(abs_idx);
+                let (r, g, b) = DEFAULT_PAGE_PALETTE[abs_idx % DEFAULT_PAGE_PALETTE.len()];
+                let lcd = derive_mini_lcd_label(None, &surf.app, &surf.surface, None, abs_idx + 1);
                 LowerPadSlot {
                     slot: slot_num,
                     occupied: true,
@@ -866,6 +1046,8 @@ impl VirtualControlMachine {
             lower,
             lower_win_idx,
             lower_win_total,
+            strip_targets,
+            active_strip_index,
             hardware_columns,
             hardware_can_prev,
             hardware_can_next,
@@ -890,6 +1072,8 @@ impl VirtualControlMachine {
                     page_lower,
                     self.page_window_index,
                     lower_win_count,
+                    lower_targets,
+                    active_item_idx,
                     cols,
                     eff_banks > 1 && active_bank_index > 0,
                     eff_banks > 1 && active_bank_index + 1 < eff_banks,
@@ -904,7 +1088,7 @@ impl VirtualControlMachine {
                             lcd_ascii_12: l.lcd_ascii_12.clone(),
                             color_index: l.roto83,
                             motor_norm: Some(if l.active { 1.0 } else { 0.0 }),
-                            button_lit: l.active || l.led_state == PadLedState::Alert,
+                            button_lit: l.active,
                         }
                     } else {
                         RotoMixColumnSpec::empty()
@@ -914,9 +1098,11 @@ impl VirtualControlMachine {
                     scene_lower,
                     self.scene_window_index,
                     scene_win_count,
+                    scene_targets,
+                    active_scene_idx,
                     cols,
-                    self.scene_window_index > 0,
-                    self.scene_window_index + 1 < scene_win_count,
+                    active_scene_idx.is_some_and(|c| c > 0),
+                    active_scene_idx.is_some_and(|c| c + 1 < total_scene),
                 )
             }
             VcmLevel::Pages => {
@@ -928,7 +1114,7 @@ impl VirtualControlMachine {
                             lcd_ascii_12: l.lcd_ascii_12.clone(),
                             color_index: l.roto83,
                             motor_norm: Some(if l.active { 1.0 } else { 0.0 }),
-                            button_lit: l.active || l.led_state == PadLedState::Alert,
+                            button_lit: l.active,
                         }
                     } else {
                         RotoMixColumnSpec::empty()
@@ -938,9 +1124,11 @@ impl VirtualControlMachine {
                     page_lower,
                     self.page_window_index,
                     lower_win_count,
+                    lower_targets,
+                    active_item_idx,
                     cols,
-                    self.page_window_index > 0,
-                    self.page_window_index + 1 < lower_win_count,
+                    active_item_idx.is_some_and(|c| c > 0),
+                    active_item_idx.is_some_and(|c| c + 1 < total_lower),
                 )
             }
             VcmLevel::Apps => {
@@ -962,15 +1150,20 @@ impl VirtualControlMachine {
                     app_lower,
                     self.app_window_index,
                     app_win_count,
+                    app_targets,
+                    active_app_idx,
                     cols,
-                    self.app_window_index > 0,
-                    self.app_window_index + 1 < app_win_count,
+                    active_app_idx.is_some_and(|c| c > 0),
+                    active_app_idx.is_some_and(|c| c + 1 < total_apps),
                 )
             }
         };
 
         RotoSurfaceSnapshot {
             level: self.level,
+            strip_focused: self.is_strip_focused(),
+            strip_targets,
+            active_strip_index,
             upper,
             lower,
             lower_window_index: lower_win_idx,
@@ -1345,6 +1538,7 @@ impl RotoMixProjector {
                             let previous = self.last_first_track as usize;
                             self.hardware_face = RotoHardwareFace::MixAll;
                             self.assume_ready();
+                            self.last_first_track = requested.min(u8::MAX as usize) as u8;
                             if requested == previous {
                                 return (Vec::new(), Some(RotoMixInputEvent::ModeReady));
                             }
@@ -2058,5 +2252,228 @@ mod tests {
                 .on_hardware_button(0, true, t0 + Duration::from_millis(50)),
             Some(PadGesture::Tap)
         );
+    }
+
+    #[test]
+    fn strip_focus_toggle_and_cursor_stepping_crosses_page_boundaries_and_resists_stale_echoes() {
+        let mut vcm = VirtualControlMachine::default();
+        let slots_empty: [InspectSlotSpec; BANK_SIZE] =
+            std::array::from_fn(|i| InspectSlotSpec::empty((i + 1) as u8));
+
+        // 13 Scene items across 2 pages (`0..=7` on 1/2, `8..=12` on 2/2 + 3 empty pads)
+        let make_scene = |active_idx: usize| -> Vec<ParallelScopeTab> {
+            (0..13)
+                .map(|idx| ParallelScopeTab {
+                    label: match idx {
+                        0 => "Global".into(),
+                        1 => "Theme".into(),
+                        _ => format!("Node {idx}"),
+                    },
+                    target: match idx {
+                        0 => ParallelScopeTabTarget::Global,
+                        1 => ParallelScopeTabTarget::Theme,
+                        _ => ParallelScopeTabTarget::Node(format!("node-{idx}")),
+                    },
+                    active: idx == active_idx,
+                })
+                .collect()
+        };
+
+        // 1. 1st `◀ + ▶` focuses `A` (`Scene` when no multi-page Deck), 2nd `◀ + ▶` unfocuses to `Controls`
+        assert!(!vcm.is_strip_focused());
+        assert_eq!(vcm.toggle_strip_focus(false), VcmLevel::Scene);
+        assert!(vcm.is_strip_focused());
+        assert_eq!(vcm.toggle_strip_focus(false), VcmLevel::Controls);
+        assert!(!vcm.is_strip_focused());
+
+        // With multi-page Deck (`has_distinct_pages == true`), 1st `◀ + ▶` focuses `Pages`, 2nd unfocuses
+        assert_eq!(vcm.toggle_strip_focus(true), VcmLevel::Pages);
+        assert_eq!(vcm.toggle_strip_focus(true), VcmLevel::Controls);
+
+        // 2. Focus `A` starting at index 6 (`1/2`, slot 7)
+        assert_eq!(vcm.toggle_strip_focus(false), VcmLevel::Scene);
+        let scene_at_6 = make_scene(6);
+        let snap6 = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &slots_empty,
+            &[],
+            &scene_at_6,
+            &scene_at_6,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert!(snap6.strip_focused);
+        assert_eq!(snap6.lower_window_index, 0);
+        assert_eq!(snap6.active_strip_index, Some(6));
+        assert!(snap6.hardware_can_prev);
+        assert!(snap6.hardware_can_next);
+
+        // Step `▶` (`+1`) to right edge of Page 1 (`index 7`, slot 8 on `1/2`)
+        assert_eq!(
+            vcm.step_focused_cursor(1, snap6.active_strip_index, snap6.strip_targets.len()),
+            Some(7)
+        );
+        assert_eq!(vcm.scene_window_index(), 0);
+
+        // Step `▶` (`+1`) at right edge (`7 -> 8`): flips automatically to Page `2/2` (`window = 1`, slot 1)!
+        // Notice we pass stale `scene_at_6` (simulating in-flight async WebSocket `SelectNode` echo!)
+        assert_eq!(
+            vcm.step_focused_cursor(1, Some(6), snap6.strip_targets.len()),
+            Some(8)
+        );
+        assert_eq!(vcm.scene_window_index(), 1);
+        let snap8 = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &slots_empty,
+            &[],
+            &scene_at_6,
+            &scene_at_6,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(snap8.lower_window_index, 1);
+        assert_eq!(snap8.active_strip_index, Some(8));
+        assert!(snap8.lower[0].active);
+
+        // Even if stale echo for `7` arrives while `8` is in flight, cursor stays pinned at `8`!
+        let scene_stale_7 = make_scene(7);
+        let snap8_after_stale = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &slots_empty,
+            &[],
+            &scene_stale_7,
+            &scene_stale_7,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(snap8_after_stale.active_strip_index, Some(8));
+        assert_eq!(snap8_after_stale.lower_window_index, 1);
+
+        // Step `◀` (`-1`) at left edge of Page 2 (`8 -> 7`): flips back to Page `1/2` (`window = 0`, slot 8)!
+        assert_eq!(vcm.step_focused_cursor(-1, Some(8), 13), Some(7));
+        assert_eq!(vcm.scene_window_index(), 0);
+
+        // ABA round-trip regression (C2): `7 -> 8 -> 7` while remote is still at `7` (`scene_stale_7`),
+        // followed by delayed echo `8` from the middle step, MUST NOT yank cursor back to `8`!
+        assert_eq!(vcm.step_focused_cursor(1, Some(7), 13), Some(8));
+        assert_eq!(vcm.step_focused_cursor(-1, Some(7), 13), Some(7));
+        // Projection runs while remote snapshot is still at `7`:
+        let snap_aba_still_7 = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &slots_empty,
+            &[],
+            &scene_stale_7,
+            &scene_stale_7,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(snap_aba_still_7.active_strip_index, Some(7));
+        // Now delayed echo `8` from the first step arrives: cursor MUST stay at `7` (window `0`)!
+        let scene_delayed_8 = make_scene(8);
+        let snap_after_delayed_8 = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &slots_empty,
+            &[],
+            &scene_delayed_8,
+            &scene_delayed_8,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(snap_after_delayed_8.active_strip_index, Some(7));
+        assert_eq!(snap_after_delayed_8.lower_window_index, 0);
+        // Next `▶` press steps cleanly from `7 -> 8` (not from stale `8 -> 9`)!
+        assert_eq!(
+            vcm.step_focused_cursor(
+                1,
+                snap_after_delayed_8.active_strip_index,
+                snap_after_delayed_8.strip_targets.len(),
+            ),
+            Some(8)
+        );
+
+        // Jump to last occupied item (`12`, slot 5 on `2/2`, before 3 empty `·` pads) -> `can_next == false`
+        assert_eq!(vcm.select_focused_cursor(12, 13), Some(12));
+        let scene_at_12 = make_scene(12);
+        let snap12 = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &slots_empty,
+            &[],
+            &scene_at_12,
+            &scene_at_12,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert!(snap12.hardware_can_prev);
+        assert!(!snap12.hardware_can_next);
+        // Pressing `▶` at last occupied item returns `None` (never steps onto empty `·` pads 13..15)
+        assert_eq!(vcm.step_focused_cursor(1, Some(12), 13), None);
+
+        // 3. Hardware `RotoMixProjector` re-sends full `04->05->07×8->08` batch on same-page `02 0A 06`
+        //    cursor step AND tracks `last_first_track` across back-to-back `▶` (`8->16`) then `◀` (`16->8`)!
+        let mut proj = RotoMixProjector::new();
+        let t0 = Instant::now();
+        let _ = proj.handle_inbound(
+            &MidiMsg::SysEx {
+                bytes: vec![0xF0, 0x00, 0x22, 0x03, 0x02, 0x0C, 0x01, 0xF7],
+            },
+            t0,
+        );
+        let _ = proj.pending_projection(&snap6, t0);
+        // Back-to-back `▶` (`requested = 16`) then `◀` (`requested = 8`) before next projection flush:
+        let (_, ev_r) = proj.handle_inbound(
+            &MidiMsg::SysEx {
+                bytes: vec![0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x06, 0x00, 16, 0xF7],
+            },
+            t0,
+        );
+        let (_, ev_l) = proj.handle_inbound(
+            &MidiMsg::SysEx {
+                bytes: vec![0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x06, 0x00, 8, 0xF7],
+            },
+            t0,
+        );
+        assert_eq!(ev_r, Some(RotoMixInputEvent::StepArrow { delta: 1 }));
+        assert_eq!(ev_l, Some(RotoMixInputEvent::StepArrow { delta: -1 }));
+        // Same-page projection (`snap6` again) still re-emits `02 0A 05 00 08` to reset FW 3.3.0 window!
+        let resync_msgs = proj.pending_projection(&snap6, t0);
+        assert!(resync_msgs.contains(&vec![
+            0xF0, 0x00, 0x22, 0x03, 0x02, 0x0A, 0x05, 0x00, 8, 0xF7
+        ]));
     }
 }

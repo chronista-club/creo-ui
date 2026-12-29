@@ -3,14 +3,19 @@
 
 #![forbid(unsafe_code)]
 
+use std::sync::Arc;
+
 use creo_ui_gpui::{CreoAppThemeExt, creo_titlebar_options};
 use creo_ui_inspector::{
+    MIN_INSPECTOR_HEIGHT_PX, MIN_INSPECTOR_WIDTH_PX, WindowStatePersistence,
+    default_window_state_path,
     hub::spawn_hybrid_hub,
     protocol::DEFAULT_LINK_PORT,
+    resolve_gpui_startup_bounds,
     singleton::{InstanceAcquisition, acquire_single_window},
     ui::InspectorView,
 };
-use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui::{AppContext, WindowBounds, WindowOptions, px, size};
 use gpui_platform::application;
 
 #[cfg(feature = "midi-io")]
@@ -126,35 +131,57 @@ fn main() {
     #[cfg(feature = "midi-io")]
     let exit_shutdown_gear = gear.shutdown_handle();
 
+    let window_persistence = Arc::new(WindowStatePersistence::new(default_window_state_path()));
+    let run_persistence = Arc::clone(&window_persistence);
+
     application().run(move |cx| {
         cx.init_creo_ui();
 
         let hub = spawn_hybrid_hub(preferred_port);
 
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-
-        #[cfg(feature = "midi-io")]
         {
-            let shutdown_gear = gear.shutdown_handle();
-            cx.on_app_quit(move |cx| {
-                let handle = shutdown_gear.clone();
-                cx.background_executor().spawn(async move {
-                    handle.shutdown_blocking(std::time::Duration::from_millis(800));
-                })
+            let close_persistence = Arc::clone(&run_persistence);
+            cx.on_window_closed(move |cx, _| {
+                let _ = close_persistence.flush();
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
             })
             .detach();
         }
 
-        let bounds = Bounds::centered(None, size(px(450.0), px(760.0)), cx);
+        {
+            let quit_persistence = Arc::clone(&run_persistence);
+            #[cfg(feature = "midi-io")]
+            let shutdown_gear = gear.shutdown_handle();
+            cx.on_app_quit(move |cx| {
+                let _ = quit_persistence.flush();
+                #[cfg(feature = "midi-io")]
+                {
+                    let handle = shutdown_gear.clone();
+                    cx.background_executor().spawn(async move {
+                        handle.shutdown_blocking(std::time::Duration::from_millis(800));
+                    })
+                }
+                #[cfg(not(feature = "midi-io"))]
+                {
+                    cx.background_executor().spawn(async {})
+                }
+            })
+            .detach();
+        }
+
+        let (target_display_id, bounds, _) =
+            resolve_gpui_startup_bounds(run_persistence.path(), cx);
+        let view_persistence = Arc::clone(&run_persistence);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(380.0), px(520.0))),
+                display_id: target_display_id,
+                window_min_size: Some(size(
+                    px(MIN_INSPECTOR_WIDTH_PX),
+                    px(MIN_INSPECTOR_HEIGHT_PX),
+                )),
                 titlebar: Some(creo_titlebar_options("Creo Inspector")),
                 focus: true,
                 show: true,
@@ -162,7 +189,7 @@ fn main() {
             },
             move |window, cx| {
                 cx.new(|cx| {
-                    InspectorView::new(
+                    let mut view = InspectorView::new(
                         hub,
                         #[cfg(feature = "midi-io")]
                         gear,
@@ -170,13 +197,17 @@ fn main() {
                         activate_rx,
                         window,
                         cx,
-                    )
+                    );
+                    view.attach_window_state_persistence(view_persistence, window, cx);
+                    view
                 })
             },
         )
         .detach();
         cx.activate(true);
     });
+
+    let _ = window_persistence.flush();
 
     // Guarantee synchronous LNX QUIC lease release + `client.close()` before process exit
     // even when `application().run` exits right after window close.

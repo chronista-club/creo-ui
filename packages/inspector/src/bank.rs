@@ -362,6 +362,9 @@ pub struct SurfaceTabCoreState {
     /// Set when Inspector itself cancels `Pick { active: false }` so the remote echo
     /// (`picking: true -> false`) is NOT mistaken for a completed pick that exits `browsing_tree`.
     pub pick_cancelled_locally: bool,
+    /// Armed when `SurfaceOutbound::Picking { active: false }` arrives ahead of its companion
+    /// `SurfaceOutbound::Selection` frame (GPUI `editor_host` emits them as two sequential frames).
+    pub awaiting_pick_selection: bool,
 }
 
 /// Target of a single parallel scope tab (`Global`, `DeckPage`, `Theme`, or a component node in `surface.tree`).
@@ -381,6 +384,184 @@ pub struct ParallelScopeTab {
     pub label: String,
     pub target: ParallelScopeTabTarget,
     pub active: bool,
+}
+
+fn find_tree_node_by_id<'a>(
+    nodes: &'a [crate::protocol::LinkTreeNode],
+    node_id: &str,
+) -> Option<&'a crate::protocol::LinkTreeNode> {
+    for node in nodes {
+        if node.id == node_id {
+            return Some(node);
+        }
+        if let Some(found) = find_tree_node_by_id(&node.children, node_id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Synthesize an immediate local [`crate::protocol::LinkSelection`] for `node_id` from `surface.tree`
+/// and `surface.fields` so `Center` and `UPPER` update on Frame 0 while `SelectNode` is in flight.
+#[must_use]
+pub fn synthesize_optimistic_node_selection(
+    surface: &SurfaceSnapshot,
+    node_id: &str,
+) -> crate::protocol::LinkSelection {
+    let comp_id = find_tree_node_by_id(&surface.tree, node_id)
+        .map_or(node_id, |node| node.component_id.as_str());
+    let node_prefix = format!("{node_id}.");
+    let comp_prefix = format!("{comp_id}.");
+    let css_prefix = format!("--_{comp_id}__");
+
+    let field_ids: Vec<String> = surface
+        .fields
+        .iter()
+        .filter(|f| {
+            f.semantic != "global"
+                && (f.group.as_deref() == Some(node_id)
+                    || f.group.as_deref() == Some(comp_id)
+                    || f.id.starts_with(&node_prefix)
+                    || f.id.starts_with(&comp_prefix)
+                    || f.css_var
+                        .as_deref()
+                        .is_some_and(|v| v.starts_with(&css_prefix)))
+        })
+        .map(|f| f.id.clone())
+        .collect();
+
+    crate::protocol::LinkSelection {
+        target_id: node_id.to_owned(),
+        field_ids,
+        component_id: Some(comp_id.to_owned()),
+    }
+}
+
+/// Return `true` when an incoming remote [`crate::protocol::LinkSelection`] corresponds to `desired`
+/// (handling both GPUI's exact `target_id == node_id` and Web `editor-host`'s `.creo-<component>` selector).
+#[must_use]
+pub fn selection_matches_pending_node(
+    remote: Option<&crate::protocol::LinkSelection>,
+    desired: &crate::protocol::LinkSelection,
+) -> bool {
+    let Some(rem) = remote else {
+        return false;
+    };
+    rem.target_id == desired.target_id
+        || (rem.target_id.starts_with('.')
+            && desired.component_id.is_some()
+            && rem.component_id == desired.component_id)
+}
+
+const MAX_IN_FLIGHT_NODE_SELECTIONS: usize = 16;
+
+/// Ordered FIFO reconciliation queue for in-flight `SurfaceInbound::SelectNode` requests.
+///
+/// Ensures rapid `A -> B -> A` (ABA) cursor movements never drop their optimistic guard prematurely
+/// when an older snapshot still reporting `A` arrives before `B`'s echo, preventing `Center` and
+/// `UPPER` from flickering back to `B` when the intermediate echo arrives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OptimisticNodeSelectionQueue {
+    baseline_remote: Option<crate::protocol::LinkSelection>,
+    queue: std::collections::VecDeque<crate::protocol::LinkSelection>,
+    apply_override: bool,
+    expires_at: Instant,
+}
+
+impl OptimisticNodeSelectionQueue {
+    #[must_use]
+    pub fn new(
+        current_remote: Option<&crate::protocol::LinkSelection>,
+        desired: crate::protocol::LinkSelection,
+        expires_at: Instant,
+    ) -> Self {
+        let mut queue = std::collections::VecDeque::with_capacity(4);
+        queue.push_back(desired);
+        Self {
+            baseline_remote: current_remote.cloned(),
+            queue,
+            apply_override: true,
+            expires_at,
+        }
+    }
+
+    /// Suspend `s.selection` overriding when switching temporarily to `Theme` / `Global` / `DeckPage`
+    /// while preserving in-flight `SelectNode` echo expectations so returning to a `ComponentNode`
+    /// before older echoes drain cannot be fooled by stale snapshots.
+    pub fn suspend_override(&mut self) {
+        self.apply_override = false;
+    }
+
+    pub fn push_request(
+        &mut self,
+        current_remote: Option<&crate::protocol::LinkSelection>,
+        desired: crate::protocol::LinkSelection,
+        expires_at: Instant,
+    ) {
+        if self.queue.is_empty() {
+            self.baseline_remote = current_remote.cloned();
+        }
+        if self.queue.len() >= MAX_IN_FLIGHT_NODE_SELECTIONS {
+            self.queue.pop_front();
+        }
+        self.queue.push_back(desired);
+        self.apply_override = true;
+        self.expires_at = expires_at;
+    }
+
+    /// Reconcile an incoming remote `surface_selection` snapshot against queued `SelectNode` requests.
+    /// Returns `true` while unconfirmed requests remain in flight (overwriting `surface_selection` with
+    /// the newest desired selection when `apply_override` is active), or `false` once all queued
+    /// requests have echoed or TTL expired.
+    pub fn reconcile(
+        &mut self,
+        surface_selection: &mut Option<crate::protocol::LinkSelection>,
+        now: Instant,
+    ) -> bool {
+        if now >= self.expires_at || self.queue.is_empty() {
+            self.queue.clear();
+            return false;
+        }
+
+        let matches_front = self
+            .queue
+            .front()
+            .is_some_and(|front| selection_matches_pending_node(surface_selection.as_ref(), front));
+        if matches_front {
+            self.queue.pop_front();
+            self.baseline_remote = surface_selection.clone();
+        } else {
+            let is_baseline_repeat = self.baseline_remote.as_ref().is_some_and(|base| {
+                selection_matches_pending_node(surface_selection.as_ref(), base)
+            });
+            if !is_baseline_repeat
+                && let Some(pos) = self
+                    .queue
+                    .iter()
+                    .position(|q| selection_matches_pending_node(surface_selection.as_ref(), q))
+            {
+                // `tokio::sync::watch` coalesced intermediate echoes `0..pos` directly into `pos`.
+                for _ in 0..=pos {
+                    self.queue.pop_front();
+                }
+                self.baseline_remote = surface_selection.clone();
+            }
+        }
+
+        let Some(latest_mut) = self.queue.back_mut() else {
+            return false;
+        };
+        if let Some(rem) = surface_selection.as_ref()
+            && selection_matches_pending_node(Some(rem), latest_mut)
+            && !rem.field_ids.is_empty()
+        {
+            latest_mut.field_ids = rem.field_ids.clone();
+        }
+        if self.apply_override {
+            *surface_selection = Some(latest_mut.clone());
+        }
+        true
+    }
 }
 
 fn collect_tree_tabs_rec(
@@ -662,6 +843,7 @@ impl SurfaceTabCoreState {
         self.bank.set_tab(tab);
         if tab == InspectorTab::Global {
             self.browsing_tree = false;
+            self.awaiting_pick_selection = false;
         }
     }
 
@@ -670,7 +852,61 @@ impl SurfaceTabCoreState {
         self.bank.step_tab(delta);
         if self.bank.tab == InspectorTab::Global {
             self.browsing_tree = false;
+            self.awaiting_pick_selection = false;
         }
+    }
+
+    /// Reconcile an incoming remote `picking` / `selection` snapshot edge against local cursor state.
+    ///
+    /// Handles both single-snapshot `(picking: false, selection: B)` updates and GPUI `editor_host`'s
+    /// split two-frame `Picking(false)` (still carrying old `selection: A` or `None`) followed by
+    /// `Selection(B)`, returning `(promote_component_and_clear_pending, reseed_vcm_cursor)`.
+    pub fn consume_external_pick_or_selection(
+        &mut self,
+        was_picking: bool,
+        is_picking: bool,
+        has_in_flight_local_select: bool,
+        prev_raw: Option<&crate::protocol::LinkSelection>,
+        next_raw: Option<&crate::protocol::LinkSelection>,
+        theme_active: bool,
+    ) -> (bool, bool) {
+        if is_picking {
+            self.awaiting_pick_selection = false;
+            return (false, false);
+        }
+        let raw_changed = prev_raw != next_raw;
+        if was_picking && !self.pick_cancelled_locally {
+            if !raw_changed || next_raw.is_none() {
+                self.awaiting_pick_selection = true;
+            } else {
+                self.awaiting_pick_selection = false;
+            }
+            if next_raw.is_some() {
+                self.set_tab(InspectorTab::Component);
+                self.browsing_tree = false;
+                return (true, true);
+            }
+            return (true, false);
+        }
+        if self.awaiting_pick_selection && raw_changed {
+            self.awaiting_pick_selection = false;
+            if next_raw.is_some() {
+                self.set_tab(InspectorTab::Component);
+                self.browsing_tree = false;
+                return (true, true);
+            }
+            return (false, false);
+        }
+        if !has_in_flight_local_select
+            && raw_changed
+            && next_raw.is_some()
+            && !theme_active
+            && self.bank.tab == InspectorTab::Component
+            && !self.browsing_tree
+        {
+            return (false, true);
+        }
+        (false, false)
     }
 
     /// Syncs `last_selection_target_id` and `was_picking` with the remote surface snapshot.
@@ -3670,5 +3906,309 @@ mod tests {
         let res_unknown_def =
             resolve_review_target(&idle_only, None, Some("agent@missing")).expect("idle");
         assert_eq!(res_unknown_def.wire_address, "agent@bare-repo");
+    }
+
+    #[test]
+    fn optimistic_node_selection_updates_center_and_upper_slots_before_remote_echo_and_rejects_stale_echo()
+     {
+        use crate::protocol::{LinkFieldConstraints, LinkSelection, LinkTreeNode};
+
+        let make_num_field =
+            |id: &str, label: &str, semantic: &str, min: f64, max: f64, init: f64| LinkField {
+                id: id.into(),
+                label: label.into(),
+                field_type: "number".into(),
+                semantic: semantic.into(),
+                scope: None,
+                group: None,
+                order: Some(0),
+                role: None,
+                persistence: None,
+                constraints: Some(LinkFieldConstraints {
+                    min: Some(min),
+                    max: Some(max),
+                    step: Some(1.0),
+                    unit: None,
+                    options: None,
+                }),
+                initial: serde_json::json!(init),
+                css_var: None,
+                short: None,
+                accent: None,
+                control_shape: None,
+                center_detent: None,
+            };
+
+        let mut surface = SurfaceSnapshot::new("vp#0".into(), "Vantage Point".into());
+        surface.fields = vec![
+            make_num_field("g.gap", "Gap", "global", 0.0, 24.0, 8.0),
+            {
+                let mut f = make_num_field("ui.scale", "UI Scale", "component", 0.5, 2.0, 1.0);
+                f.group = Some("ui".into());
+                f
+            },
+            {
+                let mut f = make_num_field("btn.depth", "厚み", "component", 0.0, 8.0, 3.0);
+                f.group = Some("button".into());
+                f.css_var = Some("--_button__depth".into());
+                f
+            },
+        ];
+        surface.tree = vec![
+            LinkTreeNode {
+                id: "ui-node".into(),
+                component_id: "ui".into(),
+                label: "UI".into(),
+                count: 1,
+                knob_count: 1,
+                children: vec![],
+            },
+            LinkTreeNode {
+                id: "btn-node".into(),
+                component_id: "button".into(),
+                label: "ボタン".into(),
+                count: 1,
+                knob_count: 1,
+                children: vec![],
+            },
+        ];
+        // Initially selected on `ui-node`
+        let stale_ui_sel = LinkSelection {
+            target_id: "ui-node".into(),
+            field_ids: vec!["ui.scale".into()],
+            component_id: Some("ui".into()),
+        };
+        surface.selection = Some(stale_ui_sel.clone());
+
+        // User moves cursor to `btn-node` before remote `SurfaceOutbound::Selection` responds:
+        let optimistic = synthesize_optimistic_node_selection(&surface, "btn-node");
+        assert_eq!(optimistic.target_id, "btn-node");
+        assert_eq!(optimistic.component_id.as_deref(), Some("button"));
+        assert_eq!(optimistic.field_ids, vec!["btn.depth"]);
+
+        // Stale echo for `ui-node` is rejected; GPUI exact echo and Web `.creo-button` echo both match!
+        assert!(!selection_matches_pending_node(
+            Some(&stale_ui_sel),
+            &optimistic
+        ));
+        assert!(selection_matches_pending_node(
+            Some(&optimistic),
+            &optimistic
+        ));
+        let web_echo = LinkSelection {
+            target_id: ".creo-button".into(),
+            field_ids: vec!["btn.depth".into()],
+            component_id: Some("button".into()),
+        };
+        assert!(selection_matches_pending_node(Some(&web_echo), &optimistic));
+
+        // Applying optimistic selection immediately switches `visible_fields` (Center) & `knob_slots` (UPPER)!
+        surface.selection = Some(optimistic);
+        let mut st = SurfaceTabCoreState::default();
+        st.set_tab(InspectorTab::Component);
+        let center_ids: Vec<&str> = st
+            .visible_fields(&surface)
+            .into_iter()
+            .map(|f| f.id.as_str())
+            .collect();
+        assert_eq!(center_ids, vec!["btn.depth"]);
+        let upper_slots = st.knob_slots(&surface, None, &std::collections::HashMap::new());
+        assert_eq!(upper_slots[0].map(|f| f.id.as_str()), Some("btn.depth"));
+
+        // ABA FIFO queue regression (`A = ui-node` -> `B = btn-node` -> `A = ui-node`):
+        // 1) Old snapshot still at `A` (`stale_ui_sel`) arrives BEFORE `B` was processed
+        // 2) Intermediate `B` echo arrives
+        // 3) Final `A` echo arrives
+        // Across ALL 3 snapshots, `Center` (`visible_fields`), `UPPER` (`knob_slots`), and VCM Cursor
+        // must remain locked on `A` (`ui.scale`), NEVER flickering back to `B` (`btn.depth`)!
+        let t0 = Instant::now();
+        let ttl = t0 + Duration::from_secs(2);
+        let opt_b = synthesize_optimistic_node_selection(&surface, "btn-node");
+        let opt_a = synthesize_optimistic_node_selection(&surface, "ui-node");
+
+        let mut fifo = OptimisticNodeSelectionQueue::new(Some(&stale_ui_sel), opt_b.clone(), ttl);
+        fifo.push_request(Some(&stale_ui_sel), opt_a.clone(), ttl);
+
+        // Snapshot 1: pre-B stale `A` snapshot arrives (e.g. from unrelated `Values` broadcast)
+        let mut incoming_1 = Some(stale_ui_sel.clone());
+        assert!(fifo.reconcile(&mut incoming_1, t0));
+        surface.selection = incoming_1;
+        assert_eq!(
+            st.visible_fields(&surface)[0].id.as_str(),
+            "ui.scale",
+            "stale A snapshot must keep Center on A without retiring queue"
+        );
+
+        // Snapshot 2: intermediate `B` echo arrives -> popped from front, overridden by back (`A`)!
+        let mut incoming_2 = Some(opt_b.clone());
+        assert!(fifo.reconcile(&mut incoming_2, t0));
+        surface.selection = incoming_2;
+        assert_eq!(
+            st.visible_fields(&surface)[0].id.as_str(),
+            "ui.scale",
+            "intermediate B echo must NEVER flicker Center to B"
+        );
+        assert_eq!(
+            st.knob_slots(&surface, None, &std::collections::HashMap::new())[0]
+                .map(|f| f.id.as_str()),
+            Some("ui.scale"),
+            "intermediate B echo must NEVER flicker UPPER to B"
+        );
+
+        // Snapshot 3: final `A` echo arrives -> queue drains to empty and retires (`false`)!
+        let mut incoming_3 = Some(stale_ui_sel.clone());
+        assert!(!fifo.reconcile(&mut incoming_3, t0));
+        surface.selection = incoming_3;
+        assert_eq!(st.visible_fields(&surface)[0].id.as_str(), "ui.scale");
+
+        // Cross-Theme palindrome regression (`NodeA -> NodeB -> NodeA -> Theme -> NodeA` before echoes):
+        // Visiting `Theme` suspends override without discarding `[NodeB, NodeA]`, so returning to `NodeA`
+        // keeps `baseline_remote = NodeA` and rejects stale `NodeA` + delayed `NodeB` echoes!
+        let mut fifo_theme =
+            OptimisticNodeSelectionQueue::new(Some(&stale_ui_sel), opt_b.clone(), ttl);
+        fifo_theme.push_request(Some(&stale_ui_sel), opt_a.clone(), ttl);
+        fifo_theme.suspend_override(); // `-> Theme`
+        fifo_theme.push_request(Some(&stale_ui_sel), opt_a.clone(), ttl); // `-> NodeA`
+
+        let mut s1_old_a = Some(stale_ui_sel.clone());
+        assert!(fifo_theme.reconcile(&mut s1_old_a, t0));
+        surface.selection = s1_old_a;
+        assert_eq!(st.visible_fields(&surface)[0].id.as_str(), "ui.scale");
+
+        let mut s2_delayed_b = Some(opt_b);
+        assert!(fifo_theme.reconcile(&mut s2_delayed_b, t0));
+        surface.selection = s2_delayed_b;
+        assert_eq!(
+            st.visible_fields(&surface)[0].id.as_str(),
+            "ui.scale",
+            "delayed B echo after Theme detour must NEVER revert Center/UPPER to B"
+        );
+
+        let mut s3_echo_a1 = Some(stale_ui_sel.clone());
+        assert!(fifo_theme.reconcile(&mut s3_echo_a1, t0));
+        let mut s4_echo_a2 = Some(stale_ui_sel.clone());
+        assert!(!fifo_theme.reconcile(&mut s4_echo_a2, t0));
+
+        // Split two-snapshot Pick completion regression (`Picking(false, old A)` -> `Selection(new B)`):
+        // GPUI `editor_host` emits `SurfaceOutbound::Picking { active: false }` before
+        // `SurfaceOutbound::Selection { selection: Some(B) }`. Focused VCM cursor must land on `B`!
+        let mut vcm = crate::vcm::VirtualControlMachine::default();
+        let empty_slots: [creo_ui_gpui::InspectSlotSpec; BANK_SIZE] =
+            std::array::from_fn(|i| creo_ui_gpui::InspectSlotSpec::empty((i + 1) as u8));
+        assert_eq!(vcm.toggle_strip_focus(false), crate::vcm::VcmLevel::Scene);
+
+        let sel_b = LinkSelection {
+            target_id: "btn-node".into(),
+            field_ids: vec!["btn.depth".into()],
+            component_id: Some("button".into()),
+        };
+        let mut tab_pick = SurfaceTabCoreState::default();
+        surface.picking = true;
+        surface.selection = Some(stale_ui_sel.clone()); // `ui-node` (Scene index 2)
+
+        // Seed focused VCM cursor while `ui-node` is active (`Global=0, Theme=1, ui-node=2, btn-node=3`)
+        let tabs_initial =
+            build_parallel_scope_tabs(&surface, InspectorTab::Component, false, false);
+        let snap_init = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &empty_slots,
+            &[],
+            &tabs_initial,
+            &tabs_initial,
+            0,
+            1,
+            &[],
+            true,
+            true,
+            false,
+            false,
+        );
+        assert_eq!(snap_init.active_strip_index, Some(2));
+
+        // Snapshot 1: `Picking(false)` arrives FIRST while `selection` is STILL `ui-node` (`stale_ui_sel`)
+        surface.picking = false;
+        let (promote_1, reseed_1) = tab_pick.consume_external_pick_or_selection(
+            true,
+            false,
+            false,
+            Some(&stale_ui_sel),
+            surface.selection.as_ref(),
+            false,
+        );
+        assert!(promote_1 && reseed_1);
+        assert!(tab_pick.awaiting_pick_selection);
+        vcm.clear_pending_cursor();
+        let tabs_s1 = build_parallel_scope_tabs(&surface, tab_pick.bank.tab, false, false);
+        let snap_s1 = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &empty_slots,
+            &[],
+            &tabs_s1,
+            &tabs_s1,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(snap_s1.active_strip_index, Some(2)); // Temporarily re-seeded to `A` on Snapshot 1
+
+        // Snapshot 2: `Selection(btn-node)` arrives (`was_picking == false` now!)
+        surface.selection = Some(sel_b.clone());
+        let (promote_2, reseed_2) = tab_pick.consume_external_pick_or_selection(
+            false,
+            false,
+            false,
+            Some(&stale_ui_sel),
+            surface.selection.as_ref(),
+            false,
+        );
+        assert!(promote_2 && reseed_2);
+        assert!(!tab_pick.awaiting_pick_selection);
+        vcm.clear_pending_cursor();
+        let tabs_s2 = build_parallel_scope_tabs(&surface, tab_pick.bank.tab, false, false);
+        let snap_s2 = vcm.project_snapshot_with_scene(
+            &[],
+            Some("vp#0"),
+            &empty_slots,
+            &[],
+            &tabs_s2,
+            &tabs_s2,
+            0,
+            1,
+            &[],
+            true,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(
+            snap_s2.active_strip_index,
+            Some(3),
+            "focused cursor must sync to newly picked btn-node (index 3) on split Selection frame"
+        );
+        assert_eq!(
+            tab_pick.visible_fields(&surface)[0].id.as_str(),
+            "btn.depth"
+        );
+
+        // Local `SelectNode` while `picking == true` sets `pick_cancelled_locally = true`,
+        // so the resulting `Picking(false, old A)` echo must NOT wipe the in-flight queue or cursor!
+        tab_pick.pick_cancelled_locally = true;
+        assert_eq!(
+            tab_pick.consume_external_pick_or_selection(
+                true,
+                false,
+                true,
+                Some(&stale_ui_sel),
+                Some(&stale_ui_sel),
+                false,
+            ),
+            (false, false)
+        );
     }
 }
