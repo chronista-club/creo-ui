@@ -3166,6 +3166,7 @@ pub struct RotoPadStrip {
     slots: [RotoPadSlotSpec; CREO_RACK_SLOT_COUNT],
     window_index: usize,
     window_count: usize,
+    focused: bool,
     on_pad_click: Option<InspectButtonHandler>,
     on_pad_button: Option<PadPressEdgeHandler>,
     on_step_window: Option<BankStepHandler>,
@@ -3184,10 +3185,17 @@ impl RotoPadStrip {
             slots: arr,
             window_index: 0,
             window_count: 1,
+            focused: false,
             on_pad_click: None,
             on_pad_button: None,
             on_step_window: None,
         }
+    }
+
+    #[must_use]
+    pub const fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
     }
 
     #[must_use]
@@ -3328,6 +3336,7 @@ impl RenderOnce for RotoPadStrip {
                 spec.lcd_label.clone()
             };
 
+            let is_cursor_cell = self.focused && spec.occupied && spec.active;
             let mut cell = div()
                 .id((
                     self.id.clone(),
@@ -3344,9 +3353,13 @@ impl RenderOnce for RotoPadStrip {
                 .h(logical_px(30.0))
                 .rounded(logical_px(5.0))
                 .overflow_hidden()
-                .bg(cell_bg)
-                .border_1()
-                .border_color(cell_border)
+                .bg(if is_cursor_cell {
+                    acc.alpha(0.26)
+                } else {
+                    cell_bg
+                })
+                .when(is_cursor_cell, |d| d.border_2().border_color(acc))
+                .when(!is_cursor_cell, |d| d.border_1().border_color(cell_border))
                 .px(logical_px(3.5))
                 .pt(logical_px(3.0))
                 .pb(logical_px(3.0))
@@ -3448,6 +3461,7 @@ impl RenderOnce for RotoPadStrip {
                 .child(next_btn);
         }
 
+        let strip_focused = self.focused;
         apply_creo_ui_font(
             div()
                 .id(self.id)
@@ -3455,9 +3469,17 @@ impl RenderOnce for RotoPadStrip {
                 .min_w_0()
                 .p(logical_px(6.0))
                 .rounded(logical_px(tokens::RADIUS_S))
-                .bg(to_rgba(theme.surface_bg_base))
+                .bg(if strip_focused {
+                    to_rgba(theme.brand_primary_subtle).alpha(0.16)
+                } else {
+                    to_rgba(theme.surface_bg_base)
+                })
                 .border_1()
-                .border_color(to_rgba(theme.surface_border_subtle))
+                .border_color(if strip_focused {
+                    to_rgba(theme.brand_primary).alpha(0.88)
+                } else {
+                    to_rgba(theme.surface_border_subtle)
+                })
                 .child(row),
             window,
             cx,

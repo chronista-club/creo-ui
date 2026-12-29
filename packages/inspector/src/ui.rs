@@ -35,22 +35,23 @@ use creo_ui_gpui::{
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, Focusable, FontWeight,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Rgba, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Task, Window, WindowControlArea, WindowId,
-    div, prelude::FluentBuilder,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
+    WindowControlArea, WindowId, div, prelude::FluentBuilder,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::{
     bank::{
-        BANK_SIZE, InspectorAction, InspectorTab, MotorMode, ParallelScopeTabTarget,
-        ResolvedReviewTarget, ReviewTargetCandidate, SlotButtonOutcome, SurfaceTabDescriptor,
-        SurfaceTabStore, SurfaceTabVisualTier, active_deck_page_index,
+        BANK_SIZE, InspectorAction, InspectorTab, MotorMode, OptimisticNodeSelectionQueue,
+        ParallelScopeTabTarget, ResolvedReviewTarget, ReviewTargetCandidate, SlotButtonOutcome,
+        SurfaceTabDescriptor, SurfaceTabStore, SurfaceTabVisualTier, active_deck_page_index,
         build_ground_key_map_from_slots, build_inspect_rack_slots_with_touch,
         build_parallel_scope_tabs, build_parallel_scope_tabs_for_deck,
         build_surface_tab_descriptors, can_submit_review, collect_review_changes,
         field_is_modified, field_number_value, group_review_targets, parse_hex_rgb,
         resolve_inspect_slot_button_action, resolve_review_target, slider_spec_for,
+        synthesize_optimistic_node_selection,
     },
     deck::{DeckManager, DeckSourceInfo, DeckSourceKind, ProjectedSurface},
     hub::{HubConnectionMode, HubHandle, HubStateSnapshot},
@@ -66,14 +67,17 @@ use crate::{
         LowerPadSlot, LowerPadTarget, PadGesture, RotoMixColumnSpec, RotoSurfaceSnapshot, VcmLevel,
         VirtualControlMachine,
     },
+    window_state::{WindowStatePersistence, capture_window_state},
 };
 
 const MINI_FLOAT_WIDTH_PX: f64 = 320.0;
 const MINI_FLOAT_HEIGHT_PX: f64 = 118.0;
 const MINI_FLOAT_MARGIN_PX: f64 = 14.0;
+const WINDOW_STATE_SAVE_DEBOUNCE: Duration = Duration::from_millis(250);
 const BANNER_EXPIRE_TIMER_DURATION: Duration = Duration::from_millis(5_100);
 const CAUSAL_SLOT_PULSE_DURATION: Duration = Duration::from_millis(1_200);
 const PENDING_LIVE_MODE_TTL: Duration = Duration::from_secs(2);
+const PENDING_NODE_SELECTION_TTL: Duration = Duration::from_millis(600);
 const EXTERNAL_LANE_BIND_TTL: Duration = Duration::from_secs(60);
 
 #[cfg(feature = "midi-io")]
@@ -417,6 +421,7 @@ pub struct InspectorPane {
     selected_gear_id: Option<String>,
     show_inspect_rack: bool,
     inspect_rack_folded: bool,
+    pre_theme_rack_folded: Option<bool>,
     inspect_rack_variant: InspectRackVariant,
     #[cfg_attr(not(feature = "midi-io"), allow(dead_code))]
     inspect_rack_variant_manual: bool,
@@ -428,6 +433,8 @@ pub struct InspectorPane {
     external_lease_follow: ExternalLeaseFollow,
     last_live_sync_active: Option<bool>,
     pending_live_modes: HashMap<String, (EditorMode, Instant)>,
+    pending_node_selections: HashMap<String, OptimisticNodeSelectionQueue>,
+    last_raw_remote_selections: HashMap<String, Option<crate::protocol::LinkSelection>>,
     hovered_rack_slot: Option<usize>,
     hovered_strip_slot: Option<usize>,
     causal_pulse_seq: u64,
@@ -557,6 +564,7 @@ impl InspectorPane {
             selected_gear_id: None,
             show_inspect_rack: true,
             inspect_rack_folded: !initial_any_live,
+            pre_theme_rack_folded: None,
             inspect_rack_variant: InspectRackVariant::Roto,
             inspect_rack_variant_manual: false,
             inspect_rack_columns: InspectRackColumns::Auto,
@@ -567,6 +575,8 @@ impl InspectorPane {
             external_lease_follow: ExternalLeaseFollow::default(),
             last_live_sync_active: Some(initial_any_live),
             pending_live_modes: HashMap::new(),
+            pending_node_selections: HashMap::new(),
+            last_raw_remote_selections: HashMap::new(),
             hovered_rack_slot: None,
             hovered_strip_slot: None,
             causal_pulse_seq: 0,
@@ -778,6 +788,7 @@ impl InspectorPane {
 
     /// Fold or unfold the embedded [`InspectRack`] to its `28px` `1U Faceplate`.
     pub fn set_inspect_rack_folded(&mut self, folded: bool, cx: &mut Context<Self>) {
+        self.pre_theme_rack_folded = None;
         if self.inspect_rack_folded != folded {
             self.inspect_rack_folded = folded;
             if folded {
@@ -847,6 +858,17 @@ impl InspectorPane {
         if slot_idx >= BANK_SIZE {
             return;
         }
+        if self.theme_designer.active {
+            if let Some(readout) = self.theme_designer.apply_hardware_knob_norm(slot_idx, norm) {
+                self.pulse_causal_slot(slot_idx, cx);
+                self.last_live_readout = Some(readout);
+                self.sync_theme_live_preview(cx);
+                #[cfg(feature = "midi-io")]
+                self.push_hardware_projection();
+                cx.notify();
+            }
+            return;
+        }
         let Some(raw) = self.current_surface() else {
             return;
         };
@@ -879,7 +901,7 @@ impl InspectorPane {
 
     /// Trigger the paired RGB push-button / pad action on slot `0..8` of the active bank.
     pub fn press_inspect_slot_button(&mut self, slot_idx: usize, cx: &mut Context<Self>) {
-        if slot_idx >= BANK_SIZE {
+        if slot_idx >= BANK_SIZE || self.theme_designer.active {
             return;
         }
         let Some(raw) = self.current_surface() else {
@@ -923,7 +945,7 @@ impl InspectorPane {
         active: bool,
         cx: &mut Context<Self>,
     ) {
-        if slot_idx >= BANK_SIZE {
+        if slot_idx >= BANK_SIZE || self.theme_designer.active {
             return;
         }
         let Some(raw) = self.current_surface() else {
@@ -993,7 +1015,113 @@ impl InspectorPane {
     fn set_theme_designer_active(&mut self, active: bool) {
         if self.theme_designer.active != active {
             self.theme_designer.active = active;
+            if !active && let Some(prev_folded) = self.pre_theme_rack_folded.take() {
+                self.inspect_rack_folded = prev_folded;
+            }
             self.sync_live_edge_from_state();
+        }
+    }
+
+    fn enter_theme_designer(&mut self, fold_rack: bool, cx: &mut Context<Self>) {
+        if fold_rack && !self.theme_designer.active && self.pre_theme_rack_folded.is_none() {
+            self.pre_theme_rack_folded = Some(self.inspect_rack_folded);
+        }
+        if let Some(sid) = self.active_surface_id() {
+            self.tabs_core.state_mut(&sid).awaiting_pick_selection = false;
+        }
+        self.theme_designer.active = true;
+        self.sync_theme_live_preview(cx);
+        if fold_rack {
+            self.inspect_rack_folded = true;
+        }
+    }
+
+    fn suspend_optimistic_node_selection(&mut self, surf_id: &str) {
+        if let Some(queue) = self.pending_node_selections.get_mut(surf_id) {
+            queue.suspend_override();
+        }
+    }
+
+    /// Apply an immediate local [`LinkSelection`] for `node_id` so `Center` and `UPPER` update on
+    /// Frame 0 while `SurfaceInbound::SelectNode` is in flight, guarding against stale echoes.
+    fn apply_optimistic_node_selection(&mut self, surf_id: &str, node_id: &str) {
+        let mut was_picking = false;
+        if let Some(s) = self
+            .hub_snap
+            .surfaces
+            .iter_mut()
+            .find(|s| s.surface == surf_id)
+        {
+            was_picking = s.picking;
+            let optimistic = synthesize_optimistic_node_selection(s, node_id);
+            let raw_baseline = self
+                .last_raw_remote_selections
+                .get(surf_id)
+                .and_then(Option::as_ref)
+                .or(s.selection.as_ref());
+            let expires_at = Instant::now() + PENDING_NODE_SELECTION_TTL;
+            match self.pending_node_selections.get_mut(surf_id) {
+                Some(queue) => queue.push_request(raw_baseline, optimistic.clone(), expires_at),
+                None => {
+                    let queue = OptimisticNodeSelectionQueue::new(
+                        raw_baseline,
+                        optimistic.clone(),
+                        expires_at,
+                    );
+                    self.pending_node_selections
+                        .insert(surf_id.to_owned(), queue);
+                }
+            }
+            s.selection = Some(optimistic);
+        }
+        let st = self.tabs_core.state_mut(surf_id);
+        if was_picking {
+            st.pick_cancelled_locally = true;
+        }
+        st.awaiting_pick_selection = false;
+        st.bank.bank_index = 0;
+        st.bank.reset_pickup();
+    }
+
+    /// Toggle `RotoPadStrip` (`A`) focus (`◀ + ▶` simultaneous press):
+    /// focuses `A` when in `Controls`, or unfocuses back to `Controls` when `A` is focused.
+    pub fn toggle_strip_focus(&mut self, cx: &mut Context<Self>) -> VcmLevel {
+        let Some(raw) = self.current_surface() else {
+            self.vcm.set_level(VcmLevel::Controls);
+            #[cfg(feature = "midi-io")]
+            self.push_hardware_projection();
+            cx.notify();
+            return VcmLevel::Controls;
+        };
+        let has_distinct_pages = self.decks.project_surface(&raw).global_pages.len() > 1;
+        let next = self.vcm.toggle_strip_focus(has_distinct_pages);
+        #[cfg(feature = "midi-io")]
+        self.push_hardware_projection();
+        cx.notify();
+        next
+    }
+
+    /// Move the cursor across `RotoPadStrip` (`A`) by `delta` (`-1` or `+1`) while `A` is focused,
+    /// flipping the 8-slot page at boundaries and immediately updating `Center`.
+    pub fn step_focused_strip_cursor(&mut self, delta: i32, cx: &mut Context<Self>) -> bool {
+        if !self.vcm.is_strip_focused() {
+            return false;
+        }
+        let snap = self.compute_vcm_snapshot_for_active();
+        let Some(next_idx) =
+            self.vcm
+                .step_focused_cursor(delta, snap.active_strip_index, snap.strip_targets.len())
+        else {
+            return false;
+        };
+        let Some(target) = snap.strip_targets.get(next_idx).cloned() else {
+            return false;
+        };
+        if let Some(surf_id) = self.active_surface_id() {
+            self.activate_lower_pad_target_with_mode(&surf_id, target, false, cx);
+            true
+        } else {
+            false
         }
     }
 
@@ -1343,14 +1471,24 @@ impl InspectorPane {
             }
             InspectorAction::TogglePick => {
                 if let Some(s) = self.current_surface() {
+                    self.vcm.clear_pending_cursor();
+                    self.pending_node_selections.remove(&s.surface);
+                    self.set_theme_designer_active(false);
                     let st = self.tabs_core.state_mut(&s.surface);
                     st.pick_cancelled_locally = s.picking;
+                    if !s.picking {
+                        st.set_tab(InspectorTab::Component);
+                    }
                     self.send_surface_cmd(&s.surface, SurfaceInbound::Pick { active: !s.picking });
+                    #[cfg(feature = "midi-io")]
+                    self.push_hardware_projection();
+                    cx.notify();
                 }
             }
             InspectorAction::StepScope(delta) => {
                 self.set_theme_designer_active(false);
                 if let Some(id) = self.active_surface_id() {
+                    self.suspend_optimistic_node_selection(&id);
                     let prev_idx = self.tabs_core.state_mut(&id).bank.tab.index();
                     self.tabs_core.state_mut(&id).step_tab(delta);
                     let next_idx = self.tabs_core.state_mut(&id).bank.tab.index();
@@ -1371,6 +1509,7 @@ impl InspectorPane {
                     let st = self.tabs_core.state_mut(&id);
                     st.set_tab(InspectorTab::Component);
                     st.browsing_tree = false;
+                    self.apply_optimistic_node_selection(&id, &node_id);
                     self.send_surface_cmd(&id, SurfaceInbound::SelectNode { id: node_id });
                     #[cfg(feature = "midi-io")]
                     self.push_hardware_projection();
@@ -1378,10 +1517,27 @@ impl InspectorPane {
                 }
             }
             InspectorAction::StepBank(delta) => {
-                if let Some(raw) = self.current_surface() {
-                    if self.theme_designer.active {
-                        self.set_theme_designer_active(false);
+                if self.theme_designer.active {
+                    let next_step = match self.theme_designer.step {
+                        ThemeStudioStep::Palette if delta > 0 => {
+                            Some(ThemeStudioStep::RolesAndTune)
+                        }
+                        ThemeStudioStep::RolesAndTune if delta < 0 => {
+                            Some(ThemeStudioStep::Palette)
+                        }
+                        _ => None,
+                    };
+                    if let Some(step) = next_step {
+                        self.vcm.gestures.reset();
+                        self.theme_designer.set_step(step);
+                        self.sync_theme_live_preview(cx);
+                        #[cfg(feature = "midi-io")]
+                        self.push_hardware_projection();
+                        cx.notify();
                     }
+                    return;
+                }
+                if let Some(raw) = self.current_surface() {
                     let proj = self.decks.project_surface(&raw);
                     self.active_deck_error = proj.source.error;
                     let (prev_bank, next_bank) = {
@@ -1415,6 +1571,20 @@ impl InspectorPane {
                 norm,
                 motor_mode,
             } => {
+                if self.theme_designer.active {
+                    if slot < BANK_SIZE
+                        && let Some(readout) =
+                            self.theme_designer.apply_hardware_knob_norm(slot, norm)
+                    {
+                        self.pulse_causal_slot(slot, cx);
+                        self.last_live_readout = Some(readout);
+                        self.sync_theme_live_preview(cx);
+                        #[cfg(feature = "midi-io")]
+                        self.push_hardware_projection();
+                        cx.notify();
+                    }
+                    return;
+                }
                 if let Some(raw) = self.current_surface() {
                     let proj = self.decks.project_surface(&raw);
                     self.active_deck_error = proj.source.error;
@@ -1523,6 +1693,56 @@ impl InspectorPane {
                 true
             }
         });
+        // When a browser/app `Pick` completes (`picking: true -> false`) or its companion split-frame
+        // `SurfaceOutbound::Selection` arrives immediately afterward (as well as external programmatic
+        // selections when no local `SelectNode` queue is in flight), promote the surface tab to
+        // `Component` scope and re-seed VCM `focused_cursor` onto the newly chosen component.
+        let prev_active_surf = self.active_surface_id();
+        for next_s in &snap.surfaces {
+            let prev_raw_sel = self
+                .last_raw_remote_selections
+                .insert(next_s.surface.clone(), next_s.selection.clone())
+                .flatten();
+            let was_picking = self
+                .hub_snap
+                .surfaces
+                .iter()
+                .find(|p| p.surface == next_s.surface)
+                .is_some_and(|p| p.picking);
+            let has_in_flight = self.pending_node_selections.contains_key(&next_s.surface);
+            let (promote_and_clear, reseed_cursor) = self
+                .tabs_core
+                .state_mut(&next_s.surface)
+                .consume_external_pick_or_selection(
+                    was_picking,
+                    next_s.picking,
+                    has_in_flight,
+                    prev_raw_sel.as_ref(),
+                    next_s.selection.as_ref(),
+                    self.theme_designer.active,
+                );
+            if promote_and_clear {
+                self.pending_node_selections.remove(&next_s.surface);
+            }
+            let is_active_surf = prev_active_surf.as_deref() == Some(next_s.surface.as_str())
+                || snap.active_surface.as_deref() == Some(next_s.surface.as_str());
+            if is_active_surf {
+                if promote_and_clear && next_s.selection.is_some() {
+                    self.set_theme_designer_active(false);
+                }
+                if reseed_cursor {
+                    self.vcm.clear_pending_cursor();
+                }
+            }
+        }
+        // Preserve in-flight optimistic `SelectNode` FIFO queues so `Center` & `UPPER` never flash
+        // an older or intermediate node (including `A -> B -> A`) while awaiting WebSocket echoes.
+        self.pending_node_selections.retain(|surf_id, queue| {
+            let Some(s) = snap.surfaces.iter_mut().find(|s| s.surface == *surf_id) else {
+                return false;
+            };
+            queue.reconcile(&mut s.selection, now)
+        });
         self.hub_snap = snap;
 
         let live_ids: HashSet<String> = self
@@ -1535,6 +1755,10 @@ impl InspectorPane {
         // Prune disconnected surfaces' transient GPUI input entities to avoid unbounded memory growth.
         self.tabs_core.retain_surfaces(&live_ids);
         self.tabs_ui.retain(|k, _| live_ids.contains(k));
+        self.pending_node_selections
+            .retain(|k, _| live_ids.contains(k));
+        self.last_raw_remote_selections
+            .retain(|k, _| live_ids.contains(k));
         self.field_inputs.retain(|k, _| {
             k.split_once("::")
                 .is_some_and(|(surf, _)| live_ids.contains(surf))
@@ -2257,19 +2481,7 @@ impl InspectorPane {
                     cx.notify();
                 }
                 RotoMixInputEvent::CycleLevel => {
-                    let Some(raw) = self.current_surface() else {
-                        self.vcm.set_level(VcmLevel::Controls);
-                        self.push_hardware_projection();
-                        cx.notify();
-                        return;
-                    };
-                    let has_distinct_pages =
-                        self.decks.project_surface(&raw).global_pages.len() > 1;
-                    let _ = self
-                        .vcm
-                        .cycle_level(has_distinct_pages, self.hub_snap.surfaces.len());
-                    self.push_hardware_projection();
-                    cx.notify();
+                    let _ = self.toggle_strip_focus(cx);
                 }
                 RotoMixInputEvent::KnobTurn { slot, norm } => {
                     if self.vcm.level() != VcmLevel::Controls {
@@ -2328,10 +2540,8 @@ impl InspectorPane {
                         let next_theme = !self.theme_designer.active;
                         self.vcm.gestures.reset();
                         if next_theme {
-                            self.theme_designer.active = true;
                             self.vcm.set_level(VcmLevel::Controls);
-                            self.sync_theme_live_preview(cx);
-                            self.inspect_rack_folded = true;
+                            self.enter_theme_designer(true, cx);
                         } else {
                             self.set_theme_designer_active(false);
                         }
@@ -2385,28 +2595,8 @@ impl InspectorPane {
                             self.dispatch_action(InspectorAction::StepBank(delta), cx);
                         }
                     }
-                    VcmLevel::Scene => {
-                        let total = self.compute_vcm_snapshot_for_active().total_scene_items;
-                        if self.vcm.step_scene_window(delta, total) {
-                            self.push_hardware_projection();
-                            cx.notify();
-                        }
-                    }
-                    VcmLevel::Pages => {
-                        let total = self.compute_vcm_snapshot_for_active().total_pages;
-                        if self.vcm.step_page_window(delta, total) {
-                            self.push_hardware_projection();
-                            cx.notify();
-                        }
-                    }
-                    VcmLevel::Apps => {
-                        if self
-                            .vcm
-                            .step_app_window(delta, self.hub_snap.surfaces.len())
-                        {
-                            self.push_hardware_projection();
-                            cx.notify();
-                        }
+                    VcmLevel::Scene | VcmLevel::Pages | VcmLevel::Apps => {
+                        let _ = self.step_focused_strip_cursor(delta, cx);
                     }
                 },
             },
@@ -2461,9 +2651,11 @@ impl InspectorPane {
             }
         }
         snap.theme_active = true;
-        snap.hardware_columns = hw_cols;
-        snap.hardware_can_prev = self.theme_designer.step == ThemeStudioStep::RolesAndTune;
-        snap.hardware_can_next = self.theme_designer.step == ThemeStudioStep::Palette;
+        if snap.level == VcmLevel::Controls {
+            snap.hardware_columns = hw_cols;
+            snap.hardware_can_prev = self.theme_designer.step == ThemeStudioStep::RolesAndTune;
+            snap.hardware_can_next = self.theme_designer.step == ThemeStudioStep::Palette;
+        }
         for (i, s) in upper_slots.into_iter().enumerate() {
             snap.upper[i].inspect_slot = s;
         }
@@ -2550,9 +2742,7 @@ impl InspectorPane {
             theme_active,
             has_changes,
         );
-        // Preserve `snap.lower` (`[Global, Theme, <Scene Tree / Deck Pages>...]`) when Theme Designer is
-        // active in `Controls` level so GUI `RotoPadStrip` pads stay clickable to exit Theme Designer!
-        if theme_active && self.vcm.level() == VcmLevel::Controls {
+        if theme_active {
             self.overlay_theme_designer_controls(&mut snap);
         }
         snap
@@ -2645,41 +2835,25 @@ impl InspectorPane {
                     }
                     return;
                 }
-                VcmLevel::Apps => {
-                    if let Some(target_surf) = self
-                        .vcm
-                        .app_surface_at(&self.hub_snap.surfaces, slot)
-                        .map(str::to_owned)
-                    {
-                        self.vcm.set_level(VcmLevel::Controls);
-                        self.switch_to_surface(target_surf, cx);
-                    } else {
-                        self.vcm.set_level(VcmLevel::Controls);
-                        #[cfg(feature = "midi-io")]
-                        self.push_hardware_projection();
-                        cx.notify();
-                    }
-                    return;
-                }
-                VcmLevel::Scene | VcmLevel::Pages => {}
+                VcmLevel::Scene | VcmLevel::Pages | VcmLevel::Apps => {}
             }
         }
 
         let snap = self.compute_vcm_snapshot_for_active();
         let pad = &snap.lower[slot];
         if !pad.occupied {
-            if from_hardware && self.vcm.level() != VcmLevel::Controls {
-                self.vcm.set_level(VcmLevel::Controls);
-                #[cfg(feature = "midi-io")]
-                self.push_hardware_projection();
-                cx.notify();
-            }
             return;
         }
         let target = pad.target.clone();
         let was_active = pad.active;
-        if from_hardware {
-            self.vcm.set_level(VcmLevel::Controls);
+        let strip_focused = self.vcm.is_strip_focused();
+        if strip_focused {
+            let abs_idx = snap.lower_window_index * BANK_SIZE + slot;
+            let _ = self
+                .vcm
+                .select_focused_cursor(abs_idx, snap.strip_targets.len());
+        } else {
+            self.vcm.clear_pending_cursor();
         }
         let Some(surf_id) = self.active_surface_id() else {
             return;
@@ -2693,7 +2867,7 @@ impl InspectorPane {
                 self.reset_deck_page_fields(&surf_id, *page_index, cx);
             }
             _ => {
-                self.activate_lower_pad_target(&surf_id, target, cx);
+                self.activate_lower_pad_target_with_mode(&surf_id, target, !strip_focused, cx);
             }
         }
     }
@@ -2717,10 +2891,11 @@ impl InspectorPane {
         }
     }
 
-    fn activate_lower_pad_target(
+    fn activate_lower_pad_target_with_mode(
         &mut self,
         surf_id: &str,
         target: LowerPadTarget,
+        exit_focus: bool,
         cx: &mut Context<Self>,
     ) {
         let picking_now = self
@@ -2729,25 +2904,27 @@ impl InspectorPane {
             .iter()
             .find(|s| s.surface == surf_id)
             .is_some_and(|s| s.picking);
+        if exit_focus {
+            self.vcm.set_level(VcmLevel::Controls);
+        }
         match target {
             LowerPadTarget::Empty => {}
             LowerPadTarget::AppSurface { surface_id } => {
-                self.vcm.set_level(VcmLevel::Controls);
                 self.switch_to_surface(surface_id, cx);
             }
             LowerPadTarget::ScopeTheme => {
-                self.theme_designer.active = true;
-                self.vcm.set_level(VcmLevel::Controls);
-                self.sync_theme_live_preview(cx);
-                self.inspect_rack_folded = true;
+                self.suspend_optimistic_node_selection(surf_id);
+                self.enter_theme_designer(false, cx);
+                #[cfg(feature = "midi-io")]
+                self.push_hardware_projection();
                 cx.notify();
             }
             LowerPadTarget::DeckPage {
                 page_index,
                 bank_start,
             } => {
+                self.suspend_optimistic_node_selection(surf_id);
                 self.set_theme_designer_active(false);
-                self.vcm.set_level(VcmLevel::Controls);
                 self.clear_causal_highlights();
                 let (prev_tab, prev_bank) = {
                     let st = self.tabs_core.state_mut(surf_id);
@@ -2795,8 +2972,8 @@ impl InspectorPane {
                 cx.notify();
             }
             LowerPadTarget::ScopeGlobal => {
+                self.suspend_optimistic_node_selection(surf_id);
                 self.set_theme_designer_active(false);
-                self.vcm.set_level(VcmLevel::Controls);
                 self.clear_causal_highlights();
                 let prev_idx = {
                     let st = self.tabs_core.state_mut(surf_id);
@@ -2819,8 +2996,8 @@ impl InspectorPane {
                 cx.notify();
             }
             LowerPadTarget::AllComponents => {
+                self.suspend_optimistic_node_selection(surf_id);
                 self.set_theme_designer_active(false);
-                self.vcm.set_level(VcmLevel::Controls);
                 self.clear_causal_highlights();
                 let prev_idx = {
                     let st = self.tabs_core.state_mut(surf_id);
@@ -2839,7 +3016,6 @@ impl InspectorPane {
             }
             LowerPadTarget::ComponentNode { node_id } => {
                 self.set_theme_designer_active(false);
-                self.vcm.set_level(VcmLevel::Controls);
                 self.clear_causal_highlights();
                 let st = self.tabs_core.state_mut(surf_id);
                 let prev_idx = st.bank.tab.index();
@@ -2849,6 +3025,7 @@ impl InspectorPane {
                     self.last_deck_dir = deck_direction(Some(prev_idx), 1);
                     self.deck_anim_seq = self.deck_anim_seq.wrapping_add(1);
                 }
+                self.apply_optimistic_node_selection(surf_id, &node_id);
                 self.send_surface_cmd(surf_id, SurfaceInbound::SelectNode { id: node_id });
                 #[cfg(feature = "midi-io")]
                 self.push_hardware_projection();
@@ -4231,7 +4408,9 @@ impl InspectorPane {
                             .child(SharedString::from(meta_text)),
                     )
                     .on_click(cx.listener(move |this, _ev, _window, cx| {
+                        this.vcm.clear_pending_cursor();
                         this.tabs_core.state_mut(&surf).browsing_tree = false;
+                        this.apply_optimistic_node_selection(&surf, &nid);
                         let _ = cmd_tx.send(ControllerInbound::SurfaceCmd {
                             surface: surf.clone(),
                             cmd: SurfaceInbound::SelectNode { id: nid.clone() },
@@ -6831,7 +7010,7 @@ impl Render for InspectorPane {
             .map(|f| f.id.clone())
             .collect();
         let surfaces_for_vcm = self.hub_snap.surfaces.clone();
-        let vcm_snap = self.vcm.project_snapshot_with_scene(
+        let mut vcm_snap = self.vcm.project_snapshot_with_scene(
             &surfaces_for_vcm,
             Some(surf_id.as_str()),
             &inspect_rack_slots,
@@ -6846,10 +7025,22 @@ impl Render for InspectorPane {
             self.theme_designer.active,
             change_count > 0,
         );
+        if self.theme_designer.active {
+            self.overlay_theme_designer_controls(&mut vcm_snap);
+            inspect_rack_slots = std::array::from_fn(|i| vcm_snap.upper[i].inspect_slot.clone());
+        }
 
         if self.show_inspect_rack {
             let link_state = self.inspect_rack_link_state();
             let surf_for_live = surf_id.clone();
+            let (upper_bank_idx, upper_bank_count) = if self.theme_designer.active {
+                (
+                    usize::from(self.theme_designer.step == ThemeStudioStep::RolesAndTune),
+                    2,
+                )
+            } else {
+                (bank_idx, bank_count.max(1))
+            };
             let upper_card: AnyElement = match self.inspect_rack_variant {
                 InspectRackVariant::Roto => {
                     let mut deck_unit = RotoKnobDeck::new(
@@ -6859,7 +7050,7 @@ impl Render for InspectorPane {
                     .columns(self.inspect_rack_columns)
                     .role_label(self.inspect_rack_role_label.clone())
                     .link_state(link_state)
-                    .bank(bank_idx, bank_count.max(1))
+                    .bank(upper_bank_idx, upper_bank_count)
                     .folded(self.inspect_rack_folded)
                     .settings_open(self.latent_drawer_open)
                     .live_toggle(
@@ -6920,7 +7111,7 @@ impl Render for InspectorPane {
                     .columns(self.inspect_rack_columns)
                     .role_label(self.inspect_rack_role_label.clone())
                     .link_state(link_state)
-                    .bank(bank_idx, bank_count.max(1))
+                    .bank(upper_bank_idx, upper_bank_count)
                     .folded(self.inspect_rack_folded)
                     .settings_open(self.latent_drawer_open)
                     .live_toggle(
@@ -6993,6 +7184,7 @@ impl Render for InspectorPane {
                 vcm_snap.lower.iter().map(LowerPadSlot::to_gpui_spec),
             )
             .window(vcm_snap.lower_window_index, vcm_snap.lower_window_count)
+            .focused(vcm_snap.strip_focused)
             .on_pad_button(
                 cx.listener(|this, (slot_num, pressed): &(u8, bool), _win, cx| {
                     let idx = (slot_num.saturating_sub(1)) as usize;
@@ -7033,7 +7225,6 @@ impl Render for InspectorPane {
                 );
 
             // ROTO Hardware Face warning (when FUNC Focus / TRANSPORT / PLUGIN hides 02 0A 07 VCM projection)
-            // + active VCM directory level strip (`Scene Tree` / `Pages` / `Apps` via `◀ + ▶`)
             #[cfg(feature = "midi-io")]
             if let Some(hw_face) = self.gear_snap.roto_hardware_face
                 && let Some(warn_msg) = hw_face.warning_message()
@@ -7050,47 +7241,6 @@ impl Render for InspectorPane {
                         .text_size(logical_px(10.5))
                         .text_color(to_rgba(theme.semantic_warning))
                         .child(SharedString::from(warn_msg)),
-                );
-            }
-
-            if active_vcm_level != VcmLevel::Controls {
-                let status_label = format!(
-                    "ROTO MIX VCM: {} 表示中（実機の ◀+▶ 同時押しで巡回 / ボタンで選択）",
-                    active_vcm_level.label()
-                );
-                rack_bay = rack_bay.child(
-                    div()
-                        .w_full()
-                        .px(logical_px(8.0))
-                        .py(logical_px(4.0))
-                        .rounded(logical_px(tokens::RADIUS_XS))
-                        .bg(to_rgba(theme.surface_surface))
-                        .border_1()
-                        .border_color(to_rgba(theme.brand_primary).alpha(0.45))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(logical_px(6.0))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(logical_px(10.5))
-                                .text_color(to_rgba(theme.brand_primary))
-                                .child(SharedString::from(status_label)),
-                        )
-                        .child(
-                            CreoButton::new("vcm-return-controls", "Controls へ戻す")
-                                .variant(CreoButtonVariant::Secondary)
-                                .size(CreoButtonSize::S)
-                                .on_click(cx.listener(|this, _ev, _win, cx| {
-                                    this.vcm.set_level(VcmLevel::Controls);
-                                    #[cfg(feature = "midi-io")]
-                                    this.push_hardware_projection();
-                                    cx.notify();
-                                })),
-                        ),
                 );
             }
 
@@ -7202,9 +7352,8 @@ impl Render for InspectorPane {
                                 this.sync_roto_hardware_page(cur_bank);
                             }
                         } else {
-                            this.theme_designer.active = true;
-                            this.sync_theme_live_preview(cx);
-                            this.inspect_rack_folded = true;
+                            this.vcm.clear_pending_cursor();
+                            this.enter_theme_designer(true, cx);
                             #[cfg(feature = "midi-io")]
                             this.sync_roto_hardware_page(0);
                         }
@@ -7218,6 +7367,8 @@ impl Render for InspectorPane {
                     .aria_label("画面から部品を選択 (Pick)")
                     .active(is_picking)
                     .on_click(cx.listener(move |this, _ev, _win, cx| {
+                        this.vcm.clear_pending_cursor();
+                        this.pending_node_selections.remove(&surf_for_pick);
                         this.set_theme_designer_active(false);
                         let st = this.tabs_core.state_mut(&surf_for_pick);
                         st.pick_cancelled_locally = is_picking;
@@ -7326,15 +7477,16 @@ impl Render for InspectorPane {
 
             tabs_scroll =
                 tabs_scroll.child(pill.on_click(cx.listener(move |this, _ev, _win, cx| {
+                    this.vcm.clear_pending_cursor();
                     match &target {
                         ParallelScopeTabTarget::Theme => {
-                            this.theme_designer.active = true;
-                            this.sync_theme_live_preview(cx);
-                            this.inspect_rack_folded = true;
+                            this.suspend_optimistic_node_selection(&surf_for_tab);
+                            this.enter_theme_designer(true, cx);
                             #[cfg(feature = "midi-io")]
                             this.sync_roto_hardware_page(0);
                         }
                         ParallelScopeTabTarget::DeckPage(page_idx) => {
+                            this.suspend_optimistic_node_selection(&surf_for_tab);
                             this.set_theme_designer_active(false);
                             this.clear_causal_highlights();
                             let (prev_tab, prev_bank) = {
@@ -7385,6 +7537,7 @@ impl Render for InspectorPane {
                             }
                         }
                         ParallelScopeTabTarget::Global => {
+                            this.suspend_optimistic_node_selection(&surf_for_tab);
                             this.set_theme_designer_active(false);
                             this.clear_causal_highlights();
                             let st = this.tabs_core.state_mut(&surf_for_tab);
@@ -7412,12 +7565,19 @@ impl Render for InspectorPane {
                         ParallelScopeTabTarget::Node(nid) => {
                             this.set_theme_designer_active(false);
                             this.clear_causal_highlights();
-                            let st = this.tabs_core.state_mut(&surf_for_tab);
-                            let prev_idx = st.bank.tab.index();
-                            st.set_tab(InspectorTab::Component);
-                            st.browsing_tree = false;
+                            let prev_idx = {
+                                let st = this.tabs_core.state_mut(&surf_for_tab);
+                                let prev = st.bank.tab.index();
+                                st.set_tab(InspectorTab::Component);
+                                st.browsing_tree = false;
+                                prev
+                            };
+                            this.apply_optimistic_node_selection(&surf_for_tab, nid);
                             #[cfg(feature = "midi-io")]
-                            let cur_bank = st.bank.bank_index;
+                            let cur_bank = this
+                                .tabs_core
+                                .state(&surf_for_tab)
+                                .map_or(0, |st| st.bank.bank_index);
                             if prev_idx != 1 {
                                 this.last_deck_dir = deck_direction(Some(prev_idx), 1);
                                 this.deck_anim_seq = this.deck_anim_seq.wrapping_add(1);
@@ -7433,6 +7593,7 @@ impl Render for InspectorPane {
                             }
                         }
                         ParallelScopeTabTarget::AllComponents => {
+                            this.suspend_optimistic_node_selection(&surf_for_tab);
                             this.set_theme_designer_active(false);
                             this.clear_causal_highlights();
                             let st = this.tabs_core.state_mut(&surf_for_tab);
@@ -7941,6 +8102,10 @@ pub struct InspectorView {
     pending_window_activate: bool,
     always_on_top: bool,
     mini_float_saved_rect: Option<WindowFloatRestore>,
+    mini_float_transitioning: bool,
+    window_persistence: Option<Arc<WindowStatePersistence>>,
+    window_state_debounce_task: Option<Task<()>>,
+    _window_state_subs: Vec<Subscription>,
 }
 
 impl InspectorView {
@@ -7999,12 +8164,70 @@ impl InspectorView {
             pending_window_activate: false,
             always_on_top: false,
             mini_float_saved_rect: None,
+            mini_float_transitioning: false,
+            window_persistence: None,
+            window_state_debounce_task: None,
+            _window_state_subs: Vec::new(),
         }
     }
 
     #[must_use]
     pub fn pane(&self) -> &Entity<InspectorPane> {
         &self.pane
+    }
+
+    /// Attach debounced + exit-flushed multi-display window geometry persistence.
+    pub fn attach_window_state_persistence(
+        &mut self,
+        persistence: Arc<WindowStatePersistence>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_mini_float_guarded()
+            && let Some(st) = capture_window_state(window, cx)
+        {
+            persistence.record(st);
+        }
+        self.window_persistence = Some(persistence);
+
+        let bounds_sub = cx.observe_window_bounds(window, |view, window, cx| {
+            view.on_window_geometry_changed(window, cx);
+        });
+        let weak = cx.weak_entity();
+        let display_sub = window.observe_window_display(move |window, cx| {
+            let _ = weak.update(cx, |view, cx| {
+                view.on_window_geometry_changed(window, cx);
+            });
+        });
+        self._window_state_subs = vec![bounds_sub, display_sub];
+    }
+
+    #[inline]
+    const fn is_mini_float_guarded(&self) -> bool {
+        self.mini_float_transitioning || self.mini_float_saved_rect.is_some()
+    }
+
+    fn on_window_geometry_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_mini_float_guarded() {
+            return;
+        }
+        let Some(persistence) = self.window_persistence.as_ref().map(Arc::clone) else {
+            return;
+        };
+        let Some(captured) = capture_window_state(window, cx) else {
+            return;
+        };
+        if !persistence.record(captured) {
+            return;
+        }
+        let bg = cx.background_executor().clone();
+        self.window_state_debounce_task = Some(cx.spawn(async move |_this, _cx| {
+            bg.timer(WINDOW_STATE_SAVE_DEBOUNCE).await;
+            bg.spawn(async move {
+                let _ = persistence.flush();
+            })
+            .await;
+        }));
     }
 
     fn toggle_always_on_top(&mut self, cx: &mut Context<Self>) {
@@ -8017,18 +8240,30 @@ impl InspectorView {
 
     fn toggle_mini_float(&mut self, cx: &mut Context<Self>) {
         if let Some(saved) = self.mini_float_saved_rect {
+            self.mini_float_transitioning = true;
             if exit_window_mini_float(saved, self.always_on_top) {
                 self.mini_float_saved_rect = None;
+                self.mini_float_transitioning = false;
                 cx.notify();
+            } else {
+                self.mini_float_transitioning = false;
             }
-        } else if let Some(saved) = enter_window_mini_float(
-            MINI_FLOAT_WIDTH_PX,
-            MINI_FLOAT_HEIGHT_PX,
-            MINI_FLOAT_MARGIN_PX,
-        ) {
-            self.pane.update(cx, |p, cx| p.close_overlays(cx));
-            self.mini_float_saved_rect = Some(saved);
-            cx.notify();
+        } else {
+            // Raise `mini_float_transitioning` BEFORE `enter_window_mini_float` invokes AppKit
+            // `setFrame:display:animate:`, which synchronously posts `windowDidResize:` / `windowDidMove:`.
+            self.mini_float_transitioning = true;
+            if let Some(saved) = enter_window_mini_float(
+                MINI_FLOAT_WIDTH_PX,
+                MINI_FLOAT_HEIGHT_PX,
+                MINI_FLOAT_MARGIN_PX,
+            ) {
+                self.pane.update(cx, |p, cx| p.close_overlays(cx));
+                self.mini_float_saved_rect = Some(saved);
+                self.mini_float_transitioning = false;
+                cx.notify();
+            } else {
+                self.mini_float_transitioning = false;
+            }
         }
     }
 }
